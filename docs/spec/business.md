@@ -1,10 +1,12 @@
 # Tasks and Calendar
 
-## Mac account Inbox
+## Mac personal lists and Inbox
 
 [AccountClient](../../Sources/TaskovskySync/AccountClient.swift) keys a profile by server origin and account ID. The server assigns the Inbox ID. The [personal store](../../Sources/TaskovskySync/PersonalSync.swift) commits an unscheduled task and its queued write together. After a restart the same frozen write can be retried. Signing out removes the active selection and local credential while retaining that account’s cached records and queue. Opening a different account does not expose those records. Account setup does not import local files. On a changed server generation or a rejected write the store moves the original intended image, frozen request if present and available receipt evidence into [parked drafts](../../Sources/TaskovskySync/ParkedDraft.swift) for that profile. These records are excluded from automatic replay.
 
 [Connection settings](../../Sources/TaskovskySync/ConnectionSettings.swift) apply to one server origin in this installation. A new origin starts without a proxy. An existing profile without a mode starts with system settings. HTTP on loopback ignores system proxies and accepts only a local manual proxy. The Mac stores manual fields in Keychain, including inactive fields when switching modes. Signing out leaves that connection available for the next login at the same origin. A failed manual connection does not fall back to direct access.
+
+[Personal lists](../../Sources/TaskovskySync/PersonalLists.swift) show open, active items including notes. The Inbox precedes pinned lists, loose lists, grouped lists and archives. A task whose parent is outside the visible set appears at the top level. Folding a branch changes only this Mac’s view. [Navigation](../../Sources/Taskovsky/AccountNavigation.swift) stores the personal list, task, neighbors, folds, first visible row and panel sizes under the profile. A changed server generation discards the saved view. If the selected task disappears, the Mac tries its next or previous neighbor and then the nearest surviving position. A removed list returns to Inbox.
 
 ## Local records and capture
 

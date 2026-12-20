@@ -6,6 +6,7 @@ public struct AccountWorkspace: Sendable {
     public let email: String
     public let inbox: String
     public let state: ReplicaSnapshot
+    public let profileDirectory: URL
 
     public var inboxTasks: [AccountRecord] {
         state.records.values.filter { item in
@@ -63,7 +64,7 @@ public actor AccountClient {
 
         func view() async throws -> AccountWorkspace {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
-                                       inbox: replica.inbox, state: replica.snapshot())
+                                       inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory)
         }
     }
 

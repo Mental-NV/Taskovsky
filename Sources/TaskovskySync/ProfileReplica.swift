@@ -16,6 +16,7 @@ public actor ProfileReplica {
     public nonisolated let profile: ProfileID
     public nonisolated let device: UUID
     public nonisolated let inbox: String
+    nonisolated let directory: URL
     let db: ProfileDatabase
     typealias Value = ProfileDatabase.Value
 
@@ -24,6 +25,7 @@ public actor ProfileReplica {
         self.device = device
         self.inbox = inbox
         db = try ProfileDatabase(root: root, profile: profile, device: device, inbox: inbox)
+        directory = db.file.deletingLastPathComponent()
     }
 
     struct Position {

@@ -1,0 +1,88 @@
+import Foundation
+import XCTest
+@testable import TaskovskySync
+@testable import Taskovsky
+
+final class AccountNavigationTests: XCTestCase {
+    func testDefaultAndSqueezedPanelGeometry() {
+        func layout(_ width: Double, _ sidebar: Double = 242, folded: Bool = false) -> AccountLayout {
+            AccountLayout(width: width, folded: folded, requested: sidebar, ratio: 0.8)
+        }
+        XCTAssertEqual(layout(400).area, 350)
+        XCTAssertEqual(layout(581).area, 531)
+        XCTAssertTrue(layout(581).compact)
+        XCTAssertFalse(layout(582).compact)
+        XCTAssertEqual(layout(582).area, 287)
+        XCTAssertEqual(layout(582).detail, 287)
+        XCTAssertEqual(layout(945).area, 650)
+        XCTAssertEqual(layout(945).detail, 310)
+        XCTAssertFalse(layout(945, folded: true).docked)
+        XCTAssertTrue(layout(946).docked)
+        XCTAssertEqual(layout(946).area, 651)
+        XCTAssertEqual(layout(946).detail, 312)
+        XCTAssertEqual(layout(946, 305).sidebar, 261)
+        XCTAssertEqual(layout(1140, 305).sidebar, 305)
+        XCTAssertEqual(layout(1140).detail, 375.56, accuracy: 0.01)
+        XCTAssertEqual(layout(1140, 10).sidebar, 100)
+    }
+
+    func testRestoreFoldsNeighborsAndScopeAcrossReplacedSnapshots() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let images = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "TaskovskySyncTests/Fixtures/populated.json")
+        let data = try WireValue.parse(Data(contentsOf: images))
+        let owner = try ProfileID(origin: ServerOrigin("https://one.example.invalid"), account: UUID())
+        let contract = try Contract.load(3)
+        let records = try XCTUnwrap(data["entities"]?.array).map {
+            try AccountRecord(image: $0, profile: owner, contract: contract)
+        }
+        func view(_ omitted: Set<String> = [], profile: ProfileID? = nil, generation: String = "one") -> AccountWorkspace {
+            let kept = records.filter { !omitted.contains($0.key.id) }
+            let state = ReplicaSnapshot(generation: generation, sequence: 48, schema: 3, paused: false,
+                                        records: Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0) }),
+                                        pending: [], drafts: 0)
+            return AccountWorkspace(session: UUID(), profile: profile ?? owner, email: "qa@example.invalid",
+                                    inbox: "Inbox_A", state: state, profileDirectory: folder)
+        }
+        let original = view()
+        let lists = PersonalLists(original)
+        var nav = AccountNavigation.restore(original)
+        nav.open("A-board")
+        var rows = nav.reconcile(lists, inbox: original.inbox)
+        nav.select("A-level3", in: rows)
+        nav.scroll("A-level2", by: 11.5)
+        nav.toggle("A-level1", in: rows)
+        rows = nav.reconcile(lists, inbox: original.inbox)
+        XCTAssertEqual(nav.selected, "A-level1")
+        XCTAssertEqual(nav.anchor, "A-level1")
+        XCTAssertEqual(nav.offset, 0)
+        XCTAssertFalse(rows.contains { $0.id == "A-level3" })
+        nav.select("A-note", in: rows)
+        nav.scroll("A-root", by: 26.5)
+        nav.sidebarWidth = 284
+        nav.detailRatio = 0.65
+        try nav.persist(original)
+        var restored = AccountNavigation.restore(view())
+        XCTAssertEqual(restored, nav)
+        let next = restored.reconcile(PersonalLists(view(["A-note"])), inbox: original.inbox)
+        XCTAssertTrue(next.contains { $0.id == restored.selected })
+        XCTAssertEqual(restored.project, "A-board")
+        XCTAssertEqual(restored.anchor, "A-root")
+        XCTAssertEqual(restored.offset, 26.5)
+        _ = restored.reconcile(PersonalLists(view(["A-board"])), inbox: original.inbox)
+        XCTAssertEqual(restored.project, original.inbox)
+        XCTAssertNil(restored.selected)
+        XCTAssertNil(restored.anchor)
+        let other = ProfileID(origin: owner.origin, account: UUID())
+        let server = try ProfileID(origin: ServerOrigin("https://two.example.invalid"), account: owner.account)
+        for unrelated in [view(profile: other), view(profile: server), view(generation: "after restore")] {
+            XCTAssertEqual(AccountNavigation.restore(unrelated), AccountNavigation(unrelated))
+            XCTAssertThrowsError(try nav.persist(unrelated))
+        }
+        XCTAssertTrue(PersonalLists(view(profile: other)).entries.isEmpty)
+        try Data("broken".utf8).write(to: folder.appending(path: "mac-navigation.json"))
+        XCTAssertEqual(AccountNavigation.restore(original), AccountNavigation(original))
+    }
+}

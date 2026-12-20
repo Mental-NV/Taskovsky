@@ -5,17 +5,21 @@ struct AccountPanel: View {
     @ObservedObject var model: MacAccount
     @State private var prompt: AccountPrompt?
     @State private var showDrafts = false
+    @State private var sidebarOpen = false
+    @State private var sidebarDrag: (start: Double, width: Double)?
+    @State private var detailDrag: (start: Double, width: Double)?
+    @State private var overlayHidden = false
     let openLocal: () -> Void
     @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, check, dismiss, retry, drafts }
+    private enum Field { case server, email, password, cancel, title, check, dismiss, retry, drafts, sidebar }
 
     var body: some View {
         Group {
             if model.operation == .restoring || model.operation == .signingOut {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let workspace = model.workspace {
-                inbox(workspace).id(workspace.session)
+                workspaceView(workspace).id(workspace.session)
             } else {
                 signIn
             }
@@ -35,7 +39,7 @@ struct AccountPanel: View {
                 focus = model.readiness == nil ? .check : (model.readiness == .ready ? .dismiss : .retry)
             }
         }
-        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false }
+        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false; sidebarOpen = false; overlayHidden = false }
         .onChange(of: model.adding) { _, adding in
             if !adding { focus = .title }
         }
@@ -117,105 +121,156 @@ struct AccountPanel: View {
         .onAppear { focus = .server }
     }
 
-    private func inbox(_ workspace: AccountWorkspace) -> some View {
-        let tasks = workspace.inboxTasks
-        let selected = model.selection.flatMap { id in tasks.first { $0.key == id } }
-        return GeometryReader { bounds in
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Inbox").font(.system(size: 20, weight: .semibold))
-                        Spacer()
-                        if model.syncing { ProgressView().controlSize(.small) }
-                        Button { model.sync() } label: { Image(systemName: "arrow.clockwise") }
-                            .disabled(model.syncing || model.operation != nil || model.needsPassword)
-                            .help("Sync now").accessibilityLabel("Sync now")
-                        Menu {
-                            Text(workspace.email)
-                            Text(workspace.profile.origin.value)
-                            Divider()
-                            AccountActions(prompt: $prompt, model: model, workspace: workspace)
-                        } label: { Image(systemName: "person.crop.circle").font(.title3) }
-                        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account")
-                        .disabled(model.operation != nil || model.adding)
+    @ViewBuilder
+    private func workspaceView(_ workspace: AccountWorkspace) -> some View {
+        if let nav = model.navigation {
+            GeometryReader { bounds in
+                let layout = AccountLayout(width: bounds.size.width, folded: nav.sidebarFolded,
+                                           requested: nav.sidebarWidth, ratio: nav.detailRatio)
+                let item = model.visibleRows.first { $0.id == nav.selected }?.record
+                HStack(spacing: 0) {
+                    rail(workspace)
+                    if layout.sidebar > 0 {
+                        AccountSidebar(model: model, close: {}).padding(.top, 20).frame(width: layout.sidebar)
+                        PanelDivider { x, ended in
+                            let drag = sidebarDrag ?? (start: x, width: layout.sidebar)
+                            sidebarDrag = ended ? nil : drag
+                            model.adjustPanels(sidebar: drag.width + x - drag.start)
+                        }
+                        .frame(width: 3).accessibilityLabel("Resize lists")
+                        .accessibilityAdjustableAction { direction in
+                            model.adjustPanels(sidebar: layout.sidebar + (direction == .increment ? 10 : -10))
+                        }
                     }
-                    HStack(spacing: 8) {
-                        Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
-                            .buttonStyle(.plain).disabled(model.title.isEmpty).accessibilityLabel("Add task")
-                        TextField("Add task", text: $model.title)
-                            .textFieldStyle(.plain).font(.system(size: 14)).onSubmit { model.add() }
-                            .focused($focus, equals: .title).accessibilityIdentifier("QuickAdd")
-                    }
-                    .padding(.horizontal, 8).frame(minHeight: 39)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-                    .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(tasks, id: \.key) { item in
-                                Button { model.selection = item.key } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "doc.text").foregroundStyle(.secondary)
-                                        Text(item.title ?? "").lineLimit(2).multilineTextAlignment(.leading)
-                                        Spacer()
-                                        if workspace.state.pending.contains(item.key) {
-                                            Image(systemName: "clock").accessibilityLabel("Waiting to sync")
-                                        }
+                    HStack(spacing: 0) {
+                        taskArea(workspace, nav, layout)
+                        if layout.docked {
+                            detail(item).frame(width: layout.detail)
+                                .overlay(alignment: .leading) {
+                                    PanelDivider { x, ended in
+                                        let drag = detailDrag ?? (start: x, width: layout.detail)
+                                        detailDrag = ended ? nil : drag
+                                        let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
+                                        model.adjustPanels(ratio: width / (layout.area - width))
                                     }
-                                    .font(.system(size: 14)).padding(.horizontal, 10).frame(minHeight: 40)
-                                    .background(model.selection == item.key ? Color.accentColor.opacity(0.12) : .clear,
-                                                in: RoundedRectangle(cornerRadius: 6))
-                                    .contentShape(Rectangle())
+                                    .accessibilityLabel("Resize detail")
+                                    .accessibilityAdjustableAction { direction in
+                                        let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
+                                        model.adjustPanels(ratio: width / (layout.area - width))
+                                    }
                                 }
-                                .buttonStyle(.plain).accessibilityIdentifier("task-" + item.key.id)
-                            }
                         }
                     }
-                    if workspace.state.drafts > 0 {
-                        HStack {
-                            actionButton(.drafts, action: { showDrafts = true }) { Text("Parked drafts") }
-                                .accessibilityIdentifier("DraftButton")
-                            Text("\(workspace.state.drafts) parked").foregroundStyle(.secondary)
-                        }
-                        .sheet(isPresented: $showDrafts, onDismiss: { focus = .drafts }) {
-                            ParkedDraftSheet(model: model, session: workspace.session)
+                    .frame(width: layout.area)
+                    .overlay(alignment: .trailing) {
+                        if !layout.docked, !overlayHidden, let item {
+                            detail(item).frame(width: layout.detail).background(.background)
+                                .overlay(alignment: .leading) { Color(nsColor: .separatorColor).frame(width: 1) }
                         }
                     }
-                    HStack {
-                        if let readiness = model.readiness {
-                            Text(readiness.rawValue).accessibilityIdentifier("ConnectionStatus")
-                            Spacer()
-                            if readiness == .checking {
-                                actionButton(.cancel, action: model.cancel) { Text("Cancel") }
-                            } else if readiness != .ready {
-                                actionButton(.retry, action: model.check) { Text("Retry") }
-                                    .disabled(model.operation != nil || model.syncing)
-                            }
-                            actionButton(.dismiss, action: {
-                                model.dismissReadiness()
-                                focus = .check
-                            }) { Image(systemName: "xmark") }
-                            .buttonStyle(.plain).accessibilityLabel("Dismiss connection status")
-                        } else {
-                            Text(model.status).lineLimit(3).accessibilityIdentifier("SyncStatus")
-                            Spacer()
-                            actionButton(.check, action: model.check) { Text("Check connection") }
-                                .disabled(model.operation != nil || model.syncing)
-                        }
-                    }.font(.callout)
                 }
-                .padding(.leading, 16).padding(.trailing, 21).padding(.top, 32).padding(.bottom, 19)
-                if bounds.size.width >= 946 {
-                    Divider()
-                    detail(selected).frame(width: max(312, (bounds.size.width - 295) * 4 / 9))
-                }
-            }
-            .overlay(alignment: .trailing) {
-                if bounds.size.width < 946, let selected {
-                    detail(selected).frame(width: min(310, bounds.size.width)).background(.background)
-                        .overlay(alignment: .leading) { Color(nsColor: .separatorColor).frame(width: 1) }
-                }
+                .onChange(of: layout.compact) { _, compact in if !compact { sidebarOpen = false } }
+                .onChange(of: layout.docked) { _, docked in overlayHidden = !docked }
+                .onChange(of: nav.selected) { _, _ in overlayHidden = false }
             }
         }
+    }
+
+    private func rail(_ workspace: AccountWorkspace) -> some View {
+        VStack(spacing: 0) {
+            Menu {
+                Text(workspace.email)
+                Text(workspace.profile.origin.value)
+                Divider()
+                AccountActions(prompt: $prompt, model: model, workspace: workspace)
+            } label: { Image(systemName: "person.crop.circle").font(.title2) }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account").frame(height: 64)
+            .disabled(model.operation != nil || model.adding)
+            Image(systemName: "checkmark.square").font(.title2).foregroundStyle(Color.accentColor)
+                .frame(width: 36, height: 36).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("Tasks").accessibilityAddTraits(.isSelected)
+            Spacer()
+            if model.syncing { ProgressView().controlSize(.small).frame(height: 48) }
+            else {
+                Button { model.sync() } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 48) }
+                    .buttonStyle(.plain).disabled(model.operation != nil || model.needsPassword)
+                    .help("Sync now").accessibilityLabel("Sync now")
+            }
+        }.frame(width: AccountLayout.rail).background(Color.primary.opacity(0.045))
+    }
+
+    private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
+        let title = model.lists?.entries.first { $0.id == nav.project }?.name ?? "Inbox"
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                actionButton(.sidebar, action: {
+                    if layout.compact { sidebarOpen.toggle() }
+                    else { model.adjustPanels(toggle: true) }
+                }) {
+                    Image(systemName: layout.compact ? "list.bullet" : "sidebar.left")
+                        .font(.system(size: 16)).frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain).accessibilityLabel(layout.sidebar > 0 ? "Hide lists" : "Show lists")
+                .popover(isPresented: $sidebarOpen, arrowEdge: .bottom) {
+                    AccountSidebar(model: model) { sidebarOpen = false }
+                        .frame(width: 244, height: 460).onExitCommand { sidebarOpen = false }
+                }
+                .onChange(of: sidebarOpen) { _, open in if !open { focus = .sidebar } }
+                Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).help(title)
+                Spacer(minLength: 0)
+            }
+            if nav.project == workspace.inbox {
+                HStack(spacing: 8) {
+                    Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
+                        .buttonStyle(.plain).disabled(model.title.isEmpty).accessibilityLabel("Add task")
+                    TextField("Add task", text: $model.title)
+                        .textFieldStyle(.plain).font(.system(size: 14)).onSubmit { model.add() }
+                        .focused($focus, equals: .title).accessibilityIdentifier("QuickAdd")
+                }
+                .padding(.horizontal, 8).frame(minHeight: 39)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
+            }
+            AccountTaskList(model: model, workspace: workspace, navigation: nav) { overlayHidden = false }
+                .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.navigationError {
+                Text("Could not save this view on your Mac.").font(.callout)
+            }
+            if workspace.state.drafts > 0 {
+                HStack {
+                    actionButton(.drafts, action: { showDrafts = true }) { Text("Parked drafts") }
+                        .accessibilityIdentifier("DraftButton")
+                    Text("\(workspace.state.drafts) parked").foregroundStyle(.secondary)
+                }
+                .sheet(isPresented: $showDrafts, onDismiss: { focus = .drafts }) {
+                    ParkedDraftSheet(model: model, session: workspace.session)
+                }
+            }
+            HStack {
+                if let readiness = model.readiness {
+                    Text(readiness.rawValue).accessibilityIdentifier("ConnectionStatus")
+                    Spacer()
+                    if readiness == .checking {
+                        actionButton(.cancel, action: model.cancel) { Text("Cancel") }
+                    } else if readiness != .ready {
+                        actionButton(.retry, action: model.check) { Text("Retry") }
+                            .disabled(model.operation != nil || model.syncing)
+                    }
+                    actionButton(.dismiss, action: {
+                        model.dismissReadiness()
+                        focus = .check
+                    }) { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).accessibilityLabel("Dismiss connection status")
+                } else {
+                    Text(model.status).lineLimit(3).accessibilityIdentifier("SyncStatus")
+                    Spacer()
+                    actionButton(.check, action: model.check) { Text("Check connection") }
+                        .disabled(model.operation != nil || model.syncing)
+                }
+            }.font(.callout)
+        }
+        .padding(.leading, 16).padding(.trailing, 21).padding(.top, 32).padding(.bottom, 19)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func detail(_ item: AccountRecord?) -> some View {

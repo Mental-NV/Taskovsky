@@ -22,6 +22,33 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testProjectedListOrderHierarchyAndFoldsLeaveStoredRecordsIntact() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let workspace = AccountWorkspace(session: UUID(), profile: replica.profile, email: "qa@example.invalid",
+                                         inbox: replica.inbox, state: state, profileDirectory: replica.directory)
+        let projection = PersonalLists(workspace)
+        XCTAssertEqual(projection.entries.map(\.id), ["Inbox_A", "A-empty", "A-hidden", "A-board", "A-line", "A-archive"])
+        XCTAssertEqual(projection.entries[3].folderName, "Field trips")
+        XCTAssertEqual(projection.entries.last?.archived, true)
+        XCTAssertEqual(projection.rows(in: "A-empty", folded: []).count, 0)
+        let rows = projection.rows(in: "A-board", folded: [])
+        let branch = try XCTUnwrap(rows.firstIndex { $0.id == "A-root" })
+        XCTAssertEqual(rows.dropFirst(branch).prefix(5).map(\.depth), [0, 1, 2, 3, 4])
+        let collapsed = projection.rows(in: "A-board", folded: ["A-level1"])
+        XCTAssertEqual(collapsed.first(where: { $0.id == "A-level1" })?.expanded, false)
+        XCTAssertEqual(collapsed.count + 3, rows.count)
+        let inbox = projection.rows(in: "Inbox_A", folded: [])
+        XCTAssertFalse(inbox.contains { ["A-completed", "A-abandoned", "A-trash"].contains($0.id) })
+        XCTAssertEqual(rows.filter(\.isNote).map(\.id), ["A-note"])
+        XCTAssertFalse(inbox.contains(where: \.isNote))
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.sequence, state.sequence)
+        XCTAssertEqual(after.records.mapValues(\.payload), state.records.mapValues(\.payload))
+        XCTAssertTrue(after.pending.isEmpty)
+    }
+
     func testCaptureUsesSavedPriorityAndPlacementFromTheSameProjection() async throws {
         let replica = try open()
         let defaults = try page { page in

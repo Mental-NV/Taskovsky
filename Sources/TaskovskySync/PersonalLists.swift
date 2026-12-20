@@ -1,0 +1,93 @@
+import Foundation
+
+/// A read-only projection over committed images and their pending overlays.
+/// Never infer membership from a matching entity ID in another scope.
+public struct PersonalLists: Sendable {
+    public struct ListEntry: Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        public let emoji: String
+        public let archived: Bool
+        public let pinned: Bool
+        public let folder: String?
+        public let folderName: String?
+        public let count: Int
+    }
+
+    public struct Row: Identifiable, Sendable {
+        public var id: String { record.key.id }
+        public let record: AccountRecord
+        public let depth: Int
+        public let parent: String?
+        public let expanded: Bool?
+        public var isNote: Bool { record.payload["itemType"] == .string("note") }
+    }
+
+    public let entries: [ListEntry]
+    private let tasks: [String: [AccountRecord]]
+
+    public init(_ workspace: AccountWorkspace) {
+        let records = workspace.state.records.values.filter {
+            !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
+        }
+        let open = records.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active")
+            && $0.payload["status"] == .string("open") && $0.projectID != nil }
+        let tasks = Dictionary(grouping: open, by: { $0.projectID! })
+        self.tasks = tasks
+
+        // Shell.Folders places pinned lists above loose lists and folders.
+        func precedes(_ a: AccountRecord, _ b: AccountRecord) -> Bool {
+            if a.rank != b.rank { return (a.rank ?? 0) < (b.rank ?? 0) }
+            return a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16)
+        }
+        let groups = records.filter { $0.key.kind == "listGroup" }.sorted(by: precedes)
+        let projects = records.filter { $0.key.kind == "project" }.sorted(by: precedes)
+        var top = [ListEntry](), loose = [ListEntry](), archived = [ListEntry]()
+        var children = [String: [ListEntry]]()
+        let names = Dictionary(uniqueKeysWithValues: groups.map { ($0.key.id, $0.payload["name"]?.string ?? "") })
+        for project in projects {
+            let id = project.key.id
+            let inactive = project.payload["archived"] == .bool(true)
+            let pinned = project.payload["pinned"] == .bool(true)
+            let folder = inactive || pinned || id == workspace.inbox ? nil : project.payload["groupId"]?.string
+            let entry = ListEntry(id: id, name: project.payload["name"]?.string ?? "",
+                                  emoji: project.payload["emoji"]?.string ?? "", archived: inactive,
+                                  pinned: pinned, folder: folder, folderName: folder.flatMap { names[$0] },
+                                  count: tasks[id]?.count ?? 0)
+            if id == workspace.inbox { top.insert(entry, at: 0) }
+            else if inactive { archived.append(entry) }
+            else if pinned { top.append(entry) }
+            else if let folder, names[folder] != nil { children[folder, default: []].append(entry) }
+            else { loose.append(entry) }
+        }
+        entries = top + loose + groups.flatMap { children[$0.key.id] ?? [] } + archived
+    }
+
+    public func rows(in project: String, folded: Set<String>) -> [Row] {
+        guard let tasks = tasks[project], entries.contains(where: { $0.id == project }) else { return [] }
+        let visible = Set(tasks.map(\.key.id))
+        let ordered = tasks.sorted { a, b in
+            let pinned = a.payload["pinned"] == .bool(true)
+            if pinned != (b.payload["pinned"] == .bool(true)) { return pinned }
+            let left = a.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? a.rank ?? 0
+            let right = b.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? b.rank ?? 0
+            return left == right ? a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16) : left < right
+        }
+        let children = Dictionary(grouping: ordered) { item -> String? in
+            guard let parent = item.payload["parentId"]?.string, visible.contains(parent) else { return nil }
+            return parent
+        }
+        var stack = (children[nil] ?? []).reversed().map { ($0, 0, String?.none) }
+        var rows = [Row]()
+        while let (record, depth, parent) = stack.popLast() {
+            let id = record.key.id
+            let branch = children[id]
+            let expanded = !folded.contains(id)
+            rows.append(Row(record: record, depth: depth, parent: parent, expanded: branch == nil ? nil : expanded))
+            if let branch, expanded {
+                stack.append(contentsOf: branch.reversed().map { ($0, depth + 1, id) })
+            }
+        }
+        return rows
+    }
+}

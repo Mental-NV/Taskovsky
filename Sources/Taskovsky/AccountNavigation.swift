@@ -1,0 +1,106 @@
+import Foundation
+import TaskovskySync
+
+/// This file is private to a database directory and never participates in sync.
+/// Only personal lists are supported here. A shared copy needs its own scope.
+struct AccountNavigation: Equatable, Codable {
+    private let origin: String
+    private let account: UUID
+    private let generation: String
+    private(set) var project: String
+    private(set) var selected: String?
+    private var previous: String?
+    private var next: String?
+    private var index: Int?
+    private(set) var folded = Set<String>()
+    private(set) var anchor: String?
+    private(set) var offset: Double = 0
+    var sidebarFolded = false
+    var sidebarWidth: Double = 242
+    var detailRatio: Double = 0.8
+
+    init(_ workspace: AccountWorkspace) {
+        origin = workspace.profile.origin.value
+        account = workspace.profile.account
+        generation = workspace.state.generation
+        project = workspace.inbox
+    }
+
+    func belongs(to workspace: AccountWorkspace) -> Bool {
+        origin == workspace.profile.origin.value && account == workspace.profile.account
+            && generation == workspace.state.generation
+    }
+
+    static func restore(_ workspace: AccountWorkspace) -> Self {
+        let file = workspace.profileDirectory.appending(path: "mac-navigation.json")
+        if let data = try? Data(contentsOf: file), let value = try? JSONDecoder().decode(Self.self, from: data),
+           value.belongs(to: workspace) { return value }
+        return Self(workspace)
+    }
+
+    func persist(_ workspace: AccountWorkspace) throws {
+        guard belongs(to: workspace) else { throw ReplicaError.wrongProfile }
+        try JSONEncoder().encode(self).write(to: workspace.profileDirectory.appending(path: "mac-navigation.json"),
+                                            options: .atomic)
+    }
+
+    mutating func open(_ id: String) {
+        guard project != id else { return }
+        project = id
+        select(nil, in: [])
+        scroll(nil, by: 0)
+    }
+
+    mutating func select(_ id: String?, in rows: [PersonalLists.Row]) {
+        index = id.flatMap { id in rows.firstIndex { $0.id == id } }
+        selected = index.map { rows[$0].id }
+        previous = index.flatMap { $0 > 0 ? rows[$0 - 1].id : nil }
+        next = index.flatMap { $0 + 1 < rows.count ? rows[$0 + 1].id : nil }
+    }
+
+    mutating func scroll(_ id: String?, by y: Double) {
+        anchor = id
+        offset = y
+    }
+
+    mutating func toggle(_ id: String, in rows: [PersonalLists.Row]) {
+        guard let start = rows.firstIndex(where: { $0.id == id }), let expanded = rows[start].expanded else { return }
+        if !expanded { folded.remove(id); return }
+        let children = rows.dropFirst(start + 1).prefix { $0.depth > rows[start].depth }
+        if children.contains(where: { $0.id == selected }) { select(id, in: rows) }
+        if children.contains(where: { $0.id == anchor }) { scroll(id, by: 0) }
+        folded.insert(id)
+    }
+
+    mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
+        if !projection.entries.contains(where: { $0.id == project }) { open(inbox) }
+        let rows = projection.rows(in: project, folded: folded)
+        let visible = Set(rows.map(\.id))
+        if selected != nil {
+            let neighbor = [selected, next, previous].compactMap { $0 }.first(where: visible.contains)
+            let fallback = rows.isEmpty ? nil : rows[min(max(0, index ?? 0), rows.count - 1)].id
+            select(neighbor ?? fallback, in: rows)
+        }
+        if let anchor, !visible.contains(anchor) { scroll(selected, by: 0) }
+        return rows
+    }
+}
+
+struct AccountLayout {
+    static let rail: Double = 50
+    let compact: Bool
+    let docked: Bool
+    let sidebar: Double
+    let area: Double
+    let detail: Double
+
+    init(width: Double, folded: Bool, requested: Double, ratio: Double) {
+        compact = width < 582
+        docked = width >= 946
+        let available = width - Self.rail
+        let maximum = docked ? min(305, available - 3 - 320 - 312) : 305
+        sidebar = compact || folded ? 0 : min(maximum, max(100, requested))
+        area = available - (sidebar > 0 ? sidebar + 3 : 0)
+        detail = docked ? max(312, min(area - 320, area * ratio / (1 + max(0, ratio)))) : min(area, 310)
+    }
+}

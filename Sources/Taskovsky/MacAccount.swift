@@ -51,7 +51,26 @@ final class MacWorkspaceMode: ObservableObject {
 @MainActor
 final class MacAccount: ObservableObject {
     let client: AccountClient
-    @Published private(set) var workspace: AccountWorkspace?
+    @Published private(set) var workspace: AccountWorkspace? {
+        didSet {
+            guard let workspace else {
+                lists = nil
+                navigation = nil
+                visibleRows = []
+                return
+            }
+            let projection = PersonalLists(workspace)
+            lists = projection
+            var next: AccountNavigation
+            if oldValue?.session == workspace.session, let navigation, navigation.belongs(to: workspace) {
+                next = navigation
+            } else {
+                next = AccountNavigation.restore(workspace)
+            }
+            visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+            updateNavigation(next)
+        }
+    }
     @Published private(set) var status = ""
     @Published private(set) var operation: Operation?
     @Published private(set) var syncing = false
@@ -63,7 +82,19 @@ final class MacAccount: ObservableObject {
     @Published var email = ""
     @Published var password = ""
     @Published var title = ""
-    @Published var selection: RecordKey?
+    private(set) var lists: PersonalLists?
+    private(set) var visibleRows = [PersonalLists.Row]()
+    @Published private(set) var navigation: AccountNavigation?
+    @Published private(set) var navigationError = false
+    var selection: RecordKey? {
+        get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
+        set {
+            guard var next = navigation else { return }
+            if let newValue, !visibleRows.contains(where: { $0.record.key == newValue }) { return }
+            next.select(newValue?.id, in: visibleRows)
+            updateNavigation(next)
+        }
+    }
     @Published var adding = false
     @Published var needsPassword = false
     @Published private(set) var readiness: Readiness?
@@ -101,6 +132,46 @@ final class MacAccount: ObservableObject {
     deinit { connectivity?.cancel() }
 
     init(client: AccountClient) { self.client = client }
+
+    private func updateNavigation(_ next: AccountNavigation) {
+        guard let workspace, next != navigation else { return }
+        navigation = next
+        do {
+            try next.persist(workspace)
+            navigationError = false
+        } catch { navigationError = true }
+    }
+
+    func navigate(to id: String) {
+        guard let workspace, var next = navigation, let lists,
+              lists.entries.contains(where: { $0.id == id }), next.project != id else { return }
+        next.open(id)
+        visibleRows = next.reconcile(lists, inbox: workspace.inbox)
+        updateNavigation(next)
+    }
+
+    func toggleBranch(_ key: RecordKey) {
+        guard let workspace, var next = navigation, let lists,
+              visibleRows.contains(where: { $0.record.key == key }) else { return }
+        next.toggle(key.id, in: visibleRows)
+        visibleRows = next.reconcile(lists, inbox: workspace.inbox)
+        updateNavigation(next)
+    }
+
+    func recordScroll(session: UUID, project: String, id: String, offset: Double) {
+        guard workspace?.session == session, var next = navigation, next.project == project,
+              visibleRows.contains(where: { $0.id == id }) else { return }
+        next.scroll(id, by: offset)
+        updateNavigation(next)
+    }
+
+    func adjustPanels(sidebar: Double? = nil, ratio: Double? = nil, toggle: Bool = false) {
+        guard var next = navigation else { return }
+        if let sidebar { next.sidebarWidth = min(305, max(100, sidebar)) }
+        if let ratio { next.detailRatio = ratio }
+        if toggle { next.sidebarFolded.toggle() }
+        updateNavigation(next)
+    }
 
     func restore() {
         guard !restored else { return }
@@ -143,7 +214,7 @@ final class MacAccount: ObservableObject {
     }
 
     func add() {
-        guard let workspace, operation == nil, !adding else { return }
+        guard let workspace, operation == nil, !adding, navigation?.project == workspace.inbox else { return }
         let input = title
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             status = Self.describe(WireError.unsupported("task"))
@@ -283,7 +354,6 @@ final class MacAccount: ObservableObject {
                 status = Self.describe(error)
                 if (try? await client.localWorkspace(session: session)) != nil { return }
             }
-            selection = nil
             workspace = nil
             title = ""
             needsPassword = false
