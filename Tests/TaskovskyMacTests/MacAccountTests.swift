@@ -346,6 +346,89 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
     }
 
+    func testListCreationCancelCollisionAndRestoredSelection() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        let before = try XCTUnwrap(model.lists).entries.count
+        model.selection = task.key
+        model.changeTitle("  ", of: task)
+        model.newList(folder: "A-folder")
+        try await waitForIdle(model)
+        XCTAssertNil(model.listEditor)
+        XCTAssertNotNil(model.titleDraft?.error)
+        model.cancelTitle()
+        model.newList()
+        let cancelled = try XCTUnwrap(model.listEditor)
+        XCTAssertEqual(cancelled.draft, PersonalListDraft())
+        try await render(AccountListSheet(model: model, editor: cancelled, width: 774, height: 460),
+                         name: "new-list", widths: [774])
+        cancelled.draft.name = "Discard this"
+        model.cancelList(cancelled)
+        model.createList(cancelled)
+        XCTAssertNil(model.listEditor)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        XCTAssertEqual(model.lists?.entries.count, before)
+        model.newList(folder: "A-folder")
+        let editor = try XCTUnwrap(model.listEditor)
+        model.cancelList(cancelled)
+        model.newList()
+        model.present(.commands)
+        XCTAssertTrue(editor === model.listEditor)
+        XCTAssertNil(model.picker)
+        XCTAssertEqual(editor.draft.folder, "A-folder")
+        editor.draft.layout = .timeline
+        editor.draft.kind = .note
+        XCTAssertEqual(editor.draft.layout, .list)
+        editor.draft.layout = .board
+        editor.draft.color = "#4CA1FF"
+        editor.draft.showInSmartLists = false
+        editor.draft.name = "Observations"
+        model.createList(editor)
+        XCTAssertEqual(model.lists?.catalog.issue(editor.draft), .duplicate)
+        XCTAssertTrue(editor === model.listEditor)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        for width in [774, 581, 364] {
+            try await render(AccountListSheet(model: model, editor: editor, width: Double(width),
+                                             height: width == 364 ? 335 : 460),
+                             name: "new-list-collision", widths: [width])
+        }
+        let name = "Карта 🌿"
+        editor.draft.name = "  " + name
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertTrue(editor === model.listEditor)
+        XCTAssertNil(model.lists?.catalog.issue(editor.draft))
+        try await render(AccountListSheet(model: model, editor: editor, width: 774, height: 460),
+                         name: "new-list-note", widths: [774])
+        model.createList(editor)
+        model.createList(editor)
+        model.cancelList(editor)
+        try await waitForIdle(model)
+        XCTAssertNil(model.listEditor)
+        XCTAssertEqual(model.lists?.entries.count, before + 1)
+        XCTAssertEqual(model.navigation?.project, session.inbox)
+        let list = try XCTUnwrap(model.lists?.entries.first { $0.name == name })
+        XCTAssertEqual(list.folder, "A-folder")
+        XCTAssertEqual(list.folderName, "Field trips")
+        XCTAssertEqual(list.layout, .board)
+        XCTAssertEqual(list.kind, .note)
+        XCTAssertEqual(list.color, "#4CA1FF")
+        XCTAssertFalse(list.showInSmartLists)
+        model.navigate(to: list.id)
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.project, list.id)
+        XCTAssertEqual(reopened.lists?.entries.first { $0.id == list.id }, list)
+        XCTAssertEqual(reopened.lists?.entries.filter { $0.name == name }.count, 1)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "list-reopened", widths: [1140, 581])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testSavedShellStartupAndClosingWithDraft() async throws {
         let (root, original, session) = try await populatedAccount()
         XCTAssertTrue(MacWorkspaceMode.hasSavedAccount(root))
@@ -621,7 +704,8 @@ final class MacAccountTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         for width in widths {
-            let height = (panel as? AccountPickerView).map { Int($0.contentHeight) }
+            let height = (panel as? AccountListSheet).map { Int($0.height) }
+                ?? (panel as? AccountPickerView).map { Int($0.contentHeight) }
                 ?? [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
             let size = CGSize(width: width, height: height)
             window.appearance = NSAppearance(named: [581, 340, 364, 385].contains(width) ? .darkAqua : .aqua)

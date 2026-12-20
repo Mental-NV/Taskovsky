@@ -135,5 +135,47 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(final.title, "После перезапуска")
         XCTAssertEqual(final.content.map { Array($0.utf8) }, Array(raw.utf8))
         XCTAssertEqual(try final.payload.encoded(), try XCTUnwrap(local.records[late]).retitled("После перезапуска").payload.encoded())
+
+        // The list dialog offers three layouts for task and mixed lists,
+        // and two for notes. Lose one successful batch, then reopen by ID.
+        var lists = [RecordKey: PersonalListDraft]()
+        for kind in PersonalListDraft.Kind.allCases {
+            var draft = PersonalListDraft(folder: "A-folder")
+            draft.kind = kind
+            draft.color = "#35D870"
+            draft.showInSmartLists = false
+            for layout in PersonalListDraft.Layout.allCases where draft.allows(layout) {
+                draft.name = "Поле 🌿 \(lists.count + 1)"
+                draft.layout = layout
+                let id = try await restarted.createList(draft, generation: done.generation)
+                lists[id] = draft
+            }
+        }
+        XCTAssertEqual(lists.count, 8)
+        let listBatch = try await client(device).prepare()
+        XCTAssertEqual(listBatch.ids.count, 8)
+        _ = try await post(listBatch, access)
+        let listRetry = try await client(device).prepare()
+        XCTAssertEqual(listRetry.body, listBatch.body)
+        try await sync(client(device), access)
+        let settled = try await restarted.snapshot()
+        XCTAssertTrue(settled.pending.isEmpty)
+        XCTAssertEqual(settled.sequence, done.sequence + 8)
+        let reader = try client(UUID())
+        _ = try await login(reader)
+        let pulled = try await reader.snapshot()
+        XCTAssertEqual(pulled.records.count, reloaded.records.count + 8)
+        for (id, draft) in lists {
+            let item = try XCTUnwrap(pulled.records[id])
+            XCTAssertEqual(item.version, 1)
+            XCTAssertEqual(item.payload["name"], .string(draft.name))
+            XCTAssertEqual(item.payload["color"], .string("#35D870"))
+            XCTAssertEqual(item.payload["groupId"], .string("A-folder"))
+            XCTAssertEqual(item.payload["layout"], .string(draft.layout.rawValue))
+            XCTAssertEqual(item.payload["listType"], .string(draft.kind.rawValue))
+            XCTAssertEqual(item.payload["showInSmartLists"], .bool(false))
+            XCTAssertEqual(item.payload, settled.records[id]?.payload)
+        }
+        for (id, record) in reloaded.records { XCTAssertEqual(pulled.records[id]?.payload, record.payload) }
     }
 }

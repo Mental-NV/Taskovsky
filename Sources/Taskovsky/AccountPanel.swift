@@ -83,7 +83,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let picker = model.picker { model.dismissPicker(picker) }
+            if let editor = model.listEditor { model.cancelList(editor) }
+            else if let picker = model.picker { model.dismissPicker(picker) }
             else if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
@@ -176,6 +177,13 @@ struct AccountPanel: View {
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
                 .accessibilityHidden(sidebarOpen)
+                .sheet(item: Binding(get: { model.listEditor }, set: { showing in
+                    if showing == nil, let editor = model.listEditor { model.cancelList(editor) }
+                })) { editor in
+                    AccountListSheet(model: model, editor: editor,
+                                     width: min(774, max(350, bounds.size.width - 36)),
+                                     height: min(460, max(300, bounds.size.height - 65)))
+                }
                 .sheet(isPresented: Binding(get: { model.picker != nil }, set: { showing in
                     if !showing, let picker = model.picker { model.dismissPicker(picker) }
                 })) {
@@ -542,7 +550,7 @@ struct AccountSettings: View {
                     Text(model.status)
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)
-                        .disabled(model.operation != nil || model.adding)
+                        .disabled(model.operation != nil || model.adding || model.listEditor != nil)
                 } else {
                     Text("Sign in from the Taskovsky window.")
                 }

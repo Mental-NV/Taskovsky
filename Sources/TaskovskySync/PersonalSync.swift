@@ -11,6 +11,27 @@ struct SyncBatch: Sendable {
 }
 
 extension ProfileReplica {
+    func createList(_ draft: PersonalListDraft, generation: String) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation else { throw ReplicaError.staleRequest }
+            guard p.schema == 3 else { throw WireError.unsupported("list creation") }
+            let contract = try Contract.load(p.schema)
+            try verifyInbox(contract)
+            let records = try db.rows("""
+                SELECT image FROM confirmed c WHERE kind IN ('project','listGroup') AND NOT EXISTS
+                    (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
+                UNION ALL SELECT desired FROM outbox o WHERE kind IN ('project','listGroup') AND NOT EXISTS
+                    (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
+                """).map { try record($0[0], contract) }
+            let payload = try PersonalListCatalog(records).payload(draft)
+            let key = try RecordKey(profile: profile, scope: .personal, kind: "project", id: UUID().uuidString.lowercased())
+            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)
+            try enqueue(mutation, base: nil, position: p)
+            return key
+        }
+    }
+
     /// Plain unscheduled Inbox capture. Read defaults and ranks in the same
     /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }

@@ -3,10 +3,14 @@ import Foundation
 /// A read-only projection over committed images and their pending overlays.
 /// Never infer membership from a matching entity ID in another scope.
 public struct PersonalLists: Sendable {
-    public struct ListEntry: Identifiable, Sendable {
+    public struct ListEntry: Identifiable, Equatable, Sendable {
         public let id: String
         public let name: String
         public let emoji: String
+        public let color: String?
+        public let kind: PersonalListDraft.Kind
+        public let layout: PersonalListDraft.Layout
+        public let showInSmartLists: Bool
         public let archived: Bool
         public let pinned: Bool
         public let folder: String?
@@ -24,6 +28,7 @@ public struct PersonalLists: Sendable {
     }
 
     public let entries: [ListEntry]
+    public let catalog: PersonalListCatalog
     private let tasks: [String: [AccountRecord]]
 
     public init(_ workspace: AccountWorkspace) {
@@ -40,18 +45,22 @@ public struct PersonalLists: Sendable {
             if a.rank != b.rank { return (a.rank ?? 0) < (b.rank ?? 0) }
             return a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16)
         }
-        let groups = records.filter { $0.key.kind == "listGroup" }.sorted(by: precedes)
+        catalog = PersonalListCatalog(records)
+        let groups = catalog.folders
         let projects = records.filter { $0.key.kind == "project" }.sorted(by: precedes)
         var top = [ListEntry](), loose = [ListEntry](), archived = [ListEntry]()
         var children = [String: [ListEntry]]()
-        let names = Dictionary(uniqueKeysWithValues: groups.map { ($0.key.id, $0.payload["name"]?.string ?? "") })
+        let names = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.name) })
         for project in projects {
             let id = project.key.id
             let inactive = project.payload["archived"] == .bool(true)
             let pinned = project.payload["pinned"] == .bool(true)
             let folder = inactive || pinned || id == workspace.inbox ? nil : project.payload["groupId"]?.string
             let entry = ListEntry(id: id, name: project.payload["name"]?.string ?? "",
-                                  emoji: project.payload["emoji"]?.string ?? "", archived: inactive,
+                                  emoji: project.payload["emoji"]?.string ?? "", color: project.payload["color"]?.string,
+                                  kind: project.payload["listType"]?.string.flatMap(PersonalListDraft.Kind.init) ?? .task,
+                                  layout: project.payload["layout"]?.string.flatMap(PersonalListDraft.Layout.init) ?? .list,
+                                  showInSmartLists: project.payload["showInSmartLists"] != .bool(false), archived: inactive,
                                   pinned: pinned, folder: folder, folderName: folder.flatMap { names[$0] },
                                   count: tasks[id]?.count ?? 0)
             if id == workspace.inbox { top.insert(entry, at: 0) }
@@ -60,7 +69,7 @@ public struct PersonalLists: Sendable {
             else if let folder, names[folder] != nil { children[folder, default: []].append(entry) }
             else { loose.append(entry) }
         }
-        entries = top + loose + groups.flatMap { children[$0.key.id] ?? [] } + archived
+        entries = top + loose + groups.flatMap { children[$0.id] ?? [] } + archived
     }
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {

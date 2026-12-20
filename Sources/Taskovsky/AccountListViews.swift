@@ -13,11 +13,27 @@ struct AccountSidebar: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Lists").font(.headline).frame(height: 30).padding(.leading, 12)
+                    HStack {
+                        Text("Lists").font(.headline)
+                        Spacer()
+                        if model.workspace?.state.schema == 3 {
+                            Button { model.newList() } label: { Image(systemName: "plus").frame(width: 26, height: 28) }
+                                .buttonStyle(.plain).focusable(true, interactions: .edit)
+                                .onKeyPress(keys: [.space, .return]) { _ in model.newList(); return .handled }
+                                .disabled(!model.canCreateList)
+                                .accessibilityLabel("New list").help("New list").accessibilityIdentifier("NewListAction")
+                        }
+                    }.frame(height: 30).padding(.leading, 12)
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         if let name = entry.folderName, index == 0 || entries[index - 1].folder != entry.folder {
                             Label(name, systemImage: "folder").lineLimit(1)
                                 .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12).help(name)
+                                .contextMenu {
+                                    if model.workspace?.state.schema == 3 {
+                                        Button("Add List…") { model.newList(folder: entry.folder) }
+                                            .disabled(!model.canCreateList)
+                                    }
+                                }
                         }
                         listButton(entry)
                     }
@@ -52,6 +68,7 @@ struct AccountSidebar: View {
             HStack(spacing: 8) {
                 if entry.emoji.isEmpty {
                     Image(systemName: entry.id == model.workspace?.inbox ? "tray" : entry.archived ? "archivebox" : "list.bullet")
+                        .foregroundStyle(entry.color.map { Color(hex: $0) } ?? Color.primary)
                         .frame(width: 18)
                 } else { Text(entry.emoji).font(.system(size: 16)).frame(width: 18) }
                 Text(title).lineLimit(1).layoutPriority(1)
@@ -64,11 +81,13 @@ struct AccountSidebar: View {
             .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(title)
+        .buttonStyle(.plain).help(title + " · " + entry.kind.label + " · " + entry.layout.label)
         .focusable(true, interactions: .edit).focused($focused, equals: entry.id)
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
         .accessibilityLabel(title).accessibilityIdentifier("project-" + entry.id)
+        .accessibilityValue(entry.kind.label + " · " + entry.layout.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityRemoveTraits(selected ? [] : .isSelected)
         .id(entry.id)
     }
 }

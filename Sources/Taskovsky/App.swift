@@ -103,6 +103,8 @@ private struct WorkspaceCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             if mode.showsAccount {
+                Button("New List…") { account.newList() }.keyboardShortcut("l", modifiers: [.command, .shift])
+                    .disabled(!account.canCreateList)
                 Button("Sync now") { account.syncNow() }
                     .disabled(account.workspace == nil || account.needsPassword || account.operation != nil || account.syncing)
             } else {
@@ -117,9 +119,9 @@ private struct WorkspaceCommands: Commands {
         CommandGroup(after: .newItem) {
             if mode.showsAccount {
                 Button("Command Menu…") { account.present(.commands) }.keyboardShortcut("k", modifiers: .command)
-                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.listEditor != nil)
                 Button("Search") { account.present(.search) }.keyboardShortcut("f", modifiers: .command)
-                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.listEditor != nil)
             } else {
                 Button("Search") { NotificationCenter.default.post(name: .openSearch, object: nil) }.keyboardShortcut("f")
                 Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }.keyboardShortcut("s", modifiers: [.command, .option])

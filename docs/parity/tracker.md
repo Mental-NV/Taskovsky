@@ -89,7 +89,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | · | · | · | · | · | — |
+| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | ~ | · | · | · | · | [Personal list creation](phase-0.md#account-list-creation). Check native layout destinations, alternate locale and 20 Windows states. |
 | [ORG1-02](groups/ORG1.md#org1-02) Choose and retain a list icon | · | · | · | · | · | — |
 | [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | · | · | · | · | · | — |
 | [ORG1-04](groups/ORG1.md#org1-04) Reorder, regroup and remove folders without losing tasks | · | · | · | · | · | — |

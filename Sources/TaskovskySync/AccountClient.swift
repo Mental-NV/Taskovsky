@@ -356,6 +356,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func createList(session id: UUID, generation: String, draft: PersonalListDraft) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        _ = try await session.replica.createList(draft, generation: generation)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func createInboxTask(session id: UUID, title: String, content: String = "") async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }

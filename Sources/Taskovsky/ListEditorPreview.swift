@@ -9,6 +9,7 @@ struct ListEditorPreview: View {
     var tint: Color
     var mode: TaskListViewMode
     var kind: TaskKind
+    var fillHeight = false
 
     private var title: String {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,7 +57,7 @@ struct ListEditorPreview: View {
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
         .background(Color(nsColor: .controlBackgroundColor))
         .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1) }
         .allowsHitTesting(false)

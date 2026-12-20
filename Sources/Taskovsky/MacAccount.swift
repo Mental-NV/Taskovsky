@@ -59,12 +59,14 @@ final class MacAccount: ObservableObject {
         didSet {
             guard let workspace else {
                 picker = nil
+                listEditor = nil
                 lists = nil
                 navigation = nil
                 visibleRows = []
                 return
             }
             let projection = PersonalLists(workspace)
+            if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
             lists = projection
             var next: AccountNavigation
             if oldValue?.session == workspace.session, let navigation, navigation.belongs(to: workspace) {
@@ -109,6 +111,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var listEditor: AccountListEditor?
     @Published private(set) var navigationError = false
     var selection: RecordKey? {
         get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
@@ -137,7 +140,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -184,12 +187,58 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
+    var canCreateList: Bool {
+        guard let workspace else { return false }
+        return workspace.state.schema == 3 && !workspace.state.paused && operation == nil && !adding &&
+            picker == nil && listEditor == nil
+    }
+
+    func newList(folder: String? = nil) {
+        guard canCreateList, let owner = workspace else { return }
+        saveTitle { [weak self] saved in
+            guard saved, let self, self.canCreateList, let current = self.workspace,
+                  current.session == owner.session, current.state.generation == owner.state.generation else { return }
+            self.listEditor = AccountListEditor(workspace: current, folder: folder)
+        }
+    }
+
+    func cancelList(_ editor: AccountListEditor) {
+        if listEditor === editor && operation != .creatingList { listEditor = nil }
+    }
+
+    func createList(_ editor: AccountListEditor) {
+        guard editor === listEditor, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, let lists, operation == nil, !adding else { return }
+        let draft = editor.draft
+        editor.touched = true
+        guard lists.catalog.issue(draft) == nil else { return }
+        operation = .creatingList
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.createList(session: editor.session, generation: editor.generation, draft: draft)
+                guard editor === listEditor, editor.belongs(to: next) else { return }
+                self.workspace = next
+                listEditor = nil
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard editor === listEditor else { return }
+                if let issue = error as? PersonalListDraft.Issue { editor.failure = issue.message }
+                else { editor.failure = Self.describe(error) }
+            }
+        }
+    }
+
     func present(_ mode: AccountPicker.Mode) {
-        guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode else { return }
+        guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode,
+              listEditor == nil else { return }
         let session = workspace.session
         saveTitle { [weak self] saved in
             guard saved, let self, let current = self.workspace, current.session == session,
-                  let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode else { return }
+                  let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode,
+                  self.listEditor == nil else { return }
             self.picker = AccountPicker(mode, workspace: current, projects: lists, history: navigation.history)
         }
     }

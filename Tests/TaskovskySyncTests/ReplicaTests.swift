@@ -22,6 +22,92 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testListValidationScopesNamesAndRetainsDraftChoices() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let catalog = PersonalListCatalog(Array(state.records.values))
+        XCTAssertEqual(catalog.folders.map(\.id), ["A-folder"])
+        var draft = PersonalListDraft(folder: "A-folder")
+        draft.kind = .mixed
+        draft.layout = .timeline
+        draft.color = "#4CA1FF"
+        draft.showInSmartLists = false
+        for (name, issue): (String, PersonalListDraft.Issue) in [
+            (" \t ", .empty), (" ＃name", .leadingHash), ("#️⃣", .leadingHash),
+            (String(repeating: "🌊", count: 33), .tooLong), ("No:way", .punctuation),
+            ("a\\b", .punctuation), ("a\nb", .punctuation), (" Observations ", .duplicate)
+        ] {
+            draft.name = name
+            XCTAssertEqual(catalog.issue(draft), issue)
+            do { _ = try await replica.createList(draft, generation: state.generation); XCTFail(name) }
+            catch let problem as PersonalListDraft.Issue { XCTAssertEqual(problem, issue) }
+        }
+        let untouched = try await replica.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+        XCTAssertEqual(untouched.records.mapValues(\.payload), state.records.mapValues(\.payload))
+        draft.name = "observations"
+        XCTAssertNil(catalog.issue(draft))
+        draft.name = "Observations"
+        draft.folder = nil
+        XCTAssertNil(catalog.issue(draft))
+        draft.name = "Previous seasons"
+        XCTAssertEqual(catalog.issue(draft), .duplicate)
+        draft.name = "Inbox"
+        XCTAssertNil(catalog.issue(draft))
+        draft.folder = "gone"
+        XCTAssertEqual(catalog.issue(draft), .missingFolder)
+        draft.folder = "A-folder"
+        draft.name = String(repeating: "🌊", count: 32)
+        XCTAssertNil(catalog.issue(draft))
+        draft.kind = .note
+        XCTAssertEqual(draft.layout, .list)
+        XCTAssertFalse(draft.allows(.timeline))
+        draft.layout = .timeline
+        XCTAssertEqual(catalog.issue(draft), .invalidLayout)
+        draft.layout = .board
+        draft.color = "#zz8877"
+        XCTAssertEqual(catalog.issue(draft), .invalidColor)
+        draft.color = "#4CA1FF"
+        let image = try catalog.payload(draft)
+        XCTAssertEqual(image["listType"], .string("note"))
+        XCTAssertEqual(image["layout"], .string("board"))
+        XCTAssertEqual(image["color"], .string("#4CA1FF"))
+        XCTAssertEqual(image["showInSmartLists"], .bool(false))
+    }
+
+    func testListCreateRechecksPendingNamesAndRanksAcrossReopen() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("v2"), schema: 2)
+        var draft = PersonalListDraft(folder: "A-folder")
+        draft.name = "  E\u{301}cole 🌿  "
+        let old = try await replica.snapshot()
+        do { _ = try await replica.createList(draft, generation: old.generation); XCTFail() }
+        catch WireError.unsupported("list creation") {}
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        do { _ = try await replica.createList(draft, generation: "stale"); XCTFail() }
+        catch ReplicaError.staleRequest {}
+        let one = try await replica.createList(draft, generation: before.generation)
+        do { _ = try await open().createList(draft, generation: before.generation); XCTFail() }
+        catch PersonalListDraft.Issue.duplicate {}
+        // Ordinal name matching must not normalize the user's text.
+        draft.name = "École 🌿"
+        let two = try await open().createList(draft, generation: before.generation)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.pending, [one, two])
+        XCTAssertEqual(after.records[one]?.rank, -268_435_456)
+        XCTAssertEqual(after.records[two]?.rank, -536_870_912)
+        XCTAssertEqual(after.records[one]?.payload["name"]?.string.map { Array($0.utf8) }, Array("E\u{301}cole 🌿".utf8))
+        for (key, record) in before.records {
+            XCTAssertEqual(after.records[key]?.payload, record.payload)
+        }
+        let batch = try await replica.prepare()
+        let retry = try await open().prepare()
+        XCTAssertEqual(batch.body, retry.body)
+        XCTAssertEqual(batch.ids.count, 2)
+    }
+
     func testProjectedListOrderHierarchyAndFoldsLeaveStoredRecordsIntact() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
