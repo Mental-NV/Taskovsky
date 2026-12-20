@@ -147,6 +147,8 @@ final class ServiceTests: XCTestCase {
             for layout in PersonalListDraft.Layout.allCases where draft.allows(layout) {
                 draft.name = "Поле 🌿 \(lists.count + 1)"
                 draft.layout = layout
+                draft.emoji = ["👩🏽‍💻", "🏳️‍🌈", "⛷️", "", "👨🏿‍🏫", "🔱", "⚓", "🌍"][lists.count]
+                if lists.isEmpty { draft.name = "" }
                 let id = try await restarted.createList(draft, generation: done.generation)
                 lists[id] = draft
             }
@@ -168,7 +170,10 @@ final class ServiceTests: XCTestCase {
         for (id, draft) in lists {
             let item = try XCTUnwrap(pulled.records[id])
             XCTAssertEqual(item.version, 1)
-            XCTAssertEqual(item.payload["name"], .string(draft.name))
+            XCTAssertEqual(item.payload["name"], .string(draft.name.isEmpty ? draft.emoji : draft.name))
+            XCTAssertEqual(item.payload["emoji"], .string(draft.name.isEmpty ? "" : draft.emoji))
+            XCTAssertEqual(item.payload["emoji"]?.string.map { Array($0.utf8) },
+                           Array((draft.name.isEmpty ? "" : draft.emoji).utf8))
             XCTAssertEqual(item.payload["color"], .string("#35D870"))
             XCTAssertEqual(item.payload["groupId"], .string("A-folder"))
             XCTAssertEqual(item.payload["layout"], .string(draft.layout.rawValue))

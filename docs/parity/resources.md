@@ -64,6 +64,12 @@ The pinned [Windows resources](https://github.com/Mental-NV/TaskovskyNet/tree/b4
 | Catalogs | 5 | Four JSON catalogs for countdowns, emoji, habit names and template defaults, plus EmojiSearch.txt. Preserve ordering, keys, skin-tone sequences, search terms and localized labels. Use only enabled templates. |
 | Taskovsky.ico | 1 | Supply the Taskovsky identity in Mac app icon sizes and a legible menu bar template. Check at small and large Dock sizes. No foreign branding. |
 
+## List icons on Mac
+
+[The generator](../../scripts/generate-list-icons.py) builds the checked-in [picker data](../../Sources/TaskovskySync/ListIcons/catalog.json) from [Emoji 11](https://www.unicode.org/Public/emoji/11.0/emoji-test.txt), [Emoji 12](https://www.unicode.org/Public/emoji/12.0/emoji-test.txt) and English [CLDR annotations](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotations/en.xml) with [derived names](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotationsDerived/en.xml). Keep the [Unicode license](../../Sources/TaskovskySync/ListIcons/LICENSE) with the data in the bundle. Mac supplies the glyphs and category symbols. No Windows artwork, fonts or keyword files ship in the app.
+
+Run `python3 scripts/generate-list-icons.py --unicode DIRECTORY` at the repository root with the filenames and digests in the script. Normal builds work offline. Run `python3 scripts/generate-list-icons.py --compare ../TaskovskyNet` to check the ordered categories and variant sequences against the pinned Git object. The comparison prints all variant differences. See the [icon checkpoint](phase-0.md#account-list-icons) for search coverage and outstanding discrepancies.
+
 ## Appearance and media tests
 
 - Use the v3 runtime light colors. White window and sidebar, `#FAFAFA` rail, planning canvas and weekends, `#F9F9F9` capture, `#F1F1F1` selected task or navigation, `#4772FA` accent, `#A0A0A0` inactive rail, `#191919` primary, `#676767` secondary, `#757575` muted, `#B6302F` overdue, `#E8E8E8` and `#F3F3F3` separators. Preserve alpha for overlays. Never substitute system accent or invert a semantic priority.

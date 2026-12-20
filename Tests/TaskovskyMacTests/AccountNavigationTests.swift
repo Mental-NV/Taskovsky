@@ -92,10 +92,12 @@ final class AccountNavigationTests: XCTestCase {
         let monday = try XCTUnwrap(AccountDay("2026-03-02"))
         nav.showCalendar(monday)
         for i in 1...10 { nav.remember("row \(i)") }
+        nav.rememberIcon("👩🏽‍💻")
         nav.remember(" ROW 5 ")
         nav.remember("  ")
         try nav.persist(original)
         restored = AccountNavigation.restore(view())
+        XCTAssertEqual(restored.listIcons, ["👩🏽‍💻"])
         XCTAssertEqual(restored.history, ["ROW 5", "row 10", "row 9", "row 8", "row 7", "row 6", "row 4", "row 3"])
         XCTAssertTrue(restored.inCalendar)
         XCTAssertNil(restored.selected)

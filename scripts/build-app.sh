@@ -10,6 +10,7 @@ trap 'rm -rf "$app"' EXIT
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 binary_dir="$(swift build --disable-sandbox --manifest-cache local -c release --show-bin-path)"
 cp "$binary_dir/Taskovsky" "$app/Contents/MacOS/Taskovsky"
+cp -R Sources/TaskovskySync/ListIcons "$app/Contents/Resources/"
 cp scripts/Info.plist "$app/Contents/Info.plist"
 swift scripts/make-icon.swift "$app/Contents/Resources/AppIcon.icns"
 python3 scripts/make-sound.py "$app/Contents/Resources/completion.wav"

@@ -76,6 +76,55 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(image["showInSmartLists"], .bool(false))
     }
 
+    func testListIconsValidateVisibleNameAndReopenWithoutResubmitting() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let catalog = PersonalListCatalog(Array(before.records.values))
+        var draft = PersonalListDraft(folder: "A-folder")
+        for invalid in ["x", "🌍🌍", "👩‍", " 🌍", String(repeating: "🌊", count: 40)] {
+            draft.emoji = invalid
+            XCTAssertEqual(catalog.issue(draft), .invalidIcon)
+            do { _ = try await replica.createList(draft, generation: before.generation); XCTFail() }
+            catch PersonalListDraft.Issue.invalidIcon {}
+        }
+        let icon = "👩🏽‍💻"
+        draft.emoji = icon
+        XCTAssertEqual(draft.nameLimit, 64 - icon.utf16.count)
+        draft.name = String(repeating: "a", count: draft.nameLimit)
+        XCTAssertNil(catalog.issue(draft))
+        draft.name += "b"
+        XCTAssertEqual(catalog.issue(draft), .tooLong)
+        draft.emoji = ""
+        draft.name = String(repeating: "a", count: 64)
+        draft.emoji = icon
+        XCTAssertNil(catalog.issue(draft))
+        XCTAssertEqual(draft.name.utf16.count, 64)
+        draft.name = " #Field"
+        XCTAssertNil(catalog.issue(draft))
+        draft.name = " :Field"
+        XCTAssertEqual(catalog.issue(draft), .punctuation)
+        draft.name = "  Observations  "
+        let named = try await replica.createList(draft, generation: before.generation)
+        draft.name = "  "
+        let iconOnly = try await replica.createList(draft, generation: before.generation)
+        let reopened = try await open().snapshot()
+        XCTAssertEqual(reopened.pending, [named, iconOnly])
+        XCTAssertEqual(reopened.records[named]?.payload["emoji"], .string(icon))
+        XCTAssertEqual(reopened.records[named]?.payload["name"], .string("Observations"))
+        XCTAssertEqual(reopened.records[iconOnly]?.payload["emoji"], .string(""))
+        XCTAssertEqual(reopened.records[iconOnly]?.payload["name"], .string(icon))
+        draft.emoji = ""
+        for name in [icon, icon + "Observations"] {
+            draft.name = name
+            do { _ = try await open().createList(draft, generation: before.generation); XCTFail() }
+            catch PersonalListDraft.Issue.duplicate {}
+        }
+        for (key, original) in before.records {
+            XCTAssertEqual(reopened.records[key]?.payload, original.payload)
+        }
+    }
+
     func testListCreateRechecksPendingNamesAndRanksAcrossReopen() async throws {
         let replica = try open()
         try await replica.stage(fixture("v2"), schema: 2)

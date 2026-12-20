@@ -202,6 +202,16 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func pickListIcon(_ glyph: String, in editor: AccountListEditor, remember: Bool) {
+        guard editor === listEditor, let workspace, editor.belongs(to: workspace), operation != .creatingList,
+              glyph.isEmpty || ListIconCatalog.shared?.icon(glyph) != nil else { return }
+        editor.draft.emoji = glyph
+        if remember, !glyph.isEmpty, var next = navigation {
+            next.rememberIcon(glyph)
+            updateNavigation(next)
+        }
+    }
+
     func cancelList(_ editor: AccountListEditor) {
         if listEditor === editor && operation != .creatingList { listEditor = nil }
     }

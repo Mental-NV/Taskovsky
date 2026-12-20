@@ -5,10 +5,16 @@ public struct PersonalListDraft: Equatable, Sendable {
     public enum Kind: String, Sendable, CaseIterable { case task, note, mixed }
     public enum Layout: String, Sendable, CaseIterable { case list, board, timeline }
     public enum Issue: Error, Equatable, Sendable {
-        case empty, tooLong, leadingHash, punctuation, duplicate, missingFolder, invalidLayout, invalidColor
+        case empty, tooLong, leadingHash, punctuation, duplicate, missingFolder, invalidLayout, invalidColor, invalidIcon
     }
 
     public var name = ""
+    // Selecting an icon in EditProjectDialog reduces the remaining input
+    // budget but never truncates text the user has already entered.
+    public private(set) var nameLimit = 64
+    public var emoji = "" {
+        didSet { nameLimit = max(64 - emoji.utf16.count, min(64, name.utf16.count)) }
+    }
     public var color: String?
     public var folder: String?
     public var kind = Kind.task {
@@ -57,11 +63,13 @@ public struct PersonalListCatalog: Sendable {
 
     public func issue(_ draft: PersonalListDraft) -> PersonalListDraft.Issue? {
         let title = draft.trimmed
-        if title.isEmpty { return .empty }
-        if draft.name.utf16.count > 64 { return .tooLong }
-        if title.unicodeScalars.first == "#" || title.unicodeScalars.first == "＃" { return .leadingHash }
+        let visible = draft.emoji + title
+        if visible.isEmpty { return .empty }
+        if !draft.emoji.isEmpty && ListIconCatalog.shared?.icon(draft.emoji) == nil { return .invalidIcon }
+        if draft.name.utf16.count > draft.nameLimit { return .tooLong }
+        if visible.unicodeScalars.first == "#" || visible.unicodeScalars.first == "＃" { return .leadingHash }
         if title.rangeOfCharacter(from: CharacterSet(charactersIn: "\":*?<>|/\\\r\n")) != nil { return .punctuation }
-        if names[draft.folder]?.contains(Data(title.utf8)) == true { return .duplicate }
+        if names[draft.folder]?.contains(Data(visible.utf8)) == true { return .duplicate }
         if let folder = draft.folder, !folders.contains(where: { $0.id == folder }) { return .missingFolder }
         if !draft.allows(draft.layout) { return .invalidLayout }
         if let color = draft.color, color.utf8.count != 7 || color.first != "#" ||
@@ -72,10 +80,12 @@ public struct PersonalListCatalog: Sendable {
     func payload(_ draft: PersonalListDraft) throws -> WireValue {
         if let problem = issue(draft) { throw problem }
         return .object([
-            "name": .string(draft.trimmed), "color": draft.color.map(WireValue.string) ?? .null,
+            "name": .string(draft.trimmed.isEmpty ? draft.emoji : draft.trimmed),
+            "color": draft.color.map(WireValue.string) ?? .null,
             "isInbox": .bool(false), "archived": .bool(false), "sortOrder": .string(String(order)),
             "groupId": draft.folder.map(WireValue.string) ?? .null, "listType": .string(draft.kind.rawValue),
-            "layout": .string(draft.layout.rawValue), "emoji": .string(""),
+            "layout": .string(draft.layout.rawValue),
+            "emoji": .string(draft.trimmed.isEmpty ? "" : draft.emoji),
             "showInSmartLists": .bool(draft.showInSmartLists), "pinned": .bool(false)
         ])
     }

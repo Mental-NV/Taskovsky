@@ -19,7 +19,8 @@ let package = Package(
     targets: [
         .target(name: "TaskovskyDomain"),
         .target(name: "TaskovskyWorkspace", dependencies: ["TaskovskyDomain"]),
-        .target(name: "TaskovskySync", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"]),
+        .target(name: "TaskovskySync", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"],
+                resources: [.copy("ListIcons")]),
         .testTarget(name: "TaskovskySyncTests", dependencies: ["TaskovskySync"], resources: [.copy("Fixtures")])
     ],
     swiftLanguageModes: [.v5]

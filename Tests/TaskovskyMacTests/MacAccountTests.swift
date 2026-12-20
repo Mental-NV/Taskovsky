@@ -346,6 +346,16 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
     }
 
+    func testListIconsBrowseSearchResultsAndEmptyState() async throws {
+        let catalog = try XCTUnwrap(ListIconCatalog.shared)
+        for (name, query) in [("browse", ""), ("anchor", "anchor"), ("none", "zzzzyzx")] {
+            let panel = AccountListIconPicker(catalog: catalog, recent: ["👩🏽‍💻", "🏳️‍🌈"], selected: "👩🏽‍💻",
+                                              apply: { _, _ in XCTFail("Displaying icons must leave the draft alone") },
+                                              query: query)
+            try await render(panel, name: "list-icons-" + name, widths: [310])
+        }
+    }
+
     func testListCreationCancelCollisionAndRestoredSelection() async throws {
         let (root, model, session) = try await populatedAccount()
         let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
@@ -363,7 +373,15 @@ final class MacAccountTests: XCTestCase {
         try await render(AccountListSheet(model: model, editor: cancelled, width: 774, height: 460),
                          name: "new-list", widths: [774])
         cancelled.draft.name = "Discard this"
+        model.pickListIcon("👩🏽‍💻", in: cancelled, remember: true)
+        model.pickListIcon("⚓", in: cancelled, remember: false)
+        XCTAssertEqual(cancelled.draft.emoji, "⚓")
+        model.pickListIcon("", in: cancelled, remember: true)
+        XCTAssertEqual(cancelled.draft.emoji, "")
+        XCTAssertEqual(model.navigation?.listIcons, ["👩🏽‍💻"])
         model.cancelList(cancelled)
+        model.pickListIcon("🌍", in: cancelled, remember: true)
+        XCTAssertEqual(model.navigation?.listIcons, ["👩🏽‍💻"])
         model.createList(cancelled)
         XCTAssertNil(model.listEditor)
         XCTAssertEqual(model.workspace?.state.pending.count, 0)
@@ -392,6 +410,12 @@ final class MacAccountTests: XCTestCase {
                                              height: width == 364 ? 335 : 460),
                              name: "new-list-collision", widths: [width])
         }
+        model.pickListIcon("not an icon", in: editor, remember: true)
+        XCTAssertEqual(editor.draft.emoji, "")
+        model.pickListIcon("🏳️‍🌈", in: editor, remember: true)
+        XCTAssertNil(model.lists?.catalog.issue(editor.draft))
+        model.pickListIcon("👩🏽‍💻", in: editor, remember: true)
+        XCTAssertEqual(model.navigation?.listIcons, ["👩🏽‍💻", "🏳️‍🌈"])
         let name = "Карта 🌿"
         editor.draft.name = "  " + name
         model.sync()
@@ -421,6 +445,8 @@ final class MacAccountTests: XCTestCase {
         let reopened = MacAccount(client: AccountClient(root: root))
         reopened.restore()
         try await waitForIdle(reopened)
+        XCTAssertEqual(list.emoji, "👩🏽‍💻")
+        XCTAssertEqual(reopened.navigation?.listIcons, ["👩🏽‍💻", "🏳️‍🌈"])
         XCTAssertEqual(reopened.navigation?.project, list.id)
         XCTAssertEqual(reopened.lists?.entries.first { $0.id == list.id }, list)
         XCTAssertEqual(reopened.lists?.entries.filter { $0.name == name }.count, 1)
@@ -705,6 +731,7 @@ final class MacAccountTests: XCTestCase {
         defer { window.close() }
         for width in widths {
             let height = (panel as? AccountListSheet).map { Int($0.height) }
+                ?? (panel as? AccountListIconPicker).map { $0.query.isEmpty ? 363 : 323 }
                 ?? (panel as? AccountPickerView).map { Int($0.contentHeight) }
                 ?? [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
             let size = CGSize(width: width, height: height)

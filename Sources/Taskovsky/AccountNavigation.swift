@@ -24,6 +24,14 @@ struct AccountNavigation: Equatable, Codable {
     private var calendarDate: String?
     private(set) var searchQuery: String?
     private(set) var searchSelection: String?
+    private var recentEmoji: [String]?
+    var listIcons: [String] { recentEmoji ?? [] }
+
+    mutating func rememberIcon(_ glyph: String) {
+        guard let catalog = ListIconCatalog.shared, catalog.icon(glyph) != nil else { return }
+        recentEmoji = catalog.recent([glyph] + listIcons).map(\.glyph)
+    }
+
     private var recentWords: [String]?
     var history: [String] { recentWords ?? [] }
 

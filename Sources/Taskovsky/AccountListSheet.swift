@@ -43,7 +43,8 @@ extension PersonalListDraft.Issue {
     var message: String {
         switch self {
         case .empty: "The list name can’t be empty."
-        case .tooLong: "Shorten the name to fit the 64-character limit."
+        case .tooLong: "Shorten the name to fit the remaining space."
+        case .invalidIcon: "Choose an icon from the list."
         case .leadingHash: "The list name can’t begin with #."
         case .punctuation: "Remove line breaks and any of these characters  \\ / \" : * ? > < |"
         case .duplicate: "This list name already exists."
@@ -59,8 +60,9 @@ struct AccountListSheet: View {
     @Bindable var editor: AccountListEditor
     let width: Double
     let height: Double
-    private enum Field: Hashable { case name, color, view, folder, kind, smart, cancel, add }
+    private enum Field: Hashable { case icon, name, color, view, folder, kind, smart, cancel, add }
     @FocusState private var focus: Field?
+    @State private var showingIcons = false
 
     private var issue: PersonalListDraft.Issue? { model.lists?.catalog.issue(editor.draft) }
     private var blocked: Bool { model.workspace?.state.paused != false }
@@ -77,10 +79,13 @@ struct AccountListSheet: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Add List").font(.title2.weight(.semibold)).padding(.bottom, 16)
-                TextField("Name", text: $editor.draft.name)
-                    .focused($focus, equals: .name).textFieldStyle(.roundedBorder).controlSize(.large)
-                    .accessibilityLabel("List name").accessibilityIdentifier("ListName")
-                    .onSubmit { model.createList(editor) }
+                HStack(spacing: 6) {
+                    iconButton
+                    TextField("Name", text: $editor.draft.name)
+                        .focused($focus, equals: .name).textFieldStyle(.roundedBorder).controlSize(.large)
+                        .accessibilityLabel("List name").accessibilityIdentifier("ListName")
+                        .onSubmit { if !showingIcons { model.createList(editor) } }
+                }
                 if let message {
                     Text(message).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 5).accessibilityIdentifier("ListError")
@@ -100,14 +105,14 @@ struct AccountListSheet: View {
                 HStack(spacing: 12) {
                     if model.operation == .creatingList { ProgressView().controlSize(.small) }
                     Spacer()
-                    Button("Cancel") { model.cancelList(editor) }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { model.cancelList(editor) }.keyboardShortcut(showingIcons ? nil : .cancelAction)
                         .focusable(true, interactions: .edit).focused($focus, equals: .cancel)
                         .onKeyPress(keys: [.space, .return]) { _ in
                             model.cancelList(editor)
                             return .handled
                         }
                     Button("Add") { model.createList(editor) }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(showingIcons ? nil : .defaultAction)
                         .focusable(true, interactions: .edit).focused($focus, equals: .add)
                         .onKeyPress(.space) { model.createList(editor); return .handled }
                         .disabled(issue != nil || blocked || model.operation != nil)
@@ -117,15 +122,64 @@ struct AccountListSheet: View {
             .frame(width: preview ? 406 : width)
             .disabled(model.operation == .creatingList)
             if preview {
-                ListEditorPreview(name: editor.draft.name, symbol: "list.bullet", tint: tint,
+                ListEditorPreview(name: editor.draft.name,
+                                  symbol: editor.draft.emoji.isEmpty ? "list.bullet" : editor.draft.emoji, tint: tint,
                                   mode: TaskListViewMode(rawValue: editor.draft.layout.rawValue) ?? .list,
                                   kind: editor.draft.kind == .note ? .note : .task, fillHeight: true)
             }
         }
         .frame(width: width, height: height)
+        .disabled(showingIcons)
+        .accessibilityHidden(showingIcons)
+        .overlay(alignment: .topLeading) { if showingIcons { iconPanel } }
         .onAppear { focus = .name }
-        .onExitCommand { model.cancelList(editor) }
-        .interactiveDismissDisabled(model.operation == .creatingList)
+        .onChange(of: showingIcons) { _, open in
+            if !open { focus = .name }
+        }
+        .onExitCommand {
+            if showingIcons { showingIcons = false }
+            else { model.cancelList(editor) }
+        }
+        .interactiveDismissDisabled(showingIcons || model.operation == .creatingList)
+    }
+
+    private var iconButton: some View {
+        let glyph = editor.draft.emoji
+        return Button { showingIcons.toggle() } label: {
+            ListSymbol(symbol: glyph.isEmpty ? "face.smiling" : glyph, size: 19)
+                .foregroundStyle(glyph.isEmpty ? Color.secondary : Color.primary)
+                .frame(width: 32, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("List icon").accessibilityValue(glyph).help("List icon")
+        .accessibilityIdentifier("PickEmoji")
+        .focusable(true, interactions: .edit).focused($focus, equals: .icon)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            showingIcons = true
+            return .handled
+        }
+    }
+
+    private var iconPanel: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear.contentShape(Rectangle()).onTapGesture { showingIcons = false }
+            Group {
+                if let catalog = ListIconCatalog.shared {
+                    AccountListIconPicker(catalog: catalog, recent: model.navigation?.listIcons ?? [],
+                                          selected: editor.draft.emoji, apply: { value, close in
+                        if let value { model.pickListIcon(value, in: editor, remember: close) }
+                        if close { showingIcons = false }
+                    }, maxHeight: min(363, height - 16))
+                } else {
+                    Text("List icons are unavailable.").padding()
+                }
+            }
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
+            .shadow(color: .black.opacity(0.18), radius: 9, y: 3)
+            .padding(.top, max(8, min(94, height - 371)))
+            .padding(.leading, width < 390 ? 16 : 24)
+        }
     }
 
     private var choices: some View {
