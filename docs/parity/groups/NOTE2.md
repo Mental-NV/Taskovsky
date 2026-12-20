@@ -1,0 +1,89 @@
+# NOTE2 · Writing and links
+
+P1 · Phase 4 · Fixture Inbox and task editors · [Tracker](../tracker.md#note2) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/NOTE2.md)
+
+Treat stored Markdown as authoritative. Map displayed selections to UTF-16 source ranges and keep unsupported syntax verbatim. Test content equality on Windows after every Apple edit.
+
+**Windows and Core** · [MarkdownEditor.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs) · [MarkdownEditor.FormatMenu.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.FormatMenu.cs) · [MarkdownEditor.Links.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.Links.cs) · [MarkdownEditor.WritingActions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.WritingActions.cs) · [TaskDetail.Writing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Writing.cs) · [TaskDetail.Windows.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Windows.cs)
+
+**Apple starting points** · [RichBodyEditor.swift](../../../Sources/Taskovsky/RichBodyEditor.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [RichTextRender.swift](../../../Sources/TaskovskyCore/RichTextRender.swift) · [RichBodyEdit.swift](../../../Sources/TaskovskyDomain/RichBodyEdit.swift)
+
+## Acceptance on Mac
+
+Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+
+<a id="note2-01"></a>
+
+### NOTE2-01 · Apply bold to selected text and insert a slash-command heading
+
+Bold a range, undo and redo, then use slash heading insertion. Verify surrounding delimiters, caret and the literal saved source.
+
+<details><summary>4 Windows case keys</summary>
+
+`task-format` · `task-format-100` · `task-format-compact-selection-100` · `task-format-compact-selection-125`
+
+</details>
+
+<a id="note2-02"></a>
+
+### NOTE2-02 · Edit lists, checkboxes and pasted text in the writing area
+
+Paste multi-scalar Unicode, indent numbered and bullet lines and toggle two checkboxes by pointer and keyboard. Undo and reload. Task checklist progress does not change.
+
+Windows · `writing-checklist-selection` · `writing-checklist-selection-100`
+
+<a id="note2-03"></a>
+
+### NOTE2-03 · Insert and follow a task link
+
+Insert a copied task address and use the double-bracket picker, cancel and choose. Edit display text, copy, follow and remove. Check current origin and account before resolving.
+
+<details><summary>4 Windows case keys</summary>
+
+`writing-task-link-selection` · `writing-task-link-selection-100` · `writing-task-link-selection-compact-125` · `writing-task-link-selection-compact-100`
+
+</details>
+
+<a id="note2-04"></a>
+
+### NOTE2-04 · Use emoji and spelling actions from the editor
+
+Insert a composed emoji beside styled text. Use a spelling suggestion on a fixture word and Undo. Preserve the emoji and selection boundary.
+
+Windows · `writing-spelling-menu` · `writing-spelling-menu-100`
+
+<a id="note2-05"></a>
+
+### NOTE2-05 · Edit in immersive and separate detail views
+
+Switch immersive, compact and detached detail while editing. Retain selection, caret, scroll and unsaved draft. Closing a second view does not replace a newer edit.
+
+<details><summary>4 Windows case keys</summary>
+
+`note-immersive-active-caret` · `note-immersive-active-caret-100` · `note-long-immersive-bottom-100` · `note-long-immersive-bottom-125`
+
+</details>
+
+<a id="note2-06"></a>
+
+### NOTE2-06 · Toggle inline styles on a selected range
+
+Toggle bold, italic, underline, strike and highlight on the same selection. Compare exact delimiters, Undo, Redo, removal and next typed character.
+
+Windows · `writing-highlight-range` · `writing-highlight-range-100`
+
+<a id="note2-07"></a>
+
+### NOTE2-07 · Insert a quote, code block and horizontal line
+
+Insert quote, fenced code and horizontal rule. Type where allowed, Undo and reopen. Check block separators and cursor after each insertion.
+
+Windows · `writing-code-block` · `writing-code-block-100` · `writing-code-block-compact`
+
+<a id="note2-08"></a>
+
+### NOTE2-08 · Insert and edit a URL with display text
+
+Save a labeled URL, cancel one edit, then change the destination and remove the link. Inspect literal source and focus after each step.
+
+Windows · `writing-web-link-editor` · `writing-web-link-editor-100`

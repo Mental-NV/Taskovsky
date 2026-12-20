@@ -1,0 +1,37 @@
+# TEAM2 · Team work
+
+P2 · Phase 7 · Fixture Sharing · [Tracker](../tracker.md#team2) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/TEAM2.md)
+
+Route shared edits through scoped commands. Show authorized tasks in existing navigation, capture, search, filters and reports. Keep actor, role, assignment and notification state separate.
+
+**Windows and Core** · [SharedTaskWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Sharing/SharedTaskWindow.xaml.cs) · [InviteMembersWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Sharing/InviteMembersWindow.xaml.cs) · [Shell.Sharing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sharing.cs) · [GlobalCaptureWindow.Tools.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/GlobalCaptureWindow.Tools.cs) · [Replica.SharedReview.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.SharedReview.cs) · [TaskovskyProfile.Sharing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.Sharing.cs)
+
+**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift)
+
+## Acceptance on Mac
+
+Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+
+<a id="team2-01"></a>
+
+### TEAM2-01 · Assign a member from a shared task or Quick Add
+
+Assign an eligible member via detail, inline and global capture. Reject viewer or removed assignments. Replay offline capture with a file and recurrence. Verify assignee and current task ID through advancement.
+
+Windows · `shared-inline-member-picker` · `shared-inline-member-picker-100`
+
+<a id="team2-02"></a>
+
+### TEAM2-02 · Open a shared task from a notification and enforce revoked access
+
+Open a notification, follow its task and download the allowed file. Mark read and compare badge. Revoke membership, refresh and retry deep links and file access, including cached views.
+
+**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+
+<a id="team2-03"></a>
+
+### TEAM2-03 · Select invitees in the native team dialog
+
+Select invitees from recent and grouped choices by keyboard and pointer. Cancel and reopen. Compare checked state, deduplication and the submitted recipients with the resulting invitations.
+
+**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.

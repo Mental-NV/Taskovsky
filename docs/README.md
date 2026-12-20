@@ -22,3 +22,7 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 **iPhone.** [PhoneWorkspaceModel](../Sources/TaskovskyMobile/PhoneWorkspaceModel.swift) opens `Application Support/TaskovskyMobile/Local/` inside the app container. A new normal workspace starts empty. [WorkspaceFileRepository](../Sources/TaskovskyWorkspace/WorkspaceFileRepository.swift) checks the workspace and settings revision before committing edits. Incompatible data can block writes. Recoverable field edits and captures live separately from committed records.
 
 **Descriptions.** The plain body carries the text. [RichBody](../Sources/TaskovskyDomain/RichText.swift) pairs matching text with formatting ranges. [Edits](../Sources/TaskovskyDomain/RichBodyEdit.swift) use UTF-16 offsets in the result of the preceding operation. Preserve both representations together. An editor that cannot represent the saved content must leave it intact.
+
+## Change specifications
+
+[TaskovskyNet parity for Mac and iPhone](parity/README.md) describes the target behavior and links to the implementation tracker. The baseline above describes the current apps.

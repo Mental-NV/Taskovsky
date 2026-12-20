@@ -1,0 +1,51 @@
+# Shared Swift architecture
+
+[Plan](README.md) · [Protocol](sync-protocol.md) · [Domain mapping](data.md) · [iPhone](iphone.md)
+
+## Starting point and design choices
+
+The Apple targets currently read and write JSON. A file revision protects an edit to one local workspace. It cannot acknowledge a server write or identify the owning account. Implement the following boundaries once for both clients. Names of new types are suggestions.
+
+| Existing code | Keep | Required change for signed-in profiles |
+| --- | --- | --- |
+| [Package.swift](../../Package.swift) and [mobile project](../../TaskovskyMobile.xcodeproj/project.pbxproj) | Native SwiftUI with AppKit or UIKit and current deployment floors | Add a Swift package library `TaskovskySync` used by Core and the iPhone target, with its own cross-platform tests. Build both after changes to shared public APIs. |
+| [Domain](../../Sources/TaskovskyDomain/Models.swift) | Pure selectors, formatting, validation and civil date helpers where equivalent | Replace UUID assumptions at the account boundary, separate task and occurrence identities, model tagged schedules, missing fields, string ranks, per-entity versions and list scope. No UI or networking dependencies. |
+| [Workspace](../../Sources/TaskovskyWorkspace/WorkspaceFileRepository.swift) | Existing local mode, draft and recovery behavior, read-only guards | Introduce a common read snapshot, command and observation interface. Keep JSON and its patch writers exclusively behind the legacy adapter. The account adapter reads the projection and commits via the shared replica. |
+| [Mac store](../../Sources/TaskovskyCore/TaskStore.swift) | Main-actor view state, selection, window routing, menus and AppKit bridges | Stop property observers, starter data, save-on-close and migration paths from writing a second account copy. Route all mutations including Undo through the command interface. |
+| [Phone model](../../Sources/TaskovskyMobile/PhoneWorkspaceModel.swift) | Existing sheets, explicit saves, field and capture recovery, localized errors | Replace direct repository calls with the same interface, segment drafts by profile and revision, and subscribe only while this session is active. |
+| [Clipboard](../../Sources/TaskovskyClipboard) and [rich text](../../Sources/TaskovskyDomain/RichText.swift) | Platform paste and range conversion | Retain raw Markdown and edit spans on account records. Never serialize Apple formatting objects to the service. |
+| [Mac delivery](../../Sources/TaskovskyCore/MacReminderCoordinator.swift) and [phone planning](../../Sources/TaskovskyWorkspace/PhoneReminderCoordinator.swift) | Planning logic and test doubles | Wire Mac notification delivery, local identity and receipts. Preserve existing phone reminder editing without adding mobile delivery screens or claiming a delivery integration. |
+
+**Implementation choice.** Use an actor per open profile with a serialized SQLite writer, immutable read snapshots and platform-specific adapters for credentials, notifications, network, clock, display and local files. Make sync depend on shared models and workspace interfaces. Keep Domain independent, and keep AppKit out of the iOS link graph. Avoid circular package dependencies.
+
+## Persistent boundary
+
+An installation keeps a stable random device UUID per canonical server origin. A profile is keyed by origin and server account UUID. Store under each app’s Application Support container in `Profiles/<SHA256 of UTF-8 origin>/<accountId>/`. Check stored origin, account, device and local schema on every open. Never key by email. Use device-only Keychain entries for the refresh credential and proxy secret, memory for bearer access, and a local active marker written after successful bootstrap. Keep UI preferences and searches isolated too.
+
+| Record | Required identity and contents |
+| --- | --- |
+| Profile | Origin, account, device, inboxId, contract version, local migration version, generation, applied sequence and matching opaque cursor, capabilities and pause reason. |
+| Confirmed and projection | Scope, kind, opaque ID, exact payload or tombstone, version. Index owner, parent, list, column, status and dates. Apply pending overlays in ordinal order for reads. Projections must be rebuildable. |
+| Outbox and dependencies | UUID, ordinal, scope, observed base or predecessor, generation, operation, desired after-image, dependency IDs, immutable frozen message, receipt sequence and version. Preserve command payload separately from its predicted effect. |
+| Staging | Stage identity, header, expected page token, rows unique by kind and ID. Never read through this table from a view. |
+| Drafts | Profile, scoped record, field or capture ID, original base, edit ranges, raw intended value, missing dependencies, original request and reason. Separate autosaved editor drafts from parked conflicts. |
+| Shared lists | Membership, role, invitation state, overview, per-list objects, capabilities, assignment, unread and queued request UUID, bytes and outcome. A matching personal task ID never aliases this namespace. |
+| Activity and files | Personal activity page position distinct from sync cursor, pending markers, parent scope, digest, immutable bytes, staged or ready state and failure detail. Verify content before materializing a file. |
+| Local only | Window, device display and shortcuts, search terms, focus/caret, delivery receipts, per-device notifications and privacy. Do not share cache paths, credentials or geometry. |
+
+Enable foreign keys on each connection, WAL and FULL synchronous writes on the outbox database, bounded busy time and transactional migrations. Back up the closed consistent database using the SQLite backup API before upgrade. On failure retain the original and drafts. A newer store is read-only. Never fall back to starting an empty writable profile after a decode or migration error.
+
+## One action, one local commit
+
+1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.
+2. Compute a complete change using the current effective record and field-level edit. Never reconstruct from only the visible controls. Persist effects, intents and any selected bytes in one transaction. A multi-record local action may require several server writes. Report per-item failure where no atomic server command exists.
+3. Publish an immutable revision on the main actor **after commit**. Keep focus, scroll and caret by stable key. A disk failure rolls back both view and intent and keeps text recoverable. A canceled popup, preview, hover or drag has no durable domain effect.
+4. Wake the worker. Never wait for HTTP to finish to accept an offline-capable action. Allow coalescing only for unfrozen edits that retain the original base and all dependencies. Undo before freeze may cancel a purely local chain. After freeze, enqueue a valid compensating change against its accepted version. Do not undo over someone else’s edit or resurrect a tombstone.
+5. Rebuild affected search, counts, board, time projections, secondary windows and alarms from the same committed revision. Close editors for revoked scopes, withhold inaccessible content and quarantine unsendable local work under the original identity.
+6. Invalidate the session counter before teardown. Cancel network tasks and delayed callbacks, drain a rotation that must reach Keychain, remove notifications, clear transient state, close windows and invalidate drag payloads. A late response, old URL title or widget click cannot cross profiles.
+
+Audit **every** mutation path including new-item defaults, link recognition, staged rich text, keyboard and context commands, metadata, drag, batch, window close, reminder action and template expansion. Test with an injected write failure before commit, after commit before publish, after freeze before send and after the server commit before local apply.
+
+## Local data protection
+
+Open fresh signed-in profiles without seeding a local workspace. Preserve existing `workspace.json`, `settings.json`, unknown fields and recovery files byte-for-byte during account setup. Existing local work can still open under its own adapter. Failed sign-in, canceled setup, explicit sign-out or switching servers cannot select a different account’s last document. Keep isolated launch and QA fixtures on isolated paths. Test a nonempty legacy workspace, incompatible file, unsupported rich spans and interrupted upgrade alongside a new signed-in profile. Confirm no legacy row, date, draft or preference appeared in server requests.

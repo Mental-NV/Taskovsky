@@ -1,0 +1,49 @@
+# MATRIX2 · Matrix customization and drag
+
+P1 · Phase 3 · Fixture Planning layouts · [Tracker](../tracker.md#matrix2) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/MATRIX2.md)
+
+Add a quadrant editor, header drag and branch drop proposals. Compute all field and rank effects against the live scope before committing. Retain order per level and grouping under matrixPresentation.
+
+**Windows and Core** · [QuadrantEditor.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/QuadrantEditor.xaml) · [MatrixPresentation.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixPresentation.cs) · [MatrixSection.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixSection.cs) · [MatrixActions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixActions.cs) · [MatrixScope.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/MatrixScope.cs)
+
+**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskBatchEdit.swift](../../../Sources/TaskovskyDomain/TaskBatchEdit.swift)
+
+## Acceptance on Mac
+
+Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+
+<a id="matrix2-01"></a>
+
+### MATRIX2-01 · Save a quadrant name and emoji and preserve them on Cancel
+
+Clear the name to disable Save. Edit emoji, Today, scope and reset, then Escape. Reopen to original values. Save a second edit and compare stable level and filter.
+
+<details><summary>4 Windows case keys</summary>
+
+`planning-quadrant-editor` · `ru-planning-quadrant-editor` · `planning-quadrant-editor-100` · `ru-planning-quadrant-editor-100`
+
+</details>
+
+<a id="matrix2-02"></a>
+
+### MATRIX2-02 · Move a folded branch into a custom quadrant
+
+Target a quadrant with folder, tag, type and date conditions. Move a folded branch, inspect implied updates to eligible descendants, hidden-list behavior, rank and membership after tag merge.
+
+Windows · `matrix-custom-list-condition` · `matrix-custom-list-condition-100`
+
+<a id="matrix2-03"></a>
+
+### MATRIX2-03 · Collapse a group and swap two quadrant headers
+
+Collapse No Date, drag one header over another and reopen. Verify section visibility and quadrant position without changing task data or exchanging stored scopes.
+
+Windows · `matrix-swapped-collapsed` · `matrix-swapped-collapsed-100`
+
+<a id="matrix2-04"></a>
+
+### MATRIX2-04 · Reject an unsatisfiable or cancelled multi-task drop
+
+Drag a mixed selection to an unsatisfiable rule, then Escape a valid target. Compare prohibited and valid indicators. Neither attempt changes fields, selection IDs or rank.
+
+Windows · `matrix-incompatible-drag-held` · `matrix-incompatible-drag-held-100`
