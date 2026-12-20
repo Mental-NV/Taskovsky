@@ -327,9 +327,25 @@ struct AccountTaskList: View {
                     Image(systemName: row.isNote ? "doc.text" : "circle")
                         .frame(width: 32)
                         .foregroundStyle(row.isNote ? Color.secondary : (item.priority ?? .none).flagColor)
-                    Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
+                        if navigation.showsDetails {
+                            let preview = row.preview
+                            if !preview.isEmpty || !row.tagSummary.isEmpty {
+                                HStack(spacing: 5) {
+                                    if !preview.isEmpty { Text(preview).lineLimit(1) }
+                                    if !row.tagSummary.isEmpty {
+                                        Text(row.tagSummary).lineLimit(1).padding(.horizontal, 5)
+                                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                                            .help(row.tagSummary).accessibilityIdentifier("task-tags-" + row.id)
+                                    }
+                                }
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     Spacer(minLength: 4)
-                    if let schedule = item.schedule(clock: AccountClock(zone: zone)) {
+                    if navigation.showsDetails, let schedule = item.schedule(clock: AccountClock(zone: zone)) {
                         let today = AccountClock(zone: zone).local(Date()).day
                         let ru = locale.language.languageCode?.identifier == "ru"
                         Text(schedule.listCaption(today: today, russian: ru))
@@ -345,6 +361,13 @@ struct AccountTaskList: View {
                 .font(.system(size: 14)).frame(height: 40).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier("task-" + row.id)
+            .contextMenu {
+                if let address = workspace.taskAddress(item) {
+                    Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
+                        Self.copyLink(address, to: .general)
+                    }
+                }
+            }
             .accessibilityAddTraits(selected ? .isSelected : [])
             .focusable(true, interactions: .edit).focused($focused, equals: item.key)
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],
@@ -356,6 +379,11 @@ struct AccountTaskList: View {
         .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    static func copyLink(_ address: String, to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.setString(address, forType: .string)
     }
 
     private func navigate(_ key: KeyEquivalent, row: PersonalLists.Row) -> KeyPress.Result {

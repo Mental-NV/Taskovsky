@@ -8,7 +8,9 @@ public enum CapturePriority: Int64, CaseIterable, Sendable {
 /// UTF-16 so selections and replacements agree with the platform editors.
 public struct CaptureDraft: Equatable, Sendable {
     public enum Choice: Hashable, Sendable {
-        case dateCommand, priorityCommand
+        case dateCommand, priorityCommand, listCommand, tagsCommand
+        case reference(CaptureReference)
+        case createTag(String)
         case date(CaptureDayChoice, AccountDay)
         case priority(CapturePriority)
 
@@ -21,6 +23,10 @@ public struct CaptureDraft: Equatable, Sendable {
 
         fileprivate func label(russian: Bool) -> String {
             switch self {
+            case .reference(let value): value.name
+            case .createTag(let name): russian ? "Создать тег «" + name + "»" : "Create tag “" + name + "”"
+            case .listCommand: russian ? "Список" : "List"
+            case .tagsCommand: russian ? "Метки" : "Tags"
             case .dateCommand: russian ? "Дата" : "Date"
             case .date(let choice, let day): choice.label(day, russian: russian)
             case .priorityCommand: russian ? "Приоритет" : "Priority"
@@ -44,6 +50,10 @@ public struct CaptureDraft: Equatable, Sendable {
         let choice: Choice
         var range: NSRange
 
+        var reference: CaptureReference? {
+            if case .reference(let value) = choice { return value }
+            return nil
+        }
         var priority: CapturePriority? {
             if case .priority(let value) = choice { return value }
             return nil
@@ -59,6 +69,8 @@ public struct CaptureDraft: Equatable, Sendable {
     private var pickedDay: AccountDay?
     private var retainedDay: AccountDay?
     private var dateToken: Token? { tokens.first { $0.day != nil } }
+    public var references: [CaptureReference] { tokens.compactMap { $0.reference } }
+    public var referenceRanges: [NSRange] { tokens.compactMap { $0.reference == nil ? nil : $0.range } }
     public var priority: CapturePriority? { tokens.compactMap { $0.priority }.first }
     public var priorityRange: NSRange? { tokens.first { $0.priority != nil }?.range }
     public var dateRange: NSRange? { dateToken?.range }
@@ -140,17 +152,27 @@ public struct CaptureDraft: Equatable, Sendable {
     }
 
     public func menu(selection: NSRange, schema: Int64, russian: Bool,
-                     today: AccountDay = CaptureMoment().today) -> Menu? {
+                     today: AccountDay = CaptureMoment().today, workspace: AccountWorkspace? = nil) -> Menu? {
         let end = selection.location
         let source = text as NSString
         guard selection.length == 0, end > 0, end <= source.length else { return nil }
         for start in stride(from: end - 1, through: 0, by: -1) {
             let marker = source.character(at: start)
             let commands: [Choice]
+            let tags = marker == 35 || marker == 0xff03
             switch marker {
             case 47, 0x3001: // / or 、
                 guard schema == 3 else { return nil }
-                commands = [.dateCommand, .priorityCommand]
+                var options: [Choice] = [.dateCommand]
+                if !references.contains(where: { $0.isNoteList }) { options.append(.priorityCommand) }
+                if workspace != nil { options += [.listCommand, .tagsCommand] }
+                commands = options
+            case 94, 126, 35, 0xff03: // ^ or ~, # or ＃
+                guard boundary(start - 1) else { continue }
+                guard let workspace, !tags || schema >= 2 else { return nil }
+                let targets = workspace.captureReferences(kind: tags ? "tag" : "project", russian: russian)
+                let selected = Set(references.map { $0.key })
+                commands = targets.filter { !$0.isTag || !selected.contains($0.key) }.map(Choice.reference)
             case 42: // *
                 let last = AccountDay(ordinal: AccountDay.last)
                 commands = [.date(.today, today), .date(.tomorrow, today.adding(days: 1) ?? last),
@@ -163,8 +185,13 @@ public struct CaptureDraft: Equatable, Sendable {
             if tokens.contains(where: { NSLocationInRange(start, $0.range) }) { return nil }
             let query = source.substring(with: NSRange(location: start + 1, length: end - start - 1))
             let locale = Locale(identifier: russian ? "ru_RU" : "en_US")
-            let choices = commands.filter {
+            var choices = commands.filter {
                 query.isEmpty || $0.caption(russian: russian).range(of: query, options: .caseInsensitive, locale: locale) != nil
+            }
+            if tags, schema == 3, workspace?.state.paused == false, CaptureReference.validNewTag(query),
+               !choices.contains(where: { $0.caption(russian: russian).caseInsensitiveCompare(query) == .orderedSame }),
+               !references.contains(where: { $0.isTag && $0.name.caseInsensitiveCompare(query) == .orderedSame }) {
+                choices.append(.createTag(query))
             }
             guard let first = choices.first else { return nil }
             let exact = choices.count == 1 && first.caption(russian: russian).caseInsensitiveCompare(query) == .orderedSame
@@ -174,32 +201,47 @@ public struct CaptureDraft: Equatable, Sendable {
         return nil
     }
 
-    public func accept(_ choice: Choice, from menu: Menu) -> (draft: Self, caret: Int)? {
+    public func accept(_ choice: Choice, from menu: Menu, created: CaptureReference? = nil) -> (draft: Self, caret: Int)? {
         guard menu.choices.contains(choice), menu.source == self,
               menu.source.text.utf8.elementsEqual(text.utf8) else { return nil }
         var range = menu.query
         let source = text as NSString
+        let resolved: Choice
+        let previous: Token?
         switch choice {
-        case .priorityCommand, .dateCommand:
-            let value = source.replacingCharacters(in: range, with: choice == .dateCommand ? "*" : "!")
+        case .priorityCommand, .dateCommand, .listCommand, .tagsCommand:
+            let command = choice == .dateCommand ? "*" : choice == .priorityCommand ? "!" : choice == .listCommand ? "~" : "#"
+            let value = source.replacingCharacters(in: range, with: command)
             return (changingText(to: value, replacing: range), range.location + 1)
-        case .date, .priority:
-            let marker = source.substring(with: NSRange(location: range.location, length: 1))
-            let label = marker + choice.label(russian: menu.russian)
-            var draft = self
-            let token = Token(choice: choice, range: range)
-            if let previous = tokens.first(where: { ($0.day != nil) == (token.day != nil) }) {
-                let old = removal(previous)
-                draft = removing(old)
-                if old.location < range.location { range.location -= old.length }
-            }
-            let value = (draft.text as NSString).replacingCharacters(in: range, with: label + " ")
-            draft = draft.changingText(to: value, replacing: range)
-            if token.day != nil { draft.retainedDay = nil }
-            let span = NSRange(location: range.location, length: label.utf16.count)
-            draft.tokens.append(Token(choice: choice, range: span))
-            draft.tokens.sort { $0.range.location < $1.range.location }
-            return (draft, NSMaxRange(span) + 1)
+        case .createTag(let name):
+            guard let created, created.isTag, created.name.caseInsensitiveCompare(name) == .orderedSame,
+                  !references.contains(where: { $0.key == created.key }) else { return nil }
+            resolved = .reference(created)
+            previous = nil
+        case .reference(let target):
+            resolved = choice
+            previous = target.isTag ? nil : tokens.first { $0.reference?.isTag == false }
+        case .priority:
+            resolved = choice
+            previous = tokens.first { $0.priority != nil }
+        case .date:
+            resolved = choice
+            previous = dateToken
         }
+        let marker = source.substring(with: NSRange(location: range.location, length: 1))
+        let label = marker + resolved.label(russian: menu.russian)
+        var draft = self
+        if let previous {
+            let old = removal(previous)
+            draft = removing(old)
+            if old.location < range.location { range.location -= old.length }
+        }
+        let value = (draft.text as NSString).replacingCharacters(in: range, with: label + " ")
+        draft = draft.changingText(to: value, replacing: range)
+        if case .date = resolved { draft.retainedDay = nil }
+        let span = NSRange(location: range.location, length: label.utf16.count)
+        draft.tokens.append(Token(choice: resolved, range: span))
+        draft.tokens.sort { $0.range.location < $1.range.location }
+        return (draft, NSMaxRange(span) + 1)
     }
 }

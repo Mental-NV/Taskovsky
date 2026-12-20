@@ -587,6 +587,16 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
+    func toggleListDetails() {
+        guard canChangeLists, var next = navigation else { return }
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.toggleListDetails() } }
+            return
+        }
+        next.toggleDetails()
+        updateNavigation(next)
+    }
+
     func toggleBranch(_ key: RecordKey) {
         if titleDraft != nil {
             saveTitle { [weak self] saved in if saved { self?.toggleBranch(key) } }
@@ -660,12 +670,32 @@ final class MacAccount: ObservableObject {
         if operation == .authenticating || operation == .checking { job?.cancel() }
     }
 
+    private(set) var creatingTag = false
+
+    func createCaptureTag(_ name: String) async -> CaptureReference? {
+        guard let workspace, !creatingTag, !adding, operation == nil, !workspace.state.paused else { return nil }
+        creatingTag = true
+        defer { creatingTag = false }
+        revision += 1
+        do {
+            let result = try await client.createCaptureTag(session: workspace.session, generation: workspace.state.generation,
+                                                           name: name)
+            guard self.workspace?.session == workspace.session else { return nil }
+            self.workspace = result.workspace
+            scheduleSync(after: .milliseconds(350))
+            return result.tag
+        } catch {
+            if self.workspace?.session == workspace.session { captureError = Self.describe(error) }
+            return nil
+        }
+    }
+
     func add() {
         if titleDraft != nil {
             saveTitle { [weak self] saved in if saved { self?.add() } }
             return
         }
-        guard let workspace, operation == nil, !adding, navigation?.project == workspace.inbox else { return }
+        guard let workspace, operation == nil, !adding, !creatingTag, navigation?.project == workspace.inbox else { return }
         let input = capture
         guard !input.title.isEmpty else {
             captureError = Self.describe(WireError.unsupported("task"))
@@ -677,12 +707,15 @@ final class MacAccount: ObservableObject {
             defer { adding = false }
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
-                                                            priority: input.priority, day: input.day)
+                                                            priority: input.priority, day: input.day,
+                                                            references: input.references)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
+            } catch let error as CaptureIssue {
+                captureError = Self.describe(error)
             } catch WireError.unsupported("task") {
                 captureError = Self.describe(WireError.unsupported("task"))
             } catch { status = Self.describe(error) }
@@ -904,6 +937,10 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
+        case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."
+        case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."
+        case CaptureIssue.tooManyTags: return "Choose at most 64 tags."
         case PersonalListChange.Issue.defaultList:
             return "This is now the default list. Reopen its menu and choose a replacement."
         case PersonalListChange.Issue.tooManySnoozes:

@@ -24,6 +24,14 @@ public struct PersonalLists: Sendable {
         public let depth: Int
         public let parent: String?
         public let expanded: Bool?
+        public let tagSummary: String
+        public var preview: String {
+            let body = record.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !body.isEmpty {
+                return String(body.prefix { !$0.unicodeScalars.contains { $0.value == 10 || $0.value == 13 } })
+            }
+            return record.payload["checklist"]?.array?.compactMap { $0["title"]?.string }.joined(separator: " · ") ?? ""
+        }
         public var isNote: Bool { record.payload["itemType"] == .string("note") }
     }
 
@@ -42,12 +50,16 @@ public struct PersonalLists: Sendable {
     public let defaultCandidates: [ListEntry]
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
+    private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
 
     public init(_ workspace: AccountWorkspace) {
         let records = workspace.state.records.values.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
+        tagNames = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "tag" }.compactMap { record in
+            record.payload["name"]?.string.map { (record.key.id, $0) }
+        })
         let open = records.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active")
             && $0.payload["status"] == .string("open") && $0.projectID != nil }
         let tasks = Dictionary(grouping: open, by: { $0.projectID! })
@@ -115,7 +127,9 @@ public struct PersonalLists: Sendable {
             let id = record.key.id
             let branch = children[id]
             let expanded = !folded.contains(id)
-            rows.append(Row(record: record, depth: depth, parent: parent, expanded: branch == nil ? nil : expanded))
+            let tags = record.payload["tagIds"]?.array?.compactMap { $0.string.flatMap { tagNames[$0] } }
+            rows.append(Row(record: record, depth: depth, parent: parent, expanded: branch == nil ? nil : expanded,
+                            tagSummary: tags?.joined(separator: " · ") ?? ""))
             if let branch, expanded {
                 stack.append(contentsOf: branch.reversed().map { ($0, depth + 1, id) })
             }

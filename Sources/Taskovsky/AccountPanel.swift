@@ -34,6 +34,7 @@ struct AccountPanel: View {
     @State var presentation = AccountDetailPresentation()
     @StateObject private var captureEditor = AccountCaptureEditor()
     let openLocal: () -> Void
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
@@ -394,6 +395,19 @@ struct AccountPanel: View {
                 .buttonStyle(.plain).accessibilityLabel(layout.sidebar > 0 ? "Hide lists" : "Show lists")
                 Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).help(title)
                 Spacer(minLength: 0)
+                if workspace.state.schema == 3 {
+                    let ru = locale.language.languageCode?.identifier == "ru"
+                    Menu {
+                        Button(nav.showsDetails ? (ru ? "Скрыть детали" : "Hide Details")
+                                                : (ru ? "Показать детали" : "Show Details"),
+                               action: model.toggleListDetails)
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 26, height: 24).contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .disabled(!model.canChangeLists)
+                    .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
+                }
             }
             if nav.project == workspace.inbox {
                 HStack(spacing: 8) {

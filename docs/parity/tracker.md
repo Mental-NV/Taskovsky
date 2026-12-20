@@ -61,7 +61,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [CAP1-01](groups/CAP1.md#cap1-01) Accept, undo and cancel inline slash and priority tokens | ~ | · | · | · | · | [Inbox priority](phase-0.md#account-priority-capture). Compare both languages and remaining commands with Windows. |
 | [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | · | · | · | · | [Inbox dates](phase-0.md#account-date-capture). Compare picker, undo, removal and replay with Windows. |
-| [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | · | · | · | · | · | — |
+| [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | · | · | · | · | [Personal destinations and links](phase-0.md#account-capture-references). Compare both languages, shared cases and clipboard paths. |
 | [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | · | · | · | · | · | — |
 | [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | · | · | · | · | · | — |
 | [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | · | · | · | · | · | — |

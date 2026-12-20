@@ -952,6 +952,104 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testCaptureChecksReferencesInTheCurrentGenerationAndPreservesTagCreation() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        func ref(_ id: String, _ generation: String? = nil) throws -> CaptureReference {
+            let item = try XCTUnwrap(state.records.values.first { $0.key.id == id })
+            return try XCTUnwrap(CaptureReference(item, generation: generation ?? state.generation, russian: false))
+        }
+        let board = try ref("A-board")
+        let nested = try ref("A-childTag")
+        let tag = try await replica.createCaptureTag(name: "watchkeeping", generation: state.generation)
+        let again = try await replica.createCaptureTag(name: "WATCHKEEPING", generation: state.generation)
+        XCTAssertEqual(again, tag)
+        do {
+            _ = try await replica.createCaptureTag(name: "two words", generation: state.generation)
+            XCTFail("Invalid tag committed")
+        } catch CaptureIssue.invalidTag {}
+        let tagOnly = try await open().snapshot()
+        XCTAssertEqual(tagOnly.pending, [tag.key])
+        XCTAssertEqual(tagOnly.records[tag.key]?.payload["parentTagId"], .null)
+        XCTAssertEqual(tagOnly.records[tag.key]?.payload["name"], .string("watchkeeping"))
+        let staleList = try ref("A-board", "older")
+        let staleTag = try ref("A-childTag", "older")
+        let missing = try await replica.createCaptureTag(name: "withdrawn", generation: state.generation)
+        try await replica.changeList(try XCTUnwrap(state.records[board.key]), generation: state.generation, change: .archive(true))
+        for target in [board, staleList, staleTag] {
+            do {
+                _ = try await replica.createInboxTask(title: "Do not move to Inbox", references: [target])
+                XCTFail("Stale capture saved")
+            } catch let error as CaptureIssue {
+                XCTAssertEqual(error, target.isTag ? .deletedTag : .unavailableList)
+            }
+        }
+        let generation = try await replica.snapshot().generation
+        let fresh = try ProfileReplica(root: root.appending(path: "fresh"), profile: tag.key.profile,
+                                       device: UUID(), inbox: "Inbox_A")
+        try await fresh.stage(fixture("populated"), schema: 3)
+        do {
+            _ = try await fresh.createInboxTask(title: "Unknown", references: [missing])
+            XCTFail("Unknown tag saved")
+        } catch CaptureIssue.deletedTag {}
+        let other = try ProfileReplica(root: root.appending(path: "other"),
+                                       profile: ProfileID(origin: tag.key.profile.origin, account: UUID()),
+                                       device: UUID(), inbox: "Inbox_A")
+        try await other.stage(fixture("populated"), schema: 3)
+        do {
+            _ = try await other.createInboxTask(title: "Different owner", references: [nested])
+            XCTFail("Foreign tag saved")
+        } catch CaptureIssue.deletedTag {}
+        let target = try ref("A-empty")
+        let task = try await replica.createInboxTask(title: "Tides", references: [target, tag, nested, nested], placement: .top)
+        let next = try await open().snapshot()
+        XCTAssertEqual(next.generation, generation)
+        XCTAssertEqual(next.records[task]?.projectID, target.key.id)
+        XCTAssertEqual(next.records[task]?.payload["tagIds"], .array([.string(tag.key.id), .string(nested.key.id)]))
+        XCTAssertEqual(next.records[nested.key]?.payload, state.records[nested.key]?.payload)
+        XCTAssertEqual(next.records.values.filter { $0.title == "Do not move to Inbox" }.count, 0)
+    }
+
+    func testNoteDestinationDropsPriorityAndDueAndMergesDefaultTagsOnce() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("captureDefaults"), "value": .object([
+                    "projectId": .null, "date": .string("none"), "durationMinutes": .integer(2880),
+                    "timedReminder": .null, "allDayReminder": .null, "recognizeDate": .bool(false),
+                    "tagIds": .array([.string("A-childTag"), .string("gone")])])])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await replica.snapshot()
+        var draft = PersonalListDraft()
+        draft.name = "Inspection journal"
+        draft.kind = .note
+        let project = try await replica.createList(draft, generation: before.generation)
+        let state = try await replica.snapshot()
+        let list = try XCTUnwrap(state.records[project])
+        let target = try XCTUnwrap(CaptureReference(list, generation: state.generation, russian: false))
+        let tag = try XCTUnwrap(state.records.values.first { $0.key.id == "A-childTag" })
+        let ref = try XCTUnwrap(CaptureReference(tag, generation: state.generation, russian: false))
+        let task = try await replica.createInboxTask(title: "Photo", priority: .high, day: AccountDay("2026-03-07"),
+                                                    references: [ref, target], placement: .top)
+        let result = try await open().snapshot()
+        let record = try XCTUnwrap(result.records[task])
+        XCTAssertEqual(record.payload["itemType"], .string("note"))
+        XCTAssertEqual(record.projectID, project.id)
+        XCTAssertEqual(record.payload["priority"], .integer(0))
+        XCTAssertEqual(record.payload["schedule"]?["start"], .string("2026-03-07"))
+        XCTAssertEqual(record.payload["schedule"]?["due"], .null)
+        XCTAssertEqual(record.payload["tagIds"], .array([.string("A-childTag")]))
+        let batch = try await replica.prepare()
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+        XCTAssertEqual(batch.ids.count, 2)
+    }
+
     func testCaptureUsesSavedPriorityAndPlacementFromTheSameProjection() async throws {
         let replica = try open()
         let defaults = try page { page in

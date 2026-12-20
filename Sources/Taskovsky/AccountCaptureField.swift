@@ -32,6 +32,12 @@ private final class CaptureTextView: NSTextView {
         return allowed
     }
 
+    override func paste(_ sender: Any?) {
+        guard isEditable, !hasMarkedText(), let text = NSPasteboard.general.string(forType: .string),
+              let link = owner?.pasteLink(text) else { super.paste(sender); return }
+        insertText(link, replacementRange: selectedRange())
+    }
+
     @objc(undo:) private func undoDraft(_ sender: Any?) { history.undo() }
     @objc(redo:) private func redoDraft(_ sender: Any?) { history.redo() }
 
@@ -207,6 +213,11 @@ struct AccountCaptureField: NSViewRepresentable {
         let all = NSRange(location: 0, length: view.string.utf16.count)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        for range in draft.referenceRanges {
+            let color = NSColor.controlAccentColor
+            layout.addTemporaryAttributes([.foregroundColor: color, .backgroundColor: color.withAlphaComponent(0.10)],
+                                          forCharacterRange: range)
+        }
         if let range = draft.dateRange {
             let color = NSColor.controlAccentColor
             layout.addTemporaryAttributes([.foregroundColor: color, .backgroundColor: color.withAlphaComponent(0.10)],
@@ -229,7 +240,8 @@ struct AccountCaptureField: NSViewRepresentable {
     private func suggest() {
         guard !showingDate, let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
               field?.currentEditor() === input, field?.isEnabled == true,
-              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian, today: today())
+              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian,
+                                            today: today(), workspace: workspace)
         else { menu = nil; return }
         if let field, let window = field.window {
             let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)
@@ -289,8 +301,25 @@ struct AccountCaptureField: NSViewRepresentable {
         suggest()
     }
 
+    func pasteLink(_ text: String) -> String? {
+        model?.workspace?.pastedCaptureLink(text, russian: russian)
+    }
+
     func accept(_ choice: CaptureDraft.Choice) {
-        guard let menu, let model, let result = model.capture.accept(choice, from: menu) else { return }
+        guard let menu, let model, !model.creatingTag else { return }
+        if case .createTag(let name) = choice {
+            guard menu.choices.contains(choice) else { return }
+            let caret = selection
+            Task { @MainActor [weak self] in
+                guard let self, self.model === model, self.menu == menu,
+                      let tag = await model.createCaptureTag(name),
+                      self.model === model, self.menu == menu, selection == caret,
+                      let result = model.capture.accept(choice, from: menu, created: tag) else { return }
+                replace(with: result.draft, selection: NSRange(location: result.caret, length: 0))
+            }
+            return
+        }
+        guard let result = model.capture.accept(choice, from: menu) else { return }
         replace(with: result.draft, selection: NSRange(location: result.caret, length: 0))
     }
 
@@ -341,6 +370,24 @@ struct AccountCaptureSuggestions: View {
     let choose: (CaptureDraft.Choice) -> Void
 
     var body: some View {
+        Group {
+            if menu.choices.count > 5 {
+                ScrollViewReader { reader in
+                    ScrollView { rows }
+                        .frame(height: 170)
+                        .onChange(of: selected) { _, index in reader.scrollTo(index) }
+                        .onChange(of: menu) { _, _ in reader.scrollTo(0) }
+                }
+            } else { rows }
+        }
+        .padding(5)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var rows: some View {
         VStack(spacing: 0) {
             ForEach(menu.choices.indices, id: \.self) { index in
                 let choice = menu.choices[index]
@@ -362,14 +409,11 @@ struct AccountCaptureSuggestions: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .accessibilityRemoveTraits(active ? [] : .isSelected)
+                .help(choice.caption(russian: menu.russian))
                 .id(active)
+                .id(index)
             }
         }
-        .padding(5)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func icon(_ choice: CaptureDraft.Choice) -> String {
@@ -377,13 +421,17 @@ struct AccountCaptureSuggestions: View {
         case .priority: "flag.fill"
         case .priorityCommand: "flag"
         case .dateCommand, .date: "calendar"
+        case .listCommand: "list.bullet"
+        case .tagsCommand: "tag"
+        case .reference(let target): target.isTag ? "tag" : "list.bullet"
+        case .createTag: "plus"
         }
     }
 
     private func color(_ choice: CaptureDraft.Choice) -> Color {
         switch choice {
         case .priority(let priority): priority.flagColor
-        case .dateCommand, .date, .priorityCommand: .secondary
+        default: .secondary
         }
     }
 }

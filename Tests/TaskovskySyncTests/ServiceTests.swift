@@ -411,6 +411,37 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(try actual.payload.encoded(), try WireValue.object(expected).encoded())
             XCTAssertEqual(actual.version, row.version + (key == source.key || key == inboxRecord.key ? 1 : 0))
         }
+
+        // The tag is committed at acceptance. The task then uses both the
+        // new tag and a nested tag without replacing the original tag image.
+        let nestedTag = try XCTUnwrap(latest.records.values.first { $0.key.id == "A-childTag" })
+        let nestedRef = try XCTUnwrap(CaptureReference(nestedTag, generation: latest.generation, russian: false))
+        let targetList = try XCTUnwrap(latest.records[source.key])
+        let target = try XCTUnwrap(CaptureReference(targetList, generation: latest.generation, russian: false))
+        let createdTag = try await restarted.createCaptureTag(name: "watchkeeping", generation: latest.generation)
+        let address = origin.value + "/webapp/#p/inbox/tasks/A-Inbox"
+        let linkedTitle = "Review [Survey route](" + address + ")"
+        let capture = try await restarted.createInboxTask(title: linkedTitle, references: [target, nestedRef, createdTag],
+                                                          placement: .top)
+        let pendingTag = try await restarted.prepare()
+        XCTAssertEqual(pendingTag.ids.count, 2)
+        _ = try await post(pendingTag, access)
+        let retryTag = try await client(device).prepare()
+        XCTAssertEqual(retryTag.body, pendingTag.body)
+        try await sync(restarted, access)
+        let captureReader = try client(UUID())
+        _ = try await login(captureReader)
+        let delivered = try await captureReader.snapshot()
+        XCTAssertEqual(delivered.records.count, latest.records.count + 2)
+        XCTAssertEqual(delivered.records[createdTag.key]?.version, 1)
+        XCTAssertEqual(delivered.records[capture]?.version, 1)
+        XCTAssertEqual(delivered.records[capture]?.title, linkedTitle)
+        XCTAssertEqual(delivered.records[capture]?.projectID, targetList.key.id)
+        XCTAssertEqual(delivered.records[capture]?.payload["tagIds"], .array([.string(nestedTag.key.id), .string(createdTag.key.id)]))
+        for (key, old) in latest.records {
+            XCTAssertEqual(try delivered.records[key]?.payload.encoded(), try old.payload.encoded())
+            XCTAssertEqual(delivered.records[key]?.version, old.version)
+        }
     }
 
     private func checkCopies(_ keys: [RecordKey], in state: ReplicaSnapshot) throws {

@@ -1104,6 +1104,8 @@ final class MacAccountTests: XCTestCase {
 
     func testAcceptedDayAndPriorityReachCalendarTogetherAndLeaveTheNextDraftUndated() async throws {
         let (_, model, session) = try await populatedAccount()
+        if model.navigation?.showsDetails == false { model.toggleListDetails() }
+        XCTAssertEqual(model.navigation?.showsDetails, true)
         let today = try XCTUnwrap(AccountDay("2026-09-30"))
         let tomorrow = try XCTUnwrap(today.adding(days: 1))
         for (locale, title) in [("ru_RU", "Осмотр"), ("en_US", "Examine")] {
@@ -1138,6 +1140,106 @@ final class MacAccountTests: XCTestCase {
                              name: "date-list-" + locale, widths: [340, 400])
             XCTAssertTrue(week.spans.contains { $0.entry.record.key == task.key && $0.entry.schedule.start.day == tomorrow })
         }
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
+    func testListAndTagSuggestionsKeepKeyboardFocusAndResolveCopiedLinks() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let editor = AccountCaptureEditor()
+        let panel = AccountCaptureField(model: model, editor: editor)
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-Inbox" })
+        let address = try XCTUnwrap(session.taskAddress(task))
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        AccountTaskList.copyLink(address, to: board)
+        let copied = try XCTUnwrap(board.string(forType: .string))
+        XCTAssertEqual(copied, address)
+        try await render(panel, name: "capture-target", widths: [400]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            @MainActor func send(_ selector: Selector) {
+                XCTAssertTrue(editor.control(field, textView: input, doCommandBy: selector))
+            }
+            @MainActor func insert(_ text: String) {
+                input.insertText(text, replacementRange: input.selectedRange())
+            }
+            insert("Review ^Obs")
+            send(#selector(NSResponder.insertNewline(_:)))
+            insert("#Spr")
+            XCTAssertEqual(editor.menu?.choices.count, 2)
+            send(#selector(NSResponder.insertTab(_:)))
+            XCTAssertEqual(model.title, "Review ^Observations #Spring ")
+            insert("#NorthWatch")
+            XCTAssertEqual(editor.menu?.choices, [.createTag("NorthWatch")])
+            send(#selector(NSResponder.insertNewline(_:)))
+            for _ in 0..<100 where model.capture.references.count < 3 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(model.capture.references.count, 3)
+            XCTAssertEqual(model.capture.title, "Review")
+            XCTAssertTrue(field.currentEditor() === input)
+            try await Task.sleep(for: .milliseconds(30))
+            let link = try XCTUnwrap(editor.pasteLink(copied))
+            insert(link)
+            XCTAssertEqual(model.capture.title, "Review [Survey route](" + address + ")")
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("undo:"), with: nil))
+            XCTAssertEqual(model.capture.title, "Review")
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("redo:"), with: nil))
+            XCTAssertEqual(model.capture.title, "Review [Survey route](" + address + ")")
+        }
+        let tag = try XCTUnwrap(model.capture.references.last?.key)
+        model.add()
+        try await waitForIdle(model)
+        let all = try XCTUnwrap(model.workspace?.state.records)
+        let created = try XCTUnwrap(all.values.first { $0.title == "Review [Survey route](" + address + ")" })
+        XCTAssertEqual(created.projectID, "A-board")
+        XCTAssertEqual(created.payload["tagIds"], .array([.string("A-childTag"), .string(tag.id)]))
+        XCTAssertEqual(all[tag]?.payload["name"], .string("NorthWatch"))
+        let workspace = try XCTUnwrap(model.workspace)
+        let rows = PersonalLists(workspace).rows(in: "A-board", folded: [])
+        XCTAssertEqual(rows.first { $0.id == created.key.id }?.tagSummary, "Spring · NorthWatch")
+        let root = try XCTUnwrap(rows.first { $0.id == "A-root" })
+        XCTAssertEqual(root.tagSummary, "Spring")
+        XCTAssertEqual(root.preview, "**Съёмка** 🌲 é")
+        let nav = try XCTUnwrap(model.navigation)
+        XCTAssertFalse(AccountNavigation(workspace).showsDetails)
+        model.toggleListDetails()
+        XCTAssertEqual(AccountNavigation.restore(workspace).showsDetails, !nav.showsDetails)
+        XCTAssertEqual(model.navigation?.showsDetails, !nav.showsDetails)
+        model.toggleListDetails()
+        XCTAssertEqual(model.navigation?.showsDetails, nav.showsDetails)
+        XCTAssertEqual(all[task.key]?.payload, task.payload)
+        XCTAssertEqual(model.capture, CaptureDraft())
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
+    func testUnresolvedTagDismissalSavesOnlyLiteralText() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let title = "Keep [[Watch and #unmatched"
+        let draft = CaptureDraft(title)
+        let menu = try XCTUnwrap(draft.menu(selection: NSRange(location: draft.text.utf16.count, length: 0),
+                                            schema: 3, russian: false, workspace: session))
+        XCTAssertEqual(menu.choices, [.createTag("unmatched")])
+        for (marker, ru) in [("#Spr", false), ("#Spr", true), ("^", false)] {
+            let text = "Review " + marker
+            let options = try XCTUnwrap(CaptureDraft(text).menu(selection: NSRange(location: text.utf16.count, length: 0),
+                                                               schema: 3, russian: ru, workspace: session))
+            let popup = AccountCaptureSuggestions(menu: options, selected: 0, priority: session.defaultPriority, choose: { _ in })
+            try await render(popup, name: "capture-" + (marker == "^" ? "lists" : (ru ? "tags-ru" : "tags-en")), widths: [292])
+        }
+        model.capture = draft
+        model.add()
+        try await waitForIdle(model)
+        let result = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(result.state.records.count, session.state.records.count + 1)
+        let literal = try XCTUnwrap(result.inboxTasks.first { $0.title == title })
+        XCTAssertEqual(literal.payload["tagIds"], .array([]))
+        XCTAssertFalse(result.state.records.values.contains { $0.key.kind == "tag" && $0.payload["name"] == .string("unmatched") })
         model.signOut()
         try await waitForIdle(model)
     }
@@ -1451,7 +1553,7 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
-            case let choices as AccountCaptureSuggestions: height = choices.menu.choices.count * 34 + 10
+            case let choices as AccountCaptureSuggestions: height = min(5, choices.menu.choices.count) * 34 + 10
             case let sheet as AccountListSheet: height = Int(sheet.height)
             case let sheet as AccountArchiveSheet: height = Int(sheet.contentHeight)
             case let sheet as AccountCopySheet: height = Int(sheet.contentHeight)

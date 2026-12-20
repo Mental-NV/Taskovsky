@@ -14,7 +14,11 @@ struct SyncBatch: Sendable {
 extension ProfileReplica {
     private func visibleLists(_ contract: Contract, includeViews: Bool = false) throws -> [AccountRecord] {
         let kinds = includeViews ? "('project','listGroup','viewSort')" : "('project','listGroup')"
-        return try db.rows("""
+        return try visibleRecords(contract, kinds: kinds)
+    }
+
+    private func visibleRecords(_ contract: Contract, kinds: String) throws -> [AccountRecord] {
+        try db.rows("""
             SELECT image FROM confirmed c WHERE kind IN \(kinds) AND NOT EXISTS
                 (SELECT 1 FROM overlays o WHERE o.kind=c.kind AND o.id=c.id)
             UNION ALL SELECT desired FROM overlays o WHERE kind IN \(kinds) AND NOT EXISTS
@@ -195,20 +199,74 @@ extension ProfileReplica {
         }
     }
 
+    /// The tag is its own user action. A subsequent title Undo or draft
+    /// cancellation must leave the new tag available to other captures.
+    func createCaptureTag(name: String, generation: String) throws -> CaptureReference {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            guard CaptureReference.validNewTag(name) else { throw CaptureIssue.invalidTag }
+            let contract = try Contract.load(p.schema)
+            try verifyInbox(contract)
+            let tags = try visibleRecords(contract, kinds: "('tag')").filter { !$0.deleted }
+            if let match = tags.first(where: { $0.payload["name"]?.string?.caseInsensitiveCompare(name) == .orderedSame }),
+               let ref = CaptureReference(match, generation: generation, russian: false) { return ref }
+            let last = tags.compactMap { $0.rank }.max() ?? -1
+            let payload = WireValue.object(["name": .string(name), "color": .null, "parentTagId": .null,
+                                            "sortOrder": .string(String(last == .max ? last : last + 1))])
+            let key = try RecordKey(profile: profile, scope: .personal, kind: "tag", id: UUID().uuidString.lowercased())
+            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)
+            try enqueue(mutation, base: nil, position: p)
+            let image = try desiredImage(key: key, payload: payload, version: 1, schema: p.schema)
+            guard let ref = try CaptureReference(record(.blob(image), contract), generation: generation, russian: false)
+            else { throw CaptureIssue.invalidTag }
+            return ref
+        }
+    }
+
+    private func captureDestination(_ references: [CaptureReference], generation: String,
+                                    contract: Contract) throws -> AccountRecord? {
+        let lists = references.filter { !$0.isTag }
+        guard let list = lists.first else { return nil }
+        guard lists.count == 1, list.generation == generation, list.key.profile == profile,
+              let record = try visibleLists(contract).first(where: { $0.key == list.key }),
+              record.payload["archived"] == .bool(false) else { throw CaptureIssue.unavailableList }
+        return record
+    }
+
+    private func captureTags(_ references: [CaptureReference], generation: String, contract: Contract,
+                             defaults: WireValue?) throws -> WireValue {
+        let explicit = references.filter { $0.isTag }
+        let inherited = defaults?["tagIds"]?.array ?? []
+        guard !explicit.isEmpty || !inherited.isEmpty else { return .array([]) }
+        let live = try Set(visibleRecords(contract, kinds: "('tag')").filter { !$0.deleted }.map { $0.key.id })
+        var tags = inherited.filter { $0.string.map(live.contains) == true }
+        for ref in explicit {
+            guard ref.generation == generation, ref.key.profile == profile, live.contains(ref.key.id)
+            else { throw CaptureIssue.deletedTag }
+            if !tags.contains(.string(ref.key.id)) { tags.append(.string(ref.key.id)) }
+        }
+        guard tags.count <= 64 else { throw CaptureIssue.tooManyTags }
+        return .array(tags)
+    }
+
     /// Inbox capture. Read defaults and ranks in the same
     /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }
 
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
-                         placement: Placement? = nil) throws -> RecordKey {
+                         references: [CaptureReference] = [], placement: Placement? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
+            let destination = try captureDestination(references, generation: p.generation, contract: contract)
+            let project = destination?.key.id ?? inbox
+            let note = destination?.payload["listType"] == .string("note")
             let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
             var fields: [String: WireValue] = [
-                "projectId": .string(inbox), "title": .string(title), "content": .string(content),
+                "projectId": .string(project), "title": .string(title), "content": .string(content),
                 "priority": .integer(priority?.rawValue ?? 0), "status": .string("open"), "lifecycle": .string("active"),
                 "sortOrder": .string("0"), "completedAt": .null, "schedule": .null,
                 "checklist": .array([]), "reminders": .array([])
@@ -219,18 +277,26 @@ extension ProfileReplica {
                 fields["schedule"] = schedule.value
                 fields["reminders"] = schedule.reminders
             }
+            if p.schema < 2 && references.contains(where: { $0.isTag }) { throw CaptureIssue.deletedTag }
             if p.schema >= 2 {
                 if priority == nil, let priority = try preference("defaultPriority", contract: contract) {
                     fields["priority"] = priority
                 }
                 fields["columnId"] = .null
                 fields["parentId"] = .null
-                fields["tagIds"] = .array([])
+                fields["tagIds"] = try captureTags(references, generation: p.generation, contract: contract, defaults: defaults)
                 fields["siblingOrder"] = .string("0")
                 fields["cardOrder"] = .string("0")
             }
             if p.schema == 3 {
-                fields["itemType"] = .string("task")
+                fields["itemType"] = .string(note ? "note" : "task")
+                if note {
+                    fields["priority"] = .integer(0)
+                    if var schedule = fields["schedule"]?.object {
+                        schedule["due"] = .null
+                        fields["schedule"] = .object(schedule)
+                    }
+                }
                 fields["pinned"] = .bool(false)
                 fields["progress"] = .integer(0)
                 if let placement {
@@ -239,7 +305,8 @@ extension ProfileReplica {
                 }
             }
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: .object(fields))
-            try enqueue(mutation, base: nil, position: p)
+            let dependency = try destination.flatMap { try predecessor(of: $0.key) }.flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: nil, position: p, dependency: dependency)
             return key
         }
     }
@@ -263,7 +330,7 @@ extension ProfileReplica {
             """)
         let tasks: [AccountRecord] = try rows.map { try record($0[0], contract) }
         let peers = tasks.filter {
-            $0.projectID == inbox && $0.payload["lifecycle"] == .string("active") && $0.payload["columnId"] == .null
+            $0.projectID == fields["projectId"]?.string && $0.payload["lifecycle"] == .string("active") && $0.payload["columnId"] == .null
         }
         for field in ["siblingOrder", "cardOrder"] {
             let ranks: [Int64] = peers.compactMap { item -> Int64? in
