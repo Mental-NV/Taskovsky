@@ -234,12 +234,24 @@ final class MacAccount: ObservableObject {
     }
 
     func cancelArchive(_ editor: AccountArchiveEditor) {
+        if listEditor?.confirmation === editor { listEditor?.confirmation = nil }
         if archiveEditor === editor { archiveEditor = nil }
     }
 
     func confirmArchive(_ editor: AccountArchiveEditor) {
-        guard archiveEditor === editor, let workspace, editor.belongs(to: workspace),
-              !workspace.state.paused, operation == nil, !adding, editor.canConfirm else { return }
+        guard let workspace, editor.belongs(to: workspace), !workspace.state.paused,
+              operation == nil, !adding, editor.canConfirm else { return }
+        if let parent = listEditor, parent.confirmation === editor {
+            parent.confirmation = nil
+            if editor.needsReplacement {
+                guard let target = editor.choices.first(where: { $0.id == editor.selection })?.record else { return }
+                applyList(parent, replacingDefaultWith: target)
+            } else if editor.deleting {
+                requestDeletion(parent, confirmed: true)
+            }
+            return
+        }
+        guard archiveEditor === editor else { return }
         archiveEditor = nil
         if editor.needsReplacement {
             guard let replacement = editor.choices.first(where: { $0.id == editor.selection })?.record else { return }
@@ -330,12 +342,21 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func editList(_ source: AccountRecord) {
+        openListEditor(source: source, folder: nil)
+    }
+
     func newList(folder: String? = nil) {
+        openListEditor(source: nil, folder: folder)
+    }
+
+    private func openListEditor(source: AccountRecord?, folder: String?) {
         guard canCreateList, let owner = workspace else { return }
         saveTitle { [weak self] saved in
             guard saved, let self, self.canCreateList, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation else { return }
-            self.listEditor = AccountListEditor(workspace: current, folder: folder)
+            if let source, self.lists?.projectsByID[source.key.id]?.key != source.key { return }
+            self.listEditor = AccountListEditor(workspace: current, folder: folder, source: source)
         }
     }
 
@@ -388,30 +409,82 @@ final class MacAccount: ObservableObject {
     }
 
     func cancelList(_ editor: AccountListEditor) {
-        if listEditor === editor && editor.folderEditor == nil && operation != .creatingList { listEditor = nil }
+        if listEditor === editor && !editor.hasChild && operation != .creatingList { listEditor = nil }
     }
 
-    func createList(_ editor: AccountListEditor) {
-        guard editor === listEditor, editor.folderEditor == nil, let workspace, editor.belongs(to: workspace),
-              !workspace.state.paused, let lists, operation == nil, !adding else { return }
-        let draft = editor.draft
+    private func editable(_ editor: AccountListEditor) -> Bool {
+        guard editor === listEditor, !editor.hasChild, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, operation == nil, !adding else { return false }
+        return true
+    }
+
+    func saveList(_ editor: AccountListEditor) {
+        guard editable(editor), let lists, let workspace else { return }
         editor.touched = true
-        guard lists.catalog.issue(draft) == nil else { return }
+        guard lists.catalog.issue(editor.draft, editing: editor.source) == nil else { return }
+        if let source = editor.source, !source.isInbox {
+            if editor.draft.archived, lists.defaultProjectID == source.key.id,
+               let entry = lists.entries.first(where: { $0.id == source.key.id }) {
+                editor.confirmation = AccountArchiveEditor(workspace: workspace, source: source, entry: entry, lists: lists)
+                return
+            }
+            if editor.draft.kind == .note, PersonalListDraft(editing: source).kind != .note,
+               var navigation, navigation.explainedNoteList != true {
+                navigation.explainedNoteList = true
+                updateNavigation(navigation)
+                editor.explainNotes = true
+                return
+            }
+        }
+        applyList(editor)
+    }
+
+    func requestDeletion(_ editor: AccountListEditor) {
+        requestDeletion(editor, confirmed: false)
+    }
+
+    private func requestDeletion(_ editor: AccountListEditor, confirmed: Bool) {
+        guard editable(editor), let workspace, let lists, let source = editor.source, !source.isInbox else { return }
+        do {
+            try PersonalListChange.checkDeletion(source, in: workspace.state)
+            guard let entry = lists.entries.first(where: { $0.id == source.key.id }) else { throw ReplicaError.staleRecord }
+            if !confirmed || lists.defaultProjectID == entry.id {
+                editor.confirmation = AccountArchiveEditor(workspace: workspace, source: source, entry: entry,
+                                                           lists: lists, deleting: true)
+            } else {
+                applyList(editor, deleting: true)
+            }
+        } catch { editor.showError(error) }
+    }
+
+    private func applyList(_ editor: AccountListEditor, deleting: Bool = false,
+                           replacingDefaultWith replacement: AccountRecord? = nil) {
+        let draft = editor.draft
         operation = .creatingList
         revision += 1
         job = Task {
             defer { operation = nil }
             do {
-                let next = try await client.createList(session: editor.session, generation: editor.generation, draft: draft)
+                let next: AccountWorkspace
+                if let source = editor.source {
+                    let change: PersonalListChange
+                    if replacement != nil { change = .makeDefault(replacing: source.key.id) }
+                    else { change = deleting ? .delete : .edit(draft) }
+                    next = try await client.changeList(session: editor.session, generation: editor.generation,
+                                                       list: replacement ?? source, change: change)
+                } else {
+                    next = try await client.createList(session: editor.session, generation: editor.generation, draft: draft)
+                }
                 guard editor === listEditor, editor.belongs(to: next) else { return }
                 self.workspace = next
-                listEditor = nil
+                // Choosing a new default is independent. Keep the pending form
+                // so the user must explicitly request archive or deletion again.
+                if replacement == nil { listEditor = nil }
+                else { editor.failure = nil }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
             } catch {
-                guard editor === listEditor else { return }
-                if let issue = error as? PersonalListDraft.Issue { editor.failure = issue.message }
-                else { editor.failure = Self.describe(error) }
+                if editor === listEditor { editor.showError(error) }
             }
         }
     }

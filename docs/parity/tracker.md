@@ -94,7 +94,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | ~ | · | · | · | · | [Nested folder creation](phase-0.md#account-folder-creation). Compare both locales and 12 pinned Windows cases. |
 | [ORG1-04](groups/ORG1.md#org1-04) Reorder, regroup and remove folders without losing tasks | ~ | · | · | · | · | [Move lists and folders](phase-0.md#account-list-order). [Remove a folder](phase-0.md#account-folder-removal). Check remaining sidebar routes and Windows round trip. |
 | [ORG1-05](groups/ORG1.md#org1-05) Duplicate a list with each completion policy | ~ | · | · | · | · | [Duplicate List](phase-0.md#account-list-copies) |
-| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | · | · | · | · | [Pin, default and archive](phase-0.md#account-list-archive) |
+| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | · | · | · | · | [Pin, default and archive](phase-0.md#account-list-archive) and [edit and delete](phase-0.md#account-list-editing). Repeat against Windows. |
 
 ## TASK1
 

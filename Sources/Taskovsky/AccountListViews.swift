@@ -192,6 +192,8 @@ struct AccountSidebar: View {
     @ViewBuilder private func listMenu(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
         if let lists = model.lists, model.workspace?.state.schema == 3 {
             Group {
+                Button(record.isInbox ? "Edit Inbox…" : "Edit List…") { model.editList(record) }
+                    .accessibilityIdentifier("EditSidebarProject")
                 if entry.archived {
                     Button("Unarchive") { model.changeList(record, .archive(false)) }
                         .accessibilityIdentifier("UnarchiveProject")

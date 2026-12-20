@@ -4,10 +4,34 @@ public enum PersonalListChange: Sendable {
     case pin(Bool)
     case archive(Bool)
     case makeDefault(replacing: String?)
+    case edit(PersonalListDraft)
+    case delete
 
     public enum Issue: Error, Equatable, Sendable {
         case defaultList
         case tooManySnoozes
+        case hasTasks, hasSections, tooManyViews
+    }
+
+    /// Run before prompting and again against the projected rows in the write
+    /// transaction. History, Trash and repeats are invisible in an open list.
+    public static func checkDeletion(_ original: AccountRecord, in state: ReplicaSnapshot) throws {
+        let key = original.key
+        guard key.kind == "project", key.scope == .personal, let current = state.records[key],
+              !current.deleted, !current.isInbox, try original.payload.encoded() == current.payload.encoded()
+        else { throw ReplicaError.staleRecord }
+        let children = state.records.values.lazy.filter { $0.key.scope == .personal && $0.projectID == key.id }
+        if children.contains(where: { $0.key.kind == "task" || $0.key.kind == "series" }) { throw Issue.hasTasks }
+        if children.contains(where: { $0.key.kind == "column" }) { throw Issue.hasSections }
+    }
+
+    static func deletionEffects(for project: String, in state: ReplicaSnapshot) throws -> [(AccountRecord, WireValue)] {
+        let views = state.records.values.filter { row in
+            row.key.scope == .personal && row.key.kind == "viewSort" &&
+                row.payload["view"] == .string("project") && row.payload["targetId"] == .string(project)
+        }
+        guard views.count < 64 else { throw Issue.tooManyViews }
+        return views.map { ($0, .null) }
     }
 
     static func canCapture(_ item: AccountRecord) -> Bool {

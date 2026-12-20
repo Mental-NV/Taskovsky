@@ -369,6 +369,42 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(active.records[preference.key]?.payload["value"]?["projectId"], .string(inbox))
         XCTAssertEqual(active.records[originalTask.key]?.payload, projectedArchive.records[originalTask.key]?.payload)
         XCTAssertEqual(active.records[originalTask.key]?.version, originalTask.version + 1)
+
+        // Edit only the original project and Inbox. An unrelated empty list
+        // is deleted in the same frozen batch, never through an extra cleanup.
+        var rename = PersonalListDraft(editing: source)
+        rename.name = "Harbor safety"
+        var blue = PersonalListDraft(editing: inboxRecord)
+        blue.color = "#4CA1FF"
+        try await restarted.changeList(source, generation: generation, change: .edit(rename))
+        try await restarted.changeList(inboxRecord, generation: generation, change: .edit(blue))
+        try await restarted.changeList(alternate, generation: generation, change: .delete)
+        let offlineEdits = try await client(device).snapshot()
+        XCTAssertTrue(try XCTUnwrap(offlineEdits.records[alternate.key]).deleted)
+        let edits = try await restarted.prepare()
+        let submitted = try XCTUnwrap(WireValue.parse(edits.body)["mutations"]?.array)
+        XCTAssertEqual(submitted.count, 3)
+        _ = try await post(edits, access)
+        let editReplay = try await client(device).prepare()
+        XCTAssertEqual(editReplay.body, edits.body)
+        try await sync(restarted, access)
+        let clean = try await restarted.snapshot()
+        XCTAssertTrue(clean.pending.isEmpty)
+        XCTAssertEqual(clean.drafts, offlineEdits.drafts)
+        let readBack = try client(UUID())
+        _ = try await login(readBack)
+        let latest = try await readBack.snapshot()
+        XCTAssertNotEqual(latest.records[alternate.key]?.deleted, false)
+        XCTAssertEqual(latest.records[source.key]?.payload["name"], .string("Harbor safety"))
+        XCTAssertEqual(latest.records[inboxRecord.key]?.payload["color"], .string("#4CA1FF"))
+        for (key, row) in active.records where !row.deleted && key != alternate.key {
+            let actual = try XCTUnwrap(latest.records[key])
+            var expected = try XCTUnwrap(row.payload.object)
+            if key == source.key { expected["name"] = .string("Harbor safety") }
+            if key == inboxRecord.key { expected["color"] = .string("#4CA1FF") }
+            XCTAssertEqual(try actual.payload.encoded(), try WireValue.object(expected).encoded())
+            XCTAssertEqual(actual.version, row.version + (key == source.key || key == inboxRecord.key ? 1 : 0))
+        }
     }
 
     private func checkCopies(_ keys: [RecordKey], in state: ReplicaSnapshot) throws {

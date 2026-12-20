@@ -200,8 +200,9 @@ struct AccountPanel: View {
                     if showing == nil, let editor = model.listEditor { model.cancelList(editor) }
                 })) { editor in
                     AccountListSheet(model: model, editor: editor,
-                                     width: min(774, max(350, bounds.size.width - 36)),
-                                     height: min(460, max(300, bounds.size.height - 65)))
+                                     width: min(editor.inbox ? 380 : 774, max(350, bounds.size.width - 36)),
+                                     height: min(editor.inbox ? 198 : (editor.source == nil ? 460 : 552),
+                                                 max(300, bounds.size.height - 65)))
                 }
                 .sheet(isPresented: Binding(get: { model.picker != nil }, set: { showing in
                     if !showing, let picker = model.picker { model.dismissPicker(picker) }

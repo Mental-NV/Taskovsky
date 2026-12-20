@@ -363,6 +363,118 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testEditPersonalListAndInboxAndConfirmRemovalSeparately() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let inbox = try XCTUnwrap(model.lists?.projectsByID[session.inbox])
+        model.editList(inbox)
+        let palette = try XCTUnwrap(model.listEditor)
+        model.requestDeletion(palette)
+        XCTAssertNil(palette.confirmation)
+        palette.draft.color = "#4CA1FF"
+        try await render(AccountListSheet(model: model, editor: palette, width: 364, height: 198),
+                         name: "edit-inbox", widths: [364]) { view, _ in
+            XCTAssertTrue(self.editableFields(in: view).isEmpty)
+        }
+        model.saveList(palette)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.entries.first { $0.id == session.inbox }?.color, "#4CA1FF")
+        let work = try XCTUnwrap(model.lists?.projectsByID["A-board"])
+        model.editList(work)
+        let protected = try XCTUnwrap(model.listEditor)
+        model.requestDeletion(protected)
+        XCTAssertNil(protected.confirmation)
+        XCTAssertTrue(protected.failure?.contains("History and Trash") == true)
+        try await render(AccountListSheet(model: model, editor: protected, width: 364, height: 315),
+                         name: "edit-protected", widths: [364])
+        protected.draft.kind = .note
+        model.saveList(protected)
+        XCTAssertTrue(protected.explainNotes)
+        XCTAssertTrue(model.navigation?.explainedNoteList == true)
+        protected.explainNotes = false
+        model.cancelList(protected)
+        XCTAssertEqual(model.lists?.entries.first { $0.id == work.key.id }?.kind, .mixed)
+
+        model.newList()
+        let new = try XCTUnwrap(model.listEditor)
+        let title = UUID().uuidString
+        new.draft.name = title
+        model.saveList(new)
+        try await waitForIdle(model)
+        let id = try XCTUnwrap(model.lists?.entries.first { $0.name == title }?.id)
+        model.navigate(to: id)
+        let list = try XCTUnwrap(model.lists?.projectsByID[id])
+        model.editList(list)
+        let edit = try XCTUnwrap(model.listEditor)
+        edit.draft.order = "4.5"
+        model.saveList(edit)
+        XCTAssertTrue(edit === model.listEditor)
+        try await render(AccountListSheet(model: model, editor: edit, width: 364, height: 435),
+                         name: "edit-order", widths: [364])
+        edit.draft.order = "-84"
+        edit.draft.name = "Harbor safety"
+        edit.draft.pinned = true
+        edit.draft.showInSmartLists = false
+        try await render(AccountListSheet(model: model, editor: edit, width: 774, height: 552),
+                         name: "edit-list", widths: [774])
+        model.saveList(edit)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.navigation?.project, id)
+        let renamed = try XCTUnwrap(model.lists?.projectsByID[id])
+        XCTAssertEqual(renamed.rank, -84)
+        XCTAssertEqual(model.lists?.entries.first { $0.id == id }?.name, "Harbor safety")
+        model.changeList(renamed, .makeDefault(replacing: session.inbox))
+        try await waitForIdle(model)
+        model.editList(renamed)
+        let deletion = try XCTUnwrap(model.listEditor)
+        deletion.draft.name = "Unsaved"
+        model.requestDeletion(deletion)
+        let replace = try XCTUnwrap(deletion.confirmation)
+        XCTAssertTrue(replace.needsReplacement)
+        XCTAssertFalse(replace.canConfirm)
+        try await render(AccountArchiveSheet(model: model, editor: replace, width: 364, availableHeight: 315),
+                         name: "delete-default", widths: [364])
+        replace.selection = session.inbox
+        model.confirmArchive(replace)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.defaultProjectID, session.inbox)
+        XCTAssertTrue(deletion === model.listEditor)
+        XCTAssertEqual(deletion.draft.name, "Unsaved")
+        model.requestDeletion(deletion)
+        let prompt = try XCTUnwrap(deletion.confirmation)
+        XCTAssertEqual(prompt.name, "Harbor safety")
+        XCTAssertTrue(prompt.deleting)
+        XCTAssertFalse(prompt.needsReplacement)
+        try await render(AccountArchiveSheet(model: model, editor: prompt, width: 440, availableHeight: 315),
+                         name: "delete-empty", widths: [440])
+        model.cancelArchive(prompt)
+        model.confirmArchive(prompt)
+        XCTAssertTrue(deletion === model.listEditor)
+        XCTAssertNotNil(model.lists?.projectsByID[id])
+        model.requestDeletion(deletion)
+        let accepted = try XCTUnwrap(deletion.confirmation)
+        model.confirmArchive(accepted)
+        model.confirmArchive(accepted)
+        try await waitForIdle(model)
+        XCTAssertNil(model.listEditor)
+        XCTAssertNil(model.lists?.projectsByID[id])
+        XCTAssertEqual(model.navigation?.project, session.inbox)
+        for _ in 0..<8 where model.workspace?.state.pending.isEmpty != true {
+            model.sync()
+            try await waitForIdle(model)
+        }
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        XCTAssertEqual(model.workspace?.state.drafts, session.state.drafts)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertNil(reopened.lists?.projectsByID[id])
+        XCTAssertEqual(reopened.navigation?.project, session.inbox)
+        XCTAssertTrue(reopened.navigation?.explainedNoteList == true)
+        XCTAssertEqual(reopened.lists?.entries.first { $0.id == session.inbox }?.color, "#4CA1FF")
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testSidebarDefaultMustChangeSeparatelyBeforeArchiving() async throws {
         let (root, model, session) = try await populatedAccount()
         let inbox = try XCTUnwrap(model.lists?.projectsByID[session.inbox])
@@ -549,7 +661,7 @@ final class MacAccountTests: XCTestCase {
         model.createFolder(in: editor)
         try await waitForIdle(model)
         let id = try XCTUnwrap(editor.draft.folder)
-        model.createList(editor)
+        model.saveList(editor)
         try await waitForIdle(model)
         let list = try XCTUnwrap(model.lists?.entries.first { $0.folder == id })
         model.navigate(to: list.id)
@@ -639,7 +751,7 @@ final class MacAccountTests: XCTestCase {
                          name: "new-folder", widths: [774])
         model.newFolder(in: editor)
         model.cancelList(editor)
-        model.createList(editor)
+        model.saveList(editor)
         XCTAssertTrue(model.listEditor === editor && editor.folderEditor === cancelled)
         model.pickListIcon("⚓", in: editor, remember: true)
         cancelled.draft.name = "   "
@@ -696,7 +808,7 @@ final class MacAccountTests: XCTestCase {
                 XCTAssertNil(model.listEditor)
                 try await render(AccountPanel(model: model, openLocal: {}), name: "empty-folder", widths: [1140])
             } else {
-                model.createList(owner)
+                model.saveList(owner)
                 try await waitForIdle(model)
             }
         }
@@ -744,7 +856,7 @@ final class MacAccountTests: XCTestCase {
         model.cancelList(cancelled)
         model.pickListIcon("🌍", in: cancelled, remember: true)
         XCTAssertEqual(model.navigation?.listIcons, ["👩🏽‍💻"])
-        model.createList(cancelled)
+        model.saveList(cancelled)
         XCTAssertNil(model.listEditor)
         XCTAssertEqual(model.workspace?.state.pending.count, 0)
         XCTAssertEqual(model.lists?.entries.count, before)
@@ -763,7 +875,7 @@ final class MacAccountTests: XCTestCase {
         editor.draft.color = "#4CA1FF"
         editor.draft.showInSmartLists = false
         editor.draft.name = "Observations"
-        model.createList(editor)
+        model.saveList(editor)
         XCTAssertEqual(model.lists?.catalog.issue(editor.draft), .duplicate)
         XCTAssertTrue(editor === model.listEditor)
         XCTAssertEqual(model.workspace?.state.pending.count, 0)
@@ -786,8 +898,8 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(model.lists?.catalog.issue(editor.draft))
         try await render(AccountListSheet(model: model, editor: editor, width: 774, height: 460),
                          name: "new-list-note", widths: [774])
-        model.createList(editor)
-        model.createList(editor)
+        model.saveList(editor)
+        model.saveList(editor)
         model.cancelList(editor)
         try await waitForIdle(model)
         XCTAssertNil(model.listEditor)

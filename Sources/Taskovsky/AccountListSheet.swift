@@ -27,20 +27,43 @@ extension PersonalFolderDraft.Issue {
     let id = UUID()
     let session: UUID
     let generation: String
+    let source: AccountRecord?
+    var inbox: Bool { source?.isInbox == true }
+    var heading: String { inbox ? "Edit Inbox" : (source == nil ? "Add List" : "Edit List") }
     var folderEditor: AccountFolderEditor?
+    var confirmation: AccountArchiveEditor?
+    var explainNotes = false
+    var hasChild: Bool { folderEditor != nil || confirmation != nil || explainNotes }
     var touched = false
     var failure: String?
     var draft: PersonalListDraft {
         didSet {
-            if !draft.name.utf8.elementsEqual(oldValue.name.utf8) { touched = true }
-            failure = nil
+            let changed = !draft.name.utf8.elementsEqual(oldValue.name.utf8)
+            if changed { touched = true }
+            if changed || draft != oldValue { failure = nil }
         }
     }
 
-    init(workspace: AccountWorkspace, folder: String?) {
+    init(workspace: AccountWorkspace, folder: String?, source: AccountRecord? = nil) {
         session = workspace.session
         generation = workspace.state.generation
-        draft = PersonalListDraft(folder: folder)
+        self.source = source
+        draft = source.map(PersonalListDraft.init(editing:)) ?? PersonalListDraft(folder: folder)
+    }
+
+    func showError(_ error: Error) {
+        switch error {
+        case PersonalListChange.Issue.hasTasks:
+            failure = "Move or permanently delete every task in this list, including History and Trash."
+        case PersonalListChange.Issue.hasSections:
+            failure = "Remove the remaining sections from this list before deleting it."
+        case PersonalListChange.Issue.tooManyViews:
+            failure = "There are too many saved views to delete this list in one change."
+        case ReplicaError.staleRecord, ReplicaError.staleRequest:
+            failure = "This list changed. Reopen it to edit its latest version."
+        case let issue as PersonalListDraft.Issue: failure = issue.message
+        default: failure = MacAccount.describe(error)
+        }
     }
 
     func belongs(to workspace: AccountWorkspace) -> Bool {
@@ -70,6 +93,7 @@ extension PersonalListDraft.Issue {
         case .punctuation: "Remove line breaks and any of these characters  \\ / \" : * ? > < |"
         case .duplicate: "This list name already exists."
         case .missingFolder: "That folder is no longer available. Choose another folder."
+        case .invalidOrder: "Enter a whole number for list order."
         case .invalidLayout: "Choose List or Kanban for notes."
         case .invalidColor: "Choose a different color."
         }
@@ -82,7 +106,7 @@ struct AccountListSheet: View {
     let width: Double
     let height: Double
     private enum Field: Hashable {
-        case icon, name, color, view, folder, kind, smart, cancel, add
+        case icon, name, color, view, folder, order, kind, smart, pin, archive, delete, cancel, add
         case folderName, folderIcon, folderCancel, folderSave
     }
     private enum FolderChoice: Hashable { case existing(String?), create }
@@ -94,31 +118,33 @@ struct AccountListSheet: View {
             }
         })
     }
-    private var covered: Bool { showingIcons || editor.folderEditor != nil }
+    private var covered: Bool { showingIcons || editor.hasChild }
     @FocusState private var focus: Field?
     @State private var showingIcons = false
 
-    private var issue: PersonalListDraft.Issue? { model.lists?.catalog.issue(editor.draft) }
+    private var issue: PersonalListDraft.Issue? { model.lists?.catalog.issue(editor.draft, editing: editor.source) }
     private var blocked: Bool { model.workspace?.state.paused != false }
     private var tint: Color { editor.draft.color.map { Color(hex: $0) } ?? .secondary }
     private var message: String? {
-        if blocked { return "Update Taskovsky before adding a list." }
+        if blocked { return "Update Taskovsky before saving a list." }
         if let failure = editor.failure { return failure }
         if issue == .empty && !editor.touched { return nil }
         return issue?.message
     }
 
     var body: some View {
-        let preview = width >= 702
+        let preview = !editor.inbox && width >= 702
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Add List").font(.title2.weight(.semibold)).padding(.bottom, 16)
-                HStack(spacing: 6) {
-                    iconButton(folder: false)
-                    TextField("Name", text: $editor.draft.name)
-                        .focused($focus, equals: .name).textFieldStyle(.roundedBorder).controlSize(.large)
-                        .accessibilityLabel("List name").accessibilityIdentifier("ListName")
-                        .onSubmit { if !covered { model.createList(editor) } }
+                Text(editor.heading).font(.title2.weight(.semibold)).padding(.bottom, 16)
+                if !editor.inbox {
+                    HStack(spacing: 6) {
+                        iconButton(folder: false)
+                        TextField("Name", text: $editor.draft.name)
+                            .focused($focus, equals: .name).textFieldStyle(.roundedBorder).controlSize(.large)
+                            .accessibilityLabel("List name").accessibilityIdentifier("ListName")
+                            .onSubmit { if !covered { model.saveList(editor) } }
+                    }
                 }
                 if let message {
                     Text(message).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -128,15 +154,42 @@ struct AccountListSheet: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 15) {
                             swatches.id(Field.color)
-                            layouts.id(Field.view)
-                            choices
+                            if !editor.inbox {
+                                layouts.id(Field.view)
+                                choices
+                                if editor.source != nil {
+                                    HStack(spacing: 18) {
+                                        Toggle("Pin list", isOn: $editor.draft.pinned)
+                                            .focusable(true, interactions: .edit)
+                                            .focused($focus, equals: .pin).id(Field.pin)
+                                            .onKeyPress(.space) { editor.draft.pinned.toggle(); return .handled }
+                                        Toggle("Archived", isOn: $editor.draft.archived)
+                                            .focusable(true, interactions: .edit)
+                                            .focused($focus, equals: .archive).id(Field.archive)
+                                            .onKeyPress(.space) { editor.draft.archived.toggle(); return .handled }
+                                    }
+                                    .toggleStyle(.checkbox)
+                                }
+                            }
                         }.padding(.vertical, 16).padding(.horizontal, 4)
                     }
                     .onChange(of: focus) { _, field in
-                        if let field { reader.scrollTo(field) }
+                        // Keep adjacent controls visible. AppKit otherwise
+                        // skips clipped controls when resolving the next Tab.
+                        if let field { reader.scrollTo(field, anchor: .center) }
                     }
                 }
                 HStack(spacing: 12) {
+                    if editor.source != nil && !editor.inbox {
+                        Button("Delete list", role: .destructive) { model.requestDeletion(editor) }
+                            .accessibilityIdentifier("Delete")
+                            .focusable(true, interactions: .edit).focused($focus, equals: .delete)
+                            .onKeyPress(keys: [.space, .return]) { _ in
+                                model.requestDeletion(editor)
+                                return .handled
+                            }
+                            .disabled(blocked || model.operation != nil)
+                    }
                     if model.operation == .creatingList { ProgressView().controlSize(.small) }
                     Spacer()
                     Button("Cancel") { model.cancelList(editor) }.keyboardShortcut(covered ? nil : .cancelAction)
@@ -145,10 +198,10 @@ struct AccountListSheet: View {
                             model.cancelList(editor)
                             return .handled
                         }
-                    Button("Add") { model.createList(editor) }
+                    Button(editor.source == nil ? "Add" : "Save") { model.saveList(editor) }
                         .keyboardShortcut(covered ? nil : .defaultAction)
                         .focusable(true, interactions: .edit).focused($focus, equals: .add)
-                        .onKeyPress(.space) { model.createList(editor); return .handled }
+                        .onKeyPress(.space) { model.saveList(editor); return .handled }
                         .disabled(issue != nil || blocked || model.operation != nil)
                 }.padding(.top, 8)
             }
@@ -171,7 +224,20 @@ struct AccountListSheet: View {
             }
         }
         .overlay(alignment: .topLeading) { if showingIcons { iconPanel } }
-        .onAppear { focus = .name }
+        .onAppear { focus = editor.inbox ? .color : .name }
+        .sheet(item: $editor.confirmation) { prompt in
+            AccountArchiveSheet(model: model, editor: prompt, width: min(440, width), availableHeight: height)
+                .onDisappear { focus = prompt.deleting ? .delete : .add }
+        }
+        .alert("Note List", isPresented: $editor.explainNotes) {
+            Button("Cancel", role: .cancel) {}
+            Button("OK") {
+                editor.explainNotes = false
+                model.saveList(editor)
+            }
+        } message: {
+            Text("Existing tasks will stay tasks. New items in this list will be notes.")
+        }
         .onChange(of: editor.folderEditor?.id) { _, id in
             if id == nil { focus = .folder }
         }
@@ -294,6 +360,15 @@ struct AccountListSheet: View {
                 }.accessibilityIdentifier("ListGroup")
                     .listChoice(folderChoice, values: [.existing(nil)] + folders.map { .existing($0.id) } + [.create])
                     .focused($focus, equals: .folder).id(Field.folder)
+            }
+            if editor.source != nil {
+                GridRow {
+                    Text("List order")
+                    TextField("List order", text: $editor.draft.order)
+                        .textFieldStyle(.roundedBorder).accessibilityIdentifier("ListRank")
+                        .focused($focus, equals: .order).id(Field.order)
+                        .onSubmit { if !covered { model.saveList(editor) } }
+                }
             }
             GridRow {
                 Text("Type")

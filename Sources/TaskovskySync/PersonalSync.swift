@@ -87,14 +87,29 @@ extension ProfileReplica {
                 fields["pinned"] = .bool(value)
             case .archive(let value):
                 guard !current.isInbox else { throw ReplicaError.staleRecord }
-                if value {
-                    guard key.id != previous else { throw PersonalListChange.Issue.defaultList }
-                    dependency = try predecessor(of: preference).flatMap(UUID.init(uuidString:))
-                    effects = try PersonalListChange.archiveEffects(for: key.id, in: state)
-                }
                 fields["archived"] = .bool(value)
+            case .edit(let draft):
+                let catalog = PersonalListCatalog(Array(state.records.values))
+                let payload = try catalog.payload(draft, editing: current)
+                guard let updated = payload.object else { throw ReplicaError.staleRecord }
+                fields = updated
+            case .delete:
+                try PersonalListChange.checkDeletion(original, in: state)
+                guard previous != key.id else { throw PersonalListChange.Issue.defaultList }
+                let views = try PersonalListChange.deletionEffects(for: key.id, in: state)
+                let deletion = try Mutation(key: key, schema: p.schema, base: current.version,
+                                            operation: .delete, payload: .null)
+                try enqueue(deletion, base: current.version, position: p, predecessor: predecessor(of: key),
+                            dependency: predecessor(of: preference).flatMap(UUID.init(uuidString:)))
+                try predict(views, for: deletion, position: p)
+                return
             }
-            guard .object(fields) != current.payload else { return }
+            if fields["archived"] == .bool(true) && current.payload["archived"] == .bool(false) {
+                guard key.id != previous else { throw PersonalListChange.Issue.defaultList }
+                dependency = try predecessor(of: preference).flatMap(UUID.init(uuidString:))
+                effects = try PersonalListChange.archiveEffects(for: key.id, in: state)
+            }
+            guard try WireValue.object(fields).encoded() != current.payload.encoded() else { return }
             let mutation = try Mutation(key: key, schema: p.schema, base: current.version,
                                         operation: .put, payload: .object(fields))
             try enqueue(mutation, base: current.version, position: p, predecessor: predecessor(of: key), dependency: dependency)

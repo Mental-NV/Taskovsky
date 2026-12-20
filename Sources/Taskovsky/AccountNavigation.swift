@@ -25,6 +25,7 @@ struct AccountNavigation: Equatable, Codable {
     private(set) var searchQuery: String?
     private(set) var searchSelection: String?
     private var recentEmoji: [String]?
+    var explainedNoteList: Bool?
     var listIcons: [String] { recentEmoji ?? [] }
 
     mutating func rememberIcon(_ glyph: String) {

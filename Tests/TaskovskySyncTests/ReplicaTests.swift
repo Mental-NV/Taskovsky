@@ -159,6 +159,136 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testListEditKeepsUntouchedFieldsAndProtectsInboxAcrossRestart() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let (_, board, line) = try folderRecords(before)
+        let inbox = try XCTUnwrap(before.records.values.first(where: \.isInbox))
+        var draft = PersonalListDraft(editing: board)
+        let catalog = PersonalListCatalog(Array(before.records.values))
+        XCTAssertNil(catalog.issue(draft, editing: board))
+        try await replica.changeList(board, generation: before.generation, change: .edit(draft))
+        draft.name = "Expeditions"
+        do {
+            try await replica.changeList(board, generation: before.generation, change: .edit(draft))
+            XCTFail("Another list already has that name in this folder")
+        } catch PersonalListDraft.Issue.duplicate {}
+        draft.folder = nil
+        XCTAssertNil(catalog.issue(draft, editing: board))
+        draft.name = " Harbor safety "
+        draft.order = "9223372036854775808"
+        do {
+            try await replica.changeList(board, generation: before.generation, change: .edit(draft))
+            XCTFail("Cannot represent the rank")
+        } catch PersonalListDraft.Issue.invalidOrder {}
+        let pristine = try await replica.snapshot()
+        XCTAssertTrue(pristine.pending.isEmpty)
+        draft.order = " +0042 "
+        draft.pinned = true
+        draft.showInSmartLists = false
+        draft.kind = .note
+        try await replica.changeList(board, generation: before.generation, change: .edit(draft))
+        do {
+            try await replica.changeList(board, generation: before.generation, change: .edit(draft))
+            XCTFail("Stale editor")
+        } catch ReplicaError.staleRecord {}
+        var color = PersonalListDraft(editing: inbox)
+        color.color = "#4CA1FF"
+        color.name = "Ignored"
+        color.archived = true
+        color.kind = .note
+        color.layout = .board
+        try await replica.changeList(inbox, generation: before.generation, change: .edit(color))
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.pending, [board.key, inbox.key])
+        var expected = try XCTUnwrap(board.payload.object)
+        expected["name"] = .string("Harbor safety")
+        expected["groupId"] = .null
+        expected["sortOrder"] = .string("42")
+        expected["pinned"] = .bool(true)
+        expected["showInSmartLists"] = .bool(false)
+        expected["listType"] = .string("note")
+        XCTAssertEqual(after.records[board.key]?.payload, .object(expected))
+        var original = try XCTUnwrap(inbox.payload.object)
+        original["color"] = .string("#4CA1FF")
+        XCTAssertEqual(after.records[inbox.key]?.payload, .object(original))
+        XCTAssertEqual(after.records[line.key]?.payload, line.payload)
+        for (key, row) in before.records where key.kind == "task" {
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try row.payload.encoded())
+        }
+    }
+
+    func testDeleteListProtectsEveryTaskSeriesSectionAndInbox() async throws {
+        for id in ["A-root", "A-completed", "A-abandoned", "A-trash", "A-daily", "A-column"] {
+            let replica = try open(account: UUID())
+            let data = try page { page in
+                var rows = try XCTUnwrap(page["entities"]?.array)
+                let i = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string(id) })
+                var entity = try XCTUnwrap(rows[i].object)
+                var fields = try XCTUnwrap(entity["payload"]?.object)
+                fields["projectId"] = .string("A-empty")
+                entity["payload"] = .object(fields)
+                rows[i] = .object(entity)
+                page["entities"] = .array(rows)
+            }
+            try await replica.stage(data, schema: 3)
+            let state = try await replica.snapshot()
+            let target = try XCTUnwrap(state.records.values.first { $0.key.id == "A-empty" })
+            let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+            do {
+                try await replica.changeList(inbox, generation: state.generation, change: .delete)
+                XCTFail("Cannot delete Inbox")
+            } catch ReplicaError.staleRecord {}
+            do {
+                try await replica.changeList(target, generation: state.generation, change: .delete)
+                XCTFail("Protected child")
+            } catch let error as PersonalListChange.Issue {
+                XCTAssertEqual(error, id == "A-column" ? .hasSections : .hasTasks)
+            }
+            let after = try await replica.snapshot()
+            XCTAssertTrue(after.pending.isEmpty)
+        }
+    }
+
+    func testDeleteListRechecksDefaultAndTombstonesOnlyMatchingView() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            var sort = try XCTUnwrap(rows.first { $0["kind"] == .string("viewSort") }?.object)
+            var fields = try XCTUnwrap(sort["payload"]?.object)
+            fields["targetId"] = .string("A-empty")
+            fields["manualOrder"] = .array([])
+            sort["entityId"] = .string(String(repeating: "e", count: 64))
+            sort["payload"] = .object(fields)
+            rows.append(.object(sort))
+            page["entities"] = .array(rows)
+        }
+        try await replica.stage(data, schema: 3)
+        let state = try await replica.snapshot()
+        let target = try XCTUnwrap(state.records.values.first { $0.key.id == "A-empty" })
+        let sort = try XCTUnwrap(state.records.values.first { $0.payload["targetId"] == .string("A-empty") })
+        let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+        try PersonalListChange.checkDeletion(target, in: state)
+        try await replica.changeList(target, generation: state.generation, change: .makeDefault(replacing: replica.inbox))
+        do {
+            try await replica.changeList(target, generation: state.generation, change: .delete)
+            XCTFail("Default changed during confirmation")
+        } catch PersonalListChange.Issue.defaultList {}
+        try await replica.changeList(inbox, generation: state.generation, change: .makeDefault(replacing: target.key.id))
+        try await replica.changeList(target, generation: state.generation, change: .delete)
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.records[target.key]?.deleted, true)
+        XCTAssertEqual(local.records[sort.key]?.deleted, true)
+        XCTAssertFalse(local.pending.contains(sort.key))
+        for (key, record) in state.records where key != sort.key && key != target.key {
+            XCTAssertEqual(local.records[key]?.payload, record.payload)
+        }
+        let batch = try await replica.prepare()
+        let pending = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(pending.map { $0["entityId"] }, [.string("captureDefaults")])
+    }
+
     func testPinDefaultAndArchiveUsePendingImagesAndRecheckConfirmation() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
