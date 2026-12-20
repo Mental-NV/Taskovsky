@@ -6,7 +6,7 @@ Both apps have separate local workspaces for [tasks and schedules](business.md).
 
 [Sign in](../../Sources/Taskovsky/AccountPanel.swift) with a server origin, email and password. Register creates an account and requests workspace upgrades through v3. Existing accounts can upgrade from the account menu. On a Mac with an existing local file, use Sign in from Settings or the File menu. Open Local Workspace returns to that file from the signed-out form.
 
-In the account Inbox, press Return to save an unscheduled task. A clock marks pending changes. Select an entry to read its text, including raw Markdown. Check connection tests readiness separately from Sync now. Account switching and sign-out require confirmation. The local task editor, advanced capture, full planning views and connection configuration are still separate work.
+In the account Inbox, press Return to save an unscheduled task. A clock marks pending changes. Select an entry to read its text, including raw Markdown. Check connection tests readiness separately from Sync now. Account switching and sign-out require confirmation. When changes are parked, [Parked drafts](../../Sources/Taskovsky/ParkedDraftSheet.swift) shows the saved content and an expandable view of the stored fields. Select and copy text or close with Escape. Opening a draft does not submit it. The local task editor, advanced capture, full planning views and connection configuration are still separate work.
 
 ## Mac local workspace
 

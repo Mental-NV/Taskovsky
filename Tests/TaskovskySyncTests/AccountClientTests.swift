@@ -158,6 +158,10 @@ final class AccountClientTests: XCTestCase {
         let otherEmail = UUID().uuidString + "@example.invalid"
         let other = try await rebooted.signIn(origin: origin, email: otherEmail, password: password, register: true)
         XCTAssertTrue(other.inboxTasks.isEmpty)
+        do { _ = try await rebooted.parkedDrafts(session: cached.session); XCTFail() }
+        catch ReplicaError.staleRequest {}
+        let drafts = try await rebooted.parkedDrafts(session: other.session)
+        XCTAssertTrue(drafts.isEmpty)
         do { _ = try await rebooted.createInboxTask(session: cached.session, title: "stale"); XCTFail() }
         catch ReplicaError.staleRequest {}
         try await rebooted.signOut(session: other.session)

@@ -185,6 +185,45 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(final.records[key]?.title, "March")
     }
 
+    func testParkedDraftMigrationPreservesUnknownTextOrderAndFrozenBytes() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let text = "**A**\r\ne\u{301} 🌊\n[map](https://example.invalid)"
+        let one = try await replica.createInboxTask(title: "Same", content: text)
+        let two = try await replica.createInboxTask(title: "Same", content: "second")
+        let batch = try await replica.prepare()
+        let reset = try page { $0["generation"] = .string(UUID().uuidString.lowercased()) }
+        try await replica.stage(reset, schema: 3)
+        let prior = try await replica.parkedDrafts()
+        XCTAssertEqual(prior.map(\.id), batch.ids)
+        XCTAssertNotNil(prior.first?.createdAt)
+        let before = try await replica.convertToFirstDraftFormat()
+        let upgraded = try open()
+        let drafts = try await upgraded.parkedDrafts()
+        XCTAssertEqual(drafts.map(\.id), batch.ids)
+        XCTAssertEqual(drafts.map(\.title), ["Same", "Same"])
+        XCTAssertNil(drafts.first?.createdAt)
+        XCTAssertEqual(Array(drafts[0].content.utf8), Array(text.utf8))
+        XCTAssertEqual(drafts[1].content, "second")
+        XCTAssertEqual(drafts[0].reason, "sync_generation_changed")
+        let mutations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        for (i, key) in [one, two].enumerated() {
+            let fields = try WireValue.parse(Data(drafts[i].savedFields.utf8))
+            XCTAssertEqual(fields["id"], .string(key.id))
+            XCTAssertEqual(fields["frozen"], mutations[i])
+            XCTAssertEqual(fields["desired"]?["payload"], mutations[i]["payload"])
+            XCTAssertNil(fields["createdAt"])
+        }
+        let after = try await upgraded.rawDrafts()
+        XCTAssertEqual(after, before)
+        let untouched = try await upgraded.prepare()
+        XCTAssertTrue(untouched.ids.isEmpty)
+        let again = try await open().parkedDrafts()
+        XCTAssertEqual(again.map(\.id), batch.ids)
+        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String])
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+    }
+
     func testInvalidEditAndStaleGenerationNeverWriteAndConflictParksText() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -205,5 +244,28 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
         XCTAssertEqual(after.drafts, 1)
         XCTAssertEqual(after.records[record.key]?.title, record.title)
+        let drafts = try await replica.parkedDrafts()
+        let draft = try XCTUnwrap(drafts.first)
+        XCTAssertEqual(draft.title, "Preserve me")
+        XCTAssertEqual(draft.content, record.content)
+        let fields = try WireValue.parse(Data(draft.savedFields.utf8))
+        XCTAssertEqual(fields["evidence"], receipt)
+        XCTAssertEqual(fields["baseVersion"], .string(String(record.version)))
+    }
+}
+
+private extension ProfileReplica {
+    func convertToFirstDraftFormat() throws -> [[ProfileDatabase.Value]] {
+        try db.transaction {
+            try db.run("ALTER TABLE drafts DROP COLUMN created_at")
+            try db.run("ALTER TABLE drafts DROP COLUMN accepted_sequence")
+            try db.run("ALTER TABLE drafts DROP COLUMN accepted_version")
+            try db.run("PRAGMA user_version=1")
+        }
+        return try rawDrafts()
+    }
+
+    func rawDrafts() throws -> [[ProfileDatabase.Value]] {
+        try db.rows("SELECT uid,generation,kind,id,base,desired,frozen,reason,receipt FROM drafts ORDER BY rowid")
     }
 }

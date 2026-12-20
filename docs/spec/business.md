@@ -2,7 +2,7 @@
 
 ## Mac account Inbox
 
-[AccountClient](../../Sources/TaskovskySync/AccountClient.swift) keys a profile by server origin and account ID. The server assigns the Inbox ID. The [personal store](../../Sources/TaskovskySync/PersonalSync.swift) commits an unscheduled task and its queued write together. After a restart the same frozen write can be retried. Signing out removes the active selection and local credential while retaining that account’s cached records and queue. Opening a different account does not expose those records. Account setup does not import local files.
+[AccountClient](../../Sources/TaskovskySync/AccountClient.swift) keys a profile by server origin and account ID. The server assigns the Inbox ID. The [personal store](../../Sources/TaskovskySync/PersonalSync.swift) commits an unscheduled task and its queued write together. After a restart the same frozen write can be retried. Signing out removes the active selection and local credential while retaining that account’s cached records and queue. Opening a different account does not expose those records. Account setup does not import local files. On a changed server generation or a rejected write the store moves the original intended image, frozen request if present and available receipt evidence into [parked drafts](../../Sources/TaskovskySync/ParkedDraft.swift) for that profile. These records are excluded from automatic replay.
 
 ## Local records and capture
 

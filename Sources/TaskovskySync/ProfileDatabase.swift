@@ -35,15 +35,28 @@ final class ProfileDatabase {
         handle = db
         sqlite3_busy_timeout(handle, 3000)
         let identity: [Value] = [.text(profile.origin.value), .text(account), .text(device.uuidString.lowercased()), .text(inbox)]
-        let version = try rows("PRAGMA user_version").first?.first
-        guard existing ? version == .number(1) : version == .number(0) else { throw ReplicaError.incompatibleDatabase }
+        guard let version = try rows("PRAGMA user_version").first?.first,
+              existing ? [.number(1), .number(2)].contains(version) : version == .number(0) else {
+            throw ReplicaError.incompatibleDatabase
+        }
         if existing {
             guard try rows("SELECT origin,account,device,inbox FROM profile") == [identity] else { throw ReplicaError.wrongProfile }
         }
         try run("PRAGMA foreign_keys=ON")
         guard try rows("PRAGMA journal_mode=WAL") == [[.text("wal")]] else { throw ReplicaError.incompatibleDatabase }
         try run("PRAGMA synchronous=FULL")
-        if !existing {
+        if version == .number(1) {
+            // Older drafts have no clock or accepted receipt metadata. Leave
+            // these columns NULL instead of assigning a migration timestamp.
+            try backup()
+            try transaction {
+                if try rows("PRAGMA user_version") == [[.number(2)]] { return }
+                try run("ALTER TABLE drafts ADD COLUMN created_at TEXT")
+                try run("ALTER TABLE drafts ADD COLUMN accepted_sequence INTEGER")
+                try run("ALTER TABLE drafts ADD COLUMN accepted_version INTEGER")
+                try run("PRAGMA user_version=2")
+            }
+        } else if !existing {
             try transaction {
                 try run("""
                     CREATE TABLE profile (
@@ -78,10 +91,11 @@ final class ProfileDatabase {
                 try run("""
                     CREATE TABLE drafts (
                         uid TEXT PRIMARY KEY, generation TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
-                        base INTEGER, desired BLOB NOT NULL, frozen BLOB, reason TEXT NOT NULL, receipt BLOB
+                        base INTEGER, desired BLOB NOT NULL, frozen BLOB, reason TEXT NOT NULL, receipt BLOB,
+                        created_at TEXT, accepted_sequence INTEGER, accepted_version INTEGER
                     )
                     """)
-                try run("PRAGMA user_version=1")
+                try run("PRAGMA user_version=2")
             }
         }
     }

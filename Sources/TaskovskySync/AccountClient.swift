@@ -318,6 +318,12 @@ public actor AccountClient {
         }
     }
 
+    public func parkedDrafts(session id: UUID) async throws -> [ParkedDraft] {
+        let saved = try await current(id).replica.parkedDrafts()
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return saved
+    }
+
     public func localWorkspace(session id: UUID) async throws -> AccountWorkspace {
         let view = try await current(id).view()
         guard active?.id == id else { throw ReplicaError.staleRequest }

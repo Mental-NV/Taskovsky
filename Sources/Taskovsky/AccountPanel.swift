@@ -4,10 +4,11 @@ import TaskovskySync
 struct AccountPanel: View {
     @ObservedObject var model: MacAccount
     @State private var prompt: AccountPrompt?
+    @State private var showDrafts = false
     let openLocal: () -> Void
     @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, check, dismiss, retry }
+    private enum Field { case server, email, password, cancel, title, check, dismiss, retry, drafts }
 
     var body: some View {
         Group {
@@ -34,6 +35,7 @@ struct AccountPanel: View {
                 focus = model.readiness == nil ? .check : (model.readiness == .ready ? .dismiss : .retry)
             }
         }
+        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false }
         .onChange(of: model.adding) { _, adding in
             if !adding { focus = .title }
         }
@@ -167,7 +169,14 @@ struct AccountPanel: View {
                         }
                     }
                     if workspace.state.drafts > 0 {
-                        Text("\(workspace.state.drafts) unsent changes saved for recovery.").foregroundStyle(.secondary)
+                        HStack {
+                            actionButton(.drafts, action: { showDrafts = true }) { Text("Parked drafts") }
+                                .accessibilityIdentifier("DraftButton")
+                            Text("\(workspace.state.drafts) parked").foregroundStyle(.secondary)
+                        }
+                        .sheet(isPresented: $showDrafts, onDismiss: { focus = .drafts }) {
+                            ParkedDraftSheet(model: model, session: workspace.session)
+                        }
                     }
                     HStack {
                         if let readiness = model.readiness {
@@ -272,7 +281,7 @@ private struct AccountPrompts: ViewModifier {
             .alert(item: $prompt) { prompt in
                 switch prompt {
                 case .leave(let id, let switching):
-                    let action = switching ? "Switch account or server" : "Sign out"
+                    let action = switching ? (model.needsPassword ? "Sign in again" : "Switch account or server") : "Sign out"
                     let text = model.title.isEmpty ? "Queued changes stay on this Mac for this account."
                         : "The unsaved title will be discarded. Queued changes stay on this Mac for this account."
                     return Alert(title: Text(action + "?"), message: Text(text), primaryButton: .default(Text(action)) {

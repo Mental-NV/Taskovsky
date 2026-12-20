@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import TaskovskySync
+@testable import TaskovskySync
 import XCTest
 @testable import Taskovsky
 
@@ -126,17 +126,33 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(after)
     }
 
-    private func render(_ panel: AccountPanel, name: String) async throws {
+    func testDraftPanelShowsUnmodifiedTextAtBothSheetSizes() async throws {
+        let raw = "**Trail**\r\nПодготовить 🌊\n\n[Map](https://example.invalid)"
+        let image = WireValue.object(["payload": .object([
+            "title": .string("Meeting point"), "content": .string(raw), "unknown": .string("Preserve me")
+        ])])
+        let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
+                                         .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
+                                         .text("sync_generation_changed"), .null, .null, .null, .null])
+        XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
+        XCTAssertTrue(draft.savedFields.contains("Preserve me"))
+        XCTAssertNil(draft.createdAt)
+        try await render(ParkedDraftContents(drafts: [draft]), name: "draft", widths: [540, 340])
+        try await render(ParkedDraftContents(drafts: []), name: "no-drafts", widths: [340])
+    }
+
+    private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400]) async throws {
         _ = NSApplication.shared
-        let view = NSHostingView(rootView: panel)
+        let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1140, height: 780), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.contentView = view
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        for width in [1140, 946, 945, 582, 581, 400] {
-            let size = CGSize(width: width, height: width == 400 ? 400 : 780)
-            window.appearance = NSAppearance(named: width == 581 ? .darkAqua : .aqua)
+        for width in widths {
+            let height = [340: 280, 400: 400, 540: 420][width] ?? 780
+            let size = CGSize(width: width, height: height)
+            window.appearance = NSAppearance(named: width == 581 || width == 340 ? .darkAqua : .aqua)
             window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(45))
             view.layoutSubtreeIfNeeded()
