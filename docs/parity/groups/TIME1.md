@@ -1,0 +1,49 @@
+# TIME1 · Date/time and reminders
+
+P0 · Phase 2 · Fixture Calendar and scheduling · [Tracker](../tracker.md#time1) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/TIME1.md)
+
+Stage edits in the owner’s calendar and zone. Bind reminder delivery to the committed projection. Connect the existing planner to real Mac delivery and local receipts. A popup dismissal cannot fabricate a cleared date.
+
+**Windows and Core** · [TaskDatePicker.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDatePicker.xaml) · [TaskDatePicker.Options.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDatePicker.Options.cs) · [ScheduleDatePicker.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ScheduleDatePicker.xaml) · [ScheduleAdjustmentDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ScheduleAdjustmentDialog.xaml) · [ReminderDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ReminderDialog.xaml) · [ZonePickerDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ZonePickerDialog.xaml) · [DesktopReminders.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/DesktopReminders.cs) · [ReminderOccurrence.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ReminderOccurrence.cs)
+
+**Apple starting points** · [ScheduleEditor.swift](../../../Sources/Taskovsky/ScheduleEditor.swift) · [ScheduleTimeActivation.swift](../../../Sources/Taskovsky/ScheduleTimeActivation.swift) · [MacReminderCoordinator.swift](../../../Sources/TaskovskyCore/MacReminderCoordinator.swift) · [ScheduleDraft.swift](../../../Sources/TaskovskyDomain/ScheduleDraft.swift) · [LocalReminderPlan.swift](../../../Sources/TaskovskyDomain/LocalReminderPlan.swift)
+
+## Acceptance on Mac
+
+Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+
+<a id="time1-01"></a>
+
+### TIME1-01 · Stage, clear or cancel a task date from its anchored popup
+
+Open the anchored date popup near a display edge. Navigate across New Year, Tab both ways, Escape and verify focus and original value. Apply Tomorrow and Clear separately.
+
+Windows · `task-date` · `task-date-year-end-100`
+
+<a id="time1-02"></a>
+
+### TIME1-02 · Save a time and duration across a civil-day boundary
+
+Set a floating interval across midnight. Change to timed, all-day and back, including a default duration. Compare inclusive endpoints in detail and Calendar after restart.
+
+Windows · `schedule-cross-midnight` · `schedule-cross-midnight-100`
+
+<a id="time1-03"></a>
+
+### TIME1-03 · Advance or delay a task and change its time zone
+
+Advance and delay across a DST transition. Search and select another zone. Reopen to compare both wall times, offsets and resulting instants, including the end day.
+
+Windows · `batch-zoned-shift-workspace` · `batch-zoned-shift-workspace-100`
+
+<a id="time1-04"></a>
+
+### TIME1-04 · Set, snooze or skip an individual reminder
+
+Use timed and all-day custom offsets. Snooze one reminder and skip another, restart and change anchors. Verify one delivery per eligible key and silence after clear, completion or deletion.
+
+<details><summary>4 Windows case keys</summary>
+
+`schedule-custom-all-day-reminder` · `schedule-custom-timed-reminder` · `schedule-custom-timed-reminder-100` · `schedule-custom-all-day-reminder-100`
+
+</details>

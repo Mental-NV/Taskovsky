@@ -1,0 +1,38 @@
+# EXIT · Shared checks
+
+[Tracker](../tracker.md) · [Verification](../verification.md) · [Roadmap](../roadmap.md)
+
+The six IDs keep the Windows register’s shared-check structure. Their subject is the Apple candidate against the current Windows build. Each contributes one E check outside the 173 workflows. The mobile matrix is a separate release condition.
+
+| ID | E | Evidence or next action |
+| --- | :-: | --- |
+| EXIT-01 | · | Acquire matched English reference and candidate desktops. |
+| EXIT-02 | · | Acquire the Russian layouts and input fixtures. |
+| EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
+| EXIT-04 | · | Run the native Mac regressions on the release candidate. |
+| EXIT-05 | · | Verify replay and cross-client round trips. |
+| EXIT-06 | · | Restore an isolated database and prove a new write. |
+
+### EXIT-01 · Establish the 100% and compact reference desktop
+
+Record pinned TaskovskyNet client and server build IDs and Mac build, OS, fonts, scale, content area, light theme, locale, zone, fixture and clock. Reproduce normal and compact English frames, 125% Windows cases and Retina equivalents twice. Validate geometry, stable reference and the comparison harness with a deliberate shifted-control failure.
+
+### EXIT-02 · Establish the native Russian comparison session
+
+Start the Windows and Mac apps in Russian. Check translated command and settings labels, date input, recognition, plural forms, long text, fallback fonts, Cyrillic selection, localized week and calendar headings. Capture compact and scaled cases including menus. Confirm IDs, ranks and wire dates are invariant across locales.
+
+### EXIT-03 · Reconcile reached forms and documented exceptions
+
+Walk the pinned WPF entry points, code-created panels, shortcuts, context menus, widgets, tray and OS-owned outputs. Map every reachable supported surface to a group and state. Resolve all 835 case entries and the nine workflows with no stored cases. Verify actual package assets. Record substitutions by control bounds, role and reason. A reachable missing action fails even when the image score passes.
+
+### EXIT-04 · Run the complete one-PC desktop regressions
+
+On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Re-run affected comparisons and the large-workspace performance fixture. No personal profile access.
+
+### EXIT-05 · Verify compatibility and replay for changed durable families
+
+Use Windows and Mac with different device IDs on the same server and an independent empty profile. Exercise every supported version and all 19 personal kinds, special operations, shared roles, activity, attachment bytes, lost replies, conflicting bases, token rotation and upgrade. Compare exact identities, relationships, effective order and known optional data. Include iPhone’s existing edits before final Apple sign-off.
+
+### EXIT-06 · Restore the final data set and perform a new write
+
+Use an isolated synthetic deployment. Restart the service with the same PostgreSQL volume and compare state. Restore its backup to an isolated test instance following TaskovskyNet’s recovery procedure. Confirm changed generation and invalid sessions, reauthenticate and stage a clean snapshot. Verify prior uncertain work is recoverable without automatic replay. Inspect attachment digests, membership and recurrence history. Make a new Mac write and independently read it on Windows. Verify a subsequent phone pull for final Apple sign-off. Never fence or restore a real deployment.
