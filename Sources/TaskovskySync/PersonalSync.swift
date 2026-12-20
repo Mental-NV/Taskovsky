@@ -195,11 +195,12 @@ extension ProfileReplica {
         }
     }
 
-    /// Plain unscheduled Inbox capture. Read defaults and ranks in the same
+    /// Inbox capture. Read defaults and ranks in the same
     /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }
 
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
+                         day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          placement: Placement? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
@@ -212,6 +213,12 @@ extension ProfileReplica {
                 "sortOrder": .string("0"), "completedAt": .null, "schedule": .null,
                 "checklist": .array([]), "reminders": .array([])
             ]
+            let defaults = p.schema == 3 ? try preference("captureDefaults", contract: contract) : nil
+            if let day {
+                let schedule = try moment.schedule(day, defaults: defaults)
+                fields["schedule"] = schedule.value
+                fields["reminders"] = schedule.reminders
+            }
             if p.schema >= 2 {
                 if priority == nil, let priority = try preference("defaultPriority", contract: contract) {
                     fields["priority"] = priority
@@ -227,7 +234,7 @@ extension ProfileReplica {
                 fields["pinned"] = .bool(false)
                 fields["progress"] = .integer(0)
                 if let placement {
-                    let preferred = try preference("captureDefaults", contract: contract)?["placement"]?.string
+                    let preferred = defaults?["placement"]?.string
                     try place(&fields, placement: preferred == "bottom" ? .bottom : placement, contract: contract)
                 }
             }

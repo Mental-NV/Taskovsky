@@ -1040,6 +1040,108 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testTomorrowUndoOpensTheSameDayAcrossMidnightAndClearKeepsLiteralText() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let today = try XCTUnwrap(AccountDay("2026-03-07"))
+        let tomorrow = try XCTUnwrap(today.adding(days: 1))
+        let editor = AccountCaptureEditor()
+        editor.today = { today }
+        let panel = AccountCaptureField(model: model, editor: editor)
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        try await render(panel, name: "date-field", widths: [400]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            @MainActor func send(_ selector: Selector) {
+                XCTAssertTrue(editor.control(field, textView: input, doCommandBy: selector))
+            }
+            input.insertText("Lamp *", replacementRange: input.selectedRange())
+            try await Task.sleep(for: .milliseconds(30))
+            send(#selector(NSResponder.moveDown(_:)))
+            XCTAssertEqual(editor.selected, 1)
+            editor.today = { tomorrow }
+            send(#selector(NSResponder.insertNewline(_:)))
+            XCTAssertEqual(model.title, "Lamp *Tomorrow ")
+            XCTAssertEqual(model.capture.day, tomorrow)
+            XCTAssertTrue(editor.openDate())
+            XCTAssertTrue(editor.showingDate)
+            XCTAssertNil(editor.menu)
+            send(#selector(NSResponder.insertNewline(_:)))
+            XCTAssertFalse(model.adding)
+            XCTAssertTrue(editor.showingDate)
+            send(#selector(NSResponder.cancelOperation(_:)))
+            XCTAssertFalse(editor.showingDate)
+            XCTAssertEqual(model.title, "Lamp *Tomorrow ")
+            XCTAssertEqual(model.capture.day, tomorrow)
+            editor.restoreFocus()
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("undo:"), with: nil))
+            XCTAssertEqual(model.title, "Lamp *")
+            XCTAssertEqual(model.capture.day, tomorrow)
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("redo:"), with: nil))
+            XCTAssertEqual(model.capture.title, "Lamp")
+            XCTAssertEqual(model.capture.day, tomorrow)
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("undo:"), with: nil))
+            XCTAssertTrue(editor.openDate())
+            XCTAssertTrue(editor.commitDay(nil))
+            XCTAssertNil(model.capture.day)
+            XCTAssertNil(editor.menu)
+            XCTAssertEqual(input.string, "Lamp *")
+            XCTAssertTrue(field.currentEditor() === input)
+            input.insertText("Tomorrow", replacementRange: input.selectedRange())
+            send(#selector(NSResponder.cancelOperation(_:)))
+            XCTAssertNil(model.capture.day)
+            XCTAssertEqual(model.capture.title, "Lamp *Tomorrow")
+        }
+        model.add()
+        try await waitForIdle(model)
+        let literal = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == "Lamp *Tomorrow" })
+        XCTAssertEqual(literal.payload["schedule"], .null)
+        XCTAssertEqual(model.workspace?.inboxTasks.count, session.inboxTasks.count + 1)
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
+    func testAcceptedDayAndPriorityReachCalendarTogetherAndLeaveTheNextDraftUndated() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let today = try XCTUnwrap(AccountDay("2026-09-30"))
+        let tomorrow = try XCTUnwrap(today.adding(days: 1))
+        for (locale, title) in [("ru_RU", "Осмотр"), ("en_US", "Examine")] {
+            let ru = locale == "ru_RU"
+            let draft = CaptureDraft(title + " *")
+            let menu = try XCTUnwrap(draft.menu(selection: NSRange(location: draft.text.utf16.count, length: 0),
+                                                schema: session.state.schema, russian: ru, today: today))
+            let popup = AccountCaptureSuggestions(menu: menu, selected: 1, priority: session.defaultPriority, choose: { _ in })
+            try await render(popup, name: "date-choices-" + locale, widths: [292])
+            let picker = CaptureDatePanel(day: tomorrow, today: today, firstWeekday: session.firstWeekday,
+                                          russian: ru, cancel: {}, commit: { _ in }).environment(\.locale, Locale(identifier: locale))
+            try await render(picker.frame(maxWidth: .infinity, maxHeight: .infinity),
+                             name: "date-picker-" + locale, widths: [340, 400])
+            let accepted = try XCTUnwrap(draft.accept(.date(.tomorrow, tomorrow), from: menu)).draft
+            let flagged = accepted.changingText(to: accepted.text + "!")
+            let choices = try XCTUnwrap(flagged.menu(selection: NSRange(location: flagged.text.utf16.count, length: 0),
+                                                      schema: session.state.schema, russian: ru, today: today))
+            model.capture = try XCTUnwrap(flagged.accept(.priority(.high), from: choices)).draft
+            model.add()
+            try await waitForIdle(model)
+            XCTAssertEqual(model.capture, CaptureDraft())
+            let workspace = try XCTUnwrap(model.workspace)
+            let task = try XCTUnwrap(workspace.inboxTasks.first { $0.title == title })
+            XCTAssertEqual(task.priority, .high)
+            let week = AccountWeek(workspace, containing: tomorrow, clock: AccountClock(zone: .gmt))
+            let schedule = try XCTUnwrap(task.schedule(clock: AccountClock(zone: .gmt)))
+            let caption = schedule.listCaption(today: today, russian: ru)
+            XCTAssertEqual(caption, ru ? "Завтра" : "Tomorrow")
+            try await render(AccountTaskList(model: model, workspace: workspace,
+                                             navigation: try XCTUnwrap(model.navigation), showDetail: {})
+                                .environment(\.locale, Locale(identifier: locale)),
+                             name: "date-list-" + locale, widths: [340, 400])
+            XCTAssertTrue(week.spans.contains { $0.entry.record.key == task.key && $0.entry.schedule.start.day == tomorrow })
+        }
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
     func testInlinePriorityKeyboardUndoRedoAndCancelKeepTheFieldActive() async throws {
         let (_, model, session) = try await populatedAccount()
         let editor = AccountCaptureEditor()

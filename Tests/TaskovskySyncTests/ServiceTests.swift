@@ -55,7 +55,8 @@ final class ServiceTests: XCTestCase {
         let access = try await login(first)
         let before = try await first.snapshot()
         XCTAssertEqual(Set(before.records.keys.map(\.kind)).count, 19)
-        let key = try await first.createInboxTask(title: "Field report", content: "🌲\r\n**Съёмка**", priority: .high, placement: .top)
+        let key = try await first.createInboxTask(title: "Field report", content: "🌲\r\n**Съёмка**", priority: .high,
+                                                  day: try XCTUnwrap(AccountDay("2026-03-08")), placement: .top)
         let frozen = try await client(device).prepare()
         _ = try await post(frozen, access) // lose the successful response
         let restarted = try client(device)
@@ -71,6 +72,8 @@ final class ServiceTests: XCTestCase {
         let other = try await second.snapshot()
         XCTAssertEqual(other.records[key]?.projectID, inbox)
         XCTAssertEqual(other.records[key]?.payload["priority"], .integer(5))
+        let schedule = WireValue.object(["mode": .string("allDay"), "start": .string("2026-03-08"), "due": .null, "timeZone": .null])
+        XCTAssertEqual(other.records[key]?.payload["schedule"], schedule)
         try await second.retitle(XCTUnwrap(other.records[key]), generation: other.generation, title: "Revised")
         try await sync(second, secondAccess)
         try await restarted.retitle(XCTUnwrap(applied.records[key]), generation: applied.generation, title: "Late")
@@ -79,6 +82,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(after.drafts, 1)
         XCTAssertEqual(after.records[key]?.title, "Revised")
         XCTAssertEqual(after.records[key]?.priority, .high)
+        XCTAssertEqual(after.records[key]?.payload["schedule"], schedule)
         XCTAssertEqual(after.records[key]?.version, 2)
         XCTAssertEqual(after.records[key]?.content, "🌲\r\n**Съёмка**")
         let third = try client(UUID())

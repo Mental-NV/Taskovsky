@@ -425,11 +425,11 @@ public actor AccountClient {
     }
 
     public func createInboxTask(session id: UUID, title: String, content: String = "",
-                                priority: CapturePriority? = nil) async throws -> AccountWorkspace {
+                                priority: CapturePriority? = nil, day: AccountDay? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority,
+        _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority, day: day,
                                                      placement: session.supportsPlacement ? .top : nil)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

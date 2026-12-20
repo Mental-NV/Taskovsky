@@ -250,9 +250,10 @@ private extension View {
     }
 }
 
-private struct AccountDatePicker: View {
+struct AccountDatePicker: View {
     let initial: AccountDay
     let firstWeekday: Int
+    var label = "Jump to date"
     let select: (AccountDay) -> Void
     private let clock = AccountClock(zone: .gmt)
     private var calendar: Calendar {
@@ -264,7 +265,7 @@ private struct AccountDatePicker: View {
     var body: some View {
         let parts = initial.components
         let date = calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
-        DatePicker("Jump to date", selection: Binding(get: { date ?? Date() },
+        DatePicker(label, selection: Binding(get: { date ?? Date() },
                     set: { select(clock.local($0).day) }), displayedComponents: .date)
             .datePickerStyle(.graphical).labelsHidden()
             .environment(\.calendar, calendar).environment(\.timeZone, clock.zone)

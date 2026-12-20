@@ -13,9 +13,9 @@ public struct AccountDay: Hashable, Comparable, Sendable {
         let leap = month > 2 && first(year + 1) - first(year) == 366
         return first(year) + monthStarts[month - 1] + (leap ? 1 : 0)
     }
-    fileprivate static let last = first(10000) - 1
+    static let last = first(10000) - 1
     fileprivate static let unixEpoch = first(1970)
-    fileprivate init(ordinal: Int) { self.ordinal = ordinal }
+    init(ordinal: Int) { self.ordinal = ordinal }
 
     public init?(_ value: String) {
         guard value.utf8.count == 10, let contract = try? Contract.load(3),
@@ -44,6 +44,17 @@ public struct AccountDay: Hashable, Comparable, Sendable {
         }
         let month = (1...12).last { Self.first(lower, $0) <= ordinal }!
         return (lower, month, ordinal - Self.first(lower, month) + 1)
+    }
+
+    var utcMidnight: Date { Date(timeIntervalSince1970: Double(ordinal - Self.unixEpoch) * 86400) }
+
+    var nextMonth: Self {
+        let (year, month, day) = components
+        if year == 9999 && month == 12 { return Self(ordinal: Self.last) }
+        let y = month == 12 ? year + 1 : year
+        let m = month == 12 ? 1 : month + 1
+        let end = m == 12 ? Self.first(y + 1) : Self.first(y, m + 1)
+        return Self(ordinal: min(Self.first(y, m) + day, end) - 1)
     }
 
     public var value: String {
@@ -90,6 +101,13 @@ public struct AccountClock: Sendable {
     }
 }
 
+extension AccountRecord {
+    public func schedule(clock: AccountClock) -> AccountSchedule? {
+        guard let fields = payload["schedule"] else { return nil }
+        return AccountSchedule(fields, clock: clock)
+    }
+}
+
 public struct AccountSchedule: Sendable {
     public let start: AccountClock.Position
     public let due: AccountClock.Position?
@@ -105,6 +123,26 @@ public struct AccountSchedule: Sendable {
         allDay = mode == "allDay"
     }
 
+    public var listDate: AccountClock.Position { due ?? start }
+
+    public func listCaption(today: AccountDay, russian: Bool) -> String {
+        let date = listDate.day
+        if allDay && (date == today || date == today.adding(days: 1)) {
+            return date.captureCaption(today: today, russian: russian)
+        }
+        if date == today {
+            let time = DateFormatter()
+            time.locale = Locale(identifier: russian ? "ru_RU" : "en_US")
+            time.timeZone = .gmt
+            time.timeStyle = .short
+            return time.string(from: date.utcMidnight.addingTimeInterval(Double(listDate.second)))
+        }
+        if date.components.year != today.components.year {
+            return date.caption(russian: russian, format: russian ? "dd.MM.yyyy" : "M/d/yyyy")
+        }
+        return date.caption(russian: russian, format: russian ? "d MMM" : "MMM d")
+    }
+
     public var lastDay: AccountDay {
         guard let due else { return start.day }
         if !allDay && due.second == 0 && start < due { return due.day.adding(days: -1) ?? start.day }
@@ -113,6 +151,16 @@ public struct AccountSchedule: Sendable {
 
     public var inAllDayLane: Bool {
         allDay || (due?.total ?? start.total) - start.total > 86400
+    }
+}
+
+extension AccountWorkspace {
+    public var firstWeekday: Int {
+        let names = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"]
+        guard let key = try? RecordKey(profile: profile, scope: .personal, kind: "preference", id: "weekStart"),
+              let record = state.records[key], !record.deleted, let value = record.payload["value"]?.string,
+              let index = names.firstIndex(of: value) else { return 1 }
+        return index + 1
     }
 }
 
@@ -145,8 +193,7 @@ public struct AccountWeek: Sendable {
         func preference(_ id: String) -> WireValue? {
             records.first { $0.key.kind == "preference" && $0.key.id == id }?.payload["value"]
         }
-        let names = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"]
-        let first = names.firstIndex(of: preference("weekStart")?.string ?? "") ?? 0
+        let first = workspace.firstWeekday - 1
         let start = date.adding(days: -((date.weekday - first + 7) % 7)) ?? AccountDay(ordinal: 0)
         let days = (0...6).compactMap { start.adding(days: $0) }
         self.days = days
@@ -174,7 +221,7 @@ public struct AccountWeek: Sendable {
                 }
             default: continue
             }
-            guard let fields = payload["schedule"], let schedule = AccountSchedule(fields, clock: clock),
+            guard let schedule = record.schedule(clock: clock),
                   schedule.start.day <= end, schedule.lastDay >= start else { continue }
             entries.append(Entry(record: record, schedule: schedule))
         }

@@ -677,7 +677,7 @@ final class MacAccount: ObservableObject {
             defer { adding = false }
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
-                                                            priority: input.priority)
+                                                            priority: input.priority, day: input.day)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }

@@ -52,6 +52,14 @@ private final class CaptureTextView: NSTextView {
             default: break
             }
         }
+        if window?.firstResponder === self, isEditable, !hasMarkedText(),
+           event.characters?.lowercased() == "d" || event.charactersIgnoringModifiers?.lowercased() == "d" {
+            switch event.modifierFlags.intersection([.command, .control, .option, .shift]) {
+            case .command: return owner?.openDate() == true
+            case [.command, .shift]: return owner?.commitDay(nil) == true
+            default: break
+            }
+        }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -112,6 +120,8 @@ struct AccountCaptureField: NSViewRepresentable {
     @Published private(set) var menu: CaptureDraft.Menu?
     @Published private(set) var selected = 0
     @Published private(set) var anchor: CGFloat = 0
+    @Published var showingDate = false
+    var today: () -> AccountDay = { CaptureMoment().today }
     var russian = false
     private weak var field: NSTextField?
     private weak var input: CaptureTextView?
@@ -131,7 +141,45 @@ struct AccountCaptureField: NSViewRepresentable {
             name: NSTextView.didChangeSelectionNotification, object: input)
     }
 
+    @discardableResult
+    func openDate() -> Bool {
+        guard model?.workspace?.state.schema == 3, input?.hasMarkedText() != true else { return false }
+        menu = nil
+        showingDate = true
+        if let field, field.currentEditor() === input { field.window?.makeFirstResponder(nil) }
+        return true
+    }
+
+    @discardableResult
+    func commitDay(_ day: AccountDay?) -> Bool {
+        guard let model, model.workspace?.state.schema == 3, input?.hasMarkedText() != true else { return false }
+        let current = model.capture
+        let draft = current.settingDay(day)
+        showingDate = false
+        if current != draft {
+            var caret = selection.location
+            if let range = current.dateRange, caret > range.location {
+                caret = max(range.location, caret - (current.text.utf16.count - draft.text.utf16.count))
+            }
+            replace(with: draft, selection: NSRange(location: caret, length: 0))
+        }
+        menu = nil
+        return true
+    }
+
+    func restoreFocus() {
+        guard let field, let input, field.isEnabled, !showingDate else { return }
+        let caret = selection
+        field.window?.makeFirstResponder(field)
+        if field.currentEditor() === input, NSMaxRange(caret) <= input.string.utf16.count {
+            input.setSelectedRange(caret)
+            input.scrollRangeToVisible(caret)
+        }
+        menu = nil
+    }
+
     func reset() {
+        showingDate = false
         menu = nil
         input?.history.removeAllActions()
         input?.replacement = nil
@@ -159,6 +207,11 @@ struct AccountCaptureField: NSViewRepresentable {
         let all = NSRange(location: 0, length: view.string.utf16.count)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        if let range = draft.dateRange {
+            let color = NSColor.controlAccentColor
+            layout.addTemporaryAttributes([.foregroundColor: color, .backgroundColor: color.withAlphaComponent(0.10)],
+                                          forCharacterRange: range)
+        }
         if let range = draft.priorityRange {
             let color = NSColor((draft.priority ?? .none).flagColor)
             layout.addTemporaryAttributes([.foregroundColor: color, .backgroundColor: color.withAlphaComponent(0.1)],
@@ -174,9 +227,9 @@ struct AccountCaptureField: NSViewRepresentable {
     }
 
     private func suggest() {
-        guard let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
+        guard !showingDate, let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
               field?.currentEditor() === input, field?.isEnabled == true,
-              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian)
+              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian, today: today())
         else { menu = nil; return }
         if let field, let window = field.window {
             let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)
@@ -213,7 +266,9 @@ struct AccountCaptureField: NSViewRepresentable {
 
     private func remember(_ draft: CaptureDraft, selection: NSRange) {
         input?.history.registerUndo(withTarget: self) { target in
-            target.replace(with: draft, selection: selection)
+            guard let current = target.model?.capture else { return }
+            let restored = target.input?.history.isUndoing == true ? draft.restoringAfterUndo(of: current) : draft
+            target.replace(with: restored, selection: selection)
         }
     }
 
@@ -240,8 +295,9 @@ struct AccountCaptureField: NSViewRepresentable {
     }
 
     func cancel() -> Bool {
+        if showingDate { showingDate = false; return true }
         if menu != nil { menu = nil; return true }
-        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty else { return false }
+        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture.day != nil else { return false }
         reset()
         model.title = ""
         if let field { display(model.capture, in: field) }
@@ -250,6 +306,10 @@ struct AccountCaptureField: NSViewRepresentable {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard !textView.hasMarkedText() else { return false }
+        if showingDate {
+            if selector == #selector(NSResponder.cancelOperation(_:)) { return cancel() }
+            return selector == #selector(NSResponder.insertNewline(_:))
+        }
         if let event = NSApp.currentEvent, event.type == .keyDown,
            !event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             // Modified Return belongs to the extended capture controls.
@@ -287,7 +347,7 @@ struct AccountCaptureSuggestions: View {
                 let active = index == selected
                 Button { choose(choice) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: choice == .priorityCommand ? "flag" : "flag.fill")
+                        Image(systemName: icon(choice))
                             .foregroundStyle(color(choice)).accessibilityHidden(true)
                         Text(choice.caption(russian: menu.russian)).lineLimit(1)
                         Spacer(minLength: 0)
@@ -312,10 +372,81 @@ struct AccountCaptureSuggestions: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private func icon(_ choice: CaptureDraft.Choice) -> String {
+        switch choice {
+        case .priority: "flag.fill"
+        case .priorityCommand: "flag"
+        case .dateCommand, .date: "calendar"
+        }
+    }
+
     private func color(_ choice: CaptureDraft.Choice) -> Color {
         switch choice {
         case .priority(let priority): priority.flagColor
-        case .priorityCommand: .secondary
+        case .dateCommand, .date, .priorityCommand: .secondary
         }
+    }
+}
+
+struct CaptureDateButton: View {
+    @ObservedObject var editor: AccountCaptureEditor
+    let day: AccountDay?
+    let firstWeekday: Int
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let russian = locale.language.languageCode?.identifier == "ru"
+        let name = russian ? "Дата" : "Date"
+        Button { editor.openDate() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                if let day {
+                    Text(day.captureCaption(today: editor.today(), russian: russian))
+                        .font(.callout).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 4).frame(minWidth: 24, minHeight: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(day == nil ? Color.secondary : Color.accentColor)
+        .accessibilityLabel(name).accessibilityValue(day?.value ?? "")
+        .accessibilityIdentifier("QuickScheduleButton").help(name + " (⌘D)")
+        // The title field's AppKit editor can keep Return and Escape in a
+        // SwiftUI popover. A sheet gives the calendar its own key window.
+        .sheet(isPresented: $editor.showingDate, onDismiss: editor.restoreFocus) {
+            CaptureDatePanel(day: day, today: editor.today(), firstWeekday: firstWeekday, russian: russian,
+                             cancel: { editor.showingDate = false }, commit: { editor.commitDay($0) })
+        }
+    }
+}
+
+struct CaptureDatePanel: View {
+    let day: AccountDay?
+    let today: AccountDay
+    let firstWeekday: Int
+    let russian: Bool
+    let cancel: () -> Void
+    let commit: (AccountDay?) -> Void
+    @State private var picked: AccountDay?
+
+    var body: some View {
+        let value = picked ?? day ?? today
+        VStack(spacing: 4) {
+            Text(value.value).font(.headline).monospacedDigit().accessibilityIdentifier("QuickDate")
+            AccountDatePicker(initial: value, firstWeekday: firstWeekday, label: russian ? "Дата" : "Date") { picked = $0 }
+            HStack {
+                Button(russian ? "Очистить" : "Clear") { commit(nil) }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .accessibilityIdentifier("DateClear")
+                Spacer()
+                Button(russian ? "Отмена" : "Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                // SwiftUI can retain the original default-action closure.
+                // Read the live selection when Return activates that closure.
+                Button(russian ? "Готово" : "Apply") { commit(picked ?? day ?? today) }
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("DateApply")
+            }
+        }
+        .padding(14).frame(minWidth: 294)
     }
 }

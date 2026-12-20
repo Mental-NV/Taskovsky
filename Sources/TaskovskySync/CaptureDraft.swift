@@ -8,11 +8,21 @@ public enum CapturePriority: Int64, CaseIterable, Sendable {
 /// UTF-16 so selections and replacements agree with the platform editors.
 public struct CaptureDraft: Equatable, Sendable {
     public enum Choice: Hashable, Sendable {
-        case priorityCommand
+        case dateCommand, priorityCommand
+        case date(CaptureDayChoice, AccountDay)
         case priority(CapturePriority)
 
         public func caption(russian: Bool) -> String {
+            if case .date(_, let day) = self {
+                return day.caption(russian: russian, format: russian ? "d MMMM" : "MMMM d") + "  " + label(russian: russian)
+            }
+            return label(russian: russian)
+        }
+
+        fileprivate func label(russian: Bool) -> String {
             switch self {
+            case .dateCommand: russian ? "Дата" : "Date"
+            case .date(let choice, let day): choice.label(day, russian: russian)
             case .priorityCommand: russian ? "Приоритет" : "Priority"
             case .priority(.high): russian ? "Высокая" : "High"
             case .priority(.medium): russian ? "Средняя" : "Medium"
@@ -31,26 +41,62 @@ public struct CaptureDraft: Equatable, Sendable {
     }
 
     private struct Token: Equatable, Sendable {
-        let priority: CapturePriority
+        let choice: Choice
         var range: NSRange
+
+        var priority: CapturePriority? {
+            if case .priority(let value) = choice { return value }
+            return nil
+        }
+        var day: AccountDay? {
+            if case .date(_, let value) = choice { return value }
+            return nil
+        }
     }
+
     public let text: String
-    private var token: Token?
-    public var priority: CapturePriority? { token?.priority }
-    public var priorityRange: NSRange? { token?.range }
+    private var tokens = [Token]()
+    private var pickedDay: AccountDay?
+    private var retainedDay: AccountDay?
+    private var dateToken: Token? { tokens.first { $0.day != nil } }
+    public var priority: CapturePriority? { tokens.compactMap { $0.priority }.first }
+    public var priorityRange: NSRange? { tokens.first { $0.priority != nil }?.range }
+    public var dateRange: NSRange? { dateToken?.range }
+    public var day: AccountDay? { dateToken?.day ?? retainedDay ?? pickedDay }
 
     public init(_ text: String = "") { self.text = text }
 
-    private var removal: NSRange? {
-        guard var range = token?.range else { return nil }
+    private func removal(_ token: Token) -> NSRange {
+        var range = token.range
         let source = text as NSString
         if NSMaxRange(range) < source.length, source.character(at: NSMaxRange(range)) == 32 { range.length += 1 }
         return range
     }
 
     public var title: String {
-        let literal = removal.map { (text as NSString).replacingCharacters(in: $0, with: "") } ?? text
-        return literal.trimmingCharacters(in: .whitespacesAndNewlines)
+        let literal = NSMutableString(string: text)
+        for token in tokens.reversed() { literal.deleteCharacters(in: removal(token)) }
+        return (literal as String).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func removing(_ range: NSRange) -> Self {
+        changingText(to: (text as NSString).replacingCharacters(in: range, with: ""), replacing: range)
+    }
+
+    public func settingDay(_ day: AccountDay?) -> Self {
+        var next = dateToken.map { removing(removal($0)) } ?? self
+        next.retainedDay = nil
+        next.pickedDay = day
+        return next
+    }
+
+    /// Title Undo restores the literal marker. A previously selected date
+    /// stays effective until explicitly cleared or the title is emptied.
+    public func restoringAfterUndo(of current: Self) -> Self {
+        var next = self
+        next.retainedDay = dateToken == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? current.dateToken?.day ?? current.retainedDay : nil
+        return next
     }
 
     private func boundary(_ index: Int) -> Bool {
@@ -64,7 +110,9 @@ public struct CaptureDraft: Equatable, Sendable {
     /// text. If unavailable, use the common prefix and suffix of the values.
     public func changingText(to value: String, replacing selection: NSRange? = nil) -> Self {
         var next = Self(value)
-        guard var accepted = token else { return next }
+        next.pickedDay = pickedDay
+        if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { next.retainedDay = retainedDay }
+        guard !tokens.isEmpty else { return next }
         let old = Array(text.utf16), new = Array(value.utf16)
         let change: NSRange
         if let selection, selection.location >= 0, selection.location <= old.count,
@@ -77,19 +125,22 @@ public struct CaptureDraft: Equatable, Sendable {
             while start + end < limit, old[old.count - end - 1] == new[new.count - end - 1] { end += 1 }
             change = NSRange(location: start, length: old.count - start - end)
         }
-        let range = accepted.range
-        if NSMaxRange(change) <= range.location {
-            accepted.range.location += new.count - old.count
-        } else if change.location < NSMaxRange(range) { return next }
-        let updated = accepted.range
-        guard updated.location >= 0, NSMaxRange(updated) <= new.count,
-              new[updated.location..<NSMaxRange(updated)].elementsEqual(old[range.location..<NSMaxRange(range)]),
-              next.boundary(updated.location - 1), next.boundary(NSMaxRange(updated)) else { return next }
-        next.token = accepted
+        for var accepted in tokens {
+            let range = accepted.range
+            if NSMaxRange(change) <= range.location {
+                accepted.range.location += new.count - old.count
+            } else if change.location < NSMaxRange(range) { continue }
+            let updated = accepted.range
+            guard updated.location >= 0, NSMaxRange(updated) <= new.count,
+                  new[updated.location..<NSMaxRange(updated)].elementsEqual(old[range.location..<NSMaxRange(range)]),
+                  next.boundary(updated.location - 1), next.boundary(NSMaxRange(updated)) else { continue }
+            next.tokens.append(accepted)
+        }
         return next
     }
 
-    public func menu(selection: NSRange, schema: Int64, russian: Bool) -> Menu? {
+    public func menu(selection: NSRange, schema: Int64, russian: Bool,
+                     today: AccountDay = CaptureMoment().today) -> Menu? {
         let end = selection.location
         let source = text as NSString
         guard selection.length == 0, end > 0, end <= source.length else { return nil }
@@ -99,13 +150,17 @@ public struct CaptureDraft: Equatable, Sendable {
             switch marker {
             case 47, 0x3001: // / or 、
                 guard schema == 3 else { return nil }
-                commands = [.priorityCommand]
+                commands = [.dateCommand, .priorityCommand]
+            case 42: // *
+                let last = AccountDay(ordinal: AccountDay.last)
+                commands = [.date(.today, today), .date(.tomorrow, today.adding(days: 1) ?? last),
+                            .date(.week, today.adding(days: 7) ?? last), .date(.month, today.nextMonth)]
             case 33, 0xff01: // ! or ！
                 commands = CapturePriority.allCases.map(Choice.priority)
             default: continue
             }
             guard boundary(start - 1) else { continue }
-            if let range = token?.range, NSLocationInRange(start, range) { return nil }
+            if tokens.contains(where: { NSLocationInRange(start, $0.range) }) { return nil }
             let query = source.substring(with: NSRange(location: start + 1, length: end - start - 1))
             let locale = Locale(identifier: russian ? "ru_RU" : "en_US")
             let choices = commands.filter {
@@ -120,26 +175,31 @@ public struct CaptureDraft: Equatable, Sendable {
     }
 
     public func accept(_ choice: Choice, from menu: Menu) -> (draft: Self, caret: Int)? {
-        guard menu.choices.contains(choice), menu.source.token == token,
+        guard menu.choices.contains(choice), menu.source == self,
               menu.source.text.utf8.elementsEqual(text.utf8) else { return nil }
         var range = menu.query
         let source = text as NSString
         switch choice {
-        case .priorityCommand:
-            let value = source.replacingCharacters(in: range, with: "!")
+        case .priorityCommand, .dateCommand:
+            let value = source.replacingCharacters(in: range, with: choice == .dateCommand ? "*" : "!")
             return (changingText(to: value, replacing: range), range.location + 1)
-        case .priority(let priority):
+        case .date, .priority:
             let marker = source.substring(with: NSRange(location: range.location, length: 1))
-            let label = marker + choice.caption(russian: menu.russian)
-            let buffer = NSMutableString(string: text)
-            if let removal {
-                buffer.deleteCharacters(in: removal)
-                if removal.location < range.location { range.location -= removal.length }
+            let label = marker + choice.label(russian: menu.russian)
+            var draft = self
+            let token = Token(choice: choice, range: range)
+            if let previous = tokens.first(where: { ($0.day != nil) == (token.day != nil) }) {
+                let old = removal(previous)
+                draft = removing(old)
+                if old.location < range.location { range.location -= old.length }
             }
-            buffer.replaceCharacters(in: range, with: label + " ")
-            var draft = Self(buffer as String)
-            draft.token = Token(priority: priority, range: NSRange(location: range.location, length: label.utf16.count))
-            return (draft, range.location + label.utf16.count + 1)
+            let value = (draft.text as NSString).replacingCharacters(in: range, with: label + " ")
+            draft = draft.changingText(to: value, replacing: range)
+            if token.day != nil { draft.retainedDay = nil }
+            let span = NSRange(location: range.location, length: label.utf16.count)
+            draft.tokens.append(Token(choice: choice, range: span))
+            draft.tokens.sort { $0.range.location < $1.range.location }
+            return (draft, NSMaxRange(span) + 1)
         }
     }
 }

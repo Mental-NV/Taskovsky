@@ -401,13 +401,16 @@ struct AccountPanel: View {
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
                     AccountCaptureField(model: model, editor: captureEditor)
                         .focused($focus, equals: .title)
+                    if workspace.state.schema == 3 {
+                        CaptureDateButton(editor: captureEditor, day: model.capture.day, firstWeekday: workspace.firstWeekday)
+                    }
                 }
                 .padding(.horizontal, 8).frame(minHeight: 39)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(alignment: .topLeading) {
                     if let menu = captureEditor.menu {
                         GeometryReader { proxy in
-                            let width = min(228, proxy.size.width)
+                            let width = min(292, proxy.size.width)
                             AccountCaptureSuggestions(menu: menu, selected: captureEditor.selected,
                                 priority: model.capture.priority ?? workspace.defaultPriority,
                                 choose: captureEditor.accept)

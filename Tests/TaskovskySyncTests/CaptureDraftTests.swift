@@ -82,4 +82,92 @@ final class CaptureDraftTests: XCTestCase {
         XCTAssertNil(accepted.accept(.priorityCommand, from: menu))
         XCTAssertNil(CaptureDraft("/Pri").accept(.priority(.low), from: menu))
     }
+
+    func testTomorrowAtMidnightFreezesTheDayAndRetainsItThroughUndo() throws {
+        let clock = AccountClock(zone: try XCTUnwrap(TimeZone(identifier: "America/New_York")))
+        let midnight = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-08T05:00:00Z"))
+        let before = clock.local(midnight.addingTimeInterval(-1)).day
+        let after = clock.local(midnight.addingTimeInterval(1)).day
+        XCTAssertEqual(before.value, "2026-03-07")
+        XCTAssertEqual(after.value, "2026-03-08")
+        for (russian, title, caption) in [(false, "Date the lamp", "Tomorrow"), (true, "Осмотр", "Завтра")] {
+            let draft = CaptureDraft(title + " *")
+            let selection = NSRange(location: draft.text.utf16.count, length: 0)
+            let menu = try XCTUnwrap(draft.menu(selection: selection, schema: 3, russian: russian, today: before))
+            XCTAssertEqual(menu.choices.map { $0.caption(russian: russian) }, russian ?
+                ["7 марта  Сегодня", "8 марта  Завтра", "14 марта  Следующий Сб", "7 апреля  Следующий месяц"] :
+                ["March 7  Today", "March 8  Tomorrow", "March 14  Next Sat", "April 7  Next Month"])
+            let tomorrow = try XCTUnwrap(menu.choices.dropFirst().first)
+            let accepted = try XCTUnwrap(draft.accept(tomorrow, from: menu)).draft
+            XCTAssertEqual(accepted.text, title + " *" + caption + " ")
+            XCTAssertEqual(accepted.title, title)
+            XCTAssertEqual(accepted.day, after)
+            XCTAssertEqual(accepted.settingDay(nil).text, title + " ")
+            let undo = draft.restoringAfterUndo(of: accepted)
+            XCTAssertEqual(undo.title, title + " *")
+            XCTAssertEqual(undo.day, after)
+            let more = undo.changingText(to: undo.text + " follow-up")
+            XCTAssertEqual(more.day, after)
+            XCTAssertEqual(more.title, title + " * follow-up")
+            let cleared = more.settingDay(nil)
+            XCTAssertNil(cleared.day)
+            XCTAssertEqual(cleared.title, more.title)
+            XCTAssertNil(cleared.changingText(to: "Tomorrow").day)
+            XCTAssertNil(undo.changingText(to: "").day)
+            XCTAssertNil(accepted.changingText(to: title + " *changed").day)
+            XCTAssertNil(CaptureDraft(accepted.text).day)
+            let later = try XCTUnwrap(draft.menu(selection: selection, schema: 3, russian: russian, today: after))
+            XCTAssertNotEqual(later.choices, menu.choices)
+        }
+    }
+
+    func testDateAndPriorityHaveIndependentSpansAndClearPreservesLiteralText() throws {
+        let today = try XCTUnwrap(AccountDay("2028-01-31"))
+        let start = try accept(CaptureDraft("🌲 !High"), .priority(.high))
+        let prefix = start.changingText(to: start.text + "/Da")
+        let marker = try accept(prefix, .dateCommand)
+        XCTAssertEqual(marker.text, "🌲 !High *")
+        let menu = try XCTUnwrap(marker.menu(selection: NSRange(location: marker.text.utf16.count, length: 0),
+                                             schema: 3, russian: false, today: today))
+        let month = try XCTUnwrap(marker.accept(try XCTUnwrap(menu.choices.last), from: menu)).draft
+        XCTAssertEqual(month.day?.value, "2028-02-29")
+        XCTAssertEqual(month.priority, .high)
+        XCTAssertEqual(month.title, "🌲")
+        let edited = month.changingText(to: month.text + "review !lo")
+        let low = try accept(edited, .priority(.low))
+        XCTAssertEqual(low.text, "🌲 *Next Month review !Low ")
+        XCTAssertEqual(low.title, "🌲 review")
+        XCTAssertEqual(low.priority, .low)
+        XCTAssertEqual(low.day, month.day)
+        let updated = low.settingDay(today)
+        XCTAssertEqual(updated.text, "🌲 review !Low ")
+        XCTAssertEqual(updated.priority, .low)
+        XCTAssertEqual(updated.day, today)
+        XCTAssertEqual(updated.settingDay(nil).title, "🌲 review")
+        XCTAssertNil(updated.settingDay(nil).day)
+        let typed = CaptureDraft("literal *Tomorrow")
+        XCTAssertEqual(typed.title, typed.text)
+        XCTAssertNil(typed.day)
+    }
+
+    func testExplicitDayUsesCivilDurationAndLenientReminderOffsets() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let day = try XCTUnwrap(AccountDay("2026-03-08"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-07T06:35:12Z"))
+        let moment = CaptureMoment(now: now, zone: zone)
+        let plain = try moment.schedule(day, defaults: nil)
+        XCTAssertEqual(plain.value, .object(["mode": .string("allDay"), "start": .string("2026-03-08"), "due": .null, "timeZone": .null]))
+        XCTAssertEqual(plain.reminders, .array([]))
+        let days = try moment.schedule(day, defaults: .object(["durationMinutes": .integer(2880), "allDayReminder": .integer(540)]))
+        XCTAssertEqual(days.value["due"], .string("2026-03-09"))
+        XCTAssertEqual(days.reminders.array?.first?["offsetMinutes"], .integer(480))
+        let gap = try moment.schedule(day, defaults: .object(["durationMinutes": .integer(90), "timedReminder": .integer(-5)]))
+        XCTAssertEqual(gap.value["mode"], .string("instant"))
+        XCTAssertEqual(gap.value["start"], .string("2026-03-08T07:00:00Z"))
+        XCTAssertEqual(gap.value["due"], .string("2026-03-08T08:30:00Z"))
+        XCTAssertEqual(gap.reminders.array?.first?["offsetMinutes"], .integer(-5))
+        let late = CaptureMoment(now: try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-08T04:59:59Z")), zone: zone)
+        let timed = try late.schedule(day, defaults: .object(["durationMinutes": .integer(60)]))
+        XCTAssertEqual(timed.value["start"], .string("2026-03-09T03:00:00Z"))
+    }
 }

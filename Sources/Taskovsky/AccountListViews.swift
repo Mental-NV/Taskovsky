@@ -274,6 +274,8 @@ struct AccountTaskList: View {
     let showDetail: () -> Void
     @FocusState private var focused: RecordKey?
     @State private var reveal: String?
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var zone
 
     var body: some View {
         let rows = model.visibleRows
@@ -327,6 +329,15 @@ struct AccountTaskList: View {
                         .foregroundStyle(row.isNote ? Color.secondary : (item.priority ?? .none).flagColor)
                     Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
+                    if let schedule = item.schedule(clock: AccountClock(zone: zone)) {
+                        let today = AccountClock(zone: zone).local(Date()).day
+                        let ru = locale.language.languageCode?.identifier == "ru"
+                        Text(schedule.listCaption(today: today, russian: ru))
+                            .font(.system(size: 12)).lineLimit(1).layoutPriority(1)
+                            .foregroundStyle(schedule.listDate.day < today ? Color.red : Color.accentColor)
+                            .frame(maxWidth: 88, alignment: .trailing).padding(.trailing, 6)
+                            .accessibilityIdentifier("task-date-" + row.id)
+                    }
                     if workspace.state.pending.contains(item.key) {
                         Image(systemName: "clock").accessibilityLabel("Waiting to sync")
                     }
