@@ -1,0 +1,221 @@
+import Foundation
+
+struct SyncBatch: Sendable {
+    let owner: ProfileID
+    let device: UUID
+    let schema: Int64
+    let generation: String
+    let cursor: String
+    let ids: [String]
+    let body: Data
+}
+
+extension ProfileReplica {
+    /// Narrow command for a plain unscheduled Inbox task. Placement is supplied
+    /// by the capture adapter after checking sharing capabilities and defaults.
+    enum Placement { case top, bottom }
+
+    func createInboxTask(title: String, content: String = "", placement: Placement? = nil) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            let contract = try Contract.load(p.schema)
+            try verifyInbox(contract)
+            let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
+            var fields: [String: WireValue] = [
+                "projectId": .string(inbox), "title": .string(title), "content": .string(content),
+                "priority": .integer(0), "status": .string("open"), "lifecycle": .string("active"),
+                "sortOrder": .string("0"), "completedAt": .null, "schedule": .null,
+                "checklist": .array([]), "reminders": .array([])
+            ]
+            if p.schema >= 2 {
+                fields["columnId"] = .null
+                fields["parentId"] = .null
+                fields["tagIds"] = .array([])
+                fields["siblingOrder"] = .string("0")
+                fields["cardOrder"] = .string("0")
+            }
+            if p.schema == 3 {
+                fields["itemType"] = .string("task")
+                fields["pinned"] = .bool(false)
+                fields["progress"] = .integer(0)
+                if let placement { try place(&fields, placement: placement, contract: contract) }
+            }
+            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: .object(fields))
+            try enqueue(mutation, base: nil, position: p)
+            return key
+        }
+    }
+
+    private func place(_ fields: inout [String: WireValue], placement: Placement, contract: Contract) throws {
+        let rows = try db.rows("""
+            SELECT image FROM confirmed c WHERE kind='task' AND NOT EXISTS
+                (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
+            UNION ALL SELECT desired FROM outbox WHERE kind='task'
+            """)
+        let tasks: [AccountRecord] = try rows.map { try record($0[0], contract) }
+        let peers = tasks.filter {
+            $0.projectID == inbox && $0.payload["lifecycle"] == .string("active") && $0.payload["columnId"] == .null
+        }
+        for field in ["siblingOrder", "cardOrder"] {
+            let ranks: [Int64] = peers.compactMap { item -> Int64? in
+                if field == "siblingOrder" && item.payload["parentId"] != .null { return nil }
+                return item.payload[field]?.string.flatMap(Int64.init)
+            }
+            guard let edge = placement == .top ? ranks.min() : ranks.max() else { continue }
+            // ReserveRanksAfter uses a gap of 2^28. Fail closed if the remaining
+            // space requires a separate multi-record rebalance.
+            let span: Int64 = 536_870_912
+            let gap = placement == .top ? (edge < .min + span ? edge - .min : span)
+                                        : (edge > .max - span ? .max - edge : span)
+            guard gap > 1 else { throw ReplicaError.staleRecord }
+            let rank = placement == .top ? edge - (gap + 1) / 2 : edge + gap / 2
+            fields[field] = .string(String(rank))
+        }
+        fields["sortOrder"] = fields["siblingOrder"]
+    }
+
+    func retitle(_ original: AccountRecord, generation: String, title: String) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = original.key
+            guard key.profile == profile, key.scope == .personal, generation == p.generation,
+                  key.kind == "task", let project = original.projectID,
+                  try db.rows("SELECT 1 FROM outbox WHERE kind='task' AND id=?", [.text(key.id)]).isEmpty,
+                  let row = try db.rows("SELECT image FROM confirmed WHERE kind='task' AND id=?", [.text(key.id)]).first,
+                  let list = try db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first else {
+                throw ReplicaError.staleRecord
+            }
+            let contract = try Contract.load(p.schema)
+            let latest = try record(row[0], contract)
+            guard latest.version == original.version, latest.projectID == project,
+                  try record(list[0], contract).payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            let edit = try latest.retitled(title)
+            try enqueue(edit, base: latest.version, position: p)
+        }
+    }
+
+    private func writablePosition() throws -> Position {
+        let p = try position()
+        guard !p.paused else { throw ReplicaError.paused }
+        return p
+    }
+
+    private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position) throws {
+        let key = mutation.key
+        let image = WireValue.object([
+            "entityId": .string(key.id), "kind": .string(key.kind), "version": .string(String(base ?? 1)),
+            "schemaVersion": .integer(p.schema), "deleted": .bool(false), "payload": mutation.payload
+        ])
+        try db.run("""
+            INSERT INTO outbox(uid,generation,kind,id,base,desired) VALUES(?,?,?,?,?,?)
+            """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
+                  base.map(Value.number) ?? .null, .blob(try image.encoded())])
+    }
+
+    func prepare() throws -> SyncBatch {
+        try db.transaction {
+            let p = try writablePosition()
+            var pending: [WireValue] = []
+            var ids: [String] = []
+            func body() throws -> Data {
+                try WireValue.object([
+                    "deviceId": .string(device.uuidString.lowercased()), "cursor": .string(p.cursor), "mutations": .array(pending)
+                ]).encoded()
+            }
+            if !p.draining {
+                let rows = try db.rows("""
+                    SELECT uid,generation,base,desired,frozen FROM outbox
+                    WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
+                    """)
+                var size = try body().count
+                for row in rows {
+                    guard let uid = row[0].text, let id = UUID(uuidString: uid), row[1].text == p.generation else {
+                        throw ReplicaError.incompatibleDatabase
+                    }
+                    let record = try record(row[3], Contract.load(p.schema))
+                    let mutation = try Mutation(key: record.key, schema: p.schema, base: row[2].number,
+                                                operation: .put, payload: record.payload, id: id)
+                    let bytes = row[4].data ?? mutation.bytes
+                    guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
+                    size += bytes.count + (pending.isEmpty ? 0 : 1)
+                    if size > 8 * 1024 * 1024 { break }
+                    if row[4] == .null {
+                        try db.run("UPDATE outbox SET frozen=? WHERE uid=?", [.blob(bytes), .text(uid)])
+                    }
+                    pending.append(try WireValue.parse(bytes))
+                    ids.append(uid)
+                }
+            }
+            return try SyncBatch(owner: profile, device: device, schema: p.schema, generation: p.generation,
+                                 cursor: p.cursor, ids: ids, body: body())
+        }
+    }
+
+    func apply(_ bytes: Data, to request: SyncBatch) throws -> Bool {
+        guard request.owner == profile, request.device == device else { throw ReplicaError.staleRequest }
+        return try validating {
+            try db.transaction {
+                let p = try writablePosition()
+                guard p.schema == request.schema, p.generation == request.generation, p.cursor == request.cursor else {
+                    throw ReplicaError.staleRequest
+                }
+                let page = try WireValue.parse(bytes)
+                let contract = try Contract.load(p.schema)
+                try contract.validate("SyncResponse", page)
+                guard page["generation"]?.string == p.generation, let results = page["results"]?.array,
+                      let groups = page["changes"]?.array, let cursor = page["nextCursor"]?.string,
+                      let through = page["throughSequence"]?.string.flatMap(Int64.init),
+                      results.count == request.ids.count else { throw ReplicaError.invalidReceipt }
+                let more = page["hasMore"] == .bool(true)
+                for (uid, result) in zip(request.ids, results) {
+                    guard result["mutationId"] == .string(uid),
+                          let row = try db.rows("""
+                            SELECT base,kind,id FROM outbox WHERE uid=? AND frozen IS NOT NULL AND accepted_sequence IS NULL
+                            """, [.text(uid)]).first else { throw ReplicaError.invalidReceipt }
+                    if result["status"] == .string("accepted") {
+                        let base = row[0].number ?? 0
+                        guard let version = result["version"]?.string.flatMap(Int64.init), base < .max, version == base + 1,
+                              let sequence = result["sequence"]?.string.flatMap(Int64.init), sequence > 0 else {
+                            throw ReplicaError.invalidReceipt
+                        }
+                        try db.run("UPDATE outbox SET accepted_sequence=?,accepted_version=? WHERE uid=?",
+                                   [.number(sequence), .number(version), .text(uid)])
+                    } else {
+                        if let current = result["current"], current != .null {
+                            guard current["kind"]?.string == row[1].text, current["entityId"]?.string == row[2].text else {
+                                throw ReplicaError.invalidReceipt
+                            }
+                        }
+                        try park(id: uid, reason: result["status"]?.string ?? "rejected", receipt: result)
+                    }
+                }
+                var sequence = p.sequence
+                var count = 0
+                for group in groups {
+                    guard sequence < .max, group["sequence"] == .string(String(sequence + 1)),
+                          let images = group["entities"]?.array else { throw WireError.invalidPosition }
+                    sequence += 1
+                    count += images.count
+                    guard count <= 200 else { throw WireError.invalidPosition }
+                    var seen = Set<RecordKey>()
+                    for image in images {
+                        let item = try AccountRecord(image: image, profile: profile, contract: contract)
+                        guard seen.insert(item.key).inserted else { throw ReplicaError.invalidPage }
+                        let pair: [Value] = [.text(item.key.kind), .text(item.key.id)]
+                        let old = try db.rows("SELECT version FROM confirmed WHERE kind=? AND id=?", pair).first?.first?.number ?? 0
+                        guard old < .max, item.version == old + 1 else { throw WireError.invalidPosition }
+                        try db.run("INSERT OR REPLACE INTO confirmed VALUES(?,?,?,?)", pair + [.number(item.version), .blob(try image.encoded())])
+                    }
+                }
+                guard sequence == through, groups.isEmpty ? !more : cursor != p.cursor else { throw WireError.invalidPosition }
+                if !more, try !db.rows("SELECT 1 FROM outbox WHERE accepted_sequence>?", [.number(sequence)]).isEmpty {
+                    throw ReplicaError.invalidReceipt
+                }
+                try verifyInbox(contract)
+                try retire(through: sequence)
+                try db.run("UPDATE profile SET sequence=?,cursor=?,draining=?", [.number(sequence), .text(cursor), .number(more ? 1 : 0)])
+                return more
+            }
+        }
+    }
+}

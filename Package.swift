@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "Taskovsky", targets: ["Taskovsky"]),
+        .library(name: "TaskovskySync", targets: ["TaskovskySync"]),
         .library(name: "TaskovskyDomain", targets: ["TaskovskyDomain"]),
         .library(name: "TaskovskyClipboard", targets: ["TaskovskyClipboard"]),
         .library(name: "TaskovskyWorkspace", targets: ["TaskovskyWorkspace"])
@@ -14,8 +15,10 @@ let package = Package(
         .target(name: "TaskovskyDomain"),
         .target(name: "TaskovskyWorkspace", dependencies: ["TaskovskyDomain"]),
         .target(name: "TaskovskyClipboard", dependencies: ["TaskovskyDomain"]),
-        .target(name: "TaskovskyCore", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"]),
+        .target(name: "TaskovskySync", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"]),
+        .target(name: "TaskovskyCore", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace", "TaskovskySync"]),
         .executableTarget(name: "Taskovsky", dependencies: ["TaskovskyCore", "TaskovskyClipboard"]),
+        .testTarget(name: "TaskovskySyncTests", dependencies: ["TaskovskySync"], resources: [.copy("Fixtures")]),
         .testTarget(name: "TaskovskyMacTests", dependencies: ["Taskovsky"]),
         .testTarget(name: "TaskovskyCoreTests", dependencies: ["TaskovskyCore", "TaskovskyClipboard"]),
         .testTarget(name: "TaskovskyDomainTests", dependencies: ["TaskovskyDomain"]),

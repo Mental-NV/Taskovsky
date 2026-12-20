@@ -25,6 +25,15 @@
       "isa" = "PBXBuildFile";
       "fileRef" = "C407BA710000000000000001";
     };
+    "D809F4000000000000000001" = {
+      "isa" = "XCSwiftPackageProductDependency";
+      "package" = "000000000000000000000001";
+      "productName" = "TaskovskySync";
+    };
+    "D809F4000000000000000002" = {
+      "isa" = "PBXBuildFile";
+      "productRef" = "D809F4000000000000000001";
+    };
     "CE73F4000000000000000001" = {
       "isa" = "XCSwiftPackageProductDependency";
       "package" = "000000000000000000000001";
@@ -402,6 +411,7 @@
         "000000000000000000000014",
         "000000000000000000000015",
         "CE73F4000000000000000002",
+        "D809F4000000000000000002",
       );
       "runOnlyForDeploymentPostprocessing" = "0";
     };
@@ -522,6 +532,7 @@
         "000000000000000000000002",
         "000000000000000000000003",
         "CE73F4000000000000000001",
+        "D809F4000000000000000001",
       );
       "productName" = "TaskovskyMobile";
       "isa" = "PBXNativeTarget";

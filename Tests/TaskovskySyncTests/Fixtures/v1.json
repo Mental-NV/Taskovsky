@@ -1,0 +1,22 @@
+{
+  "asOfSequence": "1",
+  "cursor": "fixture~v1",
+  "entities": [
+    {
+      "deleted": false,
+      "entityId": "Inbox_A",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": null,
+        "isInbox": true,
+        "name": "Inbox",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 1,
+      "version": "1"
+    }
+  ],
+  "generation": "08569e2a-5cfe-46ca-a10b-447348414e40",
+  "nextPageToken": null
+}

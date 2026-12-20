@@ -10,6 +10,7 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 | --- | --- |
 | [TaskovskyDomain](../Sources/TaskovskyDomain) | Records, capture, task hierarchy, lifecycle, filters, rich text, recurrence and Calendar calculations. |
 | [TaskovskyWorkspace](../Sources/TaskovskyWorkspace) | File snapshots, revision checks, focused changes to JSON, drafts and recovery. |
+| [TaskovskySync](../Sources/TaskovskySync) | Versioned personal wire records, SQLite staging and queued Inbox writes. The apps link this library. Account UI and session ownership are still pending. |
 | [TaskovskyClipboard](../Sources/TaskovskyClipboard) | Translates formatted clipboard content into the shared rich text model. |
 | [TaskovskyCore](../Sources/TaskovskyCore) | Mac store, migration, layout, rendering and system services. Depends on Domain and Workspace. |
 | [Taskovsky](../Sources/Taskovsky) | Mac SwiftUI and AppKit views, windows, commands and editors. |

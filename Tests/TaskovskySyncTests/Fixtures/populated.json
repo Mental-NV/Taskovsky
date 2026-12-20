@@ -1,0 +1,1116 @@
+{
+  "asOfSequence": "48",
+  "cursor": "fixture~populated",
+  "entities": [
+    {
+      "deleted": false,
+      "entityId": "A-file",
+      "kind": "attachment",
+      "payload": {
+        "byteLength": 262181,
+        "commentId": "A-comment",
+        "fileName": "field.bin",
+        "previewSize": "medium",
+        "sha256": "f68f452036a9b070d68a7976071f18beec52469b980a3e909c3a258958dae0ab",
+        "sortOrder": "0",
+        "taskId": "A-root"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "95c8e79ee72127cde145c3fd79a47c91eb2fa45cade516eda0df603afacc5846",
+      "kind": "checkIn",
+      "payload": {
+        "date": "2026-03-02",
+        "details": {
+          "log": "Morning",
+          "state": "recorded",
+          "unit": "litres"
+        },
+        "goal": "1.75",
+        "habitId": "A-water",
+        "value": "0.75"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-column",
+      "kind": "column",
+      "payload": {
+        "name": "In progress",
+        "projectId": "A-board",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-comment",
+      "kind": "comment",
+      "payload": {
+        "body": "Light at dawn",
+        "createdAt": "2026-03-02T14:00:00Z",
+        "editedAt": "2026-03-02T14:00:00Z",
+        "sortOrder": "0",
+        "taskId": "A-root"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-count",
+      "kind": "countdown",
+      "payload": {
+        "details": {
+          "archived": false,
+          "dayOne": false,
+          "direction": "down",
+          "frequency": "yearly",
+          "icon": "🎂",
+          "ignoreYear": false,
+          "interval": 1,
+          "remark": "Dinner",
+          "reminders": [
+            {
+              "daysBefore": 3,
+              "id": "A-birthday",
+              "time": "09:00"
+            }
+          ],
+          "showAge": true,
+          "showInSmartLists": true,
+          "smartWindow": "threeDays",
+          "type": "birthday"
+        },
+        "mode": "date",
+        "name": "Birthday",
+        "sortOrder": "0",
+        "target": "2000-03-05",
+        "timeZone": "America/New_York"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-lesson",
+      "kind": "event",
+      "payload": {
+        "details": {
+          "archived": false,
+          "course": {
+            "color": "#4772FA",
+            "lessons": [
+              {
+                "firstLesson": 2,
+                "lastLesson": 3,
+                "room": "Studio",
+                "teacher": "Alex",
+                "weekday": 1,
+                "weeks": [
+                  1,
+                  3
+                ]
+              }
+            ],
+            "name": "Spring term"
+          },
+          "exceptions": [],
+          "rule": {
+            "count": 5,
+            "frequency": "daily",
+            "interval": 1
+          },
+          "segments": []
+        },
+        "reminders": [],
+        "schedule": {
+          "due": null,
+          "mode": "allDay",
+          "start": "2026-03-02",
+          "timeZone": null
+        },
+        "sortOrder": "0",
+        "title": "Photography"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-history",
+      "kind": "focusRecord",
+      "payload": {
+        "elapsedSeconds": 120,
+        "endedAt": "2026-03-03T05:01:00Z",
+        "origin": "manual",
+        "startedAt": "2026-03-03T04:59:00Z",
+        "taskId": "A-root",
+        "timerId": null,
+        "title": "Night shift"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-water",
+      "kind": "habit",
+      "payload": {
+        "details": {
+          "archived": false,
+          "encouragement": "Drink water",
+          "endDate": null,
+          "entry": "step",
+          "frequency": "weeklyCount",
+          "icon": "habit_drink_water",
+          "logEnabled": true,
+          "measure": "quantity",
+          "reminders": [],
+          "sectionId": null,
+          "startDate": "2026-03-02",
+          "step": "0.25",
+          "targetDays": 21,
+          "timesPerWeek": 3,
+          "unit": "litres"
+        },
+        "goal": "1.75",
+        "name": "Water",
+        "sortOrder": "0",
+        "timeZone": "America/New_York",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-folder",
+      "kind": "listGroup",
+      "payload": {
+        "name": "Field trips",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "matrix",
+      "kind": "matrixSettings",
+      "payload": {
+        "quadrants": [
+          {
+            "dates": [],
+            "emoji": "",
+            "level": 1,
+            "manualOrder": [],
+            "name": "",
+            "priority": [
+              5
+            ],
+            "sort": "date"
+          },
+          {
+            "dates": [],
+            "emoji": "",
+            "level": 2,
+            "manualOrder": [],
+            "name": "",
+            "priority": [
+              3
+            ],
+            "sort": "date"
+          },
+          {
+            "dates": [],
+            "emoji": "",
+            "level": 3,
+            "manualOrder": [],
+            "name": "",
+            "priority": [
+              1
+            ],
+            "sort": "date"
+          },
+          {
+            "dates": [],
+            "emoji": "",
+            "level": 4,
+            "manualOrder": [],
+            "name": "",
+            "priority": [
+              0
+            ],
+            "sort": "date"
+          }
+        ],
+        "showCompleted": false
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "weekStart",
+      "kind": "preference",
+      "payload": {
+        "key": "weekStart",
+        "value": "monday"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "Inbox_A",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": null,
+        "emoji": "",
+        "groupId": null,
+        "isInbox": true,
+        "layout": "list",
+        "listType": "mixed",
+        "name": "Inbox",
+        "pinned": false,
+        "showInSmartLists": true,
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-archive",
+      "kind": "project",
+      "payload": {
+        "archived": true,
+        "color": null,
+        "emoji": "",
+        "groupId": null,
+        "isInbox": false,
+        "layout": "list",
+        "listType": "mixed",
+        "name": "Previous seasons",
+        "pinned": false,
+        "showInSmartLists": true,
+        "sortOrder": "4"
+      },
+      "schemaVersion": 3,
+      "version": "2"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-board",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": "#4772FA",
+        "emoji": "",
+        "groupId": "A-folder",
+        "isInbox": false,
+        "layout": "board",
+        "listType": "mixed",
+        "name": "Observations",
+        "pinned": false,
+        "showInSmartLists": true,
+        "sortOrder": "1"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-empty",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": null,
+        "emoji": "",
+        "groupId": null,
+        "isInbox": false,
+        "layout": "list",
+        "listType": "mixed",
+        "name": "Someday",
+        "pinned": false,
+        "showInSmartLists": true,
+        "sortOrder": "3"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-hidden",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": null,
+        "emoji": "",
+        "groupId": null,
+        "isInbox": false,
+        "layout": "list",
+        "listType": "mixed",
+        "name": "Private",
+        "pinned": false,
+        "showInSmartLists": false,
+        "sortOrder": "5"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-line",
+      "kind": "project",
+      "payload": {
+        "archived": false,
+        "color": "#169872",
+        "emoji": "",
+        "groupId": "A-folder",
+        "isInbox": false,
+        "layout": "timeline",
+        "listType": "mixed",
+        "name": "Expeditions",
+        "pinned": false,
+        "showInSmartLists": true,
+        "sortOrder": "2"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-filter",
+      "kind": "savedFilter",
+      "payload": {
+        "conditions": [
+          {
+            "tagId": "A-childTag"
+          }
+        ],
+        "editorMode": "normal",
+        "match": "all",
+        "name": "On site",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-daily",
+      "kind": "series",
+      "payload": {
+        "count": 5,
+        "endBeforeIndex": 3,
+        "excludedIndexes": [
+          1
+        ],
+        "finished": false,
+        "frequency": "daily",
+        "interval": 1,
+        "mode": "allDay",
+        "nextIndex": 0,
+        "originStart": "2026-03-02",
+        "projectId": "Inbox_A",
+        "span": null,
+        "template": {
+          "cardOrder": "6",
+          "checklist": [],
+          "columnId": null,
+          "completedAt": null,
+          "content": "",
+          "itemType": "task",
+          "lifecycle": "active",
+          "parentId": null,
+          "pinned": false,
+          "priority": 0,
+          "progress": 0,
+          "projectId": "Inbox_A",
+          "reminders": [],
+          "schedule": {
+            "due": null,
+            "mode": "allDay",
+            "start": "2026-03-02",
+            "timeZone": null
+          },
+          "siblingOrder": "6",
+          "sortOrder": "6",
+          "status": "open",
+          "tagIds": [],
+          "title": "Daily journal"
+        },
+        "timeZone": null
+      },
+      "schemaVersion": 3,
+      "version": "3"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-evening",
+      "kind": "series",
+      "payload": {
+        "count": 5,
+        "finished": false,
+        "frequency": "daily",
+        "interval": 1,
+        "linkedTaskId": "A-journal",
+        "mode": "allDay",
+        "nextIndex": 0,
+        "originStart": "2026-03-02",
+        "projectId": "Inbox_A",
+        "span": null,
+        "template": {
+          "cardOrder": "8",
+          "checklist": [],
+          "columnId": null,
+          "completedAt": null,
+          "content": "",
+          "itemType": "task",
+          "lifecycle": "active",
+          "parentId": null,
+          "pinned": false,
+          "priority": 0,
+          "progress": 0,
+          "projectId": "Inbox_A",
+          "reminders": [],
+          "schedule": {
+            "due": null,
+            "mode": "allDay",
+            "start": "2026-03-02",
+            "timeZone": null
+          },
+          "siblingOrder": "8",
+          "sortOrder": "8",
+          "status": "open",
+          "tagIds": [],
+          "title": "Evening review"
+        },
+        "timeZone": null
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "fd847120-5300-4c16-90fa-ac3d42c98d63",
+      "kind": "series",
+      "payload": {
+        "count": 2,
+        "finished": false,
+        "frequency": "weekly",
+        "interval": 1,
+        "mode": "allDay",
+        "nextIndex": 0,
+        "originStart": "2026-03-05",
+        "projectId": "Inbox_A",
+        "span": null,
+        "template": {
+          "cardOrder": "6",
+          "checklist": [],
+          "columnId": null,
+          "completedAt": null,
+          "content": "",
+          "itemType": "task",
+          "lifecycle": "active",
+          "parentId": null,
+          "pinned": false,
+          "priority": 0,
+          "progress": 0,
+          "projectId": "Inbox_A",
+          "reminders": [],
+          "schedule": {
+            "due": null,
+            "mode": "allDay",
+            "start": "2026-03-05",
+            "timeZone": null
+          },
+          "siblingOrder": "6",
+          "sortOrder": "6",
+          "status": "open",
+          "tagIds": [],
+          "title": "Weekly journal"
+        },
+        "timeZone": null
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-childTag",
+      "kind": "tag",
+      "payload": {
+        "name": "Spring",
+        "parentTagId": "A-tag",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-tag",
+      "kind": "tag",
+      "payload": {
+        "name": "Travel",
+        "sortOrder": "0"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-Inbox",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "-1",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "-1",
+        "sortOrder": "-1",
+        "status": "open",
+        "tagIds": [],
+        "title": "Survey route"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-abandoned",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "11",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "11",
+        "sortOrder": "11",
+        "status": "abandoned",
+        "tagIds": [],
+        "title": "abandoned"
+      },
+      "schemaVersion": 3,
+      "version": "2"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-completed",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "10",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": "2026-03-02T14:00:00Z",
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "10",
+        "sortOrder": "10",
+        "status": "completed",
+        "tagIds": [],
+        "title": "completed"
+      },
+      "schemaVersion": 3,
+      "version": "2"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-due",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "2",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": {
+          "due": "2026-03-02",
+          "mode": "allDay",
+          "start": null,
+          "timeZone": null
+        },
+        "siblingOrder": "2",
+        "sortOrder": "2",
+        "status": "open",
+        "tagIds": [],
+        "title": "Return camera"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-journal",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "8",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": {
+          "due": null,
+          "mode": "allDay",
+          "start": "2026-03-02",
+          "timeZone": null
+        },
+        "siblingOrder": "8",
+        "sortOrder": "8",
+        "status": "open",
+        "tagIds": [],
+        "title": "Evening review"
+      },
+      "schemaVersion": 3,
+      "version": "2"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-level1",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "1",
+        "checklist": [],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": "A-root",
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "1",
+        "sortOrder": "1",
+        "status": "open",
+        "tagIds": [],
+        "title": "Level 2"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-level2",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "2",
+        "checklist": [],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": "A-level1",
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "2",
+        "sortOrder": "2",
+        "status": "open",
+        "tagIds": [],
+        "title": "Level 3"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-level3",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "3",
+        "checklist": [],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": "A-level2",
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "3",
+        "sortOrder": "3",
+        "status": "open",
+        "tagIds": [],
+        "title": "Level 4"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-level4",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "4",
+        "checklist": [],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": "A-level3",
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "4",
+        "sortOrder": "4",
+        "status": "open",
+        "tagIds": [],
+        "title": "Level 5"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-note",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "2",
+        "checklist": [],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "Keep **Markdown** intact.",
+        "itemType": "note",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "2",
+        "sortOrder": "2",
+        "status": "open",
+        "tagIds": [],
+        "title": "Field notes"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-range",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "1",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-line",
+        "reminders": [],
+        "schedule": {
+          "due": "2026-03-04",
+          "mode": "allDay",
+          "start": "2026-03-02",
+          "timeZone": null
+        },
+        "siblingOrder": "1",
+        "sortOrder": "1",
+        "status": "open",
+        "tagIds": [],
+        "title": "Site visit"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-root",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "9007199254740993",
+        "checklist": [
+          {
+            "completed": true,
+            "id": "step-0",
+            "sortOrder": "0",
+            "title": "Pack"
+          },
+          {
+            "completed": false,
+            "id": "step-1",
+            "sortOrder": "1",
+            "title": "Check lens"
+          }
+        ],
+        "columnId": "A-column",
+        "completedAt": null,
+        "content": "**Съёмка** 🌲 é\r\n\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n> [Field log](./log) ~~draft~~\r\n",
+        "focusEstimate": {
+          "unit": "pomo",
+          "value": 3
+        },
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 3,
+        "progress": 0,
+        "projectId": "A-board",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "9007199254740993",
+        "sortOrder": "9007199254740993",
+        "status": "open",
+        "tagIds": [
+          "A-childTag"
+        ],
+        "title": "Field notes"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-slot0",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "3",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-line",
+        "reminders": [],
+        "schedule": {
+          "due": "2026-03-02T15:00:00Z",
+          "mode": "instant",
+          "start": "2026-03-02T14:00:00Z",
+          "timeZone": "America/New_York"
+        },
+        "siblingOrder": "3",
+        "sortOrder": "3",
+        "status": "open",
+        "tagIds": [],
+        "title": "Inspection 1"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-slot1",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "4",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "active",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "A-line",
+        "reminders": [],
+        "schedule": {
+          "due": "2026-03-02T15:30:00Z",
+          "mode": "instant",
+          "start": "2026-03-02T14:30:00Z",
+          "timeZone": "America/New_York"
+        },
+        "siblingOrder": "4",
+        "sortOrder": "4",
+        "status": "open",
+        "tagIds": [],
+        "title": "Inspection 2"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-trash",
+      "kind": "task",
+      "payload": {
+        "cardOrder": "12",
+        "checklist": [],
+        "columnId": null,
+        "completedAt": null,
+        "content": "",
+        "itemType": "task",
+        "lifecycle": "trash",
+        "parentId": null,
+        "pinned": false,
+        "priority": 0,
+        "progress": 0,
+        "projectId": "Inbox_A",
+        "reminders": [],
+        "schedule": null,
+        "siblingOrder": "12",
+        "sortOrder": "12",
+        "status": "open",
+        "tagIds": [],
+        "title": "trash"
+      },
+      "schemaVersion": 3,
+      "version": "2"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-template",
+      "kind": "taskTemplate",
+      "payload": {
+        "checklist": [],
+        "content": "**Tripod**",
+        "details": {
+          "children": [
+            {
+              "checklist": [],
+              "content": "",
+              "itemType": "task",
+              "parentIndex": 0,
+              "tagNames": [],
+              "title": "Charge"
+            }
+          ],
+          "itemType": "task",
+          "tagNames": [
+            "Spring"
+          ]
+        },
+        "name": "Photography",
+        "priority": 0,
+        "reminders": [],
+        "schedule": null,
+        "sortOrder": "0",
+        "title": "Prepare camera"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    },
+    {
+      "deleted": false,
+      "entityId": "A-clock",
+      "kind": "timer",
+      "payload": {
+        "changedAt": "2026-03-02T14:01:00Z",
+        "durationSeconds": 1500,
+        "elapsedSeconds": 60,
+        "mode": "focus",
+        "name": "Night shift",
+        "phase": "paused",
+        "runId": "0caad8a4-3225-40f5-a1eb-7ba881d76871",
+        "sortOrder": "0",
+        "startedAt": "2026-03-02T14:00:00Z",
+        "taskId": "A-root"
+      },
+      "schemaVersion": 3,
+      "version": "3"
+    },
+    {
+      "deleted": false,
+      "entityId": "76f747cb61de48973c881148f2d4d0ac0f0cf806cb3099f2e15bdb38cbca4736",
+      "kind": "viewSort",
+      "payload": {
+        "direction": "ascending",
+        "groupBy": "none",
+        "manualOrder": [
+          "A-root",
+          "A-note"
+        ],
+        "orderBy": "manual",
+        "targetId": "A-board",
+        "view": "project"
+      },
+      "schemaVersion": 3,
+      "version": "1"
+    }
+  ],
+  "generation": "08569e2a-5cfe-46ca-a10b-447348414e40",
+  "nextPageToken": null
+}
