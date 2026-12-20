@@ -1,0 +1,192 @@
+// Run only against the disposable fixture from src/Server/tools/fixture.ps1.
+// Never accept an existing account or follow a redirect to a different service.
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const directory = process.argv[2];
+if (!directory || process.argv.length !== 3)
+    throw Error('Supply a new private directory outside the repository for the disposable account.');
+mkdirSync(directory, {mode: 0o700});
+const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
+const origin = 'http://127.0.0.1:55433';
+const credentials = {email: randomUUID() + '@example.invalid', password: randomUUID()};
+const deviceId = randomUUID();
+let token;
+async function request(path, body, expected = 200, method = body ? 'POST' : 'GET') {
+    const response = await fetch(origin + path, {
+        method, redirect: 'error',
+        headers: {'Content-Type': 'application/json', ...(token && {Authorization: 'Bearer ' + token})},
+        body: JSON.stringify(body)
+    });
+    assert.equal(response.status, expected, method + ' ' + path + ' returned ' + response.status);
+    return response.json();
+}
+
+const account = await request('/v1/accounts', credentials, 201);
+save('account.json', {...credentials, ...account, origin, deviceId});
+const login = async id => {
+    const session = await request('/v1/sessions', {...credentials, deviceId: id});
+    assert.equal(session.account.accountId, account.accountId);
+    return session.accessToken;
+};
+token = await login(deviceId);
+const snapshot = version => request('/v' + version + '/me/snapshot');
+for (const version of [1, 2, 3]) {
+    if (version > 1) assert.equal((await request('/v' + version + '/me/upgrade', {})).schemaVersion, version);
+    const page = await snapshot(version);
+    assert.equal(page.entities.find(e => e.payload.isInbox).entityId, account.inboxId);
+    save('v' + version + '.json', page);
+}
+const digest = input => createHash('sha256').update(input).digest('hex');
+const bytes = Buffer.alloc(262144 + 37, 0x41);
+const sha256 = digest(bytes);
+for (const index of [0, 1]) {
+    const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
+    const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
+    assert.equal(chunk.ready, index === 1);
+}
+
+const day = '2026-03-02', timeZone = 'America/New_York', stamp = day + 'T14:00:00Z';
+const allDay = {mode: 'allDay', timeZone: null, start: day, due: null};
+const named = (name, order = 0) => ({name, sortOrder: String(order)});
+const put = (kind, entityId, payload, baseVersion = null) => ({
+    kind, entityId, payload, baseVersion, schemaVersion: 3, operation: 'put', dependsOn: [], mutationId: randomUUID()
+});
+function list(id, name, rank, fields = {}) {
+    return put('project', id, {...named(name, rank), isInbox: false, color: null, archived: false, groupId: null,
+        listType: 'mixed', layout: 'list', emoji: '', showInSmartLists: true, pinned: false, ...fields});
+}
+function task(id, title, rank, fields = {}) {
+    return put('task', id, {
+        projectId: account.inboxId, title, content: '', priority: 0, status: 'open', lifecycle: 'active',
+        sortOrder: String(rank), schedule: null, completedAt: null, checklist: [], reminders: [], columnId: null,
+        parentId: null, cardOrder: String(rank), siblingOrder: String(rank), tagIds: [], itemType: 'task',
+        pinned: false, progress: 0, ...fields
+    });
+}
+const tree = {projectId: 'A-board', columnId: 'A-column'};
+const root = task('A-root', 'Field notes', '9007199254740993', {
+    ...tree, priority: 3, tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 3},
+    content: '**Съёмка** 🌲 e\u0301\r\n\r\n' + '> [Field log](./log) ~~draft~~\r\n'.repeat(48),
+    checklist: [true, false].map((completed, i) => ({
+        id: 'step-' + i, title: ['Pack', 'Check lens'][i], completed, sortOrder: String(i)
+    }))
+});
+const timer = put('timer', 'A-clock', {...named('Night shift'), mode: 'focus', durationSeconds: 1500, taskId: 'A-root',
+    phase: 'ready', runId: null, startedAt: null, changedAt: null, elapsedSeconds: 0});
+const closed = ['completed', 'abandoned', 'trash'].map((s, i) => task('A-' + s, s, i + 10));
+const archive = list('A-archive', 'Previous seasons', 4);
+const linked = task('A-journal', 'Evening review', 8);
+const changes = [
+    linked,
+    put('listGroup', 'A-folder', named('Field trips')),
+    list('A-board', 'Observations', 1, {color: '#4772FA', layout: 'board', groupId: 'A-folder'}),
+    list('A-line', 'Expeditions', 2, {color: '#169872', layout: 'timeline', groupId: 'A-folder'}),
+    list('A-empty', 'Someday', 3), archive, list('A-hidden', 'Private', 5, {showInSmartLists: false}),
+    put('tag', 'A-tag', named('Travel')), put('tag', 'A-childTag', {...named('Spring'), parentTagId: 'A-tag'}),
+    put('column', 'A-column', {...named('In progress'), projectId: 'A-board'}),
+    root, task('A-note', root.payload.title, 2, {...tree, itemType: 'note', content: 'Keep **Markdown** intact.'}),
+    ...[1, 2, 3, 4].map(i => task('A-level' + i, 'Level ' + (i + 1), i,
+        {...tree, parentId: i === 1 ? 'A-root' : 'A-level' + (i - 1)})),
+    task('A-Inbox', 'Survey route', -1),
+    task('A-range', 'Site visit', 1, {projectId: 'A-line', schedule: {...allDay, due: '2026-03-04'}}),
+    task('A-due', 'Return camera', 2, {schedule: {...allDay, start: null, due: day}}),
+    ...['00', '30'].map((mm, i) => task('A-slot' + i, 'Inspection ' + (i + 1), i + 3, {
+        projectId: 'A-line', schedule: {mode: 'instant', timeZone, start: day + 'T14:' + mm + ':00Z', due: day + 'T15:' + mm + ':00Z'}
+    })),
+    ...closed,
+    put('savedFilter', 'A-filter', {...named('On site'), match: 'all', conditions: [{tagId: 'A-childTag'}], editorMode: 'normal'}),
+    put('viewSort', digest('project/A-board'), {view: 'project', targetId: 'A-board', orderBy: 'manual',
+        direction: 'ascending', groupBy: 'none', manualOrder: ['A-root', 'A-note']}),
+    put('preference', 'weekStart', {key: 'weekStart', value: 'monday'}),
+    put('taskTemplate', 'A-template', {...named('Photography'), title: 'Prepare camera', content: '**Tripod**',
+        priority: 0, schedule: null, reminders: [], checklist: [], details: {itemType: 'task', tagNames: ['Spring'],
+            children: [{parentIndex: 0, itemType: 'task', title: 'Charge', content: '', checklist: [], tagNames: []}]}}),
+    put('series', 'A-daily', {projectId: account.inboxId, template: task('template', 'Daily journal', 6, {schedule: allDay}).payload,
+        originStart: day, mode: 'allDay', timeZone: null, span: null, frequency: 'daily', interval: 1, count: 5, nextIndex: 0, finished: false}),
+    put('event', 'A-lesson', {title: 'Photography', sortOrder: '0', schedule: allDay, reminders: [],
+        details: {rule: {frequency: 'daily', interval: 1, count: 5}, archived: false, segments: [], exceptions: [],
+            course: {name: 'Spring term', color: '#4772FA', lessons: [{weekday: 1, weeks: [1, 3], firstLesson: 2,
+                lastLesson: 3, teacher: 'Alex', room: 'Studio'}]}}}),
+    put('comment', 'A-comment', {sortOrder: '0', taskId: 'A-root', body: 'Light at dawn', createdAt: stamp, editedAt: stamp}),
+    put('attachment', 'A-file', {taskId: 'A-root', commentId: 'A-comment', fileName: 'field.bin', sha256,
+        byteLength: bytes.length, previewSize: 'medium', sortOrder: '0'}),
+    put('matrixSettings', 'matrix', {showCompleted: false, quadrants: [5, 3, 1, 0].map((p, i) =>
+        ({level: i + 1, name: '', emoji: '', priority: [p], dates: [], sort: 'date', manualOrder: []}))}),
+    put('habit', 'A-water', {...named('Water'), goal: '1.75', timeZone, weekdays: [1, 2, 3, 4, 5, 6, 7],
+        details: {icon: 'habit_drink_water', sectionId: null, archived: false, frequency: 'weeklyCount', timesPerWeek: 3,
+            startDate: day, endDate: null, targetDays: 21, measure: 'quantity', unit: 'litres', entry: 'step',
+            step: '0.25', logEnabled: true, encouragement: 'Drink water', reminders: []}}),
+    put('checkIn', digest('A-water/' + day), {habitId: 'A-water', date: day, value: '0.75', goal: '1.75',
+        details: {unit: 'litres', log: 'Morning', state: 'recorded'}}),
+    put('countdown', 'A-count', {...named('Birthday'), mode: 'date', target: '2000-03-05', timeZone,
+        details: {type: 'birthday', icon: '🎂', archived: false, direction: 'down', dayOne: false, ignoreYear: false,
+            showAge: true, frequency: 'yearly', interval: 1, showInSmartLists: true, smartWindow: 'threeDays',
+            reminders: [{id: 'A-birthday', daysBefore: 3, time: '09:00'}], remark: 'Dinner'}}),
+    timer,
+    put('focusRecord', 'A-history', {origin: 'manual', timerId: null, title: 'Night shift', taskId: 'A-root',
+        startedAt: '2026-03-03T04:59:00Z', endedAt: '2026-03-03T05:01:00Z', elapsedSeconds: 120})
+];
+
+let cursor = (await snapshot(3)).cursor;
+async function submit(mutations, invalid = false) {
+    const page = await request('/v3/me/sync', {cursor, deviceId, mutations});
+    assert.equal(page.results.length, mutations.length);
+    const failures = page.results.flatMap((result, i) => {
+        assert.equal(result.mutationId, mutations[i].mutationId);
+        const outcome = result.error?.code ?? result.status;
+        return outcome === (invalid ? 'invalid_payload' : 'accepted') ? [] : [[mutations[i].entityId, outcome]];
+    });
+    assert.deepEqual(failures, []);
+    cursor = page.nextCursor;
+    return page;
+}
+const initial = await submit(changes);
+const replay = await submit(changes);
+assert.deepEqual(replay.results, initial.results);
+assert.deepEqual(replay.changes, []);
+const revise = (m, fields, version = '1') => put(m.kind, m.entityId, {...m.payload, ...fields}, version);
+const running = revise(timer, {phase: 'running', runId: randomUUID(), startedAt: stamp, changedAt: stamp});
+await submit([revise(archive, {archived: true}), revise(closed[0], {status: 'completed', completedAt: stamp}),
+    revise(closed[1], {status: 'abandoned'}), revise(closed[2], {lifecycle: 'trash'}), running]);
+await submit([revise(running, {phase: 'paused', changedAt: day + 'T14:01:00Z', elapsedSeconds: 60}, '2')]);
+
+const daily = changes.find(m => m.entityId === 'A-daily').payload;
+const repeat = {...daily, linkedTaskId: linked.entityId, template: {...linked.payload, schedule: allDay}};
+await submit([
+    {...put('task', linked.entityId, {seriesId: 'A-evening', series: repeat}, '1'), operation: 'startTaskRepeat'},
+    {...put('series', 'A-daily', {occurrenceKey: '1', skippedAt: stamp}, '1'), operation: 'skipOccurrence'}
+]);
+const replacement = {...daily.template, title: 'Weekly journal', schedule: {...allDay, start: '2026-03-05'}};
+const split = put('series', 'A-daily', {scope: 'future', changedAt: stamp, occurrenceKey: '3', successorId: 'fd847120-5300-4c16-90fa-ac3d42c98d63',
+    replacement, rule: {frequency: 'weekly', interval: 1, count: 2}}, '2');
+await submit([{...split, operation: 'editOccurrence'}]);
+
+const final = await snapshot(3);
+const examples = new Map(final.entities.map(e => [e.kind, e]));
+assert.equal(examples.size, 19);
+const invalid = Array.from(examples.values(), e => revise(e, {unrecognized: true}, e.version));
+assert.deepEqual((await submit(invalid, true)).changes, []);
+token = await login(randomUUID());
+const fresh = await snapshot(3);
+assert.equal(fresh.nextPageToken, null);
+assert.equal(fresh.asOfSequence, final.asOfSequence);
+assert.deepEqual(fresh.entities, final.entities);
+for (const mutation of changes) {
+    const entity = fresh.entities.find(e => e.entityId === mutation.entityId && e.kind === mutation.kind);
+    if (entity.version === '1') assert.deepEqual(entity.payload, mutation.payload);
+}
+const lookup = id => fresh.entities.find(e => e.entityId === id).payload;
+assert.equal(lookup('A-clock').phase, 'paused');
+assert.equal(lookup('A-archive').archived, true);
+assert.equal(lookup('A-completed').status, 'completed');
+assert.equal(lookup('A-abandoned').status, 'abandoned');
+assert.equal(lookup('A-trash').lifecycle, 'trash');
+assert.deepEqual(lookup('A-daily').excludedIndexes, [1]);
+assert.equal(lookup('A-daily').endBeforeIndex, 3);
+assert.equal(lookup('fd847120-5300-4c16-90fa-ac3d42c98d63').frequency, 'weekly');
+assert.equal(lookup('A-evening').linkedTaskId, linked.entityId);
+save('populated.json', fresh);
+console.log('Verified', fresh.entities.length, 'images across', examples.size, 'kinds, receipt replay and unknown-field rejection.');

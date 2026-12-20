@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Their subject 
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | · | Acquire matched English reference and candidate desktops. |
-| EXIT-02 | · | Acquire the Russian layouts and input fixtures. |
+| EXIT-01 | ! | [Fixture A](../phase-0.md) is seeded. Retry paired English captures with a Windows x64 reference desktop and the account-enabled Mac build. |
+| EXIT-02 | ! | Use the [same data](../phase-0.md) with ru-RU when the pinned Windows desktop and localized Mac controls are available. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
