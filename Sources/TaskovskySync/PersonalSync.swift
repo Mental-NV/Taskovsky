@@ -65,7 +65,8 @@ extension ProfileReplica {
         let rows = try db.rows("""
             SELECT image FROM confirmed c WHERE kind='task' AND NOT EXISTS
                 (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
-            UNION ALL SELECT desired FROM outbox WHERE kind='task'
+            UNION ALL SELECT desired FROM outbox o WHERE kind='task'
+                AND NOT EXISTS (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
             """)
         let tasks: [AccountRecord] = try rows.map { try record($0[0], contract) }
         let peers = tasks.filter {
@@ -95,17 +96,24 @@ extension ProfileReplica {
             let key = original.key
             guard key.profile == profile, key.scope == .personal, generation == p.generation,
                   key.kind == "task", let project = original.projectID,
-                  try db.rows("SELECT 1 FROM outbox WHERE kind='task' AND id=?", [.text(key.id)]).isEmpty,
-                  let row = try db.rows("SELECT image FROM confirmed WHERE kind='task' AND id=?", [.text(key.id)]).first,
                   let list = try db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first else {
                 throw ReplicaError.staleRecord
             }
             let contract = try Contract.load(p.schema)
-            let latest = try record(row[0], contract)
-            guard latest.version == original.version, latest.projectID == project,
+            let pending = try db.rows("""
+                SELECT desired,uid FROM outbox WHERE kind='task' AND id=? ORDER BY ordinal DESC LIMIT 1
+                """, [.text(key.id)]).first
+            let confirmed = try db.rows("SELECT image,version FROM confirmed WHERE kind='task' AND id=?", [.text(key.id)]).first
+            guard let image = pending?.first ?? confirmed?.first else { throw ReplicaError.staleRecord }
+            let latest = try record(image, contract)
+            // Compare the exact visible payload. Its version can advance while
+            // the editor is open as earlier local submissions are confirmed.
+            guard latest.key == key, latest.schema == original.schema,
+                  try latest.payload.encoded() == original.payload.encoded(),
                   try record(list[0], contract).payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            if latest.title?.utf8.elementsEqual(title.utf8) == true { return }
             let edit = try latest.retitled(title)
-            try enqueue(edit, base: latest.version, position: p)
+            try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text)
         }
     }
 
@@ -115,16 +123,16 @@ extension ProfileReplica {
         return p
     }
 
-    private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position) throws {
+    private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil) throws {
         let key = mutation.key
         let image = WireValue.object([
             "entityId": .string(key.id), "kind": .string(key.kind), "version": .string(String(base ?? 1)),
             "schemaVersion": .integer(p.schema), "deleted": .bool(false), "payload": mutation.payload
         ])
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired) VALUES(?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor) VALUES(?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
-                  base.map(Value.number) ?? .null, .blob(try image.encoded())])
+                  base.map(Value.number) ?? .null, .blob(try image.encoded()), predecessor.map(Value.text) ?? .null])
     }
 
     func prepare() throws -> SyncBatch {
@@ -139,11 +147,12 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
                 for row in rows {
+                    if row[5] != .null { break }
                     guard let uid = row[0].text, let id = UUID(uuidString: uid), row[1].text == p.generation else {
                         throw ReplicaError.incompatibleDatabase
                     }

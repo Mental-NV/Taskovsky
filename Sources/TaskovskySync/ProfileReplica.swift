@@ -155,18 +155,44 @@ public actor ProfileReplica {
     }
 
     func park(id: String? = nil, reason: String, receipt: WireValue? = nil) throws {
-        let filter = id == nil ? "" : " WHERE uid=?"
+        let filter = id == nil ? "" : """
+             WHERE uid IN (
+                WITH RECURSIVE affected(uid) AS (
+                    SELECT ? UNION SELECT o.uid FROM outbox o JOIN affected a ON o.predecessor=a.uid
+                )
+                SELECT uid FROM affected
+             )
+            """
         let target: [Value] = id.map { [.text($0)] } ?? []
         let outcome = try receipt.map { Value.blob(try $0.encoded()) } ?? .null
         try db.run("""
-            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version)
-            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version
+            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor)
+            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version,predecessor
             FROM outbox
             """ + filter + " ORDER BY ordinal", [.text(reason), outcome] + target)
         try db.run("DELETE FROM outbox" + filter, target)
     }
 
     func retire(through sequence: Int64) throws {
+        let parents = try db.rows("""
+            SELECT o.uid,o.accepted_version,c.version,child.uid FROM outbox o
+            JOIN outbox child ON child.predecessor=o.uid
+            LEFT JOIN confirmed c ON c.kind=o.kind AND c.id=o.id
+            WHERE o.accepted_sequence<=? ORDER BY o.ordinal
+            """, [.number(sequence)])
         try db.run("DELETE FROM outbox WHERE accepted_sequence<=?", [.number(sequence)])
+        for row in parents {
+            guard let parent = row[0].text, let version = row[1].number, let child = row[3].text else {
+                throw ReplicaError.incompatibleDatabase
+            }
+            if row[2].number == version {
+                try db.run("UPDATE outbox SET base=?,predecessor=NULL WHERE uid=?", [.number(version), .text(child)])
+            } else {
+                try park(id: child, reason: "intervening_version", receipt: .object([
+                    "mutationId": .string(parent), "acceptedVersion": .string(String(version)),
+                    "currentVersion": row[2].number.map { .string(String($0)) } ?? .null
+                ]))
+            }
+        }
     }
 }

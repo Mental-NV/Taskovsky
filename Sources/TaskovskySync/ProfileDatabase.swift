@@ -36,7 +36,7 @@ final class ProfileDatabase {
         sqlite3_busy_timeout(handle, 3000)
         let identity: [Value] = [.text(profile.origin.value), .text(account), .text(device.uuidString.lowercased()), .text(inbox)]
         guard let version = try rows("PRAGMA user_version").first?.first,
-              existing ? [.number(1), .number(2)].contains(version) : version == .number(0) else {
+              existing ? [.number(1), .number(2), .number(3)].contains(version) : version == .number(0) else {
             throw ReplicaError.incompatibleDatabase
         }
         if existing {
@@ -45,16 +45,29 @@ final class ProfileDatabase {
         try run("PRAGMA foreign_keys=ON")
         guard try rows("PRAGMA journal_mode=WAL") == [[.text("wal")]] else { throw ReplicaError.incompatibleDatabase }
         try run("PRAGMA synchronous=FULL")
-        if version == .number(1) {
-            // Older drafts have no clock or accepted receipt metadata. Leave
-            // these columns NULL instead of assigning a migration timestamp.
+        if existing && version != .number(3) {
             try backup()
             try transaction {
-                if try rows("PRAGMA user_version") == [[.number(2)]] { return }
-                try run("ALTER TABLE drafts ADD COLUMN created_at TEXT")
-                try run("ALTER TABLE drafts ADD COLUMN accepted_sequence INTEGER")
-                try run("ALTER TABLE drafts ADD COLUMN accepted_version INTEGER")
-                try run("PRAGMA user_version=2")
+                let current = try rows("PRAGMA user_version").first?.first
+                if current == .number(3) { return }
+                guard current == version else { throw ReplicaError.incompatibleDatabase }
+                if current == .number(1) {
+                    // Leave missing clocks and receipt metadata unknown.
+                    try run("ALTER TABLE drafts ADD COLUMN created_at TEXT")
+                    try run("ALTER TABLE drafts ADD COLUMN accepted_sequence INTEGER")
+                    try run("ALTER TABLE drafts ADD COLUMN accepted_version INTEGER")
+                }
+                try run("ALTER TABLE drafts ADD COLUMN predecessor TEXT")
+                // The old UNIQUE(kind,id) constraint cannot be dropped in place.
+                try run("ALTER TABLE outbox RENAME TO single_edits")
+                try createOutbox()
+                try run("""
+                    INSERT INTO outbox(ordinal,uid,generation,kind,id,base,desired,frozen,accepted_sequence,accepted_version)
+                    SELECT ordinal,uid,generation,kind,id,base,desired,frozen,accepted_sequence,accepted_version
+                    FROM single_edits ORDER BY ordinal
+                    """)
+                try run("DROP TABLE single_edits")
+                try run("PRAGMA user_version=3")
             }
         } else if !existing {
             try transaction {
@@ -81,26 +94,36 @@ final class ProfileDatabase {
                         ) WITHOUT ROWID
                         """)
                 }
-                try run("""
-                    CREATE TABLE outbox (
-                        ordinal INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, generation TEXT NOT NULL,
-                        kind TEXT NOT NULL, id TEXT NOT NULL, base INTEGER, desired BLOB NOT NULL, frozen BLOB,
-                        accepted_sequence INTEGER, accepted_version INTEGER, UNIQUE(kind,id)
-                    )
-                    """)
+                try createOutbox()
                 try run("""
                     CREATE TABLE drafts (
                         uid TEXT PRIMARY KEY, generation TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
                         base INTEGER, desired BLOB NOT NULL, frozen BLOB, reason TEXT NOT NULL, receipt BLOB,
-                        created_at TEXT, accepted_sequence INTEGER, accepted_version INTEGER
+                        created_at TEXT, accepted_sequence INTEGER, accepted_version INTEGER, predecessor TEXT
                     )
                     """)
-                try run("PRAGMA user_version=2")
+                try run("PRAGMA user_version=3")
             }
         }
     }
 
     deinit { sqlite3_close_v2(handle) }
+
+    private func createOutbox() throws {
+        // Only the first mutation in each chain can be frozen. A deferred
+        // reference lets retirement remove it and release the child atomically.
+        try run("""
+            CREATE TABLE outbox (
+                ordinal INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, generation TEXT NOT NULL,
+                kind TEXT NOT NULL, id TEXT NOT NULL, base INTEGER, desired BLOB NOT NULL, frozen BLOB,
+                accepted_sequence INTEGER, accepted_version INTEGER,
+                predecessor TEXT UNIQUE REFERENCES outbox(uid) DEFERRABLE INITIALLY DEFERRED,
+                CHECK(predecessor IS NULL OR (frozen IS NULL AND accepted_sequence IS NULL))
+            )
+            """)
+        try run("CREATE UNIQUE INDEX outbox_heads ON outbox(kind,id) WHERE predecessor IS NULL")
+        try run("CREATE INDEX outbox_history ON outbox(kind,id,ordinal)")
+    }
 
     func transaction<T>(_ action: () throws -> T) throws -> T {
         try run("BEGIN IMMEDIATE")

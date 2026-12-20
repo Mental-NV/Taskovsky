@@ -212,6 +212,116 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(final.records[key]?.title, "March")
     }
 
+    func testQueuedTitleWaitsForItsReceiptAndFeedAcrossRestart() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("v1"), schema: 1)
+        let key = try await replica.createInboxTask(title: "One", content: "**raw**\r\n🌲")
+        let frozen = try await replica.prepare()
+        let first = try await replica.snapshot()
+        let one = try XCTUnwrap(first.records[key])
+        try await replica.retitle(one, generation: first.generation, title: "Two")
+        do { try await replica.retitle(one, generation: first.generation, title: "Stale"); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let second = try await open().snapshot()
+        let two = try XCTUnwrap(second.records[key])
+        try await replica.retitle(two, generation: first.generation, title: "Three")
+        let other = try await replica.createInboxTask(title: "Four")
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, frozen.body)
+        let receipt = WireValue.object(["status": .string("accepted"), "mutationId": .string(frozen.ids[0]),
+                                        "sequence": .string("3"), "version": .string("1")])
+        let partial = try response(retry, results: [receipt], groups: [taskChange(one, sequence: 2, id: "other")],
+                                   through: 2, more: true)
+        _ = try await replica.apply(partial, to: retry)
+        let drain = try await open().prepare()
+        XCTAssertTrue(drain.ids.isEmpty)
+        let last = try response(drain, results: [], groups: [taskChange(one, sequence: 3)], through: 3, more: false)
+        _ = try await replica.apply(last, to: drain)
+        let middle = try await open().prepare()
+        let submissions = try XCTUnwrap(WireValue.parse(middle.body)["mutations"]?.array)
+        XCTAssertEqual(submissions.count, 1)
+        XCTAssertEqual(submissions.first?["payload"]?["title"], .string("Two"))
+        XCTAssertEqual(submissions.first?["baseVersion"], .string("1"))
+        XCTAssertNotEqual(middle.ids, frozen.ids)
+        let visible = try await replica.snapshot()
+        XCTAssertEqual(visible.records[key]?.title, "Three")
+        XCTAssertEqual(visible.records[key]?.content, one.content)
+        XCTAssertEqual(visible.pending, [key, other])
+        let accepted = WireValue.object(["status": .string("accepted"), "mutationId": .string(middle.ids[0]),
+                                          "sequence": .string("4"), "version": .string("2")])
+        let page = try response(middle, results: [accepted], groups: [taskChange(two, sequence: 4, version: 2)],
+                                through: 4, more: false)
+        _ = try await replica.apply(page, to: middle)
+        let remaining = try await open().prepare()
+        let items = try XCTUnwrap(WireValue.parse(remaining.body)["mutations"]?.array)
+        XCTAssertEqual(items.map { $0["payload"]?["title"] }, [.string("Three"), .string("Four")])
+        XCTAssertEqual(items.first?["baseVersion"], .string("2"))
+    }
+
+    private func taskChange(_ item: AccountRecord, sequence: Int, version: Int = 1, id: String? = nil) -> WireValue {
+        let image = WireValue.object(["kind": .string("task"), "entityId": .string(id ?? item.key.id),
+                                      "version": .string(String(version)), "schemaVersion": .integer(item.schema),
+                                      "deleted": .bool(false), "payload": item.payload])
+        return .object(["sequence": .string(String(sequence)), "entities": .array([image])])
+    }
+
+    func testInterveningVersionParksAllLaterTitlesAndLeavesOtherWorkReady() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("v1"), schema: 1)
+        let key = try await replica.createInboxTask(title: "Initial")
+        let first = try await replica.snapshot()
+        let one = try XCTUnwrap(first.records[key])
+        let batch = try await replica.prepare()
+        for title in ["Later", "Последняя"] {
+            let state = try await replica.snapshot()
+            try await replica.retitle(XCTUnwrap(state.records[key]), generation: first.generation, title: title)
+        }
+        let other = try await replica.createInboxTask(title: "Unrelated")
+        let receipt = WireValue.object(["status": .string("accepted"), "mutationId": .string(batch.ids[0]),
+                                        "sequence": .string("2"), "version": .string("1")])
+        let page = try response(batch, results: [receipt],
+                                groups: [taskChange(one, sequence: 2), taskChange(one, sequence: 3, version: 2)],
+                                through: 3, more: false)
+        _ = try await replica.apply(page, to: batch)
+        let result = try await open().snapshot()
+        XCTAssertEqual(result.records[key]?.version, 2)
+        XCTAssertEqual(result.records[key]?.title, "Initial")
+        XCTAssertEqual(result.pending, [other])
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.map(\.title), ["Later", "Последняя"])
+        XCTAssertEqual(drafts.map(\.reason), ["intervening_version", "intervening_version"])
+        let child = try WireValue.parse(Data(XCTUnwrap(drafts.last).savedFields.utf8))
+        XCTAssertEqual(child["predecessor"], .string(try XCTUnwrap(drafts.first).id))
+        let next = try await replica.prepare()
+        XCTAssertEqual(next.ids.count, 1)
+    }
+
+    func testSingleEditDatabaseMigratesFrozenBytesAndParksTheWholeChain() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let key = try await replica.createInboxTask(title: "Initial", content: "**A**\r\ne\u{301}")
+        let batch = try await replica.prepare()
+        try await replica.convertToSingleEditFormat()
+        let migrated = try open()
+        let state = try await migrated.snapshot()
+        try await migrated.retitle(XCTUnwrap(state.records[key]), generation: state.generation, title: "Updated")
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let receipt = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let conflict = try response(replay, results: [receipt], groups: [], through: state.sequence, more: false)
+        _ = try await migrated.apply(conflict, to: replay)
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.map(\.title), ["Initial", "Updated"])
+        XCTAssertEqual(drafts.map(\.reason), ["conflict", "conflict"])
+        let saved = try drafts.map { try WireValue.parse(Data($0.savedFields.utf8)) }
+        XCTAssertEqual(saved.first?["frozen"], try WireValue.parse(batch.body)["mutations"]?.array?.first)
+        XCTAssertEqual(saved.last?["frozen"], .null)
+        XCTAssertEqual(saved.last?["predecessor"], .string(batch.ids[0]))
+        XCTAssertEqual(saved.last?["evidence"], receipt)
+        let empty = try await open().prepare()
+        XCTAssertTrue(empty.ids.isEmpty)
+    }
+
     func testParkedDraftMigrationPreservesUnknownTextOrderAndFrozenBytes() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -282,7 +392,28 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func convertToSingleEditFormat() throws {
+        try db.transaction {
+            try db.run("ALTER TABLE outbox RENAME TO chained")
+            try db.run("""
+                CREATE TABLE outbox (
+                    ordinal INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, generation TEXT NOT NULL,
+                    kind TEXT NOT NULL, id TEXT NOT NULL, base INTEGER, desired BLOB NOT NULL, frozen BLOB,
+                    accepted_sequence INTEGER, accepted_version INTEGER, UNIQUE(kind,id)
+                )
+                """)
+            try db.run("""
+                INSERT INTO outbox SELECT ordinal,uid,generation,kind,id,base,desired,frozen,accepted_sequence,accepted_version
+                FROM chained
+                """)
+            try db.run("DROP TABLE chained")
+            try db.run("ALTER TABLE drafts DROP COLUMN predecessor")
+            try db.run("PRAGMA user_version=2")
+        }
+    }
+
     func convertToFirstDraftFormat() throws -> [[ProfileDatabase.Value]] {
+        try convertToSingleEditFormat()
         try db.transaction {
             try db.run("ALTER TABLE drafts DROP COLUMN created_at")
             try db.run("ALTER TABLE drafts DROP COLUMN accepted_sequence")

@@ -167,7 +167,7 @@ final class MacAccountTests: XCTestCase {
         ])])
         let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
                                          .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
-                                         .text("sync_generation_changed"), .null, .null, .null, .null])
+                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null])
         XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
         XCTAssertTrue(draft.savedFields.contains("Preserve me"))
         XCTAssertNil(draft.createdAt)
