@@ -184,20 +184,40 @@ struct AccountSidebar: View {
         if let record = model.lists?.projectsByID[entry.id] {
             movable(record) {
                 projectButton(entry, record: record)
-                    .contextMenu { folderMenu(record) }
+                    .contextMenu { listMenu(entry, record: record) }
             }.id(record.key)
         }
     }
 
-    @ViewBuilder private func folderMenu(_ record: AccountRecord) -> some View {
-        if PersonalListMove.allows(record), let lists = model.lists {
-            Button("Duplicate…") { model.duplicateList(record) }
-                .disabled(!model.canChangeLists).accessibilityIdentifier("DuplicateProject")
-            Menu("Move to folder") {
-                Button("Ungrouped") { assign(record, to: nil) }
-                ForEach(lists.catalog.folders) { folder in
-                    Button(folder.name) {
-                        if let target = lists.foldersByID[folder.id] { assign(record, to: target) }
+    @ViewBuilder private func listMenu(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
+        if let lists = model.lists, model.workspace?.state.schema == 3 {
+            Group {
+                if entry.archived {
+                    Button("Unarchive") { model.changeList(record, .archive(false)) }
+                        .accessibilityIdentifier("UnarchiveProject")
+                } else {
+                    if !record.isInbox {
+                        Button(entry.pinned ? "Unpin" : "Pin") { model.changeList(record, .pin(!entry.pinned)) }
+                            .accessibilityIdentifier("PinProject")
+                        Button("Duplicate…") { model.duplicateList(record) }
+                            .accessibilityIdentifier("DuplicateProject")
+                        Menu("Move to folder") {
+                            Button("Ungrouped") { assign(record, to: nil) }
+                            ForEach(lists.catalog.folders) { folder in
+                                Button(folder.name) {
+                                    if let target = lists.foldersByID[folder.id] { assign(record, to: target) }
+                                }
+                            }
+                        }
+                    }
+                    if entry.kind != .note && lists.defaultProjectID != entry.id {
+                        Button("Set as default list") {
+                            model.changeList(record, .makeDefault(replacing: lists.defaultProjectID))
+                        }.accessibilityIdentifier("DefaultProject")
+                    }
+                    if !record.isInbox {
+                        Button("Archive…") { model.requestArchive(record) }
+                            .accessibilityIdentifier("ArchiveProject")
                     }
                 }
             }.disabled(!model.canChangeLists)

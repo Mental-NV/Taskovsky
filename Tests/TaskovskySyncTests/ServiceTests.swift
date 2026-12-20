@@ -319,6 +319,56 @@ final class ServiceTests: XCTestCase {
                 }
             }
         }
+
+        // The replacement is its own action. Losing the archive response
+        // must never turn predicted reminder edits into separate writes.
+        let alternate = try XCTUnwrap(confirmedCopies.records.values.first { $0.key.id == "C-next" })
+        let originalTask = try XCTUnwrap(confirmedCopies.records.values.first { $0.key.id == "C-parent" })
+        let generation = confirmedCopies.generation
+        try await restarted.changeList(source, generation: generation, change: .pin(true))
+        let pinnedState = try await restarted.snapshot()
+        let pinned = try XCTUnwrap(pinnedState.records[source.key])
+        try await restarted.changeList(pinned, generation: generation, change: .makeDefault(replacing: inbox))
+        try await restarted.changeList(alternate, generation: generation, change: .makeDefault(replacing: source.key.id))
+        try await restarted.changeList(pinned, generation: generation, change: .archive(true))
+        let projectedArchive = try await client(device).snapshot()
+        let sleeping = try XCTUnwrap(projectedArchive.records[source.key])
+        let reminder = try XCTUnwrap(projectedArchive.records[originalTask.key]?.payload["reminders"]?.array?.first)
+        var expectedReminder = try XCTUnwrap(originalTask.payload["reminders"]?.array?.first?.object)
+        XCTAssertNotNil(expectedReminder.removeValue(forKey: "snooze"))
+        XCTAssertEqual(reminder, .object(expectedReminder))
+        XCTAssertEqual(sleeping.payload["pinned"], .bool(true))
+        XCTAssertEqual(sleeping.payload["archived"], .bool(true))
+        for _ in 0..<3 { try await sync(client(device), access) }
+        let archive = try await restarted.prepare()
+        let action = try XCTUnwrap(WireValue.parse(archive.body)["mutations"]?.array)
+        XCTAssertEqual(action.count, 1)
+        XCTAssertEqual(action.first?["entityId"], .string(source.key.id))
+        let result = try WireValue.parse(await post(archive, access))
+        XCTAssertEqual(result["changes"]?.array?.first?["entities"]?.array?.count, 2)
+        let retryArchive = try await client(device).prepare()
+        XCTAssertEqual(retryArchive.body, archive.body)
+        try await sync(restarted, access)
+        let archivedReader = try client(UUID())
+        _ = try await login(archivedReader)
+        let remoteArchive = try await archivedReader.snapshot()
+        let preference = try XCTUnwrap(remoteArchive.records.values.first { $0.key.id == "captureDefaults" })
+        XCTAssertEqual(preference.payload["value"]?["projectId"], .string(alternate.key.id))
+        XCTAssertEqual(remoteArchive.records[originalTask.key]?.payload, projectedArchive.records[originalTask.key]?.payload)
+        XCTAssertEqual(remoteArchive.records[source.key]?.payload, sleeping.payload)
+        try await restarted.changeList(sleeping, generation: generation, change: .archive(false))
+        try await restarted.changeList(pinned, generation: generation, change: .pin(false))
+        let inboxRecord = try XCTUnwrap(remoteArchive.records.values.first { $0.isInbox })
+        try await restarted.changeList(inboxRecord, generation: generation, change: .makeDefault(replacing: alternate.key.id))
+        try await sync(restarted, access)
+        try await sync(restarted, access)
+        let activeReader = try client(UUID())
+        _ = try await login(activeReader)
+        let active = try await activeReader.snapshot()
+        XCTAssertEqual(active.records[source.key]?.payload, source.payload)
+        XCTAssertEqual(active.records[preference.key]?.payload["value"]?["projectId"], .string(inbox))
+        XCTAssertEqual(active.records[originalTask.key]?.payload, projectedArchive.records[originalTask.key]?.payload)
+        XCTAssertEqual(active.records[originalTask.key]?.version, originalTask.version + 1)
     }
 
     private func checkCopies(_ keys: [RecordKey], in state: ReplicaSnapshot) throws {

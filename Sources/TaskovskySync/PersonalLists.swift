@@ -38,6 +38,8 @@ public struct PersonalLists: Sendable {
     public let archived: [ListEntry]
     public let entries: [ListEntry]
     public let catalog: PersonalListCatalog
+    public let defaultProjectID: String?
+    public let defaultCandidates: [ListEntry]
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
     private let tasks: [String: [AccountRecord]]
@@ -60,6 +62,9 @@ public struct PersonalLists: Sendable {
         let groups = catalog.folders
         let projects = records.filter { $0.key.kind == "project" }.sorted(by: precedes)
         projectsByID = Dictionary(uniqueKeysWithValues: projects.map { ($0.key.id, $0) })
+        let preference = records.first { $0.key.kind == "preference" && $0.key.id == "captureDefaults" }
+        defaultProjectID = PersonalListChange.destination(preference?.payload["value"]?["projectId"]?.string,
+                                                          among: projectsByID, inbox: workspace.inbox)
         foldersByID = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "listGroup" }.map { ($0.key.id, $0) })
         var top = [ListEntry](), loose = [ListEntry](), archived = [ListEntry]()
         var children = [String: [ListEntry]]()
@@ -86,6 +91,8 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
+        let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        defaultCandidates = projects.filter(PersonalListChange.canCapture).compactMap { byID[$0.key.id] }
     }
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {

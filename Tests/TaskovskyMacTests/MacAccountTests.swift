@@ -271,7 +271,10 @@ final class MacAccountTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
-        let config = try WireValue.parse(Data(contentsOf: URL(filePath: folder).appending(path: "account.json")))
+        let directoryURL = URL(filePath: folder)
+        let mac = directoryURL.appending(path: "mac/account.json")
+        let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
+        let config = try WireValue.parse(Data(contentsOf: fixture))
         let email = try XCTUnwrap(config["email"]?.string)
         guard config["origin"]?.string == "http://127.0.0.1:55433", email.hasSuffix("@example.invalid"),
               UUID(uuidString: String(email.prefix(36))) != nil else { throw WireError.unsupported("disposable account") }
@@ -286,7 +289,7 @@ final class MacAccountTests: XCTestCase {
         model.password = try XCTUnwrap(config["password"]?.string)
         model.authenticate(register: false)
         try await waitForIdle(model)
-        let session = try XCTUnwrap(model.workspace)
+        let session = try XCTUnwrap(model.workspace, model.status)
         return (root, model, session)
     }
 
@@ -358,6 +361,88 @@ final class MacAccountTests: XCTestCase {
                                               query: query)
             try await render(panel, name: "list-icons-" + name, widths: [310])
         }
+    }
+
+    func testSidebarDefaultMustChangeSeparatelyBeforeArchiving() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let inbox = try XCTUnwrap(model.lists?.projectsByID[session.inbox])
+        model.requestArchive(inbox)
+        XCTAssertNil(model.archiveEditor)
+        let list = try XCTUnwrap(model.lists?.projectsByID["A-line"])
+        model.navigate(to: list.key.id)
+        let task = try XCTUnwrap(model.visibleRows.first?.record)
+        let rows = model.visibleRows.map(\.id)
+        model.selection = task.key
+        model.changeTitle("  ", of: task)
+        model.requestArchive(list)
+        try await waitForIdle(model)
+        XCTAssertNil(model.archiveEditor)
+        XCTAssertNotNil(model.titleDraft?.error)
+        model.cancelTitle()
+        model.changeList(list, .pin(true))
+        try await waitForIdle(model)
+        let pinned = try XCTUnwrap(model.lists?.projectsByID[list.key.id])
+        XCTAssertTrue(try XCTUnwrap(model.lists).ungrouped.contains { $0.id == list.key.id && $0.pinned })
+        try await render(AccountPanel(model: model, openLocal: {}), name: "sidebar-pin", widths: [1140, 582])
+        model.changeList(pinned, .makeDefault(replacing: session.inbox))
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.defaultProjectID, list.key.id)
+        model.requestArchive(pinned)
+        let blocked = try XCTUnwrap(model.archiveEditor)
+        XCTAssertTrue(blocked.needsReplacement)
+        XCTAssertFalse(blocked.canConfirm)
+        XCTAssertEqual(blocked.choices.first?.id, list.key.id)
+        model.confirmArchive(blocked)
+        XCTAssertTrue(blocked === model.archiveEditor)
+        try await render(AccountArchiveSheet(model: model, editor: blocked, width: 440, availableHeight: 500),
+                         name: "default-required", widths: [440])
+        model.cancelArchive(blocked)
+        XCTAssertEqual(model.lists?.defaultProjectID, list.key.id)
+        model.requestArchive(pinned)
+        let replace = try XCTUnwrap(model.archiveEditor)
+        replace.selection = session.inbox
+        XCTAssertTrue(replace.canConfirm)
+        try await render(AccountArchiveSheet(model: model, editor: replace, width: 364, availableHeight: 315),
+                         name: "default-change", widths: [364])
+        model.confirmArchive(replace)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.defaultProjectID, session.inbox)
+        XCTAssertFalse(try XCTUnwrap(model.lists).archived.contains { $0.id == list.key.id })
+        model.requestArchive(pinned)
+        let cancel = try XCTUnwrap(model.archiveEditor)
+        XCTAssertFalse(cancel.needsReplacement)
+        try await render(AccountArchiveSheet(model: model, editor: cancel, width: 440, availableHeight: 500),
+                         name: "archive", widths: [440])
+        try await render(AccountArchiveSheet(model: model, editor: cancel, width: 364, availableHeight: 315),
+                         name: "archive", widths: [364])
+        model.cancelArchive(cancel)
+        model.confirmArchive(cancel)
+        XCTAssertFalse(try XCTUnwrap(model.lists).archived.contains { $0.id == list.key.id })
+        model.requestArchive(pinned)
+        model.confirmArchive(try XCTUnwrap(model.archiveEditor))
+        try await waitForIdle(model)
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(try XCTUnwrap(reopened.lists).archived.contains { $0.id == list.key.id })
+        XCTAssertEqual(reopened.navigation?.project, list.key.id)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), rows)
+        XCTAssertFalse(try XCTUnwrap(reopened.workspace).canEditTitle(task))
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "archived-list", widths: [1140, 581])
+        reopened.changeList(try XCTUnwrap(reopened.lists?.projectsByID[list.key.id]), .archive(false))
+        try await waitForIdle(reopened)
+        XCTAssertTrue(try XCTUnwrap(reopened.workspace).canEditTitle(task))
+        reopened.changeList(pinned, .pin(false))
+        try await waitForIdle(reopened)
+        reopened.sync()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        XCTAssertEqual(reopened.lists?.projectsByID[list.key.id]?.payload, list.payload)
+        reopened.signOut()
+        try await waitForIdle(reopened)
     }
 
     func testDuplicateListPromptEdgesDoNotDependOnTextSelection() {
@@ -1010,6 +1095,7 @@ final class MacAccountTests: XCTestCase {
             let height: Int
             switch panel {
             case let sheet as AccountListSheet: height = Int(sheet.height)
+            case let sheet as AccountArchiveSheet: height = Int(sheet.contentHeight)
             case let sheet as AccountCopySheet: height = Int(sheet.contentHeight)
             case let icons as AccountListIconPicker: height = icons.query.isEmpty ? 363 : 323
             case let picker as AccountPickerView: height = Int(picker.contentHeight)

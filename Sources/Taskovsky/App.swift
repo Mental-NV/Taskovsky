@@ -119,9 +119,9 @@ private struct WorkspaceCommands: Commands {
         CommandGroup(after: .newItem) {
             if mode.showsAccount {
                 Button("Command Menu…") { account.present(.commands) }.keyboardShortcut("k", modifiers: .command)
-                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.listEditor != nil || account.copyEditor != nil)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.editingLists)
                 Button("Search") { account.present(.search) }.keyboardShortcut("f", modifiers: .command)
-                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.listEditor != nil || account.copyEditor != nil)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding || account.editingLists)
             } else {
                 Button("Search") { NotificationCenter.default.post(name: .openSearch, object: nil) }.keyboardShortcut("f")
                 Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }.keyboardShortcut("s", modifiers: [.command, .option])

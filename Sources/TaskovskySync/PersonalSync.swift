@@ -43,11 +43,62 @@ extension ProfileReplica {
             let deletion = try Mutation(key: key, schema: p.schema, base: current.version,
                                         operation: .delete, payload: .null)
             try enqueue(deletion, base: current.version, position: p, predecessor: predecessor(of: key))
-            for (record, payload) in effects {
-                let image = try desiredImage(key: record.key, payload: payload, version: record.version, schema: p.schema)
-                try db.run("INSERT INTO local_effects(uid,kind,id,desired) VALUES(?,?,?,?)",
-                           [.text(deletion.id.uuidString.lowercased()), .text(record.key.kind), .text(record.key.id), .blob(image)])
+            try predict(effects, for: deletion, position: p)
+        }
+    }
+
+    private func predict(_ effects: [(AccountRecord, WireValue)], for mutation: Mutation, position p: Position) throws {
+        for (record, payload) in effects {
+            let image = try desiredImage(key: record.key, payload: payload, version: record.version, schema: p.schema)
+            try db.run("INSERT INTO local_effects(uid,kind,id,desired) VALUES(?,?,?,?)",
+                       [.text(mutation.id.uuidString.lowercased()), .text(record.key.kind), .text(record.key.id), .blob(image)])
+        }
+    }
+
+    func changeList(_ original: AccountRecord, generation: String, change: PersonalListChange) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            let key = original.key
+            guard key.profile == profile, key.scope == .personal, key.kind == "project",
+                  let current = state.records[key], var fields = current.payload.object,
+                  try current.payload.encoded() == original.payload.encoded() else { throw ReplicaError.staleRecord }
+            let preference = try RecordKey(profile: profile, scope: .personal, kind: "preference", id: "captureDefaults")
+            let defaults = state.records[preference]
+            let projects = state.records.values.filter { $0.key.kind == "project" }
+            let previous = PersonalListChange.destination(defaults?.payload["value"]?["projectId"]?.string,
+                among: Dictionary(uniqueKeysWithValues: projects.map { ($0.key.id, $0) }), inbox: inbox)
+            var effects = [(AccountRecord, WireValue)]()
+            var dependency: UUID?
+            switch change {
+            case .makeDefault(let expected):
+                guard PersonalListChange.canCapture(current), previous == expected else { throw ReplicaError.staleRecord }
+                if previous == key.id { return }
+                let value = PersonalListChange.captureDefaults(defaults, target: key.id)
+                let mutation = try Mutation(key: preference, schema: p.schema, base: defaults?.version,
+                                            operation: .put, payload: value)
+                try enqueue(mutation, base: defaults?.version, position: p, predecessor: predecessor(of: preference),
+                            dependency: predecessor(of: key).flatMap(UUID.init(uuidString:)))
+                return
+            case .pin(let value):
+                guard PersonalListMove.allows(current) else { throw ReplicaError.staleRecord }
+                fields["pinned"] = .bool(value)
+            case .archive(let value):
+                guard !current.isInbox else { throw ReplicaError.staleRecord }
+                if value {
+                    guard key.id != previous else { throw PersonalListChange.Issue.defaultList }
+                    dependency = try predecessor(of: preference).flatMap(UUID.init(uuidString:))
+                    effects = try PersonalListChange.archiveEffects(for: key.id, in: state)
+                }
+                fields["archived"] = .bool(value)
             }
+            guard .object(fields) != current.payload else { return }
+            let mutation = try Mutation(key: key, schema: p.schema, base: current.version,
+                                        operation: .put, payload: .object(fields))
+            try enqueue(mutation, base: current.version, position: p, predecessor: predecessor(of: key), dependency: dependency)
+            try predict(effects, for: mutation, position: p)
         }
     }
 
@@ -172,7 +223,8 @@ extension ProfileReplica {
 
     private func preference(_ name: String, contract: Contract) throws -> WireValue? {
         let rows = try db.rows("""
-            SELECT desired FROM outbox WHERE kind='preference' AND id=?
+            SELECT desired FROM outbox WHERE ordinal=(
+                SELECT MAX(ordinal) FROM outbox WHERE kind='preference' AND id=?)
             UNION ALL SELECT image FROM confirmed WHERE kind='preference' AND id=? LIMIT 1
             """, [.text(name), .text(name)])
         guard let image = rows.first?.first else { return nil }
@@ -219,21 +271,26 @@ extension ProfileReplica {
             let p = try writablePosition()
             let key = original.key
             guard key.profile == profile, key.scope == .personal, generation == p.generation,
-                  key.kind == "task", original.schema == p.schema, let project = original.projectID,
-                  let list = try db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first else {
+                  key.kind == "task", original.schema == p.schema, let project = original.projectID else {
                 throw ReplicaError.staleRecord
             }
             let contract = try Contract.load(p.schema)
-            guard try record(list[0], contract).payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            let list = try RecordKey(profile: profile, scope: .personal, kind: "project", id: project)
+            let projectRow = try db.rows("""
+                SELECT desired FROM overlays WHERE kind='project' AND id=? ORDER BY ordinal DESC LIMIT 1
+                """, [.text(project)]).first ?? db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first
+            guard let projectRow, try record(projectRow[0], contract).payload["archived"] == .bool(false) else {
+                throw ReplicaError.staleRecord
+            }
             if p.schema >= 3 {
-                for row in try db.rows("SELECT image FROM confirmed WHERE kind='series'") {
+                for row in try db.rows("SELECT image FROM confirmed WHERE kind='series' UNION ALL SELECT desired FROM overlays WHERE kind='series'") {
                     if try record(row[0], contract).payload["linkedTaskId"]?.string == key.id {
                         throw ReplicaError.staleRecord
                     }
                 }
             }
             let pending = try db.rows("""
-                SELECT desired,uid FROM outbox WHERE kind='task' AND id=? ORDER BY ordinal DESC LIMIT 1
+                SELECT desired,uid FROM overlays WHERE kind='task' AND id=? ORDER BY ordinal DESC LIMIT 1
                 """, [.text(key.id)]).first
             let confirmed = try db.rows("SELECT image,version FROM confirmed WHERE kind='task' AND id=?", [.text(key.id)]).first
             guard let image = pending?.first ?? confirmed?.first else { throw ReplicaError.staleRecord }
@@ -252,7 +309,8 @@ extension ProfileReplica {
             }
             if latest.title?.utf8.elementsEqual(title.utf8) == true { return }
             let edit = try latest.retitled(title)
-            try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text)
+            try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text,
+                        dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
         }
     }
 
@@ -331,6 +389,11 @@ extension ProfileReplica {
                     let record = try record(row[3], Contract.load(p.schema))
                     let dependency = row[6].text.flatMap(UUID.init(uuidString:))
                     guard row[6] == .null || dependency != nil else { throw ReplicaError.incompatibleDatabase }
+                    // The service only checks the new destination at the time
+                    // the preference is set. Wait for the list or replacement
+                    // first so its rejection can still stop the dependent write.
+                    if let owner = row[6].text, ["preference", "project"].contains(record.key.kind),
+                       try !db.rows("SELECT 1 FROM outbox WHERE uid=?", [.text(owner)]).isEmpty { break }
                     if !verified.isEmpty, record.key.kind != "attachment" { break }
                     if record.key.kind == "attachment", row[4] == .null {
                         // Publish only after the owner has reached confirmed.

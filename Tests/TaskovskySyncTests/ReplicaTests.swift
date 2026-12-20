@@ -159,6 +159,167 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testPinDefaultAndArchiveUsePendingImagesAndRecheckConfirmation() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, line) = try folderRecords(state)
+        func workspace(_ snapshot: ReplicaSnapshot) -> AccountWorkspace {
+            AccountWorkspace(session: UUID(), profile: replica.profile, email: "qa@example.invalid",
+                             inbox: replica.inbox, state: snapshot, profileDirectory: replica.directory)
+        }
+        let lists = PersonalLists(workspace(state))
+        XCTAssertEqual(lists.defaultProjectID, replica.inbox)
+        XCTAssertFalse(lists.defaultCandidates.contains { $0.archived || $0.kind == .note })
+        let inbox = try XCTUnwrap(lists.projectsByID[replica.inbox])
+        let old = try XCTUnwrap(lists.projectsByID["A-archive"])
+        for (row, change) in [(inbox, PersonalListChange.pin(true)), (inbox, .archive(true)),
+                              (old, .pin(true)), (old, .makeDefault(replacing: replica.inbox)),
+                              (board, .makeDefault(replacing: "somewhere"))] {
+            do {
+                try await replica.changeList(row, generation: state.generation, change: change)
+                XCTFail("Invalid list operation")
+            } catch ReplicaError.staleRecord {}
+        }
+        try await replica.changeList(board, generation: state.generation, change: .pin(true))
+        let pinned = try await open().snapshot()
+        let top = PersonalLists(workspace(pinned))
+        XCTAssertEqual(top.ungrouped.prefix(2).map(\.id), [replica.inbox, board.key.id])
+        let next = try XCTUnwrap(pinned.records[board.key])
+        XCTAssertEqual(next.payload["groupId"], board.payload["groupId"])
+        do {
+            try await replica.changeList(board, generation: state.generation, change: .archive(true))
+            XCTFail("Stale list confirmation")
+        } catch ReplicaError.staleRecord {}
+        try await replica.changeList(next, generation: state.generation, change: .pin(false))
+        try await replica.changeList(board, generation: state.generation, change: .makeDefault(replacing: replica.inbox))
+        let current = try await open().snapshot()
+        XCTAssertEqual(PersonalLists(workspace(current)).defaultProjectID, board.key.id)
+        XCTAssertEqual(current.records[board.key]?.payload, board.payload)
+        do {
+            try await replica.changeList(board, generation: state.generation, change: .archive(true))
+            XCTFail("Archived capture destination")
+        } catch PersonalListChange.Issue.defaultList {}
+        try await replica.changeList(line, generation: state.generation, change: .makeDefault(replacing: board.key.id))
+        try await replica.changeList(board, generation: state.generation, change: .archive(true))
+        let changed = try await open().snapshot()
+        let archived = try XCTUnwrap(changed.records[board.key])
+        let archivedWorkspace = workspace(changed)
+        let visible = PersonalLists(archivedWorkspace)
+        XCTAssertEqual(visible.defaultProjectID, line.key.id)
+        XCTAssertTrue(visible.archived.contains { $0.id == board.key.id })
+        XCTAssertEqual(visible.rows(in: board.key.id, folded: []).count, 6)
+        XCTAssertTrue(AccountSearch(archivedWorkspace).results("Field notes").isEmpty)
+        let task = try XCTUnwrap(changed.records.values.first { $0.key.id == "A-root" })
+        do {
+            try await replica.saveTaskTitle(task, generation: state.generation, title: "Not now")
+            XCTFail("Archived task remains read only")
+        } catch ReplicaError.staleRecord {}
+        try await replica.changeList(archived, generation: state.generation, change: .archive(false))
+        let restored = try await open().snapshot()
+        XCTAssertEqual(restored.records[board.key]?.payload, board.payload)
+        XCTAssertFalse(AccountSearch(workspace(restored)).results("Field notes").isEmpty)
+        XCTAssertEqual(PersonalLists(workspace(restored)).entries, lists.entries)
+    }
+
+    func testChangingDefaultPreservesPreferencesAndFallsBackForInactiveTargets() async throws {
+        let replica = try open()
+        var fields: [String: WireValue] = [
+            "projectId": .string("A-archive"), "date": .string("tomorrow"), "recognizeDate": .bool(false),
+            "timedReminder": .null, "allDayReminder": .null, "tagIds": .array([.string("A-childTag")]),
+            "placement": .string("bottom"), "durationMinutes": .null, "dateMode": .string("date")
+        ]
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("captureDefaults"), "value": .object(fields)])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, _) = try folderRecords(state)
+        let preference = try XCTUnwrap(state.records.values.first { $0.key.id == "captureDefaults" })
+        try await replica.changeList(board, generation: state.generation, change: .makeDefault(replacing: replica.inbox))
+        fields["projectId"] = .string(board.key.id)
+        let updated = try await open().snapshot()
+        XCTAssertEqual(updated.records[preference.key]?.payload["value"], .object(fields))
+        let frozen = try await replica.prepare()
+        XCTAssertEqual(frozen.ids.count, 1)
+        try await replica.changeList(board, generation: state.generation, change: .pin(true))
+        let replay = try await open().prepare()
+        XCTAssertEqual(try WireValue.parse(frozen.body)["mutations"]?.array?.first,
+                       try WireValue.parse(replay.body)["mutations"]?.array?.first)
+    }
+
+    func testFailedDefaultReplacementAlsoParksQueuedArchive() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": PersonalListChange.captureDefaults(nil, target: "A-board")]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, line) = try folderRecords(state)
+        try await replica.changeList(line, generation: state.generation, change: .makeDefault(replacing: board.key.id))
+        try await replica.changeList(board, generation: state.generation, change: .archive(true))
+        let batch = try await open().prepare()
+        XCTAssertEqual(batch.ids.count, 1)
+        let id = try XCTUnwrap(batch.ids.first)
+        let receipt = WireValue.object(["mutationId": .string(id), "status": .string("conflict"), "current": .null])
+        let data = try response(batch, results: [receipt], groups: [], through: state.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records[board.key]?.payload, board.payload)
+        XCTAssertTrue(after.pending.isEmpty)
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertEqual(drafts.count, 2)
+        let archive = try XCTUnwrap(drafts.last)
+        XCTAssertEqual(try WireValue.parse(Data(archive.savedFields.utf8))["dependency"], .string(id))
+        var draft = PersonalListDraft()
+        draft.kind = .note
+        draft.name = "Notes"
+        let key = try await replica.createList(draft, generation: state.generation)
+        let created = try await replica.snapshot()
+        do {
+            try await replica.changeList(XCTUnwrap(created.records[key]), generation: state.generation,
+                                         change: .makeDefault(replacing: board.key.id))
+            XCTFail("A note-only list cannot be the default")
+        } catch ReplicaError.staleRecord {}
+    }
+
+    func testArchiveRejectsMoreThan63SnoozedTasksWithoutPartialEdits() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-slot0") }?.object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["reminders"] = .array([.object([
+                "id": .string("alarm"), "anchor": .string("start"), "offsetMinutes": .integer(-5),
+                "snooze": .object(["occurrence": .string(digest("alarm")), "fireAt": .string("2026-03-02T14:00:00Z")])
+            ])])
+            image["payload"] = .object(fields)
+            for i in 0..<64 {
+                image["entityId"] = .string("snooze-\(i)")
+                images.append(.object(image))
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let state = try await replica.snapshot()
+        let (_, _, line) = try folderRecords(state)
+        do {
+            try await replica.changeList(line, generation: state.generation, change: .archive(true))
+            XCTFail("Too many related records")
+        } catch PersonalListChange.Issue.tooManySnoozes {}
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        for (key, item) in state.records { XCTAssertEqual(item.payload, after.records[key]?.payload) }
+    }
+
     private func folderFixture(extraMembers count: Int = 0) throws -> Data {
         try page { page in
             var images = try XCTUnwrap(page["entities"]?.array)

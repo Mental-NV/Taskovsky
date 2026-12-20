@@ -367,6 +367,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func changeList(session id: UUID, generation: String, list: AccountRecord,
+                           change: PersonalListChange) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.changeList(list, generation: generation, change: change)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func removeFolder(session id: UUID, generation: String, folder: AccountRecord) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }

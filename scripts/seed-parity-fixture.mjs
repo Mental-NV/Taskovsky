@@ -1,7 +1,9 @@
 // Run only against the disposable fixture from src/Server/tools/fixture.ps1.
 // Never accept an existing account or follow a redirect to a different service.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -227,3 +229,9 @@ assert.equal(lookup('fd847120-5300-4c16-90fa-ac3d42c98d63').frequency, 'weekly')
 assert.equal(lookup('A-evening').linkedTaskId, linked.entityId);
 save('populated.json', fresh);
 console.log('Verified', fresh.entities.length, 'images across', examples.size, 'kinds, receipt replay and unknown-field rejection.');
+
+// Keep the high-volume service replay and the UI tests on separate
+// accounts. Both should run under the pinned per-account sync limit.
+if (duplicate) {
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), join(directory, 'mac')], {stdio: 'inherit'});
+}

@@ -68,6 +68,7 @@ final class MacAccount: ObservableObject {
                 picker = nil
                 listEditor = nil
                 copyEditor = nil
+                archiveEditor = nil
                 lists = nil
                 navigation = nil
                 visibleRows = []
@@ -76,6 +77,7 @@ final class MacAccount: ObservableObject {
             let projection = PersonalLists(workspace)
             if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
             if let copyEditor, !copyEditor.belongs(to: workspace) { self.copyEditor = nil }
+            if let archiveEditor, !archiveEditor.belongs(to: workspace) { self.archiveEditor = nil }
             lists = projection
             var next: AccountNavigation
             if oldValue?.session == workspace.session, let navigation, navigation.belongs(to: workspace) {
@@ -120,6 +122,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var archiveEditor: AccountArchiveEditor?
     @Published private(set) var copyEditor: AccountCopyEditor?
     @Published private(set) var listEditor: AccountListEditor?
     @Published private(set) var navigationError = false
@@ -197,17 +200,52 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
+    var editingLists: Bool { listEditor != nil || copyEditor != nil || archiveEditor != nil }
+
     var canCreateList: Bool { canChangeLists }
 
     var canChangeLists: Bool {
         guard let workspace else { return false }
         return workspace.state.schema == 3 && !workspace.state.paused && operation == nil && !adding &&
-            picker == nil && listEditor == nil && copyEditor == nil
+            picker == nil && !editingLists
     }
 
     func moveListEntry(_ move: PersonalListMove) {
         changeLists { client, owner in
             try await client.moveListEntry(session: owner.session, generation: owner.state.generation, move: move)
+        }
+    }
+
+    func changeList(_ source: AccountRecord, _ change: PersonalListChange) {
+        changeLists { client, owner in
+            try await client.changeList(session: owner.session, generation: owner.state.generation, list: source, change: change)
+        }
+    }
+
+    func requestArchive(_ source: AccountRecord) {
+        guard canChangeLists, let owner = workspace, source.key.kind == "project", PersonalListMove.allows(source),
+              owner.state.records[source.key]?.deleted == false else { return }
+        saveTitle { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let workspace = self.workspace, let lists = self.lists,
+                  workspace.session == owner.session, workspace.state.generation == owner.state.generation,
+                  let entry = lists.entries.first(where: { $0.id == source.key.id && !$0.archived }) else { return }
+            self.archiveEditor = AccountArchiveEditor(workspace: workspace, source: source, entry: entry, lists: lists)
+        }
+    }
+
+    func cancelArchive(_ editor: AccountArchiveEditor) {
+        if archiveEditor === editor { archiveEditor = nil }
+    }
+
+    func confirmArchive(_ editor: AccountArchiveEditor) {
+        guard archiveEditor === editor, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, operation == nil, !adding, editor.canConfirm else { return }
+        archiveEditor = nil
+        if editor.needsReplacement {
+            guard let replacement = editor.choices.first(where: { $0.id == editor.selection })?.record else { return }
+            changeList(replacement, .makeDefault(replacing: editor.source.key.id))
+        } else {
+            changeList(editor.source, .archive(true))
         }
     }
 
@@ -380,12 +418,12 @@ final class MacAccount: ObservableObject {
 
     func present(_ mode: AccountPicker.Mode) {
         guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode,
-              listEditor == nil, copyEditor == nil else { return }
+              !editingLists else { return }
         let session = workspace.session
         saveTitle { [weak self] saved in
             guard saved, let self, let current = self.workspace, current.session == session,
                   let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode,
-                  self.listEditor == nil, self.copyEditor == nil else { return }
+                  !self.editingLists else { return }
             self.picker = AccountPicker(mode, workspace: current, projects: lists, history: navigation.history)
         }
     }
@@ -776,6 +814,10 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case PersonalListChange.Issue.defaultList:
+            return "This is now the default list. Reopen its menu and choose a replacement."
+        case PersonalListChange.Issue.tooManySnoozes:
+            return "More than 63 tasks have snoozed reminders. Clear some snoozes before archiving."
         case FolderRemovalError.tooManyRelatedRecords:
             return "This change affects more than 63 related records. Move some lists separately."
         case ReplicaError.staleRecord: return "This task changed. Cancel the draft to reload the task."

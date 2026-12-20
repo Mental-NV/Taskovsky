@@ -87,7 +87,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.copyEditor { model.cancelCopy(editor) }
+            if let editor = model.archiveEditor { model.cancelArchive(editor) }
+            else if let editor = model.copyEditor { model.cancelCopy(editor) }
             else if let editor = model.listEditor { model.cancelList(editor) }
             else if let picker = model.picker { model.dismissPicker(picker) }
             else if sidebarOpen { sidebarOpen = false }
@@ -182,6 +183,12 @@ struct AccountPanel: View {
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
                 .accessibilityHidden(sidebarOpen)
+                .sheet(item: Binding(get: { model.archiveEditor }, set: { showing in
+                    if showing == nil, let editor = model.archiveEditor { model.cancelArchive(editor) }
+                })) { editor in
+                    AccountArchiveSheet(model: model, editor: editor, width: min(440, max(330, bounds.size.width - 30)),
+                                        availableHeight: max(288, bounds.size.height - 65))
+                }
                 .sheet(item: Binding(get: { model.copyEditor }, set: { showing in
                     if showing == nil, let editor = model.copyEditor { model.cancelCopy(editor) }
                 })) { editor in
@@ -567,7 +574,7 @@ struct AccountSettings: View {
                     Text(model.status)
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)
-                        .disabled(model.operation != nil || model.adding || model.listEditor != nil || model.copyEditor != nil)
+                        .disabled(model.operation != nil || model.adding || model.editingLists)
                 } else {
                     Text("Sign in from the Taskovsky window.")
                 }
