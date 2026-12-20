@@ -14,6 +14,8 @@ In the account Inbox, press Return to save an unscheduled task. A clock marks pe
 
 Choose Calendar in the account rail for the read-only [Week view](../../Sources/Taskovsky/AccountWeekView.swift). Use the arrows for adjacent weeks, Today for the device date, or the month heading to choose a date. Narrow windows scroll sideways beneath the fixed time gutter. The account remembers the selected date when returning to Calendar and restores the route on relaunch. The Tasks rail button opens Inbox. Repeating events, future series occurrences and activity overlays are unavailable here.
 
+At v3, ⌘K opens the [Command Menu](../../Sources/Taskovsky/AccountPickerView.swift). Type Calendar, press Down to select it and press Return. With text and no selection, Return opens full search results for that text. Escape closes the sheet. ⌘F or the Search rail button opens quick search. Select a task or note for its read-only detail, or click the list name for its owning list. Search all results opens the query even when nothing matched. Back returns to Inbox. Open quick search with an empty query to recall or clear recent searches.
+
 Enter a server address and open [Connection settings](../../Sources/Taskovsky/ConnectionSheet.swift) before signing in, or use Account in Settings after signing in. Choose No proxy, HTTP proxy or Use system settings. The HTTP proxy needs an address and port. Test checks readiness with the entered settings without saving them. Save applies the selection even if you skipped Test. Escape cancels the check and discards unsaved changes.
 
 ## Mac local workspace

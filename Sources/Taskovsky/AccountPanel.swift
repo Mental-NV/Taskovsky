@@ -81,10 +81,14 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if sidebarOpen { sidebarOpen = false }
+            if let picker = model.picker { model.dismissPicker(picker) }
+            else if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
             else if model.titleDraft != nil { model.cancelTitle(); focus = .taskTitle }
+            else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
+                model.showResults(query)
+            }
             else if model.selection != nil { model.selection = nil }
             else if focus == .title { model.title = ""; focus = nil }
         }
@@ -161,6 +165,8 @@ struct AccountPanel: View {
                     rail(workspace)
                     if nav.inCalendar, let day = nav.calendarDay {
                         AccountWeekView(workspace: workspace, date: day) { model.showCalendar(on: $0) }
+                    } else if nav.searchQuery != nil {
+                        AccountResultsView(model: model, workspace: workspace, navigation: nav)
                     } else {
                         listPanes(workspace, nav, layout, item)
                     }
@@ -168,6 +174,17 @@ struct AccountPanel: View {
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
                 .accessibilityHidden(sidebarOpen)
+                .sheet(isPresented: Binding(get: { model.picker != nil }, set: { showing in
+                    if !showing, let picker = model.picker { model.dismissPicker(picker) }
+                })) {
+                    if let picker = model.picker {
+                        AccountPickerView(model: model, picker: picker, width: min(600, max(340, bounds.size.width - 36)),
+                                          height: min(500, max(280, bounds.size.height - 65)))
+                            .id(picker.id)
+                            .onExitCommand { model.dismissPicker(picker) }
+                    }
+                }
+                .onChange(of: model.picker?.id) { _, id in if id != nil { sidebarOpen = false } }
                 .overlay(alignment: .topLeading) {
                     if sidebarOpen && layout.compact {
                         compactSidebar(height: bounds.size.height)
@@ -266,10 +283,14 @@ struct AccountPanel: View {
             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account").frame(height: 64)
             .disabled(model.operation != nil || model.adding)
             let calendar = model.navigation?.inCalendar == true
-            railButton("Tasks", icon: "checkmark.square", selected: !calendar) {
+            let search = model.navigation?.searchQuery != nil
+            railButton("Tasks", icon: "checkmark.square", selected: !calendar && !search) {
                 model.navigate(to: workspace.inbox)
             }
             railButton("Calendar", icon: "calendar", selected: calendar) { model.showCalendar() }
+            if workspace.state.schema == 3 {
+                railButton("Search", icon: "magnifyingglass", selected: search) { model.present(.search) }
+            }
             Spacer()
             if model.syncing { ProgressView().controlSize(.small).frame(height: 48) }
             else {

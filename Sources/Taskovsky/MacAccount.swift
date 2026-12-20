@@ -54,6 +54,7 @@ final class MacAccount: ObservableObject {
     @Published private(set) var workspace: AccountWorkspace? {
         didSet {
             guard let workspace else {
+                picker = nil
                 lists = nil
                 navigation = nil
                 visibleRows = []
@@ -69,6 +70,13 @@ final class MacAccount: ObservableObject {
             }
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
             updateNavigation(next)
+            if let picker {
+                if picker.belongs(to: workspace) {
+                    picker.refresh(workspace, projects: projection, history: next.history)
+                } else {
+                    self.picker = nil
+                }
+            }
         }
     }
     @Published private(set) var status = ""
@@ -96,6 +104,7 @@ final class MacAccount: ObservableObject {
     private(set) var lists: PersonalLists?
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
+    @Published private(set) var picker: AccountPicker?
     @Published private(set) var navigationError = false
     var selection: RecordKey? {
         get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
@@ -158,6 +167,64 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
+    func present(_ mode: AccountPicker.Mode) {
+        guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode else { return }
+        let session = workspace.session
+        saveTitle { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == session,
+                  let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode else { return }
+            self.picker = AccountPicker(mode, workspace: current, projects: lists, history: navigation.history)
+        }
+    }
+
+    func dismissPicker(_ request: AccountPicker) {
+        if picker === request { picker = nil }
+    }
+
+    func clearSearchHistory(_ request: AccountPicker) {
+        guard picker === request, var next = navigation, let workspace, !workspace.state.paused,
+              request.belongs(to: workspace), let lists else { return }
+        next.clearHistory()
+        updateNavigation(next)
+        request.refresh(workspace, projects: lists, history: [])
+    }
+
+    func choose(_ choice: AccountPicker.Choice?, from request: AccountPicker) {
+        guard picker === request, let choice, let workspace, request.belongs(to: workspace),
+              var next = navigation, operation == nil, !adding else { return }
+        let offered = request.rows.contains { row in
+            if row.id == choice { return true }
+            if request.mode == .search, case .project(let id) = choice { return row.project == id }
+            return false
+        }
+        guard offered || (choice == .results && request.mode == .search) else { return }
+        switch choice {
+        case .history(let word): request.change(word); return
+        case .moreTasks, .moreLists: request.expand(choice); return
+        case .search: present(.search); return
+        default: break
+        }
+        picker = nil
+        if request.mode == .search && !workspace.state.paused {
+            next.remember(request.words)
+            updateNavigation(next)
+        }
+        switch choice {
+        case .calendar: showCalendar()
+        case .tasks, .inbox: navigate(to: workspace.inbox)
+        case .project(let id): navigate(to: id)
+        case .task(let key): showResults(request.words, selected: key.id)
+        case .results: showResults(request.words)
+        default: break
+        }
+    }
+
+    func showResults(_ query: String, selected: String? = nil) {
+        guard var next = navigation, workspace?.state.schema == 3, titleDraft == nil else { return }
+        next.search(query, task: selected)
+        updateNavigation(next)
+    }
+
     func showCalendar(on day: AccountDay? = nil) {
         guard let workspace, operation == nil, !adding else { return }
         let session = workspace.session
@@ -175,7 +242,8 @@ final class MacAccount: ObservableObject {
             return
         }
         guard let workspace, var next = navigation, let lists,
-              lists.entries.contains(where: { $0.id == id }), next.inCalendar || next.project != id else { return }
+              lists.entries.contains(where: { $0.id == id }),
+              next.inCalendar || next.searchQuery != nil || next.project != id else { return }
         next.open(id)
         visibleRows = next.reconcile(lists, inbox: workspace.inbox)
         updateNavigation(next)

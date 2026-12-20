@@ -109,7 +109,12 @@ private struct WorkspaceCommands: Commands {
             }
         }
         CommandGroup(after: .newItem) {
-            if !mode.showsAccount {
+            if mode.showsAccount {
+                Button("Command Menu…") { account.present(.commands) }.keyboardShortcut("k", modifiers: .command)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding)
+                Button("Search") { account.present(.search) }.keyboardShortcut("f", modifiers: .command)
+                    .disabled(account.workspace?.state.schema != 3 || account.operation != nil || account.adding)
+            } else {
                 Button("Search") { NotificationCenter.default.post(name: .openSearch, object: nil) }.keyboardShortcut("f")
                 Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }.keyboardShortcut("s", modifiers: [.command, .option])
                 #if DEBUG

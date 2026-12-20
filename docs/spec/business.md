@@ -12,6 +12,8 @@ A personal title must contain a non-whitespace character and fit within 1,024 Un
 
 [Account Week](../../Sources/TaskovskySync/AccountCalendar.swift) reads open personal tasks from active lists, including subtasks and the current linked recurrence head, and individual non-repeating events. The account week start defaults to Sunday. An instant uses the device offset at that instant. Floating times retain their wall values and all-day dates remain civil dates. A due-only record uses its due value for placement. A timed range ending at a later midnight excludes that last day. An all-day range includes its end date.
 
+[Personal keyword search](../../Sources/TaskovskySync/AccountSearch.swift) at v3 includes active tasks and notes in non-archived lists, including completed and abandoned items. It indexes titles, Markdown source, checklist titles, comment text and attachment names. A query can match a contiguous phrase or its space-separated terms in any order. Each term consumes a distinct occurrence. Open results come first. Within each status group, contiguous matches precede separate terms. The Mac stores the current query, selected result and up to eight recent quick searches with the local profile view.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

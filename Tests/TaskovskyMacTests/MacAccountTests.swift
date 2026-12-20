@@ -267,14 +267,14 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
-    func testWeekNavigationOnTheDisposableProfile() async throws {
+    private func populatedAccount() async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let config = try WireValue.parse(Data(contentsOf: URL(filePath: folder).appending(path: "account.json")))
         let email = try XCTUnwrap(config["email"]?.string)
         guard config["origin"]?.string == "http://127.0.0.1:55433", email.hasSuffix("@example.invalid"),
-              UUID(uuidString: String(email.prefix(36))) != nil else { return XCTFail("Expected a disposable account") }
+              UUID(uuidString: String(email.prefix(36))) != nil else { throw WireError.unsupported("disposable account") }
         let root = try directory()
         let model = MacAccount(client: AccountClient(root: root))
         model.server = "http://127.0.0.1:55433"
@@ -283,6 +283,11 @@ final class MacAccountTests: XCTestCase {
         model.authenticate(register: false)
         try await waitForIdle(model)
         let session = try XCTUnwrap(model.workspace)
+        return (root, model, session)
+    }
+
+    func testWeekNavigationOnTheDisposableProfile() async throws {
+        let (root, model, session) = try await populatedAccount()
         let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
         model.selection = task.key
         model.changeTitle("   ", of: task)
@@ -332,6 +337,140 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testCommandMenuAndSearchRouteOwnership() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        model.changeTitle("  ", of: task)
+        model.present(.commands)
+        try await waitForIdle(model)
+        XCTAssertNil(model.picker)
+        XCTAssertNotNil(model.titleDraft?.error)
+        model.cancelTitle()
+        model.present(.commands)
+        let commands = try XCTUnwrap(model.picker)
+        model.present(.commands)
+        XCTAssertTrue(model.picker === commands)
+        XCTAssertEqual(commands.enter, .tasks)
+        commands.move(-1)
+        XCTAssertEqual(commands.selected, .inbox)
+        commands.move(1)
+        XCTAssertEqual(commands.selected, .tasks)
+        try await render(AccountPickerView(model: model, picker: commands), name: "menu-default", widths: [600])
+        commands.change("  CaLenDAr ")
+        XCTAssertNil(commands.selected)
+        XCTAssertEqual(commands.rows.map { $0.id }, [.calendar, .results])
+        XCTAssertEqual(commands.enter, .results)
+        commands.move(1)
+        XCTAssertEqual(commands.enter, .calendar)
+        commands.refresh(session, projects: PersonalLists(session), history: [])
+        XCTAssertEqual(commands.selected, .calendar)
+        try await render(AccountPickerView(model: model, picker: commands), name: "menu-calendar", widths: [600]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            XCTAssertEqual(field.stringValue, commands.text)
+            let editor = (field.currentEditor() as? NSTextView) ?? NSTextView()
+            let delegate = try XCTUnwrap(field.delegate)
+            XCTAssertTrue(delegate.control?(field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:))) == true)
+            XCTAssertEqual(commands.selected, .results)
+            XCTAssertTrue(delegate.control?(field, textView: editor, doCommandBy: #selector(NSResponder.moveUp(_:))) == true)
+            XCTAssertEqual(commands.selected, .calendar)
+        }
+        commands.change("no-such-route-qq")
+        XCTAssertEqual(commands.rows.map { $0.id }, [.results])
+        try await render(AccountPickerView(model: model, picker: commands, width: 364, height: 335),
+                         name: "menu-unmatched", widths: [364]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            let editor = (field.currentEditor() as? NSTextView) ?? NSTextView()
+            let delegate = try XCTUnwrap(field.delegate)
+            XCTAssertTrue(delegate.control?(field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))) == true)
+        }
+        XCTAssertNil(model.picker)
+        XCTAssertEqual(model.selection, task.key)
+        model.present(.commands)
+        let next = try XCTUnwrap(model.picker)
+        model.choose(.calendar, from: commands)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).inCalendar)
+        next.change("calendar")
+        next.move(1)
+        try await render(AccountPickerView(model: model, picker: next, width: 364, height: 335),
+                         name: "menu-enter", widths: [364]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            let editor = (field.currentEditor() as? NSTextView) ?? NSTextView()
+            let delegate = try XCTUnwrap(field.delegate)
+            XCTAssertTrue(delegate.control?(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true)
+        }
+        XCTAssertTrue(try XCTUnwrap(model.navigation).inCalendar)
+        XCTAssertNil(model.picker)
+        model.navigate(to: session.inbox)
+        model.choose(.calendar, from: next)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).inCalendar)
+        model.present(.commands)
+        let click = try XCTUnwrap(model.picker)
+        model.choose(.calendar, from: click)
+        XCTAssertTrue(try XCTUnwrap(model.navigation).inCalendar)
+
+        model.present(.commands)
+        let fallback = try XCTUnwrap(model.picker)
+        fallback.change("field notes")
+        model.choose(fallback.enter, from: fallback)
+        XCTAssertEqual(model.navigation?.searchQuery, "field notes")
+        XCTAssertNil(model.navigation?.searchSelection)
+        XCTAssertEqual(model.navigation?.history, [])
+        model.present(.commands)
+        model.choose(.search, from: try XCTUnwrap(model.picker))
+        let search = try XCTUnwrap(model.picker)
+        search.change("field notes")
+        XCTAssertEqual(search.rows.count, 2)
+        search.move(-1)
+        XCTAssertEqual(search.selected, search.rows.last?.id)
+        search.move(1)
+        XCTAssertNil(search.selected)
+        search.move(1)
+        try await render(AccountPickerView(model: model, picker: search), name: "search-hits", widths: [600])
+        model.choose(search.enter, from: search)
+        XCTAssertEqual(model.navigation?.searchSelection, "A-root")
+        XCTAssertEqual(model.navigation?.history, ["field notes"])
+        try await render(AccountPanel(model: model, openLocal: {}), name: "search-detail", widths: [1140, 581, 400])
+        XCTAssertEqual(model.navigation?.searchSelection, "A-root")
+        model.present(.search)
+        let absent = try XCTUnwrap(model.picker)
+        absent.change(" no-such-task-qq ")
+        XCTAssertTrue(absent.rows.isEmpty)
+        try await render(AccountPickerView(model: model, picker: absent), name: "search-absent", widths: [600])
+        model.choose(absent.enter, from: absent)
+        XCTAssertEqual(model.navigation?.searchQuery, "no-such-task-qq")
+        XCTAssertNil(model.navigation?.searchSelection)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "search-empty", widths: [945, 400])
+        try await waitForIdle(model)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.searchQuery, "no-such-task-qq")
+        XCTAssertNil(reopened.navigation?.searchSelection)
+        reopened.navigate(to: session.inbox)
+        XCTAssertNil(reopened.navigation?.searchQuery)
+        reopened.present(.search)
+        let recalled = try XCTUnwrap(reopened.picker)
+        XCTAssertEqual(recalled.rows.map { $0.title }, ["no-such-task-qq", "field notes"])
+        reopened.choose(.history("field notes"), from: recalled)
+        XCTAssertEqual(recalled.text, "field notes")
+        let owner = try XCTUnwrap(recalled.rows.first?.project)
+        reopened.choose(.project(owner), from: recalled)
+        XCTAssertEqual(reopened.navigation?.project, owner)
+        XCTAssertNil(reopened.navigation?.searchQuery)
+        XCTAssertNil(reopened.selection)
+        reopened.present(.search)
+        let final = try XCTUnwrap(reopened.picker)
+        XCTAssertEqual(final.rows.map { $0.title }, ["field notes", "no-such-task-qq"])
+        reopened.clearSearchHistory(final)
+        XCTAssertTrue(final.rows.isEmpty)
+        XCTAssertTrue(AccountNavigation.restore(try XCTUnwrap(reopened.workspace)).history.isEmpty)
+        XCTAssertEqual(reopened.workspace?.state.pending, [])
+        reopened.dismissPicker(final)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testDraftPanelShowsUnmodifiedTextAtBothSheetSizes() async throws {
         let raw = "**Trail**\r\nПодготовить 🌊\n\n[Map](https://example.invalid)"
         let image = WireValue.object(["payload": .object([
@@ -362,9 +501,10 @@ final class MacAccountTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         for width in widths {
-            let height = [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
+            let height = (panel as? AccountPickerView).map { Int($0.contentHeight) }
+                ?? [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
             let size = CGSize(width: width, height: height)
-            window.appearance = NSAppearance(named: [581, 340, 385].contains(width) ? .darkAqua : .aqua)
+            window.appearance = NSAppearance(named: [581, 340, 364, 385].contains(width) ? .darkAqua : .aqua)
             window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(45))
             view.layoutSubtreeIfNeeded()

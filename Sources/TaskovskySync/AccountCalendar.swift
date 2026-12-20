@@ -60,7 +60,7 @@ public struct AccountClock: Sendable {
     public struct Position: Hashable, Comparable, Sendable {
         public let day: AccountDay
         public let second: Int
-        fileprivate var total: Int { day.ordinal * 86400 + second }
+        var total: Int { day.ordinal * 86400 + second }
         public static func < (lhs: Self, rhs: Self) -> Bool { lhs.total < rhs.total }
     }
 

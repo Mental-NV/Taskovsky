@@ -22,10 +22,34 @@ struct AccountNavigation: Equatable, Codable {
     // Optional keys preserve views saved before the account Calendar existed.
     private var calendarVisible: Bool?
     private var calendarDate: String?
+    private(set) var searchQuery: String?
+    private(set) var searchSelection: String?
+    private var recentWords: [String]?
+    var history: [String] { recentWords ?? [] }
+
+    mutating func remember(_ query: String) {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        recentWords = [words] + history.filter {
+            $0.compare(words, options: [.literal, .caseInsensitive]) != .orderedSame
+        }.prefix(7)
+    }
+
+    mutating func clearHistory() { recentWords = nil }
+
+    mutating func search(_ query: String?, task: String? = nil) {
+        searchQuery = query
+        searchSelection = task
+        if query != nil {
+            calendarVisible = false
+            select(nil, in: [])
+        }
+    }
     var inCalendar: Bool { calendarVisible == true && calendarDay != nil }
     var calendarDay: AccountDay? { calendarDate.flatMap(AccountDay.init) }
 
     mutating func showCalendar(_ day: AccountDay) {
+        search(nil)
         calendarVisible = true
         calendarDate = day.value
         select(nil, in: [])
@@ -57,6 +81,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func open(_ id: String) {
+        search(nil)
         calendarVisible = false
         guard project != id else { return }
         project = id
@@ -88,8 +113,10 @@ struct AccountNavigation: Equatable, Codable {
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
+            let query = searchQuery
             open(inbox)
             if let retainedDay { showCalendar(retainedDay) }
+            if let query { search(query) }
         }
         let rows = projection.rows(in: project, folded: folded)
         let visible = Set(rows.map(\.id))

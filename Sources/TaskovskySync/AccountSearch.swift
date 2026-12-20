@@ -1,0 +1,134 @@
+import Foundation
+
+/// Keyword matching over one immutable personal snapshot. Related text is
+/// indexed with the owner and never appended to the underlying task.
+public struct AccountSearch: Sendable {
+    public struct Hit: Identifiable, Sendable {
+        public let record: AccountRecord
+        public let project: String
+        public let projectName: String
+        public var id: RecordKey { record.key }
+        public var isNote: Bool { record.payload["itemType"] == .string("note") }
+    }
+
+    private struct Indexed: Sendable {
+        let hit: Hit
+        let text: String
+        let projectOrder: Int64
+    }
+
+    private let tasks: [Indexed]
+
+    public init(_ workspace: AccountWorkspace) {
+        let rows = workspace.state.records.values.filter {
+            $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
+        }
+        var lists = [String: AccountRecord]()
+        var taskText = [String: [String]]()
+        var seriesText = [String: [String]]()
+        var linked = [String: String]()
+        for row in rows {
+            let fields = row.payload
+            switch row.key.kind {
+            case "project" where fields["archived"] == .bool(false): lists[row.key.id] = row
+            case "series":
+                if let task = fields["linkedTaskId"]?.string { linked[task] = row.key.id }
+            case "comment", "attachment":
+                guard let owner = fields["taskId"]?.string,
+                      let text = fields[row.key.kind == "comment" ? "body" : "fileName"]?.string else { continue }
+                if fields["ownerKind"] == .string("series") { seriesText[owner, default: []].append(text) }
+                else { taskText[owner, default: []].append(text) }
+            default: break
+            }
+        }
+        tasks = rows.compactMap { row -> Indexed? in
+            guard row.key.kind == "task", row.payload["lifecycle"] == .string("active"),
+                  let project = row.projectID, let list = lists[project] else { return nil }
+            let hit = Hit(record: row, project: project, projectName: list.payload["name"]?.string ?? "")
+            var lines = [row.title ?? "", row.content ?? ""]
+            lines += row.payload["checklist"]?.array?.compactMap { $0["title"]?.string } ?? []
+            lines += taskText[row.key.id] ?? []
+            if let series = linked[row.key.id] { lines += seriesText[series] ?? [] }
+            return Indexed(hit: hit, text: lines.filter { !$0.isEmpty }.joined(separator: "\n"), projectOrder: list.rank ?? 0)
+        }
+    }
+
+    // TaskSearch.MatchRank consumes individual matches, so "red red" cannot
+    // reuse the same occurrence twice.
+    static func matchRank(_ text: String, words: String) -> Int? {
+        let options: String.CompareOptions = [.caseInsensitive, .literal]
+        if text.range(of: words, options: options) != nil { return 0 }
+        var rest = text
+        for word in words.split(separator: " ") {
+            guard let range = rest.range(of: String(word), options: options) else { return nil }
+            rest.removeSubrange(range)
+        }
+        return 1
+    }
+
+    public func results(_ query: String, clock: AccountClock = AccountClock(zone: .current),
+                        now: Date = Date()) -> [Hit] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return [] }
+        let today = clock.local(now).day
+        return tasks.compactMap { item -> Ranked? in
+            guard let rank = Self.matchRank(item.text, words: words) else { return nil }
+            return Ranked(item, rank: rank, clock: clock, today: today)
+        }.sorted(by: Ranked.precedes).map { $0.item.hit }
+    }
+
+    private struct Ranked {
+        let item: Indexed
+        let open: Bool
+        let rank: Int
+        let dateGroup: Int
+        let date: AccountDay?
+        let allDay: Bool
+        let end: AccountDay?
+        let start: AccountClock.Position?
+        let duration: Int?
+        let closed: String?
+        let priority: Int64
+
+        init(_ value: Indexed, rank: Int, clock: AccountClock, today: AccountDay) {
+            item = value
+            self.rank = rank
+            let fields = value.hit.record.payload
+            open = fields["status"] == .string("open")
+            let timing = fields["schedule"].flatMap { AccountSchedule($0, clock: clock) }
+            start = open && timing?.dueOnly == false ? timing?.start : nil
+            let due = open ? timing?.due : nil
+            let last = (due ?? start)?.day
+            let past = last.map { $0 < today } ?? false
+            dateGroup = last == nil ? 2 : past ? 1 : 0
+            date = past ? last : (start ?? due)?.day
+            end = last
+            allDay = open && timing?.allDay == true
+            if let due, let start { duration = due.total - start.total } else { duration = nil }
+            closed = fields["completedAt"]?.string
+            priority = fields["itemType"] == .string("note") ? -1 : fields["priority"]?.integer ?? 0
+        }
+
+        static func precedes(_ a: Self, _ b: Self) -> Bool {
+            func before<T: Comparable>(_ left: T?, _ right: T?) -> Bool {
+                guard let left else { return right != nil }
+                guard let right else { return false }
+                return left < right
+            }
+            if a.open != b.open { return a.open }
+            if a.rank != b.rank { return a.rank < b.rank }
+            if a.dateGroup != b.dateGroup { return a.dateGroup < b.dateGroup }
+            if a.date != b.date { return before(a.date, b.date) }
+            if a.allDay != b.allDay { return !a.allDay }
+            if a.end != b.end { return before(a.end, b.end) }
+            if a.start != b.start { return before(a.start, b.start) }
+            if a.duration != b.duration { return before(a.duration, b.duration) }
+            if a.closed != b.closed { return before(b.closed, a.closed) }
+            if a.priority != b.priority { return a.priority > b.priority }
+            if a.item.projectOrder != b.item.projectOrder { return a.item.projectOrder < b.item.projectOrder }
+            let l = a.item.hit.record, r = b.item.hit.record
+            if l.rank != r.rank { return before(l.rank, r.rank) }
+            return l.key.id.utf16.lexicographicallyPrecedes(r.key.id.utf16)
+        }
+    }
+}
