@@ -90,6 +90,7 @@ private final class CaptureCell: NSTextFieldCell {
 struct AccountCaptureField: NSViewRepresentable {
     @ObservedObject var model: MacAccount
     let editor: AccountCaptureEditor
+    var composer: AccountComposer?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.locale) private var locale
 
@@ -102,23 +103,25 @@ struct AccountCaptureField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 14)
+        field.font = .systemFont(ofSize: composer == nil ? 14 : 18)
         field.usesSingleLineMode = true
         cell.isScrollable = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setAccessibilityIdentifier("QuickAdd")
+        field.setAccessibilityIdentifier(composer == nil ? "QuickAdd" : "CaptureTitle")
+        editor.composer = composer
         editor.attach(model, field: field, input: cell.input)
         return field
     }
 
     func updateNSView(_ field: NSTextField, context: Context) {
         editor.russian = locale.language.languageCode?.identifier == "ru"
-        let label = editor.russian ? "Добавить задачу" : "Add task"
+        let label = composer == nil ? (editor.russian ? "Добавить задачу" : "Add task")
+            : (editor.russian ? "Что бы вы хотели сделать?" : "What would you like to do?")
         field.placeholderString = label
         field.setAccessibilityLabel(label)
         field.isEnabled = enabled
-        editor.display(model.capture, in: field)
+        editor.display(composer?.draft ?? model.capture, in: field)
     }
 }
 
@@ -129,6 +132,31 @@ struct AccountCaptureField: NSViewRepresentable {
     @Published var showingDate = false
     var today: () -> AccountDay = { CaptureMoment().today }
     var russian = false
+    weak var composer: AccountComposer?
+    private var draft: CaptureDraft {
+        get { composer?.draft ?? model?.capture ?? CaptureDraft() }
+        set {
+            if let composer { composer.draft = newValue }
+            else { model?.capture = newValue }
+        }
+    }
+
+    func focusTitle() {
+        guard let field, let input, field.isEnabled else { return }
+        field.window?.makeFirstResponder(field)
+        let end = NSRange(location: draft.text.utf16.count, length: 0)
+        if field.currentEditor() === input, input.string.utf16.count >= end.location {
+            input.setSelectedRange(end)
+            input.scrollRangeToVisible(end)
+        }
+    }
+
+    func applyToolbar(_ value: CaptureDraft) {
+        if value != draft { replace(with: value, selection: NSRange(location: value.text.utf16.count, length: 0)) }
+        focusTitle()
+        menu = nil
+    }
+
     private weak var field: NSTextField?
     private weak var input: CaptureTextView?
     private weak var model: MacAccount?
@@ -159,7 +187,7 @@ struct AccountCaptureField: NSViewRepresentable {
     @discardableResult
     func commitDay(_ day: AccountDay?) -> Bool {
         guard let model, model.workspace?.state.schema == 3, input?.hasMarkedText() != true else { return false }
-        let current = model.capture
+        let current = self.draft
         let draft = current.settingDay(day)
         showingDate = false
         if current != draft {
@@ -232,7 +260,7 @@ struct AccountCaptureField: NSViewRepresentable {
 
     @objc private func selectionChanged(_ notification: Notification) {
         guard !applying, let input, field?.currentEditor() === input, input.replacement == nil,
-              let model, input.string.utf8.elementsEqual(model.title.utf8) else { return }
+              model != nil, input.string.utf8.elementsEqual(draft.text.utf8) else { return }
         selection = input.selectedRange()
         suggest()
     }
@@ -240,8 +268,9 @@ struct AccountCaptureField: NSViewRepresentable {
     private func suggest() {
         guard !showingDate, let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
               field?.currentEditor() === input, field?.isEnabled == true,
-              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian,
-                                            today: today(), workspace: workspace)
+              let next = draft.menu(selection: selection, schema: workspace.state.schema, russian: russian,
+                                            today: today(), workspace: workspace, allowNewTag: composer == nil,
+                                            noteDestination: composer?.destination.isNoteList == true)
         else { menu = nil; return }
         if let field, let window = field.window {
             let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)
@@ -263,33 +292,33 @@ struct AccountCaptureField: NSViewRepresentable {
     func controlTextDidEndEditing(_ notification: Notification) { menu = nil }
 
     func controlTextDidChange(_ notification: Notification) {
-        guard !applying, let input, let model, field?.currentEditor() === input else { return }
+        guard !applying, let input, model != nil, field?.currentEditor() === input else { return }
         let range = input.replacement
         input.replacement = nil
         guard !input.hasMarkedText() else { menu = nil; return }
-        let current = model.capture
+        let current = self.draft
         let next = current.changingText(to: input.string, replacing: range)
         remember(current, selection: selection)
         selection = input.selectedRange()
-        model.capture = next
+        draft = next
         highlight(next, in: input)
         suggest()
     }
 
     private func remember(_ draft: CaptureDraft, selection: NSRange) {
         input?.history.registerUndo(withTarget: self) { target in
-            guard let current = target.model?.capture else { return }
+            let current = target.draft
             let restored = target.input?.history.isUndoing == true ? draft.restoringAfterUndo(of: current) : draft
             target.replace(with: restored, selection: selection)
         }
     }
 
     private func replace(with draft: CaptureDraft, selection next: NSRange) {
-        guard let input, let model, let field else { return }
-        remember(model.capture, selection: selection)
+        guard let input, model != nil, let field else { return }
+        remember(self.draft, selection: selection)
         applying = true
         input.replacement = nil
-        model.capture = draft
+        self.draft = draft
         field.stringValue = draft.text
         if field.currentEditor() !== input { field.window?.makeFirstResponder(field) }
         input.string = draft.text
@@ -314,18 +343,19 @@ struct AccountCaptureField: NSViewRepresentable {
                 guard let self, self.model === model, self.menu == menu,
                       let tag = await model.createCaptureTag(name),
                       self.model === model, self.menu == menu, selection == caret,
-                      let result = model.capture.accept(choice, from: menu, created: tag) else { return }
+                      let result = self.draft.accept(choice, from: menu, created: tag) else { return }
                 replace(with: result.draft, selection: NSRange(location: result.caret, length: 0))
             }
             return
         }
-        guard let result = model.capture.accept(choice, from: menu) else { return }
+        guard let result = self.draft.accept(choice, from: menu) else { return }
         replace(with: result.draft, selection: NSRange(location: result.caret, length: 0))
     }
 
     func cancel() -> Bool {
         if showingDate { showingDate = false; return true }
         if menu != nil { menu = nil; return true }
+        if let composer { composer.dismiss(); return true }
         guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture.day != nil else { return false }
         reset()
         model.title = ""
@@ -341,6 +371,11 @@ struct AccountCaptureField: NSViewRepresentable {
         }
         if let event = NSApp.currentEvent, event.type == .keyDown,
            !event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            if let composer, selector == #selector(NSResponder.insertNewline(_:)), menu == nil,
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == .shift {
+                composer.focusBody()
+                return true
+            }
             // Modified Return belongs to the extended capture controls.
             // Do not submit a task while the user is trying to add a body.
             return selector == #selector(NSResponder.insertNewline(_:))
@@ -358,6 +393,14 @@ struct AccountCaptureField: NSViewRepresentable {
             return true
         }
         if selector == #selector(NSResponder.cancelOperation(_:)) { return cancel() }
+        if let composer {
+            if selector == #selector(NSResponder.insertTab(_:)) { composer.focusBody(); return true }
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                if composer.expanded { composer.focusBody() }
+                else { composer.submit() }
+                return true
+            }
+        }
         if selector == #selector(NSResponder.insertNewline(_:)) { model?.add(); return true }
         return false
     }

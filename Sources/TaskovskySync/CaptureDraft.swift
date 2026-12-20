@@ -95,6 +95,16 @@ public struct CaptureDraft: Equatable, Sendable {
         changingText(to: (text as NSString).replacingCharacters(in: range, with: ""), replacing: range)
     }
 
+    public func removingPriority() -> Self {
+        guard let token = tokens.first(where: { $0.priority != nil }) else { return self }
+        return removing(removal(token))
+    }
+
+    public func removingReference(_ key: RecordKey) -> Self {
+        guard let token = tokens.first(where: { $0.reference?.key == key }) else { return self }
+        return removing(removal(token))
+    }
+
     public func settingDay(_ day: AccountDay?) -> Self {
         var next = dateToken.map { removing(removal($0)) } ?? self
         next.retainedDay = nil
@@ -152,7 +162,8 @@ public struct CaptureDraft: Equatable, Sendable {
     }
 
     public func menu(selection: NSRange, schema: Int64, russian: Bool,
-                     today: AccountDay = CaptureMoment().today, workspace: AccountWorkspace? = nil) -> Menu? {
+                     today: AccountDay = CaptureMoment().today, workspace: AccountWorkspace? = nil,
+                     allowNewTag: Bool = true, noteDestination: Bool = false) -> Menu? {
         let end = selection.location
         let source = text as NSString
         guard selection.length == 0, end > 0, end <= source.length else { return nil }
@@ -164,7 +175,7 @@ public struct CaptureDraft: Equatable, Sendable {
             case 47, 0x3001: // / or 、
                 guard schema == 3 else { return nil }
                 var options: [Choice] = [.dateCommand]
-                if !references.contains(where: { $0.isNoteList }) { options.append(.priorityCommand) }
+                if !(references.first { !$0.isTag }?.isNoteList ?? noteDestination) { options.append(.priorityCommand) }
                 if workspace != nil { options += [.listCommand, .tagsCommand] }
                 commands = options
             case 94, 126, 35, 0xff03: // ^ or ~, # or ＃
@@ -188,7 +199,7 @@ public struct CaptureDraft: Equatable, Sendable {
             var choices = commands.filter {
                 query.isEmpty || $0.caption(russian: russian).range(of: query, options: .caseInsensitive, locale: locale) != nil
             }
-            if tags, schema == 3, workspace?.state.paused == false, CaptureReference.validNewTag(query),
+            if tags, allowNewTag, schema == 3, workspace?.state.paused == false, CaptureReference.validNewTag(query),
                !choices.contains(where: { $0.caption(russian: russian).caseInsensitiveCompare(query) == .orderedSame }),
                !references.contains(where: { $0.isTag && $0.name.caseInsensitiveCompare(query) == .orderedSame }) {
                 choices.append(.createTag(query))

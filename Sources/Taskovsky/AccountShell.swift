@@ -10,7 +10,12 @@ import SwiftUI
     private var open: (() -> Void)?
 
     func configure(_ model: MacAccount?, open: @escaping () -> Void) {
+        if account !== model {
+            account?.closeCaptures()
+            account?.primaryWindow = nil
+        }
         account = model
+        model?.primaryWindow = window
         self.open = model == nil ? nil : open
         if model == nil { attach(nil) }
     }
@@ -19,6 +24,7 @@ import SwiftUI
         guard window !== target else { return }
         NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
         window = target
+        account?.primaryWindow = target
         if let target {
             NotificationCenter.default.addObserver(self, selector: #selector(closing(_:)),
                                                    name: NSWindow.willCloseNotification, object: target)
@@ -29,6 +35,7 @@ import SwiftUI
         guard let closing = note.object as? NSWindow, closing === window else { return }
         attach(nil)
         guard let account else { return }
+        account.listCapture?.dismiss()
         if account.workspace == nil { account.password = "" }
         guard account.titleDraft != nil else { return }
         // SwiftUI owns the window delegate. A failed local write brings the
@@ -51,9 +58,16 @@ import SwiftUI
         window.attachedSheet?.makeKey()
     }
 
+    @objc func quickAdd() { account?.showCapture(.global) }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(quickAdd) || account?.canCapture(.global) == true
+    }
+
     func menu() -> NSMenu {
         let menu = NSMenu(title: "Taskovsky")
         menu.addItem(withTitle: "Open Taskovsky", action: #selector(restore), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Quick Add…", action: #selector(quickAdd), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Taskovsky", action: #selector(NSApplication.terminate(_:)),
                      keyEquivalent: "q").target = NSApp

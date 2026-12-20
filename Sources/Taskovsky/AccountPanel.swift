@@ -78,7 +78,8 @@ struct AccountPanel: View {
             presentation.show()
         }
         .onChange(of: model.adding) { _, adding in
-            if !adding { focus = .title }
+            if !adding, model.listCapture?.window?.isVisible != true,
+               model.globalCapture?.window?.isVisible != true { focus = .title }
         }
         .onChange(of: phase) { _, phase in
             if phase == .active { model.sync() }
@@ -214,7 +215,7 @@ struct AccountPanel: View {
                 }
                 .sheet(isPresented: Binding(get: { model.picker != nil }, set: { showing in
                     if !showing, let picker = model.picker { model.dismissPicker(picker) }
-                })) {
+                }), onDismiss: model.pickerClosed) {
                     if let picker = model.picker {
                         AccountPickerView(model: model, picker: picker, width: min(600, max(340, bounds.size.width - 36)),
                                           height: min(500, max(280, bounds.size.height - 65)))

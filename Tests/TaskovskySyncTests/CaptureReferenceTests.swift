@@ -53,6 +53,32 @@ final class CaptureReferenceTests: XCTestCase {
         XCTAssertTrue(unresolved.references.isEmpty)
     }
 
+    func testStandaloneChoicesLeaveUnrelatedTokensAndTextUntouched() throws {
+        let w = try workspace()
+        func menu(_ draft: CaptureDraft, note: Bool = false) -> CaptureDraft.Menu? {
+            draft.menu(selection: NSRange(location: draft.text.utf16.count, length: 0), schema: 3,
+                       russian: false, workspace: w, allowNewTag: false, noteDestination: note)
+        }
+        func choose(_ draft: CaptureDraft) throws -> CaptureDraft {
+            let options = try XCTUnwrap(menu(draft))
+            return try XCTUnwrap(draft.accept(try XCTUnwrap(options.choices.first), from: options)).draft
+        }
+        XCTAssertNil(menu(CaptureDraft("Keep #unmatched")))
+        XCTAssertNil(menu(CaptureDraft("Keep /Pri"), note: true))
+        XCTAssertEqual(menu(CaptureDraft("Keep !Hi"), note: true)?.choices, [.priority(.high)])
+        let list = try choose(CaptureDraft("🌲 !High literal ^Som"))
+        let tagged = try choose(list.changingText(to: list.text + "#Spr"))
+        let urgent = try choose(tagged.changingText(to: tagged.text + "!Hi"))
+        let withoutList = urgent.removingReference(try XCTUnwrap(list.references.first).key)
+        XCTAssertEqual(withoutList.references.map { $0.key.id }, ["A-childTag"])
+        XCTAssertEqual(withoutList.priority, .high)
+        let plain = withoutList.removingPriority()
+        XCTAssertNil(plain.priority)
+        XCTAssertEqual(plain.text, "🌲 !High literal #Spring ")
+        XCTAssertEqual(plain.title, "🌲 !High literal")
+        XCTAssertEqual(plain.references, withoutList.references)
+    }
+
     func testTagNameLimitsAndNoTagCreationFromLiteralText() {
         for name in ["", " ", "two words", "a#b", "a:b", "a*b", "a/b", "a\\b", "abc\t", "a?", "a<b", "a>b",
                      "a|b", "a\"b", String(repeating: "🌲", count: 32) + "a"] {

@@ -64,6 +64,9 @@ final class MacAccount: ObservableObject {
     let client: AccountClient
     @Published private(set) var workspace: AccountWorkspace? {
         didSet {
+            if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
+                closeCaptures()
+            }
             guard let workspace else {
                 picker = nil
                 listEditor = nil
@@ -548,6 +551,7 @@ final class MacAccount: ObservableObject {
             updateNavigation(next)
         }
         switch choice {
+        case .quickAdd: captureAfterPicker = true
         case .calendar: showCalendar()
         case .tasks, .inbox: navigate(to: workspace.inbox)
         case .project(let id): navigate(to: id)
@@ -668,6 +672,110 @@ final class MacAccount: ObservableObject {
 
     func cancel() {
         if operation == .authenticating || operation == .checking { job?.cancel() }
+    }
+
+    weak var primaryWindow: NSWindow?
+    private(set) var listCapture: AccountComposer?
+    private(set) var globalCapture: AccountComposer?
+    private var captureAfterPicker = false
+
+    func closeCaptures() {
+        captureAfterPicker = false
+        listCapture?.close()
+        globalCapture?.close()
+        listCapture = nil
+        globalCapture = nil
+    }
+
+    private func captureProject(_ source: AccountComposer.Source) -> String? {
+        guard let navigation, let lists else { return nil }
+        if source == .global || navigation.inCalendar || navigation.searchQuery != nil { return lists.defaultProjectID }
+        return lists.entries.first { !$0.archived && $0.id == navigation.project }?.id
+    }
+
+    func canCapture(_ source: AccountComposer.Source) -> Bool {
+        canChangeLists && !creatingTag && captureProject(source) != nil
+            && (source == .global || primaryWindow?.isVisible == true)
+    }
+
+    func showCapture(_ source: AccountComposer.Source) {
+        guard canCapture(source), let workspace, let project = captureProject(source) else { return }
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.showCapture(source) } }
+            return
+        }
+        let existing = source == .global ? globalCapture : listCapture
+        if let existing, existing.belongs(to: workspace), source == .global || existing.initialProject == project {
+            existing.present()
+            return
+        }
+        guard let destination = workspace.captureLists(russian: AccountComposer.russian).first(where: { $0.key.id == project })
+        else { return }
+        existing?.close()
+        let composer = AccountComposer(model: self, session: workspace.session, source: source, destination: destination)
+        if source == .global { globalCapture = composer } else { listCapture = composer }
+        composer.present()
+    }
+
+    func pickerClosed() {
+        if captureAfterPicker {
+            captureAfterPicker = false
+            showCapture(.global)
+        }
+    }
+
+    func discardCapture(_ composer: AccountComposer) {
+        guard !composer.saving else { return }
+        if composer === listCapture { listCapture = nil }
+        if composer === globalCapture { globalCapture = nil }
+        composer.close()
+    }
+
+    func submitCapture(_ composer: AccountComposer, another: Bool) {
+        guard let workspace, composer.belongs(to: workspace), !composer.saving, !adding, !creatingTag,
+              composer === listCapture || composer === globalCapture else { return }
+        guard !workspace.state.paused, operation == nil else {
+            composer.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
+            return
+        }
+        if titleDraft != nil {
+            saveTitle { [weak self, weak composer] saved in
+                guard let composer else { return }
+                if saved { self?.submitCapture(composer, another: another) }
+                else { composer.error = "Finish editing the selected task first." }
+            }
+            return
+        }
+        let draft = composer.draft
+        guard !draft.title.isEmpty else { composer.error = Self.describe(WireError.unsupported("task")); return }
+        let description = composer.descriptionText
+        let priority = draft.priority ?? composer.priority
+        let references = composer.references
+        composer.saving = true
+        adding = true
+        revision += 1
+        Task {
+            defer { adding = false; composer.saving = false }
+            do {
+                let next = try await client.createInboxTask(session: workspace.session, title: draft.title,
+                    content: description, priority: priority, day: draft.day, references: references)
+                guard self.workspace?.session == next.session else { return }
+                self.workspace = next
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+                composer.saving = false
+                discardCapture(composer)
+                if another {
+                    // Finish the old window's close and responder notifications first.
+                    await Task.yield()
+                    guard self.workspace?.session == next.session else { return }
+                    adding = false
+                    showCapture(composer.source)
+                }
+            } catch {
+                composer.error = Self.describe(error)
+            }
+        }
     }
 
     private(set) var creatingTag = false

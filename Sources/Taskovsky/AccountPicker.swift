@@ -6,7 +6,7 @@ import TaskovskySync
 @MainActor @Observable final class AccountPicker: Identifiable {
     enum Mode { case commands, search }
     enum Choice: Hashable {
-        case tasks, calendar, search, inbox, results, history(String)
+        case tasks, calendar, search, quickAdd, inbox, results, history(String)
         case project(String), task(RecordKey), moreTasks, moreLists
     }
     struct Row: Identifiable {
@@ -95,6 +95,7 @@ import TaskovskySync
             command(.tasks, "Task", "checkmark.square")
             command(.calendar, "Calendar", "calendar")
             command(.search, "Go to Search", "magnifyingglass", shortcut: "⌘F")
+            command(.quickAdd, "Quick Add", "plus.square")
             command(.inbox, "Go to Inbox", "tray")
             if !query.isEmpty {
                 for list in lists where list.name.localizedCaseInsensitiveContains(query) {

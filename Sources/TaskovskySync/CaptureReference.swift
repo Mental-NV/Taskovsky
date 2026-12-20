@@ -33,6 +33,12 @@ public enum CaptureIssue: Error, Equatable, Sendable {
 }
 
 extension AccountWorkspace {
+    public func captureLists(russian: Bool) -> [CaptureReference] {
+        captureReferences(kind: "project", russian: russian)
+    }
+
+    public var captureTags: [CaptureReference] { captureReferences(kind: "tag", russian: false) }
+
     func captureReferences(kind: String, russian: Bool) -> [CaptureReference] {
         state.records.values.filter { $0.key.kind == kind && $0.key.profile == profile }
             .sorted {

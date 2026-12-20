@@ -103,6 +103,10 @@ private struct WorkspaceCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             if mode.showsAccount {
+                Button("New Task…") { account.showCapture(.list) }.keyboardShortcut("n")
+                    .disabled(!account.canCapture(.list))
+                Button("Quick Add…") { account.showCapture(.global) }
+                    .disabled(!account.canCapture(.global))
                 Button("New List…") { account.newList() }.keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(!account.canCreateList)
                 Button("Sync now") { account.syncNow() }
