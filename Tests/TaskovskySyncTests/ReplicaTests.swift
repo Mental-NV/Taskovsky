@@ -22,6 +22,168 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    private func folderFixture(extraMembers count: Int = 0) throws -> Data {
+        try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var sort = try XCTUnwrap(images.first { $0["kind"] == .string("viewSort") }?.object)
+            var payload = try XCTUnwrap(sort["payload"]?.object)
+            payload["view"] = .string("folder")
+            payload["targetId"] = .string("A-folder")
+            sort["entityId"] = .string(digest("folder/A-folder"))
+            sort["payload"] = .object(payload)
+            images.append(.object(sort))
+            var member = try XCTUnwrap(images.first { $0["entityId"] == .string("A-line") }?.object)
+            for i in 0..<count {
+                member["entityId"] = .string("extra-\(i)")
+                images.append(.object(member))
+            }
+            page["entities"] = .array(images)
+        }
+    }
+
+    private func folderRecords(_ state: ReplicaSnapshot) throws -> (AccountRecord, AccountRecord, AccountRecord) {
+        func row(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(state.records.values.first { $0.key.id == id })
+        }
+        return try (row("A-folder"), row("A-board"), row("A-line"))
+    }
+
+    func testFolderRemovalQueuesOneDeleteAndRestoresMembershipAndViewOnConflict() async throws {
+        let replica = try open()
+        try await replica.stage(folderFixture(), schema: 3)
+        let before = try await replica.snapshot()
+        let (group, board, line) = try folderRecords(before)
+        do { try await replica.removeFolder(group, generation: "old"); XCTFail() } catch ReplicaError.staleRequest {}
+        do { try await replica.removeFolder(board, generation: before.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        try await replica.removeFolder(group, generation: before.generation)
+        do { try await replica.removeFolder(group, generation: before.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        let queued = try await open().snapshot()
+        XCTAssertEqual(queued.pending, [group.key])
+        for (key, original) in before.records {
+            let item = try XCTUnwrap(queued.records[key])
+            if key == group.key || key.id == digest("folder/A-folder") {
+                XCTAssertTrue(item.deleted)
+            } else if key == board.key || key == line.key {
+                var fields = try XCTUnwrap(original.payload.object)
+                fields["groupId"] = .null
+                XCTAssertEqual(item.payload, .object(fields))
+            } else {
+                XCTAssertEqual(item.payload, original.payload)
+            }
+        }
+        let anchor = try XCTUnwrap(queued.records.values.first { $0.key.id == "A-hidden" })
+        for item in [board, line] {
+            let current = try XCTUnwrap(queued.records[item.key])
+            let move = try XCTUnwrap(PersonalListMove(moving: current, relativeTo: anchor, after: true))
+            try await replica.move(move, generation: before.generation)
+        }
+        let batch = try await open().prepare()
+        let mutations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(mutations.count, 1)
+        XCTAssertEqual(mutations.first?["operation"], .string("delete"))
+        XCTAssertEqual(mutations.first?["entityId"], .string("A-folder"))
+        XCTAssertEqual(mutations.first?["payload"], .null)
+        XCTAssertEqual(mutations.first?["baseVersion"], .string(String(group.version)))
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+        let receipt = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let data = try response(batch, results: [receipt], groups: [], through: before.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let restored = try await open().snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 3)
+        for (key, original) in before.records { XCTAssertEqual(restored.records[key]?.payload, original.payload) }
+    }
+
+    func testFolderRemovalReleasesOnlyUnchangedMembersAfterTheFeed() async throws {
+        let replica = try open()
+        try await replica.stage(folderFixture(), schema: 3)
+        let before = try await replica.snapshot()
+        let (group, board, line) = try folderRecords(before)
+        try await replica.removeFolder(group, generation: before.generation)
+        let queued = try await replica.snapshot()
+        let first = try await replica.prepare()
+        let sort = try XCTUnwrap(before.records.values.first { $0.key.id == digest("folder/A-folder") })
+        func image(_ old: AccountRecord, _ value: WireValue, increment: Int64 = 1) -> WireValue {
+            .object(["entityId": .string(old.key.id), "kind": .string(old.key.kind),
+                     "version": .string(String(old.version + increment)), "schemaVersion": .integer(3),
+                     "deleted": .bool(value == .null), "payload": value])
+        }
+        let anchor = try XCTUnwrap(before.records.values.first { $0.key.id == "A-hidden" })
+        for item in [board, line] {
+            let current = try XCTUnwrap(queued.records[item.key])
+            let move = try XCTUnwrap(PersonalListMove(moving: current, relativeTo: anchor, after: true))
+            try await replica.move(move, generation: before.generation)
+        }
+        let sequence = before.sequence + 1
+        let accepted: WireValue = .object(["status": .string("accepted"), "mutationId": .string(first.ids[0]),
+                                          "sequence": .string(String(sequence)), "version": .string(String(group.version + 1))])
+        let boardFields = try XCTUnwrap(queued.records[board.key]?.payload)
+        let lineFields = try XCTUnwrap(queued.records[line.key]?.payload)
+        let removed: WireValue = .object(["sequence": .string(String(sequence)), "entities": .array([
+            image(board, boardFields), image(line, lineFields), image(group, .null), image(sort, .null)
+        ])])
+        var fields = try XCTUnwrap(boardFields.object)
+        fields["name"] = .string("Changed elsewhere")
+        let remote: WireValue = .object(["sequence": .string(String(sequence + 1)), "entities": .array([
+            image(board, .object(fields), increment: 2)
+        ])])
+        let data = try response(first, results: [accepted], groups: [removed, remote], through: sequence + 1, more: false)
+        _ = try await replica.apply(data, to: first)
+        let restored = try await open().snapshot()
+        XCTAssertEqual(restored.pending, [line.key])
+        XCTAssertEqual(restored.drafts, 1)
+        XCTAssertEqual(restored.records[board.key]?.payload["name"], .string("Changed elsewhere"))
+        let second = try await open().prepare()
+        let mutation = try XCTUnwrap(WireValue.parse(second.body)["mutations"]?.array?.first)
+        XCTAssertEqual(mutation["entityId"], .string(line.key.id))
+        XCTAssertEqual(mutation["baseVersion"], .string(String(line.version + 1)))
+        XCTAssertEqual(mutation["payload"]?["groupId"], .null)
+    }
+
+    func testFolderRemovalLimitCountsTheViewAndRollsBackAllEffects() async throws {
+        let replica = try open()
+        try await replica.stage(folderFixture(extraMembers: 61), schema: 3)
+        let before = try await replica.snapshot()
+        let (group, _, _) = try folderRecords(before)
+        do { try await replica.removeFolder(group, generation: before.generation); XCTFail() }
+        catch FolderRemovalError.tooManyRelatedRecords {}
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        for (key, original) in before.records { XCTAssertEqual(after.records[key]?.payload, original.payload) }
+        let edge = try open(account: UUID())
+        try await edge.stage(folderFixture(extraMembers: 60), schema: 3)
+        let allowed = try await edge.snapshot()
+        let (edgeGroup, _, _) = try folderRecords(allowed)
+        try await edge.removeFolder(edgeGroup, generation: allowed.generation)
+        let changed = try await edge.snapshot()
+        XCTAssertEqual(changed.pending, [edgeGroup.key])
+        XCTAssertFalse(changed.records.values.contains { $0.payload["groupId"] == .string("A-folder") })
+    }
+
+    func testFolderEffectsMigrationKeepsFrozenParentAndQueuedSuccessor() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let (_, board, _) = try folderRecords(before)
+        let move = try XCTUnwrap(PersonalListMove(assigning: board, folder: nil))
+        try await replica.move(move, generation: before.generation)
+        let frozen = try await replica.prepare()
+        let state = try await replica.snapshot()
+        let (folder, loose, _) = try folderRecords(state)
+        let back = try XCTUnwrap(PersonalListMove(assigning: loose, folder: folder))
+        try await replica.move(back, generation: before.generation)
+        try await replica.convertToThirdFormat()
+        let upgraded = try open()
+        let fresh = try await upgraded.prepare()
+        XCTAssertEqual(fresh.body, frozen.body)
+        let restored = try await upgraded.snapshot()
+        XCTAssertEqual(restored.records[board.key]?.payload, board.payload)
+        XCTAssertEqual(restored.pending, [board.key])
+        let files = try FileManager.default.contentsOfDirectory(atPath: upgraded.directory.path)
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+    }
+
     func testListMovesRetainUnrelatedFieldsAndRejectStaleOrIllegalDestinations() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -741,7 +903,32 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func convertToThirdFormat() throws {
+        try db.transaction {
+            try db.run("DROP VIEW overlays")
+            try db.run("DROP TABLE local_effects")
+            try db.run("DROP INDEX outbox_heads")
+            try db.run("DROP INDEX outbox_history")
+            try db.run("ALTER TABLE outbox RENAME TO current_edits")
+            try db.run("""
+                CREATE TABLE outbox (
+                    ordinal INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, generation TEXT NOT NULL,
+                    kind TEXT NOT NULL, id TEXT NOT NULL, base INTEGER, desired BLOB NOT NULL, frozen BLOB,
+                    accepted_sequence INTEGER, accepted_version INTEGER,
+                    predecessor TEXT UNIQUE REFERENCES outbox(uid) DEFERRABLE INITIALLY DEFERRED,
+                    CHECK(predecessor IS NULL OR (frozen IS NULL AND accepted_sequence IS NULL))
+                )
+                """)
+            try db.run("CREATE UNIQUE INDEX outbox_heads ON outbox(kind,id) WHERE predecessor IS NULL")
+            try db.run("CREATE INDEX outbox_history ON outbox(kind,id,ordinal)")
+            try db.run("INSERT INTO outbox SELECT * FROM current_edits ORDER BY ordinal")
+            try db.run("DROP TABLE current_edits")
+            try db.run("PRAGMA user_version=3")
+        }
+    }
+
     func convertToSingleEditFormat() throws {
+        try convertToThirdFormat()
         try db.transaction {
             try db.run("ALTER TABLE outbox RENAME TO chained")
             try db.run("""

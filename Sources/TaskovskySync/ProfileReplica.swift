@@ -143,10 +143,10 @@ public actor ProfileReplica {
                 records[entity.key] = entity
             }
             var pending = Set<RecordKey>()
-            for row in try db.rows("SELECT desired FROM outbox ORDER BY ordinal") {
+            for row in try db.rows("SELECT desired,related FROM overlays ORDER BY ordinal") {
                 let entity = try record(row[0], contract)
                 records[entity.key] = entity
-                pending.insert(entity.key)
+                if row[1].number == 0 { pending.insert(entity.key) }
             }
             let drafts = try db.rows("SELECT COUNT(*) FROM drafts").first?.first?.number ?? 0
             return ReplicaSnapshot(generation: p.generation, sequence: p.sequence, schema: p.schema, paused: p.paused,
@@ -175,18 +175,29 @@ public actor ProfileReplica {
 
     func retire(through sequence: Int64) throws {
         let parents = try db.rows("""
-            SELECT o.uid,o.accepted_version,c.version,child.uid FROM outbox o
-            JOIN outbox child ON child.predecessor=o.uid
-            LEFT JOIN confirmed c ON c.kind=o.kind AND c.id=o.id
-            WHERE o.accepted_sequence<=? ORDER BY o.ordinal
+            SELECT o.uid,o.accepted_version,c.version,child.uid,e.desired,c.image,
+                   o.kind=child.kind AND o.id=child.id
+            FROM outbox o JOIN outbox child ON child.predecessor=o.uid
+            LEFT JOIN confirmed c ON c.kind=child.kind AND c.id=child.id
+            LEFT JOIN local_effects e ON e.uid=o.uid AND e.kind=child.kind AND e.id=child.id
+            WHERE o.accepted_sequence<=? ORDER BY o.ordinal,child.ordinal
             """, [.number(sequence)])
         try db.run("DELETE FROM outbox WHERE accepted_sequence<=?", [.number(sequence)])
         for row in parents {
             guard let parent = row[0].text, let version = row[1].number, let child = row[3].text else {
                 throw ReplicaError.incompatibleDatabase
             }
-            if row[2].number == version {
-                try db.run("UPDATE outbox SET base=?,predecessor=NULL WHERE uid=?", [.number(version), .text(child)])
+            // A dependent list uses its own confirmed version, never the
+            // deleted folder's version. Compare the entire projected payload.
+            let matches: Bool
+            if row[6] == .number(1) {
+                matches = row[2].number == version
+            } else if let expected = row[4].data, let actual = row[5].data {
+                let payload = try WireValue.parse(expected)["payload"]
+                matches = try payload?.encoded() == WireValue.parse(actual)["payload"]?.encoded()
+            } else { matches = false }
+            if matches, let base = row[2].number {
+                try db.run("UPDATE outbox SET base=?,predecessor=NULL WHERE uid=?", [.number(base), .text(child)])
             } else {
                 try park(id: child, reason: "intervening_version", receipt: .object([
                     "mutationId": .string(parent), "acceptedVersion": .string(String(version)),

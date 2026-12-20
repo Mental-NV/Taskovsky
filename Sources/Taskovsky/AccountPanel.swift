@@ -38,6 +38,10 @@ struct AccountPanel: View {
     @FocusState private var focus: Field?
     private enum Field { case server, email, password, cancel, title, taskTitle, check, dismiss, retry, drafts, sidebar }
 
+    private func confirmRemoval(_ folder: AccountRecord) {
+        if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
+    }
+
     var body: some View {
         Group {
             if model.operation == .restoring && model.openingSavedAccount {
@@ -227,7 +231,7 @@ struct AccountPanel: View {
     @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
                                         _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
         if layout.sidebar > 0 {
-            AccountSidebar(model: model, close: {}).padding(.top, 20).frame(width: layout.sidebar)
+            AccountSidebar(model: model, requestRemoval: confirmRemoval, close: {}).padding(.top, 20).frame(width: layout.sidebar)
             PanelDivider { x, ended in
                 let drag = sidebarDrag ?? (start: x, width: layout.sidebar)
                 sidebarDrag = ended ? nil : drag
@@ -266,12 +270,10 @@ struct AccountPanel: View {
     }
 
     private func compactSidebar(height: Double) -> some View {
-        let entries = model.lists?.entries ?? []
-        let folders = Set(entries.compactMap(\.folder)).count
-        let contentHeight = Double(56 + 36 * entries.count + 30 * folders)
+        let contentHeight = AccountLayout.sidebarContentHeight(model.lists)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
-            AccountSidebar(model: model, compact: true) { sidebarOpen = false }
+            AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
                 .padding(.top, 4).padding(.bottom, 10)
                 .frame(width: 244, height: min(contentHeight, 660, max(0, height - 72)))
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
@@ -479,10 +481,12 @@ private struct AccountFieldStyle: TextFieldStyle {
 private enum AccountPrompt: Identifiable {
     case leave(UUID, switching: Bool)
     case upgrade(UUID, Int64)
+    case removeFolder(AccountFolderRemoval)
 
     var id: UUID {
         switch self {
         case .leave(let id, _), .upgrade(let id, _): return id
+        case .removeFolder(let request): return request.id
         }
     }
 }
@@ -520,6 +524,11 @@ private struct AccountPrompts: ViewModifier {
                         guard model.workspace?.session == id else { return }
                         model.signOut()
                     }, secondaryButton: .cancel())
+                case .removeFolder(let request):
+                    return Alert(title: Text("Delete folder"),
+                                 message: Text("Move its lists to Ungrouped and delete this folder?"),
+                                 primaryButton: .destructive(Text("Delete")) { model.removeFolder(request) },
+                                 secondaryButton: .cancel())
                 case .upgrade(let id, let schema):
                     return Alert(title: Text("Upgrade to v\(schema + 1)?"),
                                  message: Text("This upgrades the account on the server. Older clients may stop syncing. Pending changes will sync first."),

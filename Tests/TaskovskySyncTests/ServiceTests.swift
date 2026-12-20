@@ -224,5 +224,51 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(lastRead.records[group]?.rank, 268_435_456)
         XCTAssertEqual(lastRead.records[board.key]?.rank, 268_435_458)
         for (id, record) in moved.records { XCTAssertEqual(lastRead.records[id]?.payload, record.payload) }
+
+        // The server generates ungrouping and folder-view retirement in one
+        // change group. Never send replacement projects for those effects.
+        let viewID = digest("folder/" + group.id)
+        let view = try RecordKey(profile: owner, scope: .personal, kind: "viewSort", id: viewID)
+        let sort = try Mutation(key: view, schema: 3, base: nil, operation: .put, payload: .object([
+            "view": .string("folder"), "targetId": .string(group.id), "orderBy": .string("manual"),
+            "direction": .string("ascending"), "groupBy": .string("none"), "manualOrder": .array([])
+        ]))
+        let position = try await restarted.prepare()
+        var body = try XCTUnwrap(WireValue.parse(position.body).object)
+        body["mutations"] = .array([try WireValue.parse(sort.bytes)])
+        let reply = try await transport.send("POST", path: "/v3/me/sync", body: WireValue.object(body).encoded(), access: access)
+        XCTAssertEqual(try WireValue.parse(reply)["results"]?.array?.first?["status"], .string("accepted"))
+        try await sync(restarted, access)
+        let beforeDelete = try await restarted.snapshot()
+        let currentGroup = try XCTUnwrap(beforeDelete.records[group])
+        try await restarted.removeFolder(currentGroup, generation: beforeDelete.generation)
+        let projected = try await client(device).snapshot()
+        XCTAssertTrue(try XCTUnwrap(projected.records[view]).deleted)
+        let members = beforeDelete.records.values.filter { $0.payload["groupId"] == .string(group.id) }
+        XCTAssertEqual(members.count, 3)
+        let removal = try await restarted.prepare()
+        XCTAssertEqual(removal.ids.count, 1)
+        let response = try WireValue.parse(await post(removal, access))
+        XCTAssertEqual(response["changes"]?.array?.first?["entities"]?.array?.count, members.count + 2)
+        let retryRemoval = try await client(device).prepare()
+        XCTAssertEqual(removal.body, retryRemoval.body)
+        try await sync(client(device), access)
+        let completedRemoval = try await restarted.snapshot()
+        XCTAssertTrue(completedRemoval.pending.isEmpty)
+        XCTAssertEqual(completedRemoval.sequence, beforeDelete.sequence + 1)
+        let afterReader = try client(UUID())
+        _ = try await login(afterReader)
+        let afterDelete = try await afterReader.snapshot()
+        XCTAssertNil(afterDelete.records[group])
+        XCTAssertNil(afterDelete.records[view])
+        XCTAssertEqual(afterDelete.records.count, beforeDelete.records.count - 2)
+        for (key, item) in projected.records {
+            XCTAssertEqual(completedRemoval.records[key]?.payload, item.payload)
+            if !item.deleted { XCTAssertEqual(afterDelete.records[key]?.payload, item.payload) }
+        }
+        for item in members {
+            XCTAssertEqual(afterDelete.records[item.key]?.version, item.version + 1)
+            XCTAssertEqual(afterDelete.records[item.key]?.payload["groupId"], .null)
+        }
     }
 }

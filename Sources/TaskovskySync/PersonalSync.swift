@@ -11,13 +11,43 @@ struct SyncBatch: Sendable {
 }
 
 extension ProfileReplica {
-    private func visibleLists(_ contract: Contract) throws -> [AccountRecord] {
-        try db.rows("""
-            SELECT image FROM confirmed c WHERE kind IN ('project','listGroup') AND NOT EXISTS
-                (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
-            UNION ALL SELECT desired FROM outbox o WHERE kind IN ('project','listGroup') AND NOT EXISTS
-                (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
+    private func visibleLists(_ contract: Contract, includeViews: Bool = false) throws -> [AccountRecord] {
+        let kinds = includeViews ? "('project','listGroup','viewSort')" : "('project','listGroup')"
+        return try db.rows("""
+            SELECT image FROM confirmed c WHERE kind IN \(kinds) AND NOT EXISTS
+                (SELECT 1 FROM overlays o WHERE o.kind=c.kind AND o.id=c.id)
+            UNION ALL SELECT desired FROM overlays o WHERE kind IN \(kinds) AND NOT EXISTS
+                (SELECT 1 FROM overlays n WHERE n.kind=o.kind AND n.id=o.id AND n.ordinal>o.ordinal)
             """).map { try record($0[0], contract) }
+    }
+
+    private func predecessor(of key: RecordKey) throws -> String? {
+        try db.rows("""
+            SELECT uid FROM overlays WHERE kind=? AND id=? ORDER BY ordinal DESC LIMIT 1
+            """, [.text(key.kind), .text(key.id)]).first?.first?.text
+    }
+
+    func removeFolder(_ folder: AccountRecord, generation: String) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            let contract = try Contract.load(p.schema)
+            try verifyInbox(contract)
+            let rows = try visibleLists(contract, includeViews: true)
+            let key = folder.key
+            guard key.kind == "listGroup", key.profile == profile, key.scope == .personal,
+                  let current = rows.first(where: { $0.key == key }), !current.deleted,
+                  try current.payload.encoded() == folder.payload.encoded() else { throw ReplicaError.staleRecord }
+            let effects = try PersonalFolderRemoval.effects(for: key.id, in: rows)
+            let deletion = try Mutation(key: key, schema: p.schema, base: current.version,
+                                        operation: .delete, payload: .null)
+            try enqueue(deletion, base: current.version, position: p, predecessor: predecessor(of: key))
+            for (record, payload) in effects {
+                let image = try desiredImage(key: record.key, payload: payload, version: record.version, schema: p.schema)
+                try db.run("INSERT INTO local_effects(uid,kind,id,desired) VALUES(?,?,?,?)",
+                           [.text(deletion.id.uuidString.lowercased()), .text(record.key.kind), .text(record.key.id), .blob(image)])
+            }
+        }
     }
 
     func move(_ action: PersonalListMove, generation: String) throws {
@@ -29,11 +59,8 @@ extension ProfileReplica {
             let changes = try action.changes(in: visibleLists(contract))
             for (row, payload) in changes {
                 let key = row.key
-                let predecessor = try db.rows("""
-                    SELECT uid FROM outbox WHERE kind=? AND id=? ORDER BY ordinal DESC LIMIT 1
-                    """, [.text(key.kind), .text(key.id)]).first?.first?.text
                 let mutation = try Mutation(key: key, schema: p.schema, base: row.version, operation: .put, payload: payload)
-                try enqueue(mutation, base: row.version, position: p, predecessor: predecessor)
+                try enqueue(mutation, base: row.version, position: p, predecessor: predecessor(of: key))
             }
         }
     }
@@ -198,16 +225,20 @@ extension ProfileReplica {
         return p
     }
 
+    private func desiredImage(key: RecordKey, payload: WireValue, version: Int64, schema: Int64) throws -> Data {
+        try WireValue.object([
+            "entityId": .string(key.id), "kind": .string(key.kind), "version": .string(String(version)),
+            "schemaVersion": .integer(schema), "deleted": .bool(payload == .null), "payload": payload
+        ]).encoded()
+    }
+
     private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil) throws {
         let key = mutation.key
-        let image = WireValue.object([
-            "entityId": .string(key.id), "kind": .string(key.kind), "version": .string(String(base ?? 1)),
-            "schemaVersion": .integer(p.schema), "deleted": .bool(false), "payload": mutation.payload
-        ])
+        let image = try desiredImage(key: key, payload: mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
             INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor) VALUES(?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
-                  base.map(Value.number) ?? .null, .blob(try image.encoded()), predecessor.map(Value.text) ?? .null])
+                  base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null])
     }
 
     func prepare() throws -> SyncBatch {
@@ -233,7 +264,7 @@ extension ProfileReplica {
                     }
                     let record = try record(row[3], Contract.load(p.schema))
                     let mutation = try Mutation(key: record.key, schema: p.schema, base: row[2].number,
-                                                operation: .put, payload: record.payload, id: id)
+                                                operation: record.deleted ? .delete : .put, payload: record.payload, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)

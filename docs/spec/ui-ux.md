@@ -14,6 +14,8 @@ In Add List choose Folder → New Folder. Type a name and optionally choose a fo
 
 Drag a list onto a folder or to the upper or lower half of a list. A highlighted folder receives the list. A horizontal line shows the insertion point. Drag folders above or below one another. With a list or folder focused, use ⌥⌘↑ or ⌥⌘↓ to move one position within its section. To change only the folder, use the list’s Move to folder menu and choose a folder or Ungrouped.
 
+Choose Delete folder from a folder’s context menu. Cancel or Escape keeps the folder and all its lists. Confirming moves the lists to Ungrouped. An open list remains selected with its tasks.
+
 Select a personal list to browse its open tasks and notes. Use the disclosure arrow to fold a branch. With a row focused, Left folds or selects its parent and Right expands or selects the first child. Up and Down move through visible rows. The sidebar button opens a panel under 582 points. Tab and Shift-Tab cycle through its lists. Escape or a click outside closes it. At larger widths the button folds the docked sidebar. The account saves the normal window frame and remembers the fold through compact mode. Detail docks from 946 points. This account view uses a list for all layouts. The original body, including Markdown, remains read-only.
 
 Edit the title in detail for an open personal item in an active list without a linked series. The Mac saves after 800 ms of inactivity. Save or ⌘Return commits the draft immediately. Cancel or Escape discards an unsaved change. Narrowing the window below 946 points saves the draft and hides detail while keeping the row selected. Reopen the row to see the saved title. If validation fails, the editor stays open with the draft and an error.

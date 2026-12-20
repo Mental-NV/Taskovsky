@@ -277,6 +277,10 @@ final class MacAccountTests: XCTestCase {
               UUID(uuidString: String(email.prefix(36))) != nil else { throw WireError.unsupported("disposable account") }
         let root = try directory()
         let model = MacAccount(client: AccountClient(root: root))
+        // Match AccountPanel.onAppear before signing in. Otherwise hosting
+        // a panel midway through a test starts the first restore over its edits.
+        model.restore()
+        try await waitForIdle(model)
         model.server = "http://127.0.0.1:55433"
         model.email = email
         model.password = try XCTUnwrap(config["password"]?.string)
@@ -356,6 +360,63 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testDeleteFolderKeepsSelectedListAndRejectsAnOldConfirmation() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let existing = try XCTUnwrap(model.lists?.foldersByID["A-folder"])
+        let invalid = try XCTUnwrap(model.lists?.projectsByID["A-board"])
+        XCTAssertNil(model.removalPrompt(for: invalid))
+        let cancelled = try XCTUnwrap(model.removalPrompt(for: existing))
+        let stale = AccountFolderRemoval(session: UUID(), generation: cancelled.generation, folder: existing)
+        model.removeFolder(stale)
+        model.removeFolder(AccountFolderRemoval(session: session.session, generation: "old", folder: existing))
+        XCTAssertNil(model.operation)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        model.changeTitle(" ", of: task)
+        model.removeFolder(cancelled)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.titleDraft?.error)
+        model.cancelTitle()
+        model.newList()
+        let editor = try XCTUnwrap(model.listEditor)
+        model.removeFolder(cancelled)
+        XCTAssertNotNil(model.lists?.foldersByID["A-folder"])
+        editor.draft.name = "West pier"
+        model.newFolder(in: editor)
+        editor.folderEditor?.draft.name = "Temporary sites"
+        model.createFolder(in: editor)
+        try await waitForIdle(model)
+        let id = try XCTUnwrap(editor.draft.folder)
+        model.createList(editor)
+        try await waitForIdle(model)
+        let list = try XCTUnwrap(model.lists?.entries.first { $0.folder == id })
+        model.navigate(to: list.id)
+        let folder = try XCTUnwrap(model.lists?.foldersByID[id])
+        let request = try XCTUnwrap(model.removalPrompt(for: folder))
+        model.removeFolder(request)
+        model.removeFolder(request)
+        try await waitForIdle(model)
+        XCTAssertNil(model.lists?.foldersByID[id])
+        XCTAssertNil(model.removalPrompt(for: folder))
+        XCTAssertEqual(model.navigation?.project, list.id)
+        XCTAssertEqual(model.lists?.ungrouped.first { $0.id == list.id }?.name, list.name)
+        XCTAssertNotNil(model.lists?.foldersByID["A-folder"])
+        model.sync()
+        try await waitForIdle(model)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.project, list.id)
+        XCTAssertNil(reopened.lists?.foldersByID[id])
+        XCTAssertNil(reopened.lists?.entries.first { $0.id == list.id }?.folder)
+        XCTAssertEqual(reopened.lists?.ungrouped.first { $0.id == list.id }?.name, list.name)
+        XCTAssertTrue(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "removed-folder", widths: [1140, 582, 581])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testListMoveHonorsInvalidTitleAndKeepsTheOpenProjectAndItsRows() async throws {
         let (root, model, session) = try await populatedAccount()
         let lists = try XCTUnwrap(model.lists)
@@ -403,6 +464,7 @@ final class MacAccountTests: XCTestCase {
 
     func testNestedFolderValidationCancelSaveAndIndependentPersistence() async throws {
         let (root, model, session) = try await populatedAccount()
+        let initialHeight = AccountLayout.sidebarContentHeight(model.lists)
         let count = try XCTUnwrap(model.lists).sections.count
         model.newList(folder: "A-folder")
         let editor = try XCTUnwrap(model.listEditor)
@@ -463,6 +525,7 @@ final class MacAccountTests: XCTestCase {
             let first = try XCTUnwrap(model.lists?.sections.first)
             XCTAssertEqual(first.folder.id, id)
             XCTAssertEqual(first.folder.name, "⚓Dockyard")
+            XCTAssertEqual(AccountLayout.sidebarContentHeight(model.lists), initialHeight + Double(30 * (index + 1)))
             XCTAssertTrue(first.children.isEmpty)
             if index == 0 {
                 var selected = before

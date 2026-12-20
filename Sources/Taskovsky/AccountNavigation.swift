@@ -139,6 +139,11 @@ struct AccountNavigation: Equatable, Codable {
 }
 
 struct AccountLayout {
+    static func sidebarContentHeight(_ lists: PersonalLists?) -> Double {
+        // Count the rendered headings, including empty and same-named folders.
+        Double(56 + 36 * (lists?.entries.count ?? 0) + 30 * (lists?.sections.count ?? 0))
+    }
+
     static let rail: Double = 50
     let compact: Bool
     let docked: Bool

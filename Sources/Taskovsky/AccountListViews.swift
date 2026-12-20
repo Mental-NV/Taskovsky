@@ -12,6 +12,7 @@ private struct EntryFrames: PreferenceKey {
 struct AccountSidebar: View {
     @ObservedObject var model: MacAccount
     var compact = false
+    var requestRemoval: (AccountRecord) -> Void
     var close: () -> Void
     private struct ListDrag {
         let source: AccountRecord
@@ -167,10 +168,13 @@ struct AccountSidebar: View {
                 .accessibilityIdentifier("folder-\(section.id)")
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityAction(named: Text("Add List…")) { model.newList(folder: section.id) }
+                .accessibilityAction(named: Text("Delete folder…")) { requestRemoval(record) }
                 .contextMenu {
                     if model.workspace?.state.schema == 3 {
                         Button("Add List…") { model.newList(folder: section.id) }
                             .disabled(!model.canCreateList)
+                        Button("Delete folder…", role: .destructive) { requestRemoval(record) }
+                            .disabled(!model.canChangeLists)
                     }
                 }
         }.id(record.key)

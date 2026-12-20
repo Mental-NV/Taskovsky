@@ -52,6 +52,13 @@ final class MacWorkspaceMode: ObservableObject {
     }
 }
 
+struct AccountFolderRemoval: Identifiable {
+    let id = UUID()
+    let session: UUID
+    let generation: String
+    let folder: AccountRecord
+}
+
 @MainActor
 final class MacAccount: ObservableObject {
     let client: AccountClient
@@ -140,7 +147,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder, movingEntry }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder, changingLists }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -196,17 +203,35 @@ final class MacAccount: ObservableObject {
     }
 
     func moveListEntry(_ move: PersonalListMove) {
+        changeLists { client, owner in
+            try await client.moveListEntry(session: owner.session, generation: owner.state.generation, move: move)
+        }
+    }
+
+    func removalPrompt(for folder: AccountRecord) -> AccountFolderRemoval? {
+        guard canChangeLists, let workspace, folder.key.kind == "listGroup", !folder.deleted,
+              workspace.state.records[folder.key]?.deleted == false else { return nil }
+        return AccountFolderRemoval(session: workspace.session, generation: workspace.state.generation, folder: folder)
+    }
+
+    func removeFolder(_ request: AccountFolderRemoval) {
+        guard workspace?.session == request.session, workspace?.state.generation == request.generation else { return }
+        changeLists { client, _ in
+            try await client.removeFolder(session: request.session, generation: request.generation, folder: request.folder)
+        }
+    }
+
+    private func changeLists(_ apply: @escaping @Sendable (AccountClient, AccountWorkspace) async throws -> AccountWorkspace) {
         guard canChangeLists, let owner = workspace else { return }
         saveTitle { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation else { return }
-            self.operation = .movingEntry
+            self.operation = .changingLists
             self.revision += 1
             self.job = Task {
                 defer { self.operation = nil }
                 do {
-                    let next = try await self.client.moveListEntry(session: owner.session,
-                                                                   generation: owner.state.generation, move: move)
+                    let next = try await apply(self.client, current)
                     guard self.workspace?.session == owner.session else { return }
                     self.workspace = next
                     if !next.state.pending.isEmpty {
@@ -707,6 +732,8 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case FolderRemovalError.tooManyRelatedRecords:
+            return "This change affects more than 63 related records. Move some lists separately."
         case ReplicaError.staleRecord: return "This task changed. Cancel the draft to reload the task."
         case ServerError.inProgress: return "Wait for the current operation, then save again."
         case WireError.unsupported, ReplicaError.paused: return "Update required. Your saved data is unchanged."
