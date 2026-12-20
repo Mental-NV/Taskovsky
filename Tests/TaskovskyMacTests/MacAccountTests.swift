@@ -928,6 +928,43 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testSearchSuggestionKeyboardSelectionWrapsThroughNoSelection() async throws {
+        let (_, model, _) = try await populatedAccount()
+        model.present(.search)
+        let picker = try XCTUnwrap(model.picker)
+        picker.change("Inspection")
+        XCTAssertEqual(picker.rows.prefix(2).map(\.title), ["Inspection 1", "Inspection 2"])
+        try await render(AccountPickerView(model: model, picker: picker, width: 364, height: 335),
+                         name: "search-single-selection", widths: [364]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            let editor = (field.currentEditor() as? NSTextView) ?? NSTextView()
+            let delegate = try XCTUnwrap(field.delegate)
+            @MainActor func send(_ selector: Selector) {
+                XCTAssertTrue(delegate.control?(field, textView: editor, doCommandBy: selector) == true)
+            }
+            XCTAssertNil(picker.selected)
+            for (index, row) in picker.rows.enumerated() {
+                send(index == 1 ? #selector(NSResponder.insertTab(_:)) : #selector(NSResponder.moveDown(_:)))
+                XCTAssertEqual(picker.selected, row.id)
+            }
+            send(#selector(NSResponder.moveDown(_:)))
+            XCTAssertNil(picker.selected)
+            send(#selector(NSResponder.insertBacktab(_:)))
+            XCTAssertEqual(picker.selected, picker.rows.last?.id)
+            for row in picker.rows.dropLast().reversed() {
+                send(#selector(NSResponder.moveUp(_:)))
+                XCTAssertEqual(picker.selected, row.id)
+            }
+            try await Task.sleep(for: .milliseconds(55))
+            view.layoutSubtreeIfNeeded()
+            send(#selector(NSResponder.insertNewline(_:)))
+        }
+        XCTAssertNil(model.picker)
+        XCTAssertEqual(model.navigation?.searchSelection, "A-slot0")
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
     func testCommandMenuAndSearchRouteOwnership() async throws {
         let (root, model, session) = try await populatedAccount()
         let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })

@@ -94,6 +94,7 @@ struct AccountPickerView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: row.symbol).frame(width: 18).font(.system(size: 16)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(verbatim: row.title).lineLimit(1).font(.system(size: 14))
                     Spacer(minLength: 0)
                     if row.project == nil && !row.context.isEmpty {
@@ -105,6 +106,8 @@ struct AccountPickerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityRemoveTraits(selected ? [] : .isSelected)
+            .id(selected)
             if let project = row.project {
                 Button {
                     model.choose(.project(project), from: picker)
