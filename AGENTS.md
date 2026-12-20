@@ -1,32 +1,15 @@
 # Working on Taskovsky
 
-Start at the [parity specs index](docs/README.md) and [workflow](docs/spec/workflow.md). Read the affected business and platform contracts, tracker row and reference evidence, not every historical receipt.
+Read the [source map](docs/README.md) and the relevant [business rules](docs/spec/business.md) and [platform behavior](docs/spec/ui-ux.md). The checked-out code defines the baseline. Use the requested change to determine scope. Report discrepancies and keep unresolved defects distinct from intended behavior.
 
-## Source and specification
-
-- Source code is the authority for the current baseline. Approved change specifications define future deltas. Record disagreements; do not claim a feature exists or a test passed solely because documentation says so.
-- TickTick research under `docs/ticktick-spec/` is reference evidence. Archived documents are historical. Neither authorizes new product scope.
-- Keep business rules separate from platform presentation. Use the shared Domain/Workspace boundaries and keep macOS and iPhone presentation separate.
-- Do not silently erase unsupported rich text when introducing a limited editor. See [component contracts](docs/architecture/components.md).
-- Keep known review findings visible until a fix and its evidence are verified. Documentation cleanup must not close a bug or make accidental behavior normative.
-
-## Scope and concurrent work
-
-- Inspect the latest branch and working tree before editing. Preserve other agents' changes. Use a separate branch for each bounded task; do not change or reset someone else's checkout.
-- A documentation-only task changes Markdown documentation only. Do not change application code, tests, fixtures, build files, workflows, or dependencies to make the documentation true.
-- Do not implement architectural/iPhone proposals or unrelated fixes unless the task requests them. Do not merge or deploy solely because a PR was requested.
+- Check the branch, remote base and working tree first. Use a separate branch for each bounded change. Preserve other work and never reset someone else's checkout.
+- Keep shared rules separate from platform UI. Preserve unsupported rich text and unrelated stored fields when editing. Never use personal data for testing.
+- Update the affected baseline documentation with the change. Keep plans, progress reports and test output out of the baseline. Open a draft PR unless instructed otherwise. A PR request alone does not authorize merging or deployment.
 
 ## Verification
 
-For code changes on macOS, use the repository's existing commands and report the exact commit/environment/results:
+Follow the [test guide](docs/spec/ci-cd.md). Report the commit, environment, results and checks skipped in the PR.
 
-```sh
-swift test --disable-sandbox
-./scripts/build-app.sh
-```
-
-For UI changes, use a disposable isolated workspace from `python3 scripts/seed-qa-fixture.py`, then launch with `--workspace /tmp/TaskovskyQA/workspace.json`. Check applicable keyboard, resize, interruption, Cancel/Escape, reload, undo, dark appearance and reduced-motion cases. Do not use personal data as a fixture. Builds, tests, source review and native visual checks are separate evidence.
-
-For documentation-only changes, check relative links, labels, source references and the diff allowlist. Do not claim that doc checks prove runtime correctness. If builds/tests are out of scope or unavailable, state that they were not run.
-
-Update affected current specifications, [parity rows](docs/parity-implementation-status.md) where relevant, and [verification evidence](docs/spec/verification.md) in the same feature PR. Open a draft PR unless the task asks otherwise. Do not mark proposed functionality implemented before code exists.
+- For Mac code, run `swift test --disable-sandbox` and `./scripts/build-app.sh`.
+- For UI changes, exercise the affected flows with disposable data. Check keyboard controls, resizing, interruption, Cancel and Escape, reload, Undo, dark appearance and reduced motion where applicable. Report builds, automated tests and native observations separately.
+- For documentation alone, edit Markdown only. Check paths, links, anchors, labels and the file list. Documentation checks do not establish runtime behavior.
