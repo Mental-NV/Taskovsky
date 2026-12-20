@@ -8,6 +8,18 @@ public struct AccountWorkspace: Sendable {
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
 
+    public func canEditTitle(_ item: AccountRecord) -> Bool {
+        guard !state.paused, item.key.profile == profile, item.key.scope == .personal,
+              item.key.kind == "task", let current = state.records[item.key],
+              current.payload["lifecycle"] == .string("active"), current.payload["status"] == .string("open"),
+              let project = current.projectID,
+              let list = try? RecordKey(profile: profile, scope: .personal, kind: "project", id: project),
+              state.records[list]?.payload["archived"] == .bool(false) else { return false }
+        return !state.records.values.contains { record in
+            record.key.kind == "series" && record.payload["linkedTaskId"]?.string == item.key.id
+        }
+    }
+
     public var inboxTasks: [AccountRecord] {
         state.records.values.filter { item in
             item.key.kind == "task" && item.projectID == inbox && item.payload["lifecycle"] == .string("active")
@@ -350,6 +362,15 @@ public actor AccountClient {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await session.replica.createInboxTask(title: title, content: content,
                                                      placement: session.supportsPlacement ? .top : nil)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func saveTaskTitle(session id: UUID, generation: String, original: AccountRecord,
+                              title: String) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.saveTaskTitle(original, generation: generation, title: title)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

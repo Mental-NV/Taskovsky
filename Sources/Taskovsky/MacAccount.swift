@@ -82,6 +82,17 @@ final class MacAccount: ObservableObject {
     @Published var email = ""
     @Published var password = ""
     @Published var title = ""
+    struct TitleDraft {
+        let session: UUID
+        let generation: String
+        var original: AccountRecord
+        var text: String
+        var error: String?
+    }
+    @Published private(set) var titleDraft: TitleDraft?
+    @Published private(set) var savingTitle = false
+    private var titleDelay: Task<Void, Never>?
+    private var titleCompletions = [(Bool) -> Void]()
     private(set) var lists: PersonalLists?
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
@@ -89,6 +100,11 @@ final class MacAccount: ObservableObject {
     var selection: RecordKey? {
         get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
         set {
+            if selection == newValue { return }
+            if titleDraft != nil {
+                saveTitle { [weak self] saved in if saved { self?.selection = newValue } }
+                return
+            }
             guard var next = navigation else { return }
             if let newValue, !visibleRows.contains(where: { $0.record.key == newValue }) { return }
             next.select(newValue?.id, in: visibleRows)
@@ -129,7 +145,7 @@ final class MacAccount: ObservableObject {
         monitor.start(queue: DispatchQueue(label: "Taskovsky.connectivity"))
     }
 
-    deinit { connectivity?.cancel() }
+    deinit { connectivity?.cancel(); titleDelay?.cancel() }
 
     init(client: AccountClient) { self.client = client }
 
@@ -143,6 +159,10 @@ final class MacAccount: ObservableObject {
     }
 
     func navigate(to id: String) {
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.navigate(to: id) } }
+            return
+        }
         guard let workspace, var next = navigation, let lists,
               lists.entries.contains(where: { $0.id == id }), next.project != id else { return }
         next.open(id)
@@ -151,6 +171,10 @@ final class MacAccount: ObservableObject {
     }
 
     func toggleBranch(_ key: RecordKey) {
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.toggleBranch(key) } }
+            return
+        }
         guard let workspace, var next = navigation, let lists,
               visibleRows.contains(where: { $0.record.key == key }) else { return }
         next.toggle(key.id, in: visibleRows)
@@ -220,6 +244,10 @@ final class MacAccount: ObservableObject {
     }
 
     func add() {
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.add() } }
+            return
+        }
         guard let workspace, operation == nil, !adding, navigation?.project == workspace.inbox else { return }
         let input = title
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -241,6 +269,78 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func changeTitle(_ text: String, of item: AccountRecord) {
+        guard let workspace, selection == item.key, workspace.canEditTitle(item) else { return }
+        // AppKit can echo the existing value as the field becomes first
+        // responder. Only an actual edit should clear a validation error.
+        guard !(titleDraft?.text ?? item.title ?? "").utf8.elementsEqual(text.utf8) else { return }
+        titleDelay?.cancel()
+        if titleDraft == nil {
+            // Invalidate a simultaneous pull's projection until this editor
+            // commits or cancels. SQLite can still receive the remote update.
+            revision += 1
+            titleDraft = TitleDraft(session: workspace.session, generation: workspace.state.generation,
+                                    original: item, text: text)
+        }
+        titleDraft?.text = text
+        titleDraft?.error = nil
+        if savingTitle { return }
+        if item.title?.utf8.elementsEqual(text.utf8) == true { cancelTitle(); return }
+        titleDelay = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            self?.saveTitle()
+        }
+    }
+
+    func cancelTitle() {
+        guard titleDraft != nil, !savingTitle else { return }
+        titleDelay?.cancel()
+        titleDraft = nil
+        scheduleSync(after: .milliseconds(350))
+    }
+
+    func saveTitle(_ completion: ((Bool) -> Void)? = nil) {
+        titleDelay?.cancel()
+        guard titleDraft != nil else { completion?(true); return }
+        if let completion { titleCompletions.append(completion) }
+        guard !savingTitle else { return }
+        savingTitle = true
+        Task {
+            defer {
+                savingTitle = false
+                let callbacks = titleCompletions
+                titleCompletions.removeAll()
+                let saved = titleDraft == nil
+                if saved { scheduleSync(after: .milliseconds(350)) }
+                for callback in callbacks { callback(saved) }
+            }
+            do {
+                while let draft = titleDraft {
+                    guard operation == nil, !adding, workspace?.session == draft.session else {
+                        throw ServerError.inProgress
+                    }
+                    let next = try await client.saveTaskTitle(session: draft.session, generation: draft.generation,
+                                                              original: draft.original, title: draft.text)
+                    guard workspace?.session == next.session else { return }
+                    let current = next.state.records[draft.original.key]
+                    let matched = current?.title?.utf8.elementsEqual(draft.text.utf8) == true
+                    if titleDraft?.text.utf8.elementsEqual(draft.text.utf8) == true {
+                        titleDraft = nil
+                    } else if matched, let current {
+                        // Typing continued while the local transaction ran.
+                        titleDraft?.original = current
+                    } else {
+                        throw ReplicaError.staleRecord
+                    }
+                    workspace = next
+                    status = matched ? "Waiting to sync" : "The task changed. Your edit is in Parked drafts."
+                }
+            } catch {
+                titleDraft?.error = Self.describe(error)
+            }
+        }
+    }
+
     private func scheduleSync(after delay: Duration) {
         debounce?.cancel()
         debounce = Task {
@@ -249,8 +349,12 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func syncNow() {
+        saveTitle { [weak self] saved in if saved { self?.sync() } }
+    }
+
     func sync() {
-        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding else { return }
+        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding, titleDraft == nil else { return }
         debounce?.cancel()
         debounce = nil
         let requested = revision
@@ -329,6 +433,10 @@ final class MacAccount: ObservableObject {
     }
 
     func upgrade() {
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.upgrade() } }
+            return
+        }
         guard let session = workspace?.session, operation == nil, !syncing, !adding else { return }
         operation = .upgrading
         status = "Upgrading workspace…"
@@ -346,6 +454,10 @@ final class MacAccount: ObservableObject {
     }
 
     func signOut() {
+        if titleDraft != nil {
+            saveTitle { [weak self] saved in if saved { self?.signOut() } }
+            return
+        }
         guard let session = workspace?.session, operation == nil, !adding else { return }
         operation = .signingOut
         readiness = nil
@@ -372,6 +484,8 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case ReplicaError.staleRecord: return "This task changed. Cancel the draft to reload the task."
+        case ServerError.inProgress: return "Wait for the current operation, then save again."
         case WireError.unsupported, ReplicaError.paused: return "Update required. Your saved data is unchanged."
         case ServerError.response(_, "invalid_credentials", _): return "Incorrect email or password."
         case ServerError.response(407, _, _): return "The proxy rejected the user name or password."

@@ -1,6 +1,29 @@
 import SwiftUI
 import TaskovskySync
 
+/// Keep overlay visibility local to this window. A completed save must not
+/// hide a row which was reopened or redocked while the write was pending.
+@MainActor @Observable
+final class AccountDetailPresentation {
+    private(set) var hidden = false
+    private var revision = 0
+
+    func show() {
+        revision += 1
+        hidden = false
+    }
+
+    func resize(docked: Bool, model: MacAccount) {
+        show()
+        guard !docked else { return }
+        let request = revision
+        model.saveTitle { [weak self] saved in
+            guard let self, request == revision else { return }
+            hidden = saved
+        }
+    }
+}
+
 struct AccountPanel: View {
     @ObservedObject var model: MacAccount
     @State private var prompt: AccountPrompt?
@@ -8,12 +31,12 @@ struct AccountPanel: View {
     @State private var sidebarOpen = false
     @State private var sidebarDrag: (start: Double, width: Double)?
     @State private var detailDrag: (start: Double, width: Double)?
-    @State private var overlayHidden = false
+    @State var presentation = AccountDetailPresentation()
     let openLocal: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, taskTitle, check, dismiss, retry, drafts, sidebar }
 
     var body: some View {
         Group {
@@ -40,7 +63,7 @@ struct AccountPanel: View {
                 focus = model.readiness == nil ? .check : (model.readiness == .ready ? .dismiss : .retry)
             }
         }
-        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false; sidebarOpen = false; overlayHidden = false }
+        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false; sidebarOpen = false; presentation.show() }
         .onChange(of: model.adding) { _, adding in
             if !adding { focus = .title }
         }
@@ -61,6 +84,7 @@ struct AccountPanel: View {
             if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
+            else if model.titleDraft != nil { model.cancelTitle(); focus = .taskTitle }
             else if model.selection != nil { model.selection = nil }
             else if focus == .title { model.title = ""; focus = nil }
         }
@@ -147,32 +171,31 @@ struct AccountPanel: View {
                             model.adjustPanels(sidebar: layout.sidebar + (direction == .increment ? 10 : -10))
                         }
                     }
-                    HStack(spacing: 0) {
-                        taskArea(workspace, nav, layout)
-                        if layout.docked {
-                            detail(item).frame(width: layout.detail)
-                                .overlay(alignment: .leading) {
-                                    PanelDivider { x, ended in
-                                        let drag = detailDrag ?? (start: x, width: layout.detail)
-                                        detailDrag = ended ? nil : drag
-                                        let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
-                                        model.adjustPanels(ratio: width / (layout.area - width))
+                    taskArea(workspace, nav, layout)
+                        .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
+                        .frame(width: layout.area, alignment: .leading)
+                        .overlay(alignment: .trailing) {
+                            if layout.docked || (!presentation.hidden && item != nil) {
+                                detail(item).frame(width: layout.detail).background(.background)
+                                    .overlay(alignment: .leading) {
+                                        if layout.docked {
+                                            PanelDivider { x, ended in
+                                                let drag = detailDrag ?? (start: x, width: layout.detail)
+                                                detailDrag = ended ? nil : drag
+                                                let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
+                                                model.adjustPanels(ratio: width / (layout.area - width))
+                                            }
+                                            .accessibilityLabel("Resize detail")
+                                            .accessibilityAdjustableAction { direction in
+                                                let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
+                                                model.adjustPanels(ratio: width / (layout.area - width))
+                                            }
+                                        } else {
+                                            Color(nsColor: .separatorColor).frame(width: 1)
+                                        }
                                     }
-                                    .accessibilityLabel("Resize detail")
-                                    .accessibilityAdjustableAction { direction in
-                                        let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
-                                        model.adjustPanels(ratio: width / (layout.area - width))
-                                    }
-                                }
+                            }
                         }
-                    }
-                    .frame(width: layout.area)
-                    .overlay(alignment: .trailing) {
-                        if !layout.docked, !overlayHidden, let item {
-                            detail(item).frame(width: layout.detail).background(.background)
-                                .overlay(alignment: .leading) { Color(nsColor: .separatorColor).frame(width: 1) }
-                        }
-                    }
                 }
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
@@ -188,8 +211,16 @@ struct AccountPanel: View {
                 .onChange(of: sidebarOpen) { _, open in
                     if !open { focus = .sidebar }
                 }
-                .onChange(of: layout.docked) { _, docked in overlayHidden = !docked }
-                .onChange(of: nav.selected) { _, _ in overlayHidden = false }
+                .onChange(of: layout.docked) { _, docked in
+                    presentation.resize(docked: docked, model: model)
+                }
+                .onChange(of: model.savingTitle) { _, saving in
+                    if !saving && model.titleDraft?.error != nil {
+                        presentation.show()
+                        focus = .taskTitle
+                    }
+                }
+                .onChange(of: nav.selected) { _, _ in presentation.show() }
             }
         }
     }
@@ -227,7 +258,7 @@ struct AccountPanel: View {
             Spacer()
             if model.syncing { ProgressView().controlSize(.small).frame(height: 48) }
             else {
-                Button { model.sync() } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 48) }
+                Button { model.syncNow() } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 48) }
                     .buttonStyle(.plain).disabled(model.operation != nil || model.needsPassword)
                     .help("Sync now").accessibilityLabel("Sync now")
             }
@@ -264,7 +295,7 @@ struct AccountPanel: View {
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
-            AccountTaskList(model: model, workspace: workspace, navigation: nav) { overlayHidden = false }
+            AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
                 .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
             if model.navigationError {
                 Text("Could not save this view on your Mac.").font(.callout)
@@ -310,16 +341,40 @@ struct AccountPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if let item {
                 HStack {
+                    if model.titleDraft != nil {
+                        Button("Cancel") { model.cancelTitle(); focus = .taskTitle }
+                            .disabled(model.savingTitle)
+                        Button("Save") { model.saveTitle() }
+                            .keyboardShortcut(.return, modifiers: .command)
+                            .disabled(model.savingTitle)
+                    }
                     Spacer()
                     Button { model.selection = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("Close detail")
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(item.title ?? "").font(.title2.bold())
-                        Text(verbatim: item.content ?? "")
+                        if model.workspace?.canEditTitle(item) == true {
+                            TextField("Task title", text: Binding(get: {
+                                model.titleDraft?.text ?? item.title ?? ""
+                            }, set: { model.changeTitle($0, of: item) }), axis: .vertical)
+                                .textFieldStyle(.plain).font(.system(size: 19, weight: .semibold))
+                                .frame(minHeight: 32, alignment: .topLeading)
+                                .focused($focus, equals: .taskTitle)
+                                .accessibilityLabel("Task title").accessibilityIdentifier("AccountTaskTitle")
+                                .disabled(model.operation != nil || model.adding)
+                                .onSubmit { model.saveTitle() }
+                                .id(item.key)
+                            if let issue = model.titleDraft?.error {
+                                Text(issue).foregroundStyle(.red).font(.callout)
+                                    .accessibilityIdentifier("AccountTaskTitleError")
+                            }
+                        } else {
+                            Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
+                        }
+                        Text(verbatim: item.content ?? "").textSelection(.enabled)
                     }
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -404,7 +459,7 @@ struct AccountSettings: View {
                     LabeledContent("Inbox", value: "\(workspace.inboxTasks.count)")
                     LabeledContent("Pending edits", value: "\(workspace.state.pending.count)")
                     LabeledContent("Saved drafts", value: "\(workspace.state.drafts)")
-                    Button("Sync now") { model.sync() }.disabled(model.syncing || model.operation != nil || model.needsPassword)
+                    Button("Sync now") { model.syncNow() }.disabled(model.syncing || model.operation != nil || model.needsPassword)
                     Text(model.status)
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)

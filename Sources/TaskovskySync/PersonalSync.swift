@@ -90,16 +90,30 @@ extension ProfileReplica {
         fields["sortOrder"] = fields["siblingOrder"]
     }
 
-    func retitle(_ original: AccountRecord, generation: String, title: String) throws {
+    /// A visible editor may outlive the image it opened. Keep its proposed
+    /// replacement for inspection, without applying it to the newer task.
+    func saveTaskTitle(_ original: AccountRecord, generation: String, title: String) throws {
+        try retitle(original, generation: generation, title: title, parkChanged: true)
+    }
+
+    func retitle(_ original: AccountRecord, generation: String, title: String, parkChanged: Bool = false) throws {
         try db.transaction {
             let p = try writablePosition()
             let key = original.key
             guard key.profile == profile, key.scope == .personal, generation == p.generation,
-                  key.kind == "task", let project = original.projectID,
+                  key.kind == "task", original.schema == p.schema, let project = original.projectID,
                   let list = try db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first else {
                 throw ReplicaError.staleRecord
             }
             let contract = try Contract.load(p.schema)
+            guard try record(list[0], contract).payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            if p.schema >= 3 {
+                for row in try db.rows("SELECT image FROM confirmed WHERE kind='series'") {
+                    if try record(row[0], contract).payload["linkedTaskId"]?.string == key.id {
+                        throw ReplicaError.staleRecord
+                    }
+                }
+            }
             let pending = try db.rows("""
                 SELECT desired,uid FROM outbox WHERE kind='task' AND id=? ORDER BY ordinal DESC LIMIT 1
                 """, [.text(key.id)]).first
@@ -108,9 +122,16 @@ extension ProfileReplica {
             let latest = try record(image, contract)
             // Compare the exact visible payload. Its version can advance while
             // the editor is open as earlier local submissions are confirmed.
-            guard latest.key == key, latest.schema == original.schema,
-                  try latest.payload.encoded() == original.payload.encoded(),
-                  try record(list[0], contract).payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            guard latest.key == key, latest.schema == original.schema else { throw ReplicaError.staleRecord }
+            if try latest.payload.encoded() != original.payload.encoded() {
+                guard parkChanged else { throw ReplicaError.staleRecord }
+                let draft = try original.retitled(title)
+                try enqueue(draft, base: original.version, position: p, predecessor: pending?[1].text)
+                try park(id: draft.id.uuidString.lowercased(), reason: "editor_base_changed", receipt: .object([
+                    "expected": original.payload, "current": latest.payload
+                ]))
+                return
+            }
             if latest.title?.utf8.elementsEqual(title.utf8) == true { return }
             let edit = try latest.retitled(title)
             try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text)

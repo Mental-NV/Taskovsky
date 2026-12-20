@@ -34,7 +34,7 @@ final class MacAccountTests: XCTestCase {
 
     private func waitForIdle(_ m: MacAccount) async throws {
         for _ in 0..<500 {
-            if m.operation == nil && !m.adding && !m.syncing { return }
+            if m.operation == nil && !m.adding && !m.syncing && !m.savingTitle { return }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("Timed out waiting for account operation")
@@ -160,6 +160,113 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(after)
     }
 
+    func testTitleFoldingValidationAndSessionOwnership() async throws {
+        guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
+            throw XCTSkip("Only run with an isolated TaskovskyNet service")
+        }
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.server = "http://127.0.0.1:55433"
+        model.email = UUID().uuidString + "@example.invalid"
+        model.password = UUID().uuidString
+        model.authenticate(register: true)
+        try await waitForIdle(model)
+        let session = try XCTUnwrap(model.workspace)
+        model.title = "Station"
+        model.add()
+        try await waitForIdle(model)
+        let task = try XCTUnwrap(model.workspace?.inboxTasks.first)
+        model.selection = task.key
+        let presentation = AccountDetailPresentation()
+        let panel = AccountPanel(model: model, presentation: presentation, openLocal: {})
+        model.changeTitle("  ", of: task)
+        model.selection = nil
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, task.key)
+        XCTAssertEqual(model.titleDraft?.text, "  ")
+        XCTAssertTrue(model.titleDraft?.error?.contains("1,024") == true)
+        model.signOut()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.session, session.session)
+        try await render(panel, name: "title-invalid", widths: [946, 945, 581, 400]) { view, width in
+            XCTAssertTrue(model.titleDraft?.error?.contains("1,024") == true)
+            XCTAssertEqual(model.titleDraft?.text, "  ")
+            XCTAssertEqual(model.selection, task.key)
+            let editors = self.editableFields(in: view)
+            XCTAssertEqual(editors.count, 2, "Expected Quick Add and a single detail field at width \(width)")
+            XCTAssertEqual(editors.filter { $0.stringValue == "  " }.count, 1)
+        }
+        model.cancelTitle()
+        XCTAssertNil(model.titleDraft)
+        XCTAssertEqual(model.workspace?.inboxTasks.first?.title, "Station")
+
+        let revised = "  Маршрут 🌲 e\u{301}  "
+        model.changeTitle(revised, of: task)
+        // Cross the actual boundary before the 800 ms debounce expires.
+        try await render(panel, name: "title-fold", widths: [946, 945, 900, 956]) { view, width in
+            if width == 946 { XCTAssertNotNil(model.titleDraft) }
+            if width == 945 {
+                // The local transaction and the view update complete separately.
+                for _ in 0..<150 {
+                    if presentation.hidden && self.editableFields(in: view).count == 1 { break }
+                    try await Task.sleep(for: .milliseconds(10))
+                    view.layoutSubtreeIfNeeded()
+                }
+                XCTAssertNil(model.titleDraft)
+                XCTAssertEqual(model.workspace?.inboxTasks.first?.title, revised)
+                XCTAssertTrue(presentation.hidden)
+            }
+            if width == 900 {
+                // Reopen the same selected row after capturing the folded state.
+                XCTAssertTrue(presentation.hidden)
+                model.selection = task.key
+                presentation.show()
+                for _ in 0..<150 {
+                    if self.editableFields(in: view).count == 2 { break }
+                    try await Task.sleep(for: .milliseconds(10))
+                    view.layoutSubtreeIfNeeded()
+                }
+            }
+            let editors = self.editableFields(in: view)
+            XCTAssertEqual(editors.count, width == 945 ? 1 : 2)
+            XCTAssertEqual(editors.filter { $0.stringValue.utf8.elementsEqual(revised.utf8) }.count, width == 945 ? 0 : 1)
+            XCTAssertEqual(model.selection, task.key)
+        }
+        try await waitForIdle(model)
+        XCTAssertNil(model.titleDraft)
+        XCTAssertEqual(model.selection, task.key)
+        let edited = try XCTUnwrap(model.workspace?.inboxTasks.first)
+        XCTAssertEqual(edited.title.map { Array($0.utf8) }, Array(revised.utf8))
+        model.changeTitle("Intermediate", of: edited)
+        model.saveTitle()
+        model.changeTitle("Latest", of: edited)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.inboxTasks.first?.title, "Latest")
+        let latest = try XCTUnwrap(model.workspace?.inboxTasks.first)
+        model.changeTitle("Autosaved", of: latest)
+        try await Task.sleep(for: .milliseconds(950))
+        try await waitForIdle(model)
+        XCTAssertNil(model.titleDraft)
+        model.syncNow()
+        try await waitForIdle(model)
+        let confirmed = try XCTUnwrap(model.workspace)
+        XCTAssertTrue(confirmed.state.pending.isEmpty)
+        XCTAssertEqual(confirmed.state.drafts, 0)
+        XCTAssertEqual(confirmed.inboxTasks.first?.title, "Autosaved")
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.selection, task.key)
+        XCTAssertEqual(reopened.workspace?.inboxTasks.first?.title, "Autosaved")
+        do {
+            _ = try await reopened.client.saveTaskTitle(session: session.session, generation: session.state.generation,
+                                                        original: task, title: "Wrong session")
+            XCTFail("A previous session cannot edit the new workspace")
+        } catch ReplicaError.staleRequest {}
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testDraftPanelShowsUnmodifiedTextAtBothSheetSizes() async throws {
         let raw = "**Trail**\r\nПодготовить 🌊\n\n[Map](https://example.invalid)"
         let image = WireValue.object(["payload": .object([
@@ -175,7 +282,13 @@ final class MacAccountTests: XCTestCase {
         try await render(ParkedDraftContents(drafts: []), name: "no-drafts", widths: [340])
     }
 
-    private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400]) async throws {
+    private func editableFields(in view: NSView) -> [NSTextField] {
+        if let field = view as? NSTextField, field.isEditable { return [field] }
+        return view.subviews.flatMap(editableFields)
+    }
+
+    private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400],
+                                 check: (NSView, Int) async throws -> Void = { _, _ in }) async throws {
         _ = NSApplication.shared
         let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1140, height: 780), styleMask: [.borderless],
@@ -191,6 +304,7 @@ final class MacAccountTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(45))
             view.layoutSubtreeIfNeeded()
             XCTAssertEqual(view.bounds.size, size)
+            try await check(view, width)
             if let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] {
                 let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
                 view.cacheDisplay(in: view.bounds, to: rep)

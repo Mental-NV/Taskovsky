@@ -81,7 +81,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | · | · | · | · | [Wide](phase-0.md#personal-list-navigation) and [compact](phase-0.md#compact-navigation-and-window-restore) restarts. Verify all 17 reference cases. |
 | [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | · | · | · | · | · | — |
-| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | · | · | · | · | · | — |
+| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the Windows pair. |
 | [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Compare four cases on the reference desktop and verify reduced motion. |
 | [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | · | · | · | · | · | — |
 

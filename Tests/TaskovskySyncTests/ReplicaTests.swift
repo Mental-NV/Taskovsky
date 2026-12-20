@@ -296,6 +296,42 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testEditorPreservesStaleProposalWithoutReplacingTheCurrentTask() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let workspace = AccountWorkspace(session: UUID(), profile: replica.profile, email: "qa@example.invalid",
+                                         inbox: replica.inbox, state: state, profileDirectory: replica.directory)
+        let linked = try XCTUnwrap(state.records.values.first { $0.key.id == "A-journal" })
+        XCTAssertFalse(workspace.canEditTitle(linked))
+        do { try await replica.saveTaskTitle(linked, generation: state.generation, title: "No scope"); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let original = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        XCTAssertTrue(workspace.canEditTitle(original))
+        for bad in [" \t\r\n", String(repeating: "🌲", count: 1025)] {
+            do { try await replica.saveTaskTitle(original, generation: state.generation, title: bad); XCTFail() }
+            catch WireError.unsupported("task") {}
+        }
+        let current = String(repeating: "🌲", count: 1024)
+        try await replica.saveTaskTitle(original, generation: state.generation, title: current)
+        let batch = try await replica.prepare()
+        try await replica.saveTaskTitle(original, generation: state.generation, title: "An older editor")
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let persisted = try await open().snapshot()
+        XCTAssertEqual(persisted.records[original.key]?.title, current)
+        XCTAssertEqual(persisted.pending, [original.key])
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.map(\.reason), ["editor_base_changed"])
+        let draft = try XCTUnwrap(drafts.first)
+        XCTAssertEqual(draft.title, "An older editor")
+        XCTAssertEqual(draft.content, original.content)
+        let fields = try WireValue.parse(Data(draft.savedFields.utf8))
+        XCTAssertEqual(fields["evidence"]?["expected"], original.payload)
+        XCTAssertEqual(fields["evidence"]?["current"]?["title"], .string(current))
+        XCTAssertEqual(fields["frozen"], .null)
+    }
+
     func testSingleEditDatabaseMigratesFrozenBytesAndParksTheWholeChain() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

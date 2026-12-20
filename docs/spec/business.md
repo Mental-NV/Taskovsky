@@ -8,6 +8,8 @@
 
 [Personal lists](../../Sources/TaskovskySync/PersonalLists.swift) show open, active items including notes. The Inbox precedes pinned lists, loose lists, grouped lists and archives. A task whose parent is outside the visible set appears at the top level. Folding a branch changes only this Mac’s view. [Navigation](../../Sources/Taskovsky/AccountNavigation.swift) stores the personal list, task, neighbors, folds, first visible row and panel sizes under the profile. A changed server generation discards the saved view. If the selected task disappears, the Mac tries its next or previous neighbor and then the nearest surviving position. A removed list returns to Inbox.
 
+A personal title must contain a non-whitespace character and fit within 1,024 Unicode scalars. Saving replaces only the title. Consecutive offline edits stay in order until the server acknowledges each preceding change and the local feed catches up. If a different payload supersedes the open task, the store can park the proposed edit with both images for inspection. Tasks linked to a series require a separate scope decision and cannot use this editor.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

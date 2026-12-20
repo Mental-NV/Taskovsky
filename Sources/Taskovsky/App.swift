@@ -61,6 +61,7 @@ struct TaskovskyApp: App {
             if mode.showsAccount {
                 AccountPanel(model: mode.account, openLocal: { mode.showsAccount = false })
                     .frame(minWidth: 400, minHeight: 400)
+                    .onAppear { appDelegate.account = mode.account }
             } else {
                 WorkspaceView(store: mode.local, drafts: drafts, actions: actions)
                     .frame(minWidth: CGFloat(ResponsiveLayout.minWindowWidth), minHeight: 552)
@@ -96,7 +97,7 @@ private struct WorkspaceCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             if mode.showsAccount {
-                Button("Sync now") { account.sync() }
+                Button("Sync now") { account.syncNow() }
                     .disabled(account.workspace == nil || account.needsPassword || account.operation != nil || account.syncing)
             } else {
                 Button("Sign in…") { mode.showsAccount = true }
@@ -138,7 +139,14 @@ private struct WorkspaceCommands: Commands {
 }
 #endif
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var account: MacAccount?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let account, account.titleDraft != nil else { return .terminateNow }
+        account.saveTitle { saved in sender.reply(toApplicationShouldTerminate: saved) }
+        return .terminateLater
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
