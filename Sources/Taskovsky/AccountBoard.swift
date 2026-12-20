@@ -1,0 +1,204 @@
+import AppKit
+import SwiftUI
+import TaskovskySync
+
+/// Owned by one open board. A second plus moves the editor without losing
+/// the first column's unsent text. Escape discards only the visible draft.
+@MainActor final class AccountBoardCapture: ObservableObject {
+    @Published private(set) var current: PersonalBoard.Target?
+    @Published private var drafts = [PersonalBoard.Target: CaptureDraft]()
+    @Published var error: String?
+    @Published var saving = false
+    @Published var dateFocusRequest = 0
+    @Published private(set) var returnTo: String?
+    let editor = AccountCaptureEditor()
+
+    var draft: CaptureDraft {
+        get { current.flatMap { drafts[$0] } ?? CaptureDraft() }
+        set {
+            guard let current else { return }
+            drafts[current] = newValue
+            error = nil
+        }
+    }
+
+    func open(_ target: PersonalBoard.Target) {
+        guard !saving else { return }
+        if current == target { editor.focusTitle(); return }
+        editor.reset()
+        error = nil
+        returnTo = nil
+        current = target
+    }
+
+    func cancel() {
+        guard let current, !saving else { return }
+        editor.reset()
+        drafts[current] = nil
+        error = nil
+        returnTo = current.column?.id ?? ""
+        self.current = nil
+    }
+
+    func reconcile(_ targets: [PersonalBoard.Target]) {
+        if let current, !targets.contains(current) { cancel() }
+        drafts = drafts.filter { targets.contains($0.key) }
+    }
+}
+
+struct AccountBoard: View {
+    @ObservedObject var model: MacAccount
+    let workspace: AccountWorkspace
+    let board: PersonalBoard
+    let showDetail: () -> Void
+    @StateObject private var capture = AccountBoardCapture()
+    @FocusState private var addFocus: String?
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var zone
+    private var russian: Bool { locale.language.languageCode?.identifier == "ru" }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView([.horizontal, .vertical]) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(board.lanes) { lane in
+                        VStack(alignment: .leading, spacing: 8) {
+                            header(lane).id(lane.target)
+                            if capture.current == lane.target {
+                                BoardInput(model: model, capture: capture, editor: capture.editor,
+                                           workspace: workspace, id: lane.id)
+                            }
+                            ForEach(lane.cards) { card($0) }
+                        }
+                        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
+                        .frame(width: 282, alignment: .leading)
+                        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("board-column-" + lane.id)
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+            .onChange(of: capture.current) { _, target in
+                if let target { reader.scrollTo(target) }
+            }
+        }
+        .accessibilityIdentifier("BoardViewport")
+        .onChange(of: capture.returnTo) { _, target in addFocus = target }
+        .onChange(of: board.lanes.map(\.target)) { _, targets in capture.reconcile(targets) }
+    }
+
+    private func header(_ lane: PersonalBoard.Lane) -> some View {
+        let name = lane.name ?? (russian ? "Без раздела" : "Unassigned")
+        let add = russian ? "Добавить задачу" : "Add Task"
+        return HStack(spacing: 8) {
+            Text(name).font(.headline).lineLimit(1).help(name)
+            Text(String(lane.cards.count)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button { capture.open(lane.target) } label: {
+                Image(systemName: "plus").frame(width: 24, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(true, interactions: .edit).focused($addFocus, equals: lane.id)
+            .onKeyPress(keys: [.space, .return]) { _ in capture.open(lane.target); return .handled }
+            .accessibilityLabel(add + " · " + name).help(add)
+            .accessibilityIdentifier("board-add-" + lane.id)
+            .disabled(workspace.state.paused || model.adding || model.operation != nil)
+        }
+    }
+
+    private func card(_ row: PersonalLists.Row) -> some View {
+        let item = row.record
+        let selected = model.selection == item.key
+        let details = model.navigation?.showsDetails == true
+        let clock = AccountClock(zone: zone)
+        return Button {
+            model.selection = item.key
+            showDetail()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if row.isNote { Image(systemName: "note.text").foregroundStyle(.secondary) }
+                    Text(item.title ?? "").lineLimit(4).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if workspace.state.pending.contains(item.key) {
+                        Image(systemName: "clock").accessibilityLabel("Waiting to sync")
+                    }
+                }
+                if details {
+                    if !row.preview.isEmpty {
+                        Text(row.preview).font(.callout).lineLimit(2).foregroundStyle(.secondary)
+                    }
+                    if !row.tagSummary.isEmpty {
+                        Text(row.tagSummary).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                    if let schedule = item.schedule(clock: clock) {
+                        let today = clock.local(Date()).day
+                        Text(schedule.listCaption(today: today, russian: russian)).font(.callout)
+                            .foregroundStyle(schedule.listDate.day < today ? Color.red : Color.accentColor)
+                    }
+                }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(item.title ?? "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("board-card-" + row.id)
+        .contextMenu {
+            if let address = workspace.taskAddress(item) {
+                Button(russian ? "Скопировать ссылку" : "Copy link") {
+                    AccountTaskList.copyLink(address, to: .general)
+                }
+            }
+        }
+    }
+}
+
+private struct BoardInput: View {
+    @ObservedObject var model: MacAccount
+    @ObservedObject var capture: AccountBoardCapture
+    @ObservedObject var editor: AccountCaptureEditor
+    let workspace: AccountWorkspace
+    let id: String
+    @FocusState private var dateFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                AccountCaptureField(model: model, editor: editor, board: capture)
+                CaptureDateButton(editor: editor, day: workspace.captureDay(capture.draft, today: editor.today()),
+                                  firstWeekday: workspace.firstWeekday, identifier: "board-date-" + id)
+                    .focusable(true, interactions: .edit).focused($dateFocused)
+                    .onKeyPress(keys: [.space, .return, .tab]) { key in
+                        // The button surrounds a SwiftUI sheet. Its key handlers
+                        // must yield Space and Return to the open calendar.
+                        guard !editor.showingDate else { return .ignored }
+                        if key.key == .tab {
+                            guard key.modifiers.contains(.shift) else { return .ignored }
+                            editor.restoreFocus()
+                        } else { editor.openDate() }
+                        return .handled
+                    }
+                    .onChange(of: capture.dateFocusRequest) { dateFocused = true }
+            }
+            .padding(6)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor))
+            .disabled(workspace.state.paused || capture.saving || model.operation == .upgrading)
+            if let error = capture.error { Text(error).font(.callout).foregroundStyle(.red) }
+            if let menu = editor.menu {
+                AccountCaptureSuggestions(menu: menu, selected: editor.selected,
+                    priority: capture.draft.effectivePriority ?? workspace.defaultPriority, choose: editor.accept)
+            }
+        }
+        .task(id: capture.saving) {
+            await Task.yield()
+            if !Task.isCancelled, !capture.saving { editor.focusTitle() }
+        }
+        .onExitCommand { _ = editor.cancel() }
+    }
+}

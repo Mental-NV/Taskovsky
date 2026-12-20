@@ -9,7 +9,8 @@ import { join } from 'node:path';
 
 const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
-if (!directory || process.argv.length !== (duplicate ? 4 : 3))
+const board = process.argv[3] === '--board';
+if (!directory || process.argv.length !== (duplicate || board ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -203,6 +204,17 @@ if (duplicate) {
     ]);
 }
 
+if (board) {
+    const low = '-9223372036854775808';
+    await submit([
+        put('column', 'B-column', {...named('Next watch', 5), projectId: 'A-board'}),
+        put('column', 'B-empty', {...named('Night shift', 7), projectId: 'A-board'}),
+        task('B-first', 'Earlier handover', 0, {...tree, cardOrder: low, siblingOrder: low}),
+        task('B-null', 'Unassigned report', 0, {projectId: 'A-board'}),
+        task('B-next', 'Next watch report', 0, {projectId: 'A-board', columnId: 'B-column'})
+    ]);
+}
+
 const final = await snapshot(3);
 const examples = new Map(final.entities.map(e => [e.kind, e]));
 assert.equal(examples.size, 19);
@@ -233,5 +245,9 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // Keep the high-volume service replay and the UI tests on separate
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
-    execFileSync(process.execPath, [fileURLToPath(import.meta.url), join(directory, 'mac')], {stdio: 'inherit'});
+    const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
+    // Capturing in a populated lane renumbers the copied project's original
+    // cards. Use a separate account so test order cannot change that fixture.
+    execFileSync(process.execPath, [script, join(directory, 'board'), '--board'], {stdio: 'inherit'});
 }

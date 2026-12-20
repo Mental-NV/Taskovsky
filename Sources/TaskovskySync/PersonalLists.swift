@@ -50,6 +50,7 @@ public struct PersonalLists: Sendable {
     public let defaultCandidates: [ListEntry]
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
+    public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
 
@@ -57,9 +58,10 @@ public struct PersonalLists: Sendable {
         let records = workspace.state.records.values.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
-        tagNames = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "tag" }.compactMap { record in
+        let tagNames = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "tag" }.compactMap { record in
             record.payload["name"]?.string.map { (record.key.id, $0) }
         })
+        self.tagNames = tagNames
         let open = records.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active")
             && $0.payload["status"] == .string("open") && $0.projectID != nil }
         let tasks = Dictionary(grouping: open, by: { $0.projectID! })
@@ -99,6 +101,14 @@ public struct PersonalLists: Sendable {
             else if let folder, names[folder] != nil { children[folder, default: []].append(entry) }
             else { loose.append(entry) }
         }
+        let columns = records.filter { $0.key.kind == "column" }
+        var boards = [String: PersonalBoard]()
+        for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("board") {
+            guard let target = CaptureReference(project, generation: workspace.state.generation, russian: false) else { continue }
+            boards[project.key.id] = PersonalBoard(project: target, columns: columns,
+                                                    rows: tasks[project.key.id] ?? [], tags: tagNames)
+        }
+        self.boards = boards
         ungrouped = top + loose
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived

@@ -64,7 +64,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | · | · | · | · | [Personal destinations and links](phase-0.md#account-capture-references). Compare both languages, shared cases and clipboard paths. |
 | [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | ~ | · | · | · | · | [Mac capture windows](phase-0.md#account-capture-windows). Compare the running tray, global shortcut and both window types. |
 | [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | ~ | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Compare both languages, the complete date picker and remaining toolbar routes. |
-| [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | · | · | · | · | · | — |
+| [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | ~ | · | · | · | · | [Column capture](phase-0.md#account-board-capture) |
 
 ## FIND1
 

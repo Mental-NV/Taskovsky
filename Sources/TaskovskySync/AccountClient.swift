@@ -453,13 +453,14 @@ public actor AccountClient {
     public func createInboxTask(session id: UUID, title: String, content: String = "",
                                 priority: CapturePriority? = nil, day: AccountDay? = nil,
                                 references: [CaptureReference] = [], ignoresDefaultDay: Bool = false,
-                                excludedTags: Set<RecordKey> = [], alarm: Bool? = nil) async throws -> AccountWorkspace {
+                                excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
+                                board: PersonalBoard.Target? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority, day: day,
                                                      references: references, placement: session.supportsPlacement ? .top : nil,
-                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm)
+                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm, board: board)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

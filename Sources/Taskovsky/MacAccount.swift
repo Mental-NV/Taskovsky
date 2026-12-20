@@ -733,6 +733,44 @@ final class MacAccount: ObservableObject {
         composer.close()
     }
 
+    func submitBoard(_ capture: AccountBoardCapture) {
+        guard let workspace, !capture.saving, !adding, !creatingTag, let target = capture.current,
+              navigation?.project == target.project.key.id else { return }
+        guard !workspace.state.paused, operation == nil else {
+            capture.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
+            return
+        }
+        if titleDraft != nil {
+            saveTitle { [weak self, weak capture] saved in
+                guard let capture, capture.current == target else { return }
+                if saved { self?.submitBoard(capture) }
+                else { capture.error = "Finish editing the selected task first." }
+            }
+            return
+        }
+        let draft = capture.draft
+        guard !draft.title.isEmpty else { capture.error = Self.describe(WireError.unsupported("task")); return }
+        capture.saving = true
+        adding = true
+        revision += 1
+        Task {
+            defer { adding = false; capture.saving = false }
+            do {
+                let next = try await client.createInboxTask(session: workspace.session, title: draft.title,
+                    priority: draft.priority, day: draft.day, references: draft.references,
+                    ignoresDefaultDay: draft.ignoresDefaultDay, board: target)
+                guard self.workspace?.session == next.session else { return }
+                self.workspace = next
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+                capture.editor.reset()
+                capture.draft = CaptureDraft()
+            } catch {
+                capture.error = Self.describe(error)
+            }
+        }
+    }
+
     func submitCapture(_ composer: AccountComposer, another: Bool) {
         guard let workspace, composer.belongs(to: workspace), !composer.saving, !adding, !creatingTag,
               composer === listCapture || composer === globalCapture else { return }

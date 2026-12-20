@@ -49,7 +49,15 @@ final class AccountNavigationTests: XCTestCase {
         let owner = try ProfileID(origin: ServerOrigin("https://one.example.invalid"), account: UUID())
         let contract = try Contract.load(3)
         let records = try XCTUnwrap(data["entities"]?.array).map {
-            try AccountRecord(image: $0, profile: owner, contract: contract)
+            // Exercise folds in the hierarchical list, even when the shared
+            // fixture uses a board for the project containing the deep branch.
+            var image = try XCTUnwrap($0.object)
+            if image["entityId"] == .string("A-board") {
+                var payload = try XCTUnwrap(image["payload"]?.object)
+                payload["layout"] = .string("list")
+                image["payload"] = .object(payload)
+            }
+            return try AccountRecord(image: .object(image), profile: owner, contract: contract)
         }
         func view(_ omitted: Set<String> = [], profile: ProfileID? = nil, generation: String = "one") -> AccountWorkspace {
             let kept = records.filter { !omitted.contains($0.key.id) }

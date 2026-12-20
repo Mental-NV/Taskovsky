@@ -91,6 +91,7 @@ struct AccountCaptureField: NSViewRepresentable {
     @ObservedObject var model: MacAccount
     let editor: AccountCaptureEditor
     var composer: AccountComposer?
+    var board: AccountBoardCapture?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.locale) private var locale
 
@@ -108,7 +109,9 @@ struct AccountCaptureField: NSViewRepresentable {
         cell.isScrollable = true
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setAccessibilityIdentifier(composer == nil ? "QuickAdd" : "CaptureTitle")
+        let identifier = board?.current.map { "board-input-" + ($0.column?.id ?? "") }
+        field.setAccessibilityIdentifier(identifier ?? (composer == nil ? "QuickAdd" : "CaptureTitle"))
+        editor.board = board
         editor.composer = composer
         editor.attach(model, field: field, input: cell.input)
         return field
@@ -121,7 +124,7 @@ struct AccountCaptureField: NSViewRepresentable {
         field.placeholderString = label
         field.setAccessibilityLabel(label)
         field.isEnabled = enabled
-        editor.display(composer?.draft ?? model.capture, in: field)
+        editor.display(board?.draft ?? composer?.draft ?? model.capture, in: field)
     }
 }
 
@@ -133,10 +136,12 @@ struct AccountCaptureField: NSViewRepresentable {
     var today: () -> AccountDay = { CaptureMoment().today }
     var russian = false
     weak var composer: AccountComposer?
+    weak var board: AccountBoardCapture?
     private var draft: CaptureDraft {
-        get { composer?.draft ?? model?.capture ?? CaptureDraft() }
+        get { board?.draft ?? composer?.draft ?? model?.capture ?? CaptureDraft() }
         set {
-            if let composer { composer.draft = newValue }
+            if let board { board.draft = newValue }
+            else if let composer { composer.draft = newValue }
             else { model?.capture = newValue }
         }
     }
@@ -269,8 +274,8 @@ struct AccountCaptureField: NSViewRepresentable {
         guard !showingDate, let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
               field?.currentEditor() === input, field?.isEnabled == true,
               let next = draft.menu(selection: selection, schema: workspace.state.schema, russian: russian,
-                                            today: today(), workspace: workspace, allowNewTag: composer == nil,
-                                            noteDestination: composer?.destination.isNoteList == true)
+                                            today: today(), workspace: workspace, allowNewTag: composer == nil && board == nil,
+                                            noteDestination: (board?.current?.project ?? composer?.destination)?.isNoteList == true)
         else { menu = nil; return }
         if let field, let window = field.window {
             let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)
@@ -355,6 +360,7 @@ struct AccountCaptureField: NSViewRepresentable {
     func cancel() -> Bool {
         if showingDate { showingDate = false; return true }
         if menu != nil { menu = nil; return true }
+        if let board { board.cancel(); return true }
         if let composer { composer.dismiss(); return true }
         guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture != CaptureDraft() else { return false }
         reset()
@@ -393,6 +399,10 @@ struct AccountCaptureField: NSViewRepresentable {
             return true
         }
         if selector == #selector(NSResponder.cancelOperation(_:)) { return cancel() }
+        if let board, selector == #selector(NSResponder.insertTab(_:)) {
+            board.dateFocusRequest += 1
+            return true
+        }
         if let composer {
             if selector == #selector(NSResponder.insertTab(_:)) { composer.focusBody(); return true }
             if selector == #selector(NSResponder.insertNewline(_:)) {
@@ -401,7 +411,11 @@ struct AccountCaptureField: NSViewRepresentable {
                 return true
             }
         }
-        if selector == #selector(NSResponder.insertNewline(_:)) { model?.add(); return true }
+        if selector == #selector(NSResponder.insertNewline(_:)) {
+            if let board { model?.submitBoard(board) }
+            else { model?.add() }
+            return true
+        }
         return false
     }
 }
@@ -483,6 +497,7 @@ struct CaptureDateButton: View {
     @ObservedObject var editor: AccountCaptureEditor
     let day: AccountDay?
     let firstWeekday: Int
+    var identifier = "QuickScheduleButton"
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -501,7 +516,7 @@ struct CaptureDateButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(day == nil ? Color.secondary : Color.accentColor)
         .accessibilityLabel(name).accessibilityValue(day?.value ?? "")
-        .accessibilityIdentifier("QuickScheduleButton").help(name + " (⌘D)")
+        .accessibilityIdentifier(identifier).help(name + " (⌘D)")
         // The title field's AppKit editor can keep Return and Escape in a
         // SwiftUI popover. A sheet gives the calendar its own key window.
         .sheet(isPresented: $editor.showingDate, onDismiss: editor.restoreFocus) {

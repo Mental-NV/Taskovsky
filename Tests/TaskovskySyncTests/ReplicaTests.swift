@@ -1188,6 +1188,109 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(batch.body, retry.body)
     }
 
+    func testBoardCaptureReservesBothOrdersWithoutAssigningUnassignedCards() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func copy(_ id: String, _ replacement: String, _ values: [String: WireValue]) throws -> WireValue {
+                var image = try XCTUnwrap(images.first { $0["entityId"] == .string(id) }?.object)
+                var payload = try XCTUnwrap(image["payload"]?.object)
+                payload.merge(values) { _, value in value }
+                image["payload"] = .object(payload)
+                image["entityId"] = .string(replacement)
+                return .object(image)
+            }
+            let low = WireValue.string(String(Int64.min))
+            let root = try copy("A-root", "A-root", ["cardOrder": low, "siblingOrder": low])
+            images.removeAll { $0["entityId"] == .string("A-root") }
+            images.append(root)
+            images.append(try copy("A-column", "B-column", ["sortOrder": .string("5")]))
+            images.append(try copy("A-note", "B-loose", ["columnId": .null]))
+            images.append(try copy("A-note", "B-other", ["columnId": .string("B-column"), "cardOrder": low]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let board = try XCTUnwrap(PersonalLists(before).boards["A-board"])
+        XCTAssertEqual(board.lanes.map(\.id), ["A-column", "B-column"])
+        let first = board.lanes[0]
+        XCTAssertEqual(first.cards.first?.id, "A-root")
+        XCTAssertTrue(first.cards.contains { $0.id == "B-loose" })
+        let one = try await replica.createInboxTask(title: "Reading", day: AccountDay("2026-03-07"), placement: .top, board: first.target)
+        let two = try await replica.createInboxTask(title: "Visibility", placement: .top, board: first.target)
+        let after = try await defaultsWorkspace(open())
+        let updated = try XCTUnwrap(PersonalLists(after).boards["A-board"])
+        XCTAssertEqual(updated.lanes[0].cards.map(\.id), [two.id, one.id] + first.cards.map(\.id))
+        XCTAssertEqual(updated.lanes[1].cards.map(\.id), ["B-other"])
+        let reading = try XCTUnwrap(after.state.records[one])
+        XCTAssertEqual(reading.payload["columnId"], .string("A-column"))
+        XCTAssertEqual(reading.payload["schedule"]?["start"], .string("2026-03-07"))
+        for key in ["siblingOrder", "cardOrder", "sortOrder"] {
+            XCTAssertEqual(reading.payload[key], .string("-134217728"))
+            XCTAssertEqual(after.state.records[two]?.payload[key], .string("-402653184"))
+        }
+        XCTAssertEqual(after.state.records[two]?.payload["schedule"], .null)
+        for (key, old) in before.state.records {
+            var fields = try XCTUnwrap(old.payload.object)
+            if let index = first.cards.firstIndex(where: { $0.id == key.id }), key.kind == "task" {
+                fields["cardOrder"] = .string(String(index * 268_435_456))
+                if key.id == "A-root" { fields["siblingOrder"] = .string("0") }
+                if key.id == "A-note" { fields["siblingOrder"] = .string("268435456") }
+            }
+            XCTAssertEqual(try after.state.records[key]?.payload.encoded(), try WireValue.object(fields).encoded(), key.id)
+        }
+        let batch = try await replica.prepare()
+        let retry = try await open().prepare()
+        XCTAssertEqual(batch.body, retry.body)
+        XCTAssertEqual(batch.ids.count, first.cards.count + 2)
+    }
+
+    func testBoardTargetIsScopedAndAnExplicitDestinationDropsTheSection() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let workspace = try await defaultsWorkspace(replica)
+        let lists = PersonalLists(workspace)
+        let lane = try XCTUnwrap(lists.boards["A-board"]?.lanes.first)
+        let other = try XCTUnwrap(workspace.captureLists(russian: false).first { $0.key.id == "A-line" })
+        let wrong = try RecordKey(profile: workspace.profile, scope: .personal, kind: "column", id: "missing")
+        let old = try XCTUnwrap(CaptureReference(try XCTUnwrap(lists.projectsByID["A-board"]), generation: "old", russian: false))
+        for target in [PersonalBoard.Target(project: lane.target.project, column: wrong),
+                       .init(project: lane.target.project, column: nil), .init(project: other, column: lane.target.column),
+                       .init(project: old, column: lane.target.column)] {
+            do {
+                _ = try await replica.createInboxTask(title: "Stale", placement: .top, board: target)
+                XCTFail("Stale target accepted")
+            } catch is ReplicaError {}
+        }
+        let key = try await replica.createInboxTask(title: "Elsewhere", references: [other], placement: .top, board: lane.target)
+        let state = try await replica.snapshot()
+        XCTAssertEqual(state.pending, [key])
+        XCTAssertEqual(state.records[key]?.projectID, "A-line")
+        XCTAssertEqual(state.records[key]?.payload["columnId"], .null)
+    }
+
+    func testEmptyBoardUsesANullColumnAndSupportsBottomAndLegacyCapture() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        var list = PersonalListDraft()
+        list.name = "No columns"
+        list.layout = .board
+        let key = try await replica.createList(list, generation: before.state.generation)
+        let workspace = try await defaultsWorkspace(replica)
+        let target = try XCTUnwrap(PersonalLists(workspace).boards[key.id]?.lanes.first?.target)
+        XCTAssertNil(target.column)
+        let one = try await replica.createInboxTask(title: "One", board: target)
+        let two = try await replica.createInboxTask(title: "Two", board: target)
+        let last = try await replica.createInboxTask(title: "Last", placement: .bottom, board: target)
+        let result = try await defaultsWorkspace(open())
+        let cards = try XCTUnwrap(PersonalLists(result).boards[key.id]?.lanes.first?.cards)
+        XCTAssertEqual(cards.map(\.id), [two.id, one.id, last.id])
+        XCTAssertTrue(cards.allSatisfy { $0.record.payload["columnId"] == .null })
+        XCTAssertEqual(result.state.records[two]?.rank, 0)
+        XCTAssertEqual(result.state.records[last]?.rank, 268_435_456)
+    }
+
     func testCaptureUsesSavedPriorityAndPlacementFromTheSameProjection() async throws {
         let replica = try open()
         let defaults = try page { page in

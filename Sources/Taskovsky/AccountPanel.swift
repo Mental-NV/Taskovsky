@@ -78,7 +78,8 @@ struct AccountPanel: View {
             presentation.show()
         }
         .onChange(of: model.adding) { _, adding in
-            if !adding, model.listCapture?.window?.isVisible != true,
+            if !adding, model.lists?.boards[model.navigation?.project ?? ""] == nil,
+               model.listCapture?.window?.isVisible != true,
                model.globalCapture?.window?.isVisible != true { focus = .title }
         }
         .onChange(of: phase) { _, phase in
@@ -417,7 +418,7 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if nav.project == workspace.inbox {
+            if nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
@@ -446,8 +447,14 @@ struct AccountPanel: View {
                 .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
-            AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
-                .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let board = model.lists?.boards[nav.project] {
+                AccountBoard(model: model, workspace: workspace, board: board) { presentation.show() }
+                    .id([workspace.session.uuidString, workspace.state.generation, nav.project])
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
+                    .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             if model.navigationError {
                 Text("Could not save this view on your Mac.").font(.callout)
             }

@@ -296,12 +296,19 @@ extension ProfileReplica {
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          references: [CaptureReference] = [], placement: Placement? = nil,
-                         ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], alarm: Bool? = nil) throws -> RecordKey {
+                         ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
+                         board: PersonalBoard.Target? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
-            let destination = try captureDestination(references, generation: p.generation, contract: contract)
+            var targets = references
+            if let board {
+                guard p.schema == 3, board.project.generation == p.generation,
+                      board.project.key.profile == profile else { throw ReplicaError.staleRequest }
+                if !targets.contains(where: { !$0.isTag }) { targets.append(board.project) }
+            }
+            let destination = try captureDestination(targets, generation: p.generation, contract: contract)
             let project = destination?.key.id ?? inbox
             let note = destination?.payload["listType"] == .string("note")
             let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
@@ -343,9 +350,18 @@ extension ProfileReplica {
                 }
                 fields["pinned"] = .bool(false)
                 fields["progress"] = .integer(0)
-                if let placement {
-                    let preferred = defaults?["placement"]?.string
-                    try place(&fields, placement: preferred == "bottom" ? .bottom : placement, contract: contract)
+                var columns: PersonalBoard.Columns?
+                if let board, board.project.key == destination?.key {
+                    let sections = PersonalBoard.Columns(try visibleRecords(contract, kinds: "('column')"), project: project)
+                    guard destination?.payload["layout"] == .string("board"),
+                          board.column == nil ? sections.ordered.isEmpty : sections.ordered.contains(where: { $0.key == board.column })
+                    else { throw ReplicaError.staleRecord }
+                    if let id = board.column?.id { fields["columnId"] = .string(id) }
+                    columns = sections
+                }
+                if placement != nil || columns != nil {
+                    let bottom = placement != nil && (defaults?["placement"]?.string == "bottom" || placement == .bottom)
+                    try place(&fields, bottom: bottom, siblings: placement != nil, columns: columns, position: p, contract: contract)
                 }
             }
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: .object(fields))
@@ -365,33 +381,33 @@ extension ProfileReplica {
         return try record(image, contract).payload["value"]
     }
 
-    private func place(_ fields: inout [String: WireValue], placement: Placement, contract: Contract) throws {
-        let rows = try db.rows("""
-            SELECT image FROM confirmed c WHERE kind='task' AND NOT EXISTS
-                (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
-            UNION ALL SELECT desired FROM outbox o WHERE kind='task'
-                AND NOT EXISTS (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
-            """)
-        let tasks: [AccountRecord] = try rows.map { try record($0[0], contract) }
-        let peers = tasks.filter {
-            $0.projectID == fields["projectId"]?.string && $0.payload["lifecycle"] == .string("active") && $0.payload["columnId"] == .null
+    private func place(_ fields: inout [String: WireValue], bottom: Bool, siblings: Bool,
+                       columns: PersonalBoard.Columns?, position: Position, contract: Contract) throws {
+        let active = try visibleRecords(contract, kinds: "('task')").filter {
+            !$0.deleted && $0.projectID == fields["projectId"]?.string && $0.payload["lifecycle"] == .string("active")
         }
-        for field in ["siblingOrder", "cardOrder"] {
-            let ranks: [Int64] = peers.compactMap { item -> Int64? in
-                if field == "siblingOrder" && item.payload["parentId"] != .null { return nil }
-                return item.payload[field]?.string.flatMap(Int64.init)
-            }
-            guard let edge = placement == .top ? ranks.min() : ranks.max() else { continue }
-            // ReserveRanksAfter uses a gap of 2^28. Fail closed if the remaining
-            // space requires a separate multi-record rebalance.
-            let span: Int64 = 536_870_912
-            let gap = placement == .top ? (edge < .min + span ? edge - .min : span)
-                                        : (edge > .max - span ? .max - edge : span)
-            guard gap > 1 else { throw ReplicaError.staleRecord }
-            let rank = placement == .top ? edge - (gap + 1) / 2 : edge + gap / 2
-            fields[field] = .string(String(rank))
+        let stored = active.filter { $0.payload["columnId"] == fields["columnId"] }
+        var ranks = CaptureRanks()
+        if siblings {
+            let roots = stored.filter { $0.payload["parentId"] == .null }
+            fields["siblingOrder"] = try ranks.reserve(roots, field: "siblingOrder", bottom: bottom)
+            fields["sortOrder"] = fields["siblingOrder"]
         }
-        fields["sortOrder"] = fields["siblingOrder"]
+        let peers = columns.map { sections in
+            active.filter { sections.displayed($0) == fields["columnId"]?.string }
+        } ?? stored
+        fields["cardOrder"] = try ranks.reserve(peers, field: "cardOrder", bottom: bottom)
+        guard !ranks.changes.isEmpty else { return }
+        // Recurring heads need ReviseOccurrence rather than a plain task put.
+        let linked = Set(try visibleRecords(contract, kinds: "('series')").compactMap { $0.payload["linkedTaskId"]?.string })
+        for item in active {
+            guard let edits = ranks.changes[item.key] else { continue }
+            guard !linked.contains(item.key.id), var payload = item.payload.object else { throw ReplicaError.staleRecord }
+            payload.merge(edits) { _, rank in rank }
+            let mutation = try Mutation(key: item.key, schema: position.schema, base: item.version,
+                                        operation: .put, payload: .object(payload))
+            try enqueue(mutation, base: item.version, position: position, predecessor: predecessor(of: item.key))
+        }
     }
 
     /// A visible editor may outlive the image it opened. Keep its proposed

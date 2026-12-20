@@ -130,7 +130,7 @@ struct AccountNavigation: Equatable, Codable {
             if let retainedDay { showCalendar(retainedDay) }
             if let query { search(query) }
         }
-        let rows = projection.rows(in: project, folded: folded)
+        let rows = projection.boards[project]?.lanes.flatMap(\.cards) ?? projection.rows(in: project, folded: folded)
         let visible = Set(rows.map(\.id))
         if selected != nil {
             let neighbor = [selected, next, previous].compactMap { $0 }.first(where: visible.contains)

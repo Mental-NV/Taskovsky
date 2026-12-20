@@ -267,12 +267,15 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
-    private func populatedAccount() async throws -> (URL, MacAccount, AccountWorkspace) {
+    private func populatedAccount(board: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let mac = directoryURL.appending(path: "mac/account.json")
+        let mac = directoryURL.appending(path: board ? "board/account.json" : "mac/account.json")
+        if board, !FileManager.default.fileExists(atPath: mac.path) {
+            throw XCTSkip("Seed the separate board account with --duplicate")
+        }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
         let config = try WireValue.parse(Data(contentsOf: fixture))
         let email = try XCTUnwrap(config["email"]?.string)
@@ -1157,6 +1160,71 @@ final class MacAccountTests: XCTestCase {
         let bytes = try XCTUnwrap(image.representation(using: .png, properties: [:]))
         try bytes.write(to: URL(filePath: path).appending(path: "\(name)-\(Int(view.bounds.width)).png"),
                         options: .withoutOverwriting)
+    }
+
+    func testBoardCaptureKeepsFocusTargetAndRejectsDuplicateSubmit() async throws {
+        let (_, model, session) = try await populatedAccount(board: true)
+        model.title = "An independent Inbox draft"
+        model.navigate(to: "A-board")
+        let lane = try XCTUnwrap(model.lists?.boards["A-board"]?.lanes.first)
+        XCTAssertEqual(lane.id, "A-column")
+        XCTAssertTrue(model.visibleRows.contains { $0.id == "A-level4" })
+        let capture = AccountBoardCapture()
+        capture.open(lane.target)
+        capture.draft = CaptureDraft("   ")
+        model.submitBoard(capture)
+        XCTAssertNotNil(capture.error)
+        XCTAssertFalse(model.adding)
+        capture.draft = CaptureDraft("Log tide reading").settingDay(AccountDay("2026-03-07"))
+        model.submitBoard(capture)
+        model.submitBoard(capture)
+        try await waitForIdle(model)
+        XCTAssertNil(capture.error)
+        XCTAssertEqual(capture.current, lane.target)
+        XCTAssertEqual(capture.draft, CaptureDraft())
+        let added = try XCTUnwrap(model.lists?.boards["A-board"]?.lanes.first?.cards)
+        XCTAssertEqual(added.count, lane.cards.count + 1)
+        XCTAssertEqual(added.first?.record.title, "Log tide reading")
+        XCTAssertEqual(added.first?.record.projectID, "A-board")
+        XCTAssertEqual(model.workspace?.state.records.count, session.state.records.count + 1)
+        capture.draft = CaptureDraft("Discard this")
+        capture.cancel()
+        XCTAssertNil(capture.current)
+        XCTAssertEqual(capture.returnTo, "A-column")
+        capture.open(lane.target)
+        XCTAssertEqual(capture.draft, CaptureDraft())
+        XCTAssertEqual(model.title, "An independent Inbox draft")
+        let field = AccountCaptureField(model: model, editor: capture.editor, board: capture)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        try await render(field, name: "board-keyboard", widths: [400]) { view, _ in
+            let title = try XCTUnwrap(self.editableFields(in: view).first)
+            XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(title))
+            let input = try XCTUnwrap(title.currentEditor() as? NSTextView)
+            input.insertText("Draft #Unmatched", replacementRange: input.selectedRange())
+            XCTAssertNil(capture.editor.menu)
+            XCTAssertEqual(capture.draft.text, "Draft #Unmatched")
+            XCTAssertTrue(capture.editor.control(title, textView: input, doCommandBy: #selector(NSResponder.insertTab(_:))))
+            XCTAssertEqual(capture.dateFocusRequest, 1)
+            XCTAssertTrue(capture.editor.cancel())
+            XCTAssertNil(capture.current)
+            XCTAssertEqual(model.title, "An independent Inbox draft")
+        }
+        let other = try XCTUnwrap(model.lists?.boards["A-board"]?.lanes.last)
+        capture.open(other.target)
+        capture.draft = CaptureDraft("After midnight")
+        capture.open(lane.target)
+        XCTAssertEqual(capture.draft, CaptureDraft())
+        capture.open(other.target)
+        XCTAssertEqual(capture.draft.text, "After midnight")
+        capture.cancel()
+        model.toggleListDetails()
+        try await render(AccountPanel(model: model, openLocal: {}), name: "board", widths: [1140, 946, 581, 400])
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.signOut()
+        try await waitForIdle(model)
     }
 
     func testTaskDefaultsKeepDraftThroughErrorCancelAndPerTaskOverrides() async throws {
