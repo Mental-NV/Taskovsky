@@ -100,6 +100,8 @@ struct AccountPanel: View {
                     }.controlSize(.large).padding(.top, 16)
                     Text(model.status).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("AccountStatus").padding(.top, 10)
+                    ConnectionButton(model: model) { focus = .server }
+                        .buttonStyle(.borderless).foregroundStyle(Color.accentColor).padding(.top, 12)
                     Button("Open Local Workspace") {
                         model.password = ""
                         openLocal()
@@ -316,6 +318,7 @@ struct AccountSettings: View {
                     LabeledContent("Saved drafts", value: "\(workspace.state.drafts)")
                     Button("Sync now") { model.sync() }.disabled(model.syncing || model.operation != nil || model.needsPassword)
                     Text(model.status)
+                    ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)
                         .disabled(model.operation != nil || model.adding)
                 } else {

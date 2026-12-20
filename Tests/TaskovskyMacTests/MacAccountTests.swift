@@ -75,6 +75,40 @@ final class MacAccountTests: XCTestCase {
         try await render(panel, name: "entry")
     }
 
+    func testConnectionSheetNeedsValidOriginAndReopensSavedMode() async throws {
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.server = "http://example.invalid"
+        XCTAssertNil(model.beginConnection())
+        XCTAssertTrue(model.status.contains("server origin"))
+        XCTAssertNil(model.operation)
+        model.server = " HTTPS://EXAMPLE.invalid:443/ "
+        let target = try XCTUnwrap(model.beginConnection())
+        XCTAssertEqual(target.origin.value, "https://example.invalid")
+        XCTAssertNil(target.session)
+        XCTAssertNil(model.beginConnection())
+        model.authenticate(register: false)
+        XCTAssertEqual(model.operation, .configuring)
+        model.finishConnection(target, saved: false)
+        XCTAssertEqual(model.server, " HTTPS://EXAMPLE.invalid:443/ ")
+        let form = try XCTUnwrap(model.beginConnection())
+        var settings = ConnectionSettings()
+        settings.mode = .manual
+        settings.address = "127.0.0.1"
+        settings.port = "55438"
+        try await model.client.applyConnection(settings, origin: form.origin, session: nil)
+        defer { try? ConnectionStore(root: root, vault: DeviceKeychain(root: root)).save(ConnectionSettings(), for: form.origin) }
+        model.finishConnection(form, saved: true)
+        XCTAssertEqual(model.server, form.origin.value)
+        XCTAssertEqual(model.status, "")
+        let resumed = MacAccount(client: AccountClient(root: root))
+        resumed.server = model.server
+        let selection = try XCTUnwrap(resumed.beginConnection())
+        let value = try await resumed.client.connectionSettings(origin: selection.origin, session: nil)
+        XCTAssertEqual(value, settings)
+        try await render(ConnectionSheet(model: resumed, target: selection), name: "proxy", widths: [460, 385])
+    }
+
     func testSignInCaptureRestartAndLocalSignOut() async throws {
         guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
@@ -150,9 +184,9 @@ final class MacAccountTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         for width in widths {
-            let height = [340: 280, 400: 400, 540: 420][width] ?? 780
+            let height = [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
             let size = CGSize(width: width, height: height)
-            window.appearance = NSAppearance(named: width == 581 || width == 340 ? .darkAqua : .aqua)
+            window.appearance = NSAppearance(named: [581, 340, 385].contains(width) ? .darkAqua : .aqua)
             window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(45))
             view.layoutSubtreeIfNeeded()

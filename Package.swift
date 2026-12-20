@@ -15,7 +15,10 @@ let package = Package(
         .target(name: "TaskovskyDomain"),
         .target(name: "TaskovskyWorkspace", dependencies: ["TaskovskyDomain"]),
         .target(name: "TaskovskyClipboard", dependencies: ["TaskovskyDomain"]),
-        .target(name: "TaskovskySync", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"]),
+        .target(name: "MacProxyHTTP", linkerSettings: [.linkedLibrary("curl", .when(platforms: [.macOS]))]),
+        .target(name: "TaskovskySync", dependencies: [
+            "TaskovskyDomain", "TaskovskyWorkspace", .target(name: "MacProxyHTTP", condition: .when(platforms: [.macOS]))
+        ]),
         .target(name: "TaskovskyCore", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace", "TaskovskySync"]),
         .executableTarget(name: "Taskovsky", dependencies: ["TaskovskyCore", "TaskovskyClipboard", "TaskovskySync"]),
         .testTarget(name: "TaskovskySyncTests", dependencies: ["TaskovskySync"], resources: [.copy("Fixtures")]),

@@ -16,7 +16,9 @@ python3 scripts/seed-qa-fixture.py
 open -n build/Taskovsky.app --args --workspace /tmp/TaskovskyQA/workspace.json
 ```
 
-For [Mac account tests](../parity/phase-0.md), add `--account` to an isolated `--workspace` launch to start at account entry. The device ID, marker and profiles live alongside the named file in a separate directory with the suffix `.account`. A saved account resumes on the next isolated launch for that same path. Sign out before removing a disposable directory to clear its Keychain entry.
+For [Mac account tests](../parity/phase-0.md), add `--account` to an isolated `--workspace` launch to start at account entry. The device ID, marker and profiles live alongside the named file in a separate directory with the suffix `.account`. A saved account resumes on the next isolated launch for that same path. Sign out to remove the session credential. If you saved a manual proxy, clear all five fields in HTTP proxy mode, select No proxy and save at that origin before removing the disposable directory.
+
+Run [the proxy test](../../scripts/test-parity-proxy.mjs) with `node scripts/test-parity-proxy.mjs` on macOS only against the disposable fixture on 127.0.0.1 port 55433. It reads the pinned fault proxy from the adjacent TaskovskyNet checkout, starts it on a free loopback port and runs the opt-in Swift test with temporary credentials.
 
 [`--workspace`](../../Sources/TaskovskyCore/IsolatedLaunch.swift) redirects data files. [Recent search terms](../../Sources/Taskovsky/SearchView.swift) still use standard preferences. Use synthetic data and avoid clearing personal search history.
 

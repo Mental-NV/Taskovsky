@@ -4,6 +4,8 @@
 
 [AccountClient](../../Sources/TaskovskySync/AccountClient.swift) keys a profile by server origin and account ID. The server assigns the Inbox ID. The [personal store](../../Sources/TaskovskySync/PersonalSync.swift) commits an unscheduled task and its queued write together. After a restart the same frozen write can be retried. Signing out removes the active selection and local credential while retaining that account’s cached records and queue. Opening a different account does not expose those records. Account setup does not import local files. On a changed server generation or a rejected write the store moves the original intended image, frozen request if present and available receipt evidence into [parked drafts](../../Sources/TaskovskySync/ParkedDraft.swift) for that profile. These records are excluded from automatic replay.
 
+[Connection settings](../../Sources/TaskovskySync/ConnectionSettings.swift) apply to one server origin in this installation. A new origin starts without a proxy. An existing profile without a mode starts with system settings. HTTP on loopback ignores system proxies and accepts only a local manual proxy. The Mac stores manual fields in Keychain, including inactive fields when switching modes. Signing out leaves that connection available for the next login at the same origin. A failed manual connection does not fall back to direct access.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

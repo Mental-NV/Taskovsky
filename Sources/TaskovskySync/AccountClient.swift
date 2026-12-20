@@ -25,7 +25,7 @@ public struct AccountWorkspace: Sendable {
 public actor AccountClient {
     private let installation: Installation
     private let vault: any CredentialVault
-    private let transport: @Sendable (ServerOrigin) -> any ServerTransport
+    private let injected: (@Sendable (ServerOrigin) -> any ServerTransport)?
     private var active: Session?
     private var busy = false
     private var upgrading = false
@@ -33,20 +33,20 @@ public actor AccountClient {
     public init(root: URL) {
         installation = Installation(root: root)
         vault = DeviceKeychain(root: root)
-        transport = { DirectTransport(origin: $0) }
+        injected = nil
     }
 
     init(root: URL, vault: any CredentialVault, transport: @escaping @Sendable (ServerOrigin) -> any ServerTransport) {
         installation = Installation(root: root)
         self.vault = vault
-        self.transport = transport
+        injected = transport
     }
 
     private final class Session {
         let id = UUID()
         let replica: ProfileReplica
         let email: String
-        let http: any ServerTransport
+        var http: any ServerTransport
         var access: String?
         var supportsPlacement = false
         var needsLogin = false
@@ -118,7 +118,7 @@ public actor AccountClient {
         try contract.validate("Email", .string(trimmed))
         try contract.validate("Password", .string(password))
         let device = try installation.device(for: origin, create: true)
-        let http = transport(origin)
+        let http = try transport(origin)
         var fields: [String: WireValue] = ["email": .string(trimmed), "password": .string(password)]
         var registered: WireValue?
         if register {
@@ -353,15 +353,52 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    private var connections: ConnectionStore { ConnectionStore(root: installation.root, vault: vault) }
+
+    private func transport(_ origin: ServerOrigin) throws -> any ServerTransport {
+        if let injected { return injected(origin) }
+        return try origin.connection(connections.read(origin, initialize: true))
+    }
+
+    private func validateOwner(_ origin: ServerOrigin, _ id: UUID?) throws {
+        guard active?.id == id, active == nil || active?.replica.profile.origin == origin else {
+            throw ReplicaError.staleRequest
+        }
+    }
+
+    public func connectionSettings(origin: ServerOrigin, session: UUID?) throws -> ConnectionSettings {
+        try validateOwner(origin, session)
+        return try connections.read(origin)
+    }
+
+    public func testConnection(_ input: ConnectionSettings, origin: ServerOrigin, session: UUID?) async throws -> Bool {
+        try validateOwner(origin, session)
+        // A readiness probe never shares the worker's cookies or credentials.
+        let ready = try await origin.connection(input).ready()
+        try Task.checkCancellation()
+        try validateOwner(origin, session)
+        return ready
+    }
+
+    public func applyConnection(_ input: ConnectionSettings, origin: ServerOrigin, session: UUID?) async throws {
+        try validateOwner(origin, session)
+        // Serialize replacement with the entire request, including refresh
+        // rotation. Recheck ownership after every suspension.
+        while busy {
+            try await Task.sleep(for: .milliseconds(40))
+            try validateOwner(origin, session)
+        }
+        try Task.checkCancellation()
+        let settings = try input.validated(for: origin)
+        let replacement = try origin.connection(settings)
+        try connections.save(settings, for: origin)
+        active?.http = replacement
+    }
+
     public func checkReadiness(session id: UUID) async throws -> Bool {
         try begin()
         defer { busy = false }
-        let session = try current(id)
-        do {
-            let result = try await session.http.send("GET", path: "/health/ready", body: nil, access: nil, expected: 200)
-            guard try WireValue.parse(result)["status"] == .string("ready") else { throw ServerError.invalidResponse }
-            return true
-        } catch ServerError.response(503, _, _) { return false }
+        return try await current(id).http.ready()
     }
 
     public func signOut(session id: UUID) async throws {

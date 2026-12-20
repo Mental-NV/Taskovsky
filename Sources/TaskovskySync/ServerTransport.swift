@@ -20,14 +20,14 @@ final class DirectTransport: ServerTransport, Sendable {
     private let origin: ServerOrigin
     private let session: URLSession
 
-    init(origin: ServerOrigin) {
+    init(origin: ServerOrigin, system: Bool = false) {
         self.origin = origin
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
-        configuration.connectionProxyDictionary = [:]
+        if !system { configuration.connectionProxyDictionary = [:] }
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 30
         session = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
@@ -36,9 +36,7 @@ final class DirectTransport: ServerTransport, Sendable {
     deinit { session.invalidateAndCancel() }
 
     func send(_ method: String, path: String, body: Data? = nil, access: String? = nil, expected: Int = 200) async throws -> Data {
-        guard path.first == "/", !path.hasPrefix("//"), let url = URL(string: origin.value + path),
-              url.host() == origin.url.host(), url.port == origin.url.port else { throw ServerError.invalidResponse }
-        guard (body?.count ?? 0) <= 8 * 1024 * 1024 else { throw WireError.tooLarge }
+        let url = try origin.requestURL(path, body: body)
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
@@ -54,11 +52,8 @@ final class DirectTransport: ServerTransport, Sendable {
             guard data.count < limit else { bytes.task.cancel(); throw WireError.tooLarge }
             data.append(byte)
         }
-        guard http.statusCode == expected else {
-            let code = (try? WireValue.parse(data))?["code"]?.string ?? "http_error"
-            let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
-            throw ServerError.response(status: http.statusCode, code: code, retryAfter: retry)
-        }
+        try validateResponse(status: http.statusCode, expected: expected, data: data,
+                             retry: http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init))
         return data
     }
 }

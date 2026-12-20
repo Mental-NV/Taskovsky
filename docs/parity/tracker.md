@@ -445,5 +445,5 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | · | · | · | · | · | — |
-| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | · | · | · | · | · | — |
+| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Check HTTPS system mode and return focus with the reference desktop. |
+| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Exercise authenticated CONNECT and compare the compact sheet on Windows. |

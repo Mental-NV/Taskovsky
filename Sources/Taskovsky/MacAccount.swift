@@ -55,7 +55,11 @@ final class MacAccount: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var operation: Operation?
     @Published private(set) var syncing = false
-    @Published var server = ""
+    @Published var server = "" {
+        didSet {
+            if oldValue != server, workspace == nil, operation == nil { status = "" }
+        }
+    }
     @Published var email = ""
     @Published var password = ""
     @Published var title = ""
@@ -73,7 +77,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, upgrading, signingOut }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -218,6 +222,35 @@ final class MacAccount: ObservableObject {
         readiness = nil
     }
 
+    struct ConnectionTarget: Identifiable {
+        let id = UUID()
+        let origin: ServerOrigin
+        let session: UUID?
+    }
+
+    func beginConnection() -> ConnectionTarget? {
+        guard operation == nil, !adding else { return nil }
+        do {
+            let origin = try workspace?.profile.origin ?? ServerOrigin(server.trimmingCharacters(in: .whitespacesAndNewlines))
+            operation = .configuring
+            return ConnectionTarget(origin: origin, session: workspace?.session)
+        } catch {
+            status = Self.describe(error)
+            return nil
+        }
+    }
+
+    func finishConnection(_ target: ConnectionTarget, saved: Bool) {
+        guard operation == .configuring, workspace?.session == target.session else { return }
+        operation = nil
+        if saved {
+            readiness = nil
+            server = target.origin.value
+            if workspace == nil { status = "" }
+        }
+        if saved || workspace?.state.pending.isEmpty == false { sync() }
+    }
+
     func upgrade() {
         guard let session = workspace?.session, operation == nil, !syncing, !adding else { return }
         operation = .upgrading
@@ -265,6 +298,8 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
         case WireError.unsupported, ReplicaError.paused: return "Update required. Your saved data is unchanged."
         case ServerError.response(_, "invalid_credentials", _): return "Incorrect email or password."
+        case ServerError.response(407, _, _): return "The proxy rejected the user name or password."
+        case ConnectionError.invalidSettings: return "Could not read connection settings."
         case ServerError.response(429, _, _): return "Too many requests. Try again later."
         case ServerError.response(503, _, _): return "Server is unavailable."
         case ServerError.response(_, "reserved_entity_id", _): return "A task ID beginning with occ_ prevents this upgrade."
