@@ -4,6 +4,19 @@ import XCTest
 @testable import Taskovsky
 
 final class AccountNavigationTests: XCTestCase {
+    @MainActor func testWindowBoundsStayVisibleWhenADisplayIsRemoved() {
+        let screen = CGRect(x: 0, y: 50, width: 1440, height: 850)
+        let left = CGRect(x: -1280, y: 0, width: 1280, height: 720)
+        let saved = CGRect(x: -950, y: 100, width: 581, height: 590)
+        XCTAssertEqual(AccountWindow.fitted(saved, screens: [left, screen], fallback: screen), saved)
+        XCTAssertEqual(AccountWindow.fitted(saved, screens: [screen], fallback: screen),
+                       CGRect(x: 0, y: 100, width: 581, height: 590))
+        XCTAssertEqual(AccountWindow.fitted(CGRect(x: 100, y: -50, width: 1600, height: 1100),
+                                           screens: [screen], fallback: screen), screen)
+        XCTAssertNil(AccountWindow.fitted(CGRect(x: 0, y: 0, width: 399, height: 400),
+                                         screens: [screen], fallback: screen))
+    }
+
     func testDefaultAndSqueezedPanelGeometry() {
         func layout(_ width: Double, _ sidebar: Double = 242, folded: Bool = false) -> AccountLayout {
             AccountLayout(width: width, folded: folded, requested: sidebar, ratio: 0.8)
@@ -63,6 +76,7 @@ final class AccountNavigationTests: XCTestCase {
         nav.scroll("A-root", by: 26.5)
         nav.sidebarWidth = 284
         nav.detailRatio = 0.65
+        nav.normalFrame = CGRect(x: 80, y: 200, width: 581, height: 550)
         try nav.persist(original)
         var restored = AccountNavigation.restore(view())
         XCTAssertEqual(restored, nav)

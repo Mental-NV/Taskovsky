@@ -4,6 +4,7 @@ import TaskovskySync
 
 struct AccountSidebar: View {
     @ObservedObject var model: MacAccount
+    var compact = false
     var close: () -> Void
     @FocusState private var focused: String?
 
@@ -23,7 +24,22 @@ struct AccountSidebar: View {
                 }.padding(6)
             }
             .onAppear {
-                if let id = model.navigation?.project { reader.scrollTo(id) }
+                if let id = model.navigation?.project {
+                    reader.scrollTo(id)
+                    if compact { focused = id }
+                }
+            }
+            .onChange(of: focused) { _, id in if let id { reader.scrollTo(id) } }
+            .background {
+                if compact {
+                    CompactSidebarEscapeInput(cycle: { reverse in
+                        guard !entries.isEmpty else { return }
+                        let i = entries.firstIndex { $0.id == focused } ?? 0
+                        let step = reverse ? -1 : 1
+                        focused = entries[(i + step + entries.count) % entries.count].id
+                    }, dismiss: close)
+                    .frame(width: 0, height: 0).accessibilityHidden(true)
+                }
             }
         }
     }

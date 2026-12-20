@@ -52,25 +52,32 @@ struct WindowFloorBridge: NSViewRepresentable {
     }
 }
 
-/** Routes Escape only while the compact sidebar is mounted in its owning window. */
+/// Only the owning window handles dismissal and optional focus cycling.
 struct CompactSidebarEscapeInput: NSViewRepresentable {
+    var cycle: ((Bool) -> Void)?
     let dismiss: () -> Void
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView(frame: .zero)
         view.dismiss = dismiss
+        view.cycle = cycle
         return view
     }
 
-    func updateNSView(_ view: InputView, context: Context) { view.dismiss = dismiss }
+    func updateNSView(_ view: InputView, context: Context) {
+        view.dismiss = dismiss
+        view.cycle = cycle
+    }
 
     static func dismantleNSView(_ view: InputView, coordinator: ()) {
         view.stopMonitoring()
         view.dismiss = nil
+        view.cycle = nil
     }
 
     final class InputView: NSView {
         var dismiss: (() -> Void)?
+        var cycle: ((Bool) -> Void)?
         private var monitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -80,10 +87,16 @@ struct CompactSidebarEscapeInput: NSViewRepresentable {
             stopMonitoring()
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.keyCode == 53,
+                guard let self, let window = self.window,
                       event.window === window, window.isKeyWindow,
                       window.attachedSheet == nil, NSApp.modalWindow == nil,
                       let dismiss = self.dismiss else { return event }
+                if event.keyCode == 48, let cycle = self.cycle,
+                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    cycle(event.modifierFlags.contains(.shift))
+                    return nil
+                }
+                guard event.keyCode == 53 else { return event }
                 dismiss()
                 return nil
             }

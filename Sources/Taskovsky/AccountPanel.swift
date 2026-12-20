@@ -11,6 +11,7 @@ struct AccountPanel: View {
     @State private var overlayHidden = false
     let openLocal: () -> Void
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
     private enum Field { case server, email, password, cancel, title, check, dismiss, retry, drafts, sidebar }
 
@@ -43,7 +44,10 @@ struct AccountPanel: View {
         .onChange(of: model.adding) { _, adding in
             if !adding { focus = .title }
         }
-        .onChange(of: phase) { _, phase in if phase == .active { model.sync() } }
+        .onChange(of: phase) { _, phase in
+            if phase == .active { model.sync() }
+            else { sidebarOpen = false }
+        }
         .task(id: model.workspace?.session) {
             guard model.workspace != nil else { return }
             while !Task.isCancelled {
@@ -54,7 +58,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if model.readiness != nil { model.dismissReadiness(); focus = .check }
+            if sidebarOpen { sidebarOpen = false }
+            else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
             else if model.selection != nil { model.selection = nil }
             else if focus == .title { model.title = ""; focus = nil }
@@ -169,11 +174,41 @@ struct AccountPanel: View {
                         }
                     }
                 }
+                .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
+                    .frame(width: 0, height: 0))
+                .accessibilityHidden(sidebarOpen)
+                .overlay(alignment: .topLeading) {
+                    if sidebarOpen && layout.compact {
+                        compactSidebar(height: bounds.size.height)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: sidebarOpen)
                 .onChange(of: layout.compact) { _, compact in if !compact { sidebarOpen = false } }
+                .onChange(of: sidebarOpen) { _, open in
+                    if !open { focus = .sidebar }
+                }
                 .onChange(of: layout.docked) { _, docked in overlayHidden = !docked }
                 .onChange(of: nav.selected) { _, _ in overlayHidden = false }
             }
         }
+    }
+
+    private func compactSidebar(height: Double) -> some View {
+        let entries = model.lists?.entries ?? []
+        let folders = Set(entries.compactMap(\.folder)).count
+        let contentHeight = Double(56 + 36 * entries.count + 30 * folders)
+        return ZStack(alignment: .topLeading) {
+            Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
+            AccountSidebar(model: model, compact: true) { sidebarOpen = false }
+                .padding(.top, 4).padding(.bottom, 10)
+                .frame(width: 244, height: min(contentHeight, 660, max(0, height - 72)))
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.1)))
+                .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
+                .offset(x: AccountLayout.rail + 14, y: 60)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func rail(_ workspace: AccountWorkspace) -> some View {
@@ -205,17 +240,15 @@ struct AccountPanel: View {
             HStack {
                 actionButton(.sidebar, action: {
                     if layout.compact { sidebarOpen.toggle() }
-                    else { model.adjustPanels(toggle: true) }
+                    else {
+                        model.adjustPanels(toggle: true)
+                        focus = .sidebar
+                    }
                 }) {
                     Image(systemName: layout.compact ? "list.bullet" : "sidebar.left")
                         .font(.system(size: 16)).frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain).accessibilityLabel(layout.sidebar > 0 ? "Hide lists" : "Show lists")
-                .popover(isPresented: $sidebarOpen, arrowEdge: .bottom) {
-                    AccountSidebar(model: model) { sidebarOpen = false }
-                        .frame(width: 244, height: 460).onExitCommand { sidebarOpen = false }
-                }
-                .onChange(of: sidebarOpen) { _, open in if !open { focus = .sidebar } }
                 Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).help(title)
                 Spacer(minLength: 0)
             }

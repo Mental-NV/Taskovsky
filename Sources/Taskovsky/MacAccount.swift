@@ -173,6 +173,12 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
+    func rememberWindow(_ frame: CGRect, session: UUID) {
+        guard workspace?.session == session, var next = navigation, next.normalFrame != frame else { return }
+        next.normalFrame = frame
+        updateNavigation(next)
+    }
+
     func restore() {
         guard !restored else { return }
         restored = true

@@ -18,6 +18,7 @@ struct AccountNavigation: Equatable, Codable {
     var sidebarFolded = false
     var sidebarWidth: Double = 242
     var detailRatio: Double = 0.8
+    var normalFrame: CGRect?
 
     init(_ workspace: AccountWorkspace) {
         origin = workspace.profile.origin.value
