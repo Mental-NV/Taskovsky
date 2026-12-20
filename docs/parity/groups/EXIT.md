@@ -11,7 +11,7 @@ The six IDs keep the Windows register’s shared-check structure. Their subject 
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
-| EXIT-06 | · | Restore an isolated database and prove a new write. |
+| EXIT-06 | ~ | [Recovery drill](../phase-0.md#recovery-drill) passed the HTTP and Mac subset. Repeat on the final data with Windows readback and a phone pull. |
 
 ### EXIT-01 · Establish the 100% and compact reference desktop
 
