@@ -1,15 +1,24 @@
-# Taskovsky parity specifications
+# Taskovsky source map
 
-Start with the [parity workflow](spec/workflow.md). The active scope is local **Tasks and Calendar** on **macOS and iPhone**, with light appearance first. The workflow owns delivery order and deferrals.
+[Business rules](spec/business.md) cover what happens to the data. [Platform behavior](spec/ui-ux.md) covers the controls and their limitations. [Testing](spec/ci-cd.md) explains how to use disposable data.
 
-| Question | Canonical answer |
+## Modules
+
+The [Swift package](../Package.swift) builds the Mac app and shared libraries. The [iPhone project](../TaskovskyMobile.xcodeproj/project.pbxproj) links the shared libraries directly.
+
+| Module | Responsibility |
 | --- | --- |
-| What does the checkout actually implement? | [Source and baseline](current-baseline.md); inspect the exact revision. |
-| What should the feature do? | [Shared business behavior (BUS)](spec/business.md). An approved change defines a future delta. |
-| How should it look and behave on each platform? | [macOS UI/UX (UX)](spec/ui-ux.md) · [iPhone UI/UX and limits (IOS)](spec/iphone.md). |
-| What did TickTick actually do? | [Desktop and iPhone reference index](ticktick-spec/README.md); observations are evidence, not product decisions. |
-| What is still missing? | [Feature parity (TT)](parity-implementation-status.md) · [Mac acceptance matrix (MAC)](mac-parity-acceptance.md) · [46-state iPhone visual tracker (C/D/T)](mobile-visual-parity.md). These measure different things. |
-| How do I make and verify a change? | [One change record](spec/change-template.md) under `docs/changes/` · [Verification ledger](spec/verification.md) · [CI rules](spec/ci-cd.md). |
-| Where are design boundaries or old decisions? | [Shared engine](architecture/shared-engine.md) · [Components](architecture/components.md) · [Historical archive](archive/README.md). |
+| [TaskovskyDomain](../Sources/TaskovskyDomain) | Records, capture, task hierarchy, lifecycle, filters, rich text, recurrence and Calendar calculations. |
+| [TaskovskyWorkspace](../Sources/TaskovskyWorkspace) | File snapshots, revision checks, focused changes to JSON, drafts and recovery. |
+| [TaskovskyClipboard](../Sources/TaskovskyClipboard) | Translates formatted clipboard content into the shared rich text model. |
+| [TaskovskyCore](../Sources/TaskovskyCore) | Mac store, migration, layout, rendering and system services. Depends on Domain and Workspace. |
+| [Taskovsky](../Sources/Taskovsky) | Mac SwiftUI and AppKit views, windows, commands and editors. |
+| [TaskovskyMobile](../Sources/TaskovskyMobile) | iPhone SwiftUI and UIKit views, navigation, editors and workspace state. |
 
-For one feature, read only the applicable BUS rule, platform contract, tracker row and reference evidence. Record the intended delta and tests once in the change record; link to it rather than repeating it in every document.
+## Where data lives
+
+**Mac.** [TaskStore](../Sources/TaskovskyCore/TaskStore.swift) normally keeps `workspace.json` and `settings.json` in `~/Library/Application Support/Taskovsky/`. A new standard workspace includes starter data. If the workspace cannot be decoded, the store blocks writes to protect the original file.
+
+**iPhone.** [PhoneWorkspaceModel](../Sources/TaskovskyMobile/PhoneWorkspaceModel.swift) opens `Application Support/TaskovskyMobile/Local/` inside the app container. A new normal workspace starts empty. [WorkspaceFileRepository](../Sources/TaskovskyWorkspace/WorkspaceFileRepository.swift) checks the workspace and settings revision before committing edits. Incompatible data can block writes. Recoverable field edits and captures live separately from committed records.
+
+**Descriptions.** The plain body carries the text. [RichBody](../Sources/TaskovskyDomain/RichText.swift) pairs matching text with formatting ranges. [Edits](../Sources/TaskovskyDomain/RichBodyEdit.swift) use UTF-16 offsets in the result of the preceding operation. Preserve both representations together. An editor that cannot represent the saved content must leave it intact.

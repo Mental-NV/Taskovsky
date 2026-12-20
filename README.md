@@ -1,30 +1,27 @@
 # Taskovsky
 
-Taskovsky is a local Tasks and Calendar app inspired by TickTick, with a native macOS app and a separate iPhone app. Both share Swift domain logic with platform-specific UI. The [documentation index](docs/README.md) distinguishes intended behavior, TickTick evidence and verified parity.
+Taskovsky is a native task, note and calendar app for macOS and iPhone. Schedule a task in Calendar and the same task changes in Tasks. Each app saves its own workspace locally. There are no accounts, cross-device sync or external calendar connections.
 
-## Build and run
+## Run on a Mac
+
+Use macOS 14 or later with Xcode and a Swift 6 toolchain. From the repository root, run
 
 ```sh
 ./scripts/build-app.sh
 open build/Taskovsky.app
 ```
 
-The build script assembles and locally signs the app; this is not a notarized distribution build. For development, use `swift run --disable-sandbox Taskovsky`. Run the existing tests on a suitable macOS environment with `swift test --disable-sandbox`.
+The script builds and locally signs the app. For a development launch, use `swift run --disable-sandbox Taskovsky`.
 
-## Specifications and development
+Use ⌘N for a task, ⇧⌘N for a note, ⇧⌘L for a list and ⌘F for search.
 
-- [Desktop and iPhone parity specs](docs/README.md) · [46-state iPhone visual tracker](docs/mobile-visual-parity.md)
-- [iPhone build and Simulator QA](docs/spec/iphone-build-qa.md) · [macOS CI and verification](docs/spec/ci-cd.md)
+## Run on an iPhone simulator
 
-Use **⌘N** to add a task, **⇧⌘N** for a note, **⇧⌘L** for a list and **⌘,** for Settings. By default, the Mac app stores workspace and settings JSON in `~/Library/Application Support/Taskovsky/`. Cross-device sync and external Calendar integrations are outside the local pre-alpha scope.
+Open [TaskovskyMobile.xcodeproj](TaskovskyMobile.xcodeproj), select the `TaskovskyMobile` scheme and choose an installed iPhone simulator. The deployment target is iOS 17.
 
-## Isolated visual QA
+## Understand the app
 
-```sh
-python3 scripts/seed-qa-fixture.py
-open build/Taskovsky.app --args --workspace /tmp/TaskovskyQA/workspace.json
-```
-
-The fixture is disposable. `--workspace` isolates workspace/settings files and layout preferences that use `IsolatedDefaults`; see [IsolatedLaunch.swift](Sources/TaskovskyCore/IsolatedLaunch.swift). Quick-search history still uses `UserDefaults.standard` in [SearchView.swift](Sources/Taskovsky/SearchView.swift), so full preference isolation is not guaranteed. Never point destructive or experimental QA at the user's normal workspace. The fixture currently uses runtime dates and some random IDs, so it is not a deterministic screenshot baseline.
-
-Calendar-specific disposable data can be generated with [seed-calendar-qa.py](scripts/seed-calendar-qa.py). CI does not verify native gestures or visual behavior; see the [verification ledger](docs/spec/verification.md).
+- [Source map and local storage](docs/README.md)
+- [Task and Calendar rules](docs/spec/business.md)
+- [Mac and iPhone interactions](docs/spec/ui-ux.md)
+- [Tests and disposable workspaces](docs/spec/ci-cd.md)
