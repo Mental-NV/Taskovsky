@@ -7,6 +7,8 @@ public struct AccountWorkspace: Sendable {
     public let inbox: String
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
+    public internal(set) var supportsPlacement = false
+    public internal(set) var supportsCaptureDateMode = false
 
     public var defaultPriority: CapturePriority {
         guard let key = try? RecordKey(profile: profile, scope: .personal, kind: "preference", id: "defaultPriority"),
@@ -68,6 +70,7 @@ public actor AccountClient {
         var http: any ServerTransport
         var access: String?
         var supportsPlacement = false
+        var supportsCaptureDateMode = false
         var needsLogin = false
         var secretToSave: String?
         var key: String {
@@ -82,7 +85,8 @@ public actor AccountClient {
 
         func view() async throws -> AccountWorkspace {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
-                                       inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory)
+                                       inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
+                                       supportsPlacement: supportsPlacement, supportsCaptureDateMode: supportsCaptureDateMode)
         }
     }
 
@@ -106,6 +110,7 @@ public actor AccountClient {
         let origin = try ServerOrigin(raw)
         let device = try installation.device(for: origin, create: false)
         let session = try open(account, origin: origin, device: device, http: transport(origin), resuming: true)
+        session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         guard try vault.read(session.key) != nil else { throw ServerError.reauthenticate }
         let workspace = try await session.view()
@@ -184,6 +189,7 @@ public actor AccountClient {
         let account = WireValue.object(["accountId": .string(owner.account.uuidString.lowercased()),
                                         "inboxId": .string(session.replica.inbox), "email": .string(session.email)])
         try WireValue.object(["origin": .string(owner.origin.value), "account": account,
+                              "captureDateMode": .bool(session.supportsCaptureDateMode),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
             .write(to: installation.marker, options: .atomic)
     }
@@ -193,6 +199,7 @@ public actor AccountClient {
         let overview = try WireValue.parse(data)
         guard let flags = overview["capabilities"] else { return }
         guard let values = flags.array, values.allSatisfy({ $0.string != nil }) else { throw ServerError.invalidResponse }
+        session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
     }
 
@@ -433,14 +440,26 @@ public actor AccountClient {
         return (try await session.view(), tag)
     }
 
+    public func saveCaptureDefaults(_ draft: CaptureDefaults) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsPlacement == draft.supportsPlacement,
+              session.supportsCaptureDateMode == draft.supportsDateMode else { throw CaptureDefaults.Issue.stale }
+        try await session.replica.saveCaptureDefaults(draft)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func createInboxTask(session id: UUID, title: String, content: String = "",
                                 priority: CapturePriority? = nil, day: AccountDay? = nil,
-                                references: [CaptureReference] = []) async throws -> AccountWorkspace {
+                                references: [CaptureReference] = [], ignoresDefaultDay: Bool = false,
+                                excludedTags: Set<RecordKey> = [], alarm: Bool? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority, day: day,
-                                                     references: references, placement: session.supportsPlacement ? .top : nil)
+                                                     references: references, placement: session.supportsPlacement ? .top : nil,
+                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

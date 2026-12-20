@@ -1159,6 +1159,108 @@ final class MacAccountTests: XCTestCase {
                         options: .withoutOverwriting)
     }
 
+    func testTaskDefaultsKeepDraftThroughErrorCancelAndPerTaskOverrides() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let title = "Keep this capture draft"
+        model.title = title
+        model.openDefaults(from: .inline)
+        let editor = try XCTUnwrap(model.defaultsEditor)
+        XCTAssertTrue(editor.draft.supportsPlacement)
+        XCTAssertTrue(editor.draft.supportsDateMode)
+        XCTAssertFalse(model.canCapture(.global))
+        model.openDefaults(from: .settings)
+        XCTAssertTrue(model.defaultsEditor === editor)
+        editor.draft.usesDuration = true
+        editor.draft.minutes = "0"
+        model.saveDefaults(editor)
+        XCTAssertTrue(editor.invalidDuration)
+        XCTAssertFalse(editor.saving)
+        XCTAssertEqual(model.title, title)
+        for width in [364, 520] {
+            let view = AccountDefaultsSheet(model: model, editor: editor, width: CGFloat(width), height: width == 364 ? 315 : 550)
+            try await render(view, name: "capture-defaults-error", widths: [width])
+        }
+        model.closeDefaults(editor)
+        XCTAssertNil(model.defaultsEditor)
+        XCTAssertEqual(model.title, title)
+        model.openDefaults(from: .settings)
+        let settings = try XCTUnwrap(model.defaultsEditor)
+        XCTAssertFalse(settings.draft.usesDuration)
+        settings.draft.usesDuration = true
+        settings.draft.minutes = "90"
+        settings.draft.date = .tomorrow
+        settings.draft.timedReminder = -15
+        settings.draft.allDayReminder = 540
+        settings.draft.priority = .high
+        settings.draft.tags = ["A-tag"]
+        settings.draft.destination = "A-board"
+        settings.draft.placement = .bottom
+        settings.draft.overduePlacement = .bottom
+        let view = AccountDefaultsSheet(model: model, editor: settings, width: 520, height: 550)
+        try await render(view, name: "capture-defaults", widths: [520])
+        func submit(_ draft: AccountDefaultsEditor) async throws {
+            model.saveDefaults(draft)
+            for _ in 0..<300 where draft.saving { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertNil(model.defaultsEditor, draft.error ?? "settings stayed open")
+            model.sync()
+            try await waitForIdle(model)
+        }
+        try await submit(settings)
+        XCTAssertEqual(model.title, title)
+        let updated = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(updated.defaultPriority, .high)
+        let tag = try XCTUnwrap(updated.inheritedTags.first)
+        let other = try XCTUnwrap(updated.captureTags.first { $0.key.id == "A-childTag" })
+        model.showCapture(.global)
+        let global = try XCTUnwrap(model.globalCapture)
+        XCTAssertEqual(global.selectedList.key.id, "A-board")
+        XCTAssertEqual(global.selectedTags, [tag])
+        global.draft = CaptureDraft("Single override").settingDay(nil)
+        global.toggleTag(tag)
+        global.toggleTag(other)
+        global.chooseList(try XCTUnwrap(updated.captureLists(russian: false).first { $0.key.id == session.inbox }))
+        global.choosePriority(.low)
+        XCTAssertEqual(global.selectedTags, [other])
+        global.submit(another: true)
+        try await waitForIdle(model)
+        let override = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == "Single override" })
+        XCTAssertEqual(override.priority, .low)
+        XCTAssertEqual(override.payload["tagIds"], .array([.string("A-childTag")]))
+        XCTAssertEqual(override.payload["schedule"], .null)
+        XCTAssertEqual(override.payload["reminders"], .array([]))
+        let following = try XCTUnwrap(model.globalCapture)
+        XCTAssertEqual(following.selectedTags, [tag])
+        XCTAssertEqual(following.selectedList.key.id, "A-board")
+        following.cancel()
+        model.capture = model.capture.togglingTag(tag, in: updated).togglingTag(other, in: updated)
+        model.add()
+        try await waitForIdle(model)
+        let item = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == title })
+        XCTAssertEqual(item.priority, .high)
+        XCTAssertEqual(item.payload["tagIds"], .array([.string("A-childTag")]))
+        XCTAssertEqual(item.payload["reminders"]?.array?.first?["offsetMinutes"], .integer(-15))
+        XCTAssertEqual(item.payload["schedule"]?["mode"], .string("instant"))
+        XCTAssertEqual(model.capture, CaptureDraft())
+        model.openDefaults(from: .inline)
+        let original = try XCTUnwrap(model.defaultsEditor)
+        original.reset()
+        model.closeDefaults(original)
+        model.openDefaults(from: .inline)
+        let reset = try XCTUnwrap(model.defaultsEditor)
+        XCTAssertEqual(reset.draft.minutes, "90")
+        XCTAssertEqual(reset.draft.placement, .bottom)
+        reset.reset()
+        try await submit(reset)
+        let clean = try XCTUnwrap(CaptureDefaults(try XCTUnwrap(model.workspace)))
+        XCTAssertEqual(clean.placement, .top)
+        XCTAssertEqual(clean.overduePlacement, .bottom)
+        XCTAssertEqual(clean.destination, session.inbox)
+        XCTAssertEqual(clean.priority, .none)
+        XCTAssertTrue(clean.tags.isEmpty)
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
     func testListAndMenuBarDraftIsolationDismissalSubmitAndReopen() async throws {
         let (root, model, session) = try await populatedAccount()
         let shell = AccountShell()
@@ -1715,6 +1817,7 @@ final class MacAccountTests: XCTestCase {
             let height: Int
             switch panel {
             case let choices as AccountCaptureSuggestions: height = min(5, choices.menu.choices.count) * 34 + 10
+            case let sheet as AccountDefaultsSheet: height = Int(sheet.height)
             case let sheet as AccountListSheet: height = Int(sheet.height)
             case let sheet as AccountArchiveSheet: height = Int(sheet.contentHeight)
             case let sheet as AccountCopySheet: height = Int(sheet.contentHeight)

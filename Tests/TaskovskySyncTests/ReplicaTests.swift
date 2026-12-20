@@ -1050,6 +1050,144 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(batch.ids.count, 2)
     }
 
+    private func defaultsWorkspace(_ replica: ProfileReplica, supports: Bool = true) async throws -> AccountWorkspace {
+        try await AccountWorkspace(session: UUID(), profile: replica.profile, email: "qa@example.invalid", inbox: "Inbox_A",
+                                   state: replica.snapshot(), profileDirectory: root, supportsPlacement: supports,
+                                   supportsCaptureDateMode: supports)
+    }
+
+    func testCaptureDefaultsRejectStaleInputsAndRetainUneditedPreferenceFields() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("captureDefaults"), "value": .object([
+                    "projectId": .null, "date": .string("none"), "durationMinutes": .null,
+                    "timedReminder": .null, "allDayReminder": .null, "recognizeDate": .bool(false),
+                    "tagIds": .array([])])])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica, supports: false)
+        var draft = try XCTUnwrap(CaptureDefaults(before))
+        let original = draft
+        draft.usesDuration = true
+        for invalid in ["", " 12", "1.5", "+1", "-2", "0", "525601", "９", "999999999999999999999999999999"] {
+            draft.minutes = invalid
+            do { try await replica.saveCaptureDefaults(draft); XCTFail(invalid) } catch CaptureDefaults.Issue.duration {}
+        }
+        for valid in ["1", "0005", "525600"] {
+            draft.minutes = valid
+            XCTAssertEqual(try draft.duration(), Int64(valid))
+        }
+        draft.minutes = "30"
+        draft.priority = .medium
+        draft.destination = "A-archive"
+        do { try await replica.saveCaptureDefaults(draft); XCTFail("archived") } catch CaptureIssue.unavailableList {}
+        draft.destination = "A-board"
+        draft.tags = ["missing"]
+        do { try await replica.saveCaptureDefaults(draft); XCTFail("missing") } catch CaptureIssue.deletedTag {}
+        draft.tags = []
+        let failed = try await replica.snapshot()
+        XCTAssertTrue(failed.pending.isEmpty)
+        try await replica.saveCaptureDefaults(draft)
+        do { try await replica.saveCaptureDefaults(original); XCTFail("stale") } catch CaptureDefaults.Issue.stale {}
+        let after = try await defaultsWorkspace(open(), supports: false)
+        XCTAssertEqual(Set(after.state.pending.map(\.id)), ["captureDefaults", "defaultPriority"])
+        let fields = try XCTUnwrap(after.preferencePayload("captureDefaults")?["value"])
+        XCTAssertNil(fields["placement"])
+        XCTAssertNil(fields["dateMode"])
+        XCTAssertEqual(fields["recognizeDate"], .bool(false))
+        XCTAssertEqual(after.defaultPriority, .medium)
+        let unchanged = try XCTUnwrap(CaptureDefaults(after))
+        try await replica.saveCaptureDefaults(unchanged)
+        let next = try await replica.snapshot()
+        XCTAssertEqual(next.pending.count, 2)
+        for (key, row) in before.state.records where key.id != "captureDefaults" {
+            XCTAssertEqual(next.records[key]?.payload, row.payload)
+        }
+    }
+
+    func testCaptureDefaultsOverridesResetPlacementDatesAndTagsAfterReopen() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        var draft = try XCTUnwrap(CaptureDefaults(before))
+        draft.destination = "A-board"
+        draft.date = .tomorrow
+        draft.usesDuration = true
+        draft.minutes = "90"
+        draft.timedReminder = -15
+        draft.allDayReminder = 540
+        draft.priority = .high
+        draft.tags = ["A-tag"]
+        draft.placement = .bottom
+        draft.overduePlacement = .bottom
+        try await replica.saveCaptureDefaults(draft)
+        let active = try await defaultsWorkspace(open())
+        let restored = try XCTUnwrap(CaptureDefaults(active))
+        XCTAssertEqual(restored.dateMode, .duration)
+        XCTAssertNil(active.preferencePayload("captureDefaults")?["value"]?["dateMode"])
+        XCTAssertEqual(restored.priority, .high)
+        XCTAssertEqual(restored.destination, "A-board")
+        let day = try XCTUnwrap(AccountDay("2026-03-07"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-07T06:35:12Z"))
+        let moment = CaptureMoment(now: now, zone: try XCTUnwrap(TimeZone(identifier: "America/New_York")))
+        let project = try XCTUnwrap(active.captureLists(russian: false).first { $0.key.id == restored.destination })
+        let first = try await replica.createInboxTask(title: "First", moment: moment, references: [project], placement: .top)
+        let tag = try XCTUnwrap(active.inheritedTags.first)
+        let other = try XCTUnwrap(active.captureTags.first { $0.key.id == "A-childTag" })
+        let input = CaptureDraft("Override").togglingTag(tag, in: active).togglingTag(other, in: active)
+            .selectingPriority(.low).settingDay(nil)
+        XCTAssertNil(active.captureDay(input, today: day))
+        XCTAssertEqual(input.selectedTags(in: active), [other])
+        XCTAssertEqual(input.changingText(to: "Edited").selectedTags(in: active), [other])
+        let override = try await replica.createInboxTask(title: input.title, priority: input.effectivePriority, moment: moment,
+            references: input.destinations, placement: .top, ignoresDefaultDay: input.ignoresDefaultDay,
+            excludedTags: input.excludedTags, alarm: input.alarm)
+        let second = try await replica.createInboxTask(title: "Second", moment: moment, references: [project], placement: .top)
+        let state = try await open().snapshot()
+        for key in [first, second] {
+            let item = try XCTUnwrap(state.records[key])
+            XCTAssertEqual(item.projectID, "A-board")
+            XCTAssertEqual(item.priority, .high)
+            XCTAssertEqual(item.payload["schedule"]?["start"], .string("2026-03-08T07:00:00Z"))
+            XCTAssertEqual(item.payload["schedule"]?["due"], .string("2026-03-08T08:30:00Z"))
+            XCTAssertEqual(item.payload["reminders"]?.array?.first?["offsetMinutes"], .integer(-15))
+            XCTAssertEqual(item.payload["tagIds"], .array([.string("A-tag")]))
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(state.records[second]?.rank), try XCTUnwrap(state.records[first]?.rank))
+        let item = try XCTUnwrap(state.records[override])
+        XCTAssertEqual(item.projectID, "Inbox_A")
+        XCTAssertEqual(item.priority, .low)
+        XCTAssertEqual(item.payload["schedule"], .null)
+        XCTAssertEqual(item.payload["reminders"], .array([]))
+        XCTAssertEqual(item.payload["tagIds"], .array([.string("A-childTag")]))
+        var reset = restored
+        reset.reset()
+        try await replica.saveCaptureDefaults(reset)
+        let clean = try await defaultsWorkspace(open())
+        let prefs = try XCTUnwrap(CaptureDefaults(clean))
+        XCTAssertEqual(prefs.priority, CapturePriority.none)
+        XCTAssertEqual(prefs.destination, "Inbox_A")
+        XCTAssertEqual(prefs.placement, .top)
+        XCTAssertEqual(prefs.overduePlacement, .bottom)
+        XCTAssertFalse(prefs.usesDuration)
+        XCTAssertEqual(prefs.timedReminder, 0)
+        XCTAssertTrue(prefs.tags.isEmpty)
+        XCTAssertEqual(clean.preferencePayload("captureDefaults")?["value"]?["dateMode"], .string("date"))
+        do { _ = try await replica.createInboxTask(title: "No date", alarm: true); XCTFail("alarm needs date") }
+        catch CaptureIssue.missingDate {}
+        let fresh = try await replica.createInboxTask(title: "Reset", placement: .top)
+        let final = try await open().snapshot()
+        XCTAssertLessThan(try XCTUnwrap(final.records[fresh]?.rank), try XCTUnwrap(item.rank))
+        XCTAssertEqual(final.records[fresh]?.payload["schedule"], .null)
+        let batch = try await replica.prepare()
+        let retry = try await open().prepare()
+        XCTAssertEqual(batch.body, retry.body)
+    }
+
     func testCaptureUsesSavedPriorityAndPlacementFromTheSameProjection() async throws {
         let replica = try open()
         let defaults = try page { page in

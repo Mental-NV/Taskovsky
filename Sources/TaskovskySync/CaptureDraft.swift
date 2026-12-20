@@ -66,10 +66,56 @@ public struct CaptureDraft: Equatable, Sendable {
 
     public let text: String
     private var tokens = [Token]()
+    public private(set) var ignoresDefaultDay = false
+    public private(set) var excludedTags = Set<RecordKey>()
+    public private(set) var chosenPriority: CapturePriority?
+    public private(set) var chosenList: CaptureReference?
+    public var alarm: Bool?
+    private var toolbarTags = [CaptureReference]()
     private var pickedDay: AccountDay?
     private var retainedDay: AccountDay?
     private var dateToken: Token? { tokens.first { $0.day != nil } }
-    public var references: [CaptureReference] { tokens.compactMap { $0.reference } }
+    public var references: [CaptureReference] { tokens.compactMap { $0.reference } + toolbarTags }
+
+    public func selectedTags(in workspace: AccountWorkspace) -> [CaptureReference] {
+        let explicit = references.filter { $0.isTag }
+        let included = Set(explicit.map { $0.key })
+        return workspace.inheritedTags.filter { !excludedTags.contains($0.key) && !included.contains($0.key) } + explicit
+    }
+
+    public func togglingTag(_ tag: CaptureReference, in workspace: AccountWorkspace) -> Self {
+        guard tag.isTag, tag.key.profile == workspace.profile, tag.generation == workspace.state.generation else { return self }
+        var next = self
+        if selectedTags(in: workspace).contains(where: { $0.key == tag.key }) {
+            next = removingReference(tag.key)
+            next.toolbarTags.removeAll { $0.key == tag.key }
+            next.excludedTags.insert(tag.key)
+        } else {
+            next.excludedTags.remove(tag.key)
+            next.toolbarTags.append(tag)
+        }
+        return next
+    }
+    public var effectivePriority: CapturePriority? { priority ?? chosenPriority }
+    public var destinations: [CaptureReference] {
+        let values = references
+        guard let chosenList, !values.contains(where: { !$0.isTag }) else { return values }
+        return values + [chosenList]
+    }
+
+    public func selectingList(_ target: CaptureReference) -> Self {
+        guard !target.isTag else { return self }
+        var next = references.first(where: { !$0.isTag }).map { removingReference($0.key) } ?? self
+        next.chosenList = target
+        return next
+    }
+
+    public func selectingPriority(_ priority: CapturePriority) -> Self {
+        var next = removingPriority()
+        next.chosenPriority = priority
+        return next
+    }
+
     public var referenceRanges: [NSRange] { tokens.compactMap { $0.reference == nil ? nil : $0.range } }
     public var priority: CapturePriority? { tokens.compactMap { $0.priority }.first }
     public var priorityRange: NSRange? { tokens.first { $0.priority != nil }?.range }
@@ -109,6 +155,8 @@ public struct CaptureDraft: Equatable, Sendable {
         var next = dateToken.map { removing(removal($0)) } ?? self
         next.retainedDay = nil
         next.pickedDay = day
+        next.ignoresDefaultDay = day == nil
+        if day == nil { next.alarm = false }
         return next
     }
 
@@ -133,6 +181,12 @@ public struct CaptureDraft: Equatable, Sendable {
     public func changingText(to value: String, replacing selection: NSRange? = nil) -> Self {
         var next = Self(value)
         next.pickedDay = pickedDay
+        next.ignoresDefaultDay = ignoresDefaultDay
+        next.excludedTags = excludedTags
+        next.toolbarTags = toolbarTags
+        next.chosenList = chosenList
+        next.chosenPriority = chosenPriority
+        next.alarm = alarm
         if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { next.retainedDay = retainedDay }
         guard !tokens.isEmpty else { return next }
         let old = Array(text.utf16), new = Array(value.utf16)
@@ -175,7 +229,7 @@ public struct CaptureDraft: Equatable, Sendable {
             case 47, 0x3001: // / or 、
                 guard schema == 3 else { return nil }
                 var options: [Choice] = [.dateCommand]
-                if !(references.first { !$0.isTag }?.isNoteList ?? noteDestination) { options.append(.priorityCommand) }
+                if !(references.first { !$0.isTag }?.isNoteList ?? chosenList?.isNoteList ?? noteDestination) { options.append(.priorityCommand) }
                 if workspace != nil { options += [.listCommand, .tagsCommand] }
                 commands = options
             case 94, 126, 35, 0xff03: // ^ or ~, # or ＃

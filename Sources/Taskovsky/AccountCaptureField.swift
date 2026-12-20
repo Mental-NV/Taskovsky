@@ -356,7 +356,7 @@ struct AccountCaptureField: NSViewRepresentable {
         if showingDate { showingDate = false; return true }
         if menu != nil { menu = nil; return true }
         if let composer { composer.dismiss(); return true }
-        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture.day != nil else { return false }
+        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture != CaptureDraft() else { return false }
         reset()
         model.title = ""
         if let field { display(model.capture, in: field) }

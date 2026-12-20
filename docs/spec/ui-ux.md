@@ -34,6 +34,8 @@ Type a space and `*` after the title, or choose Date from the slash menu. Click 
 
 In Quick Add, type a space followed by `^` or `~` for personal lists and `#` for tags. Continue through spaces in a list name. Choose the existing tag or an explicit Create tag action. Escape closes suggestions, then Return saves unresolved text literally. Right-click a live task row and choose Copy link. Paste the address into Quick Add with ⌘V. It becomes a Markdown link. A URL from another server stays literal.
 
+Open [Task defaults](../../Sources/Taskovsky/AccountDefaultsSheet.swift) in account Settings or the Inbox field’s Quick Add options menu. Use Tab and ⇧Tab between controls, Up and Down to change selections and Space to open the tag menu. A duration outside the allowed range returns focus to minutes. Reset defaults changes the form until Save. Cancel and Escape leave the saved preferences and any Inbox draft in place. The same options menu can change one task’s list, date, priority, reminder or tags.
+
 In an active personal list, press ⌘N for New Task. Use File → Quick Add or choose Quick Add in ⌘K for a separate draft. Press Tab or ⇧Return to add a plain-text description. ⇧Tab returns to the title. Return in the collapsed title adds a task. Once expanded, Return from the title takes you to the description. Press ⌘Return to add from either field or ⇧⌘Return to add and start another. Escape dismisses suggestions first, then hides the window. Open the same command to resume. Cancel and the red close button discard that draft.
 
 More → Show Details also shows the first body line or checklist titles and the current tag names. Hide Details restores the title-only view. This display choice is local to the account profile.

@@ -63,7 +63,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | · | · | · | · | [Inbox dates](phase-0.md#account-date-capture). Compare picker, undo, removal and replay with Windows. |
 | [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | · | · | · | · | [Personal destinations and links](phase-0.md#account-capture-references). Compare both languages, shared cases and clipboard paths. |
 | [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | ~ | · | · | · | · | [Mac capture windows](phase-0.md#account-capture-windows). Compare the running tray, global shortcut and both window types. |
-| [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | · | · | · | · | · | — |
+| [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | ~ | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Compare both languages, the complete date picker and remaining toolbar routes. |
 | [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | · | · | · | · | · | — |
 
 ## FIND1
@@ -331,7 +331,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [SET1-01](groups/SET1.md#set1-01) Open Settings from the keyboard and change application language | · | · | · | · | · | — |
-| [SET1-02](groups/SET1.md#set1-02) Apply and reset new-task defaults | · | · | · | · | · | — |
+| [SET1-02](groups/SET1.md#set1-02) Apply and reset new-task defaults | ~ | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Check overdue Today ordering, Settings subpages and Windows readback. |
 | [SET1-03](groups/SET1.md#set1-03) Restore functional display choices on the default theme | · | · | · | · | · | — |
 | [SET1-04](groups/SET1.md#set1-04) Change feature rail order and smart-list visibility | · | · | · | · | · | — |
 | [SET1-05](groups/SET1.md#set1-05) Set a global shortcut and reject a duplicate assignment | · | · | · | · | · | — |

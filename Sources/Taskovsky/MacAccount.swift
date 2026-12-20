@@ -66,6 +66,7 @@ final class MacAccount: ObservableObject {
         didSet {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                defaultsEditor = nil
             }
             guard let workspace else {
                 picker = nil
@@ -139,6 +140,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var defaultsEditor: AccountDefaultsEditor?
     @Published private(set) var archiveEditor: AccountArchiveEditor?
     @Published private(set) var copyEditor: AccountCopyEditor?
     @Published private(set) var listEditor: AccountListEditor?
@@ -217,7 +219,7 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
-    var editingLists: Bool { listEditor != nil || copyEditor != nil || archiveEditor != nil }
+    var editingLists: Bool { defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil }
 
     var canCreateList: Bool { canChangeLists }
 
@@ -758,7 +760,8 @@ final class MacAccount: ObservableObject {
             defer { adding = false; composer.saving = false }
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: draft.title,
-                    content: description, priority: priority, day: draft.day, references: references)
+                    content: description, priority: priority, day: draft.day, references: references,
+                    ignoresDefaultDay: draft.ignoresDefaultDay, excludedTags: draft.excludedTags, alarm: draft.alarm)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 status = "Waiting to sync"
@@ -798,6 +801,47 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func openDefaults(from source: AccountDefaultsEditor.Source) {
+        guard canChangeLists, !creatingTag, let workspace else { return }
+        saveTitle { [weak self] saved in
+            guard let self, saved, self.canChangeLists, let active = self.workspace,
+                  active.session == workspace.session, let settings = CaptureDefaults(active) else { return }
+            self.defaultsEditor = AccountDefaultsEditor(settings, source: source, workspace: active)
+        }
+    }
+
+    func closeDefaults(_ editor: AccountDefaultsEditor) {
+        if defaultsEditor === editor && !editor.saving { defaultsEditor = nil }
+    }
+
+    func saveDefaults(_ editor: AccountDefaultsEditor) {
+        guard defaultsEditor === editor, !editor.saving, operation == nil, !adding, !creatingTag,
+              workspace?.session == editor.draft.session else { return }
+        let draft = editor.draft
+        do { _ = try draft.duration() }
+        catch {
+            editor.invalidDuration = true
+            return
+        }
+        editor.saving = true
+        revision += 1
+        Task {
+            defer { editor.saving = false }
+            do {
+                let next = try await client.saveCaptureDefaults(draft)
+                guard self.workspace?.session == draft.session, defaultsEditor === editor else { return }
+                self.workspace = next
+                defaultsEditor = nil
+                if !next.state.pending.isEmpty { status = "Waiting to sync" }
+                scheduleSync(after: .milliseconds(350))
+            } catch CaptureDefaults.Issue.stale {
+                editor.stale = true
+            } catch {
+                editor.error = Self.describe(error)
+            }
+        }
+    }
+
     func add() {
         if titleDraft != nil {
             saveTitle { [weak self] saved in if saved { self?.add() } }
@@ -815,8 +859,9 @@ final class MacAccount: ObservableObject {
             defer { adding = false }
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
-                                                            priority: input.priority, day: input.day,
-                                                            references: input.references)
+                                                            priority: input.effectivePriority, day: input.day,
+                                                            references: input.destinations, ignoresDefaultDay: input.ignoresDefaultDay,
+                                                            excludedTags: input.excludedTags, alarm: input.alarm)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }
@@ -1048,6 +1093,7 @@ final class MacAccount: ObservableObject {
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."
+        case CaptureIssue.missingDate: return "Choose a date for this reminder."
         case CaptureIssue.tooManyTags: return "Choose at most 64 tags."
         case PersonalListChange.Issue.defaultList:
             return "This is now the default list. Reopen its menu and choose a replacement."

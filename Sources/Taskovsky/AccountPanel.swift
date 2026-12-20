@@ -192,6 +192,13 @@ struct AccountPanel: View {
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
                 .accessibilityHidden(sidebarOpen)
+                .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
+                    set: { value in
+                        if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
+                    }), onDismiss: captureEditor.restoreFocus) { editor in
+                    AccountDefaultsSheet(model: model, editor: editor, width: min(560, max(360, bounds.size.width - 30)),
+                                         height: min(560, max(315, bounds.size.height - 70)))
+                }
                 .sheet(item: Binding(get: { model.archiveEditor }, set: { showing in
                     if showing == nil, let editor = model.archiveEditor { model.cancelArchive(editor) }
                 })) { editor in
@@ -417,7 +424,9 @@ struct AccountPanel: View {
                     AccountCaptureField(model: model, editor: captureEditor)
                         .focused($focus, equals: .title)
                     if workspace.state.schema == 3 {
-                        CaptureDateButton(editor: captureEditor, day: model.capture.day, firstWeekday: workspace.firstWeekday)
+                        CaptureDateButton(editor: captureEditor, day: workspace.captureDay(model.capture, today: captureEditor.today()),
+                                          firstWeekday: workspace.firstWeekday)
+                        AccountQuickOptions(model: model, workspace: workspace, editor: captureEditor)
                     }
                 }
                 .padding(.horizontal, 8).frame(minHeight: 39)
@@ -427,7 +436,7 @@ struct AccountPanel: View {
                         GeometryReader { proxy in
                             let width = min(292, proxy.size.width)
                             AccountCaptureSuggestions(menu: menu, selected: captureEditor.selected,
-                                priority: model.capture.priority ?? workspace.defaultPriority,
+                                priority: model.capture.effectivePriority ?? workspace.defaultPriority,
                                 choose: captureEditor.accept)
                                 .frame(width: width)
                                 .offset(x: min(max(0, captureEditor.anchor), proxy.size.width - width), y: 42)
@@ -610,6 +619,11 @@ struct AccountSettings: View {
                     LabeledContent("Saved drafts", value: "\(workspace.state.drafts)")
                     Button("Sync now") { model.syncNow() }.disabled(model.syncing || model.operation != nil || model.needsPassword)
                     Text(model.status)
+                    if workspace.state.schema == 3 {
+                        Button(AccountComposer.russian ? "Параметры новых задач…" : "Task defaults…") {
+                            model.openDefaults(from: .settings)
+                        }.disabled(!model.canChangeLists).accessibilityIdentifier("TaskDefaults")
+                    }
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)
                         .disabled(model.operation != nil || model.adding || model.editingLists)
@@ -618,6 +632,12 @@ struct AccountSettings: View {
                 }
             }
         }.formStyle(.grouped).frame(minWidth: 400, minHeight: 320)
+            .sheet(item: Binding(get: { model.defaultsEditor?.source == .settings ? model.defaultsEditor : nil },
+                set: { value in
+                    if value == nil, let editor = model.defaultsEditor, editor.source == .settings { model.closeDefaults(editor) }
+                })) { editor in
+                    AccountDefaultsSheet(model: model, editor: editor, width: 520, height: 510)
+                }
             .modifier(AccountPrompts(prompt: $prompt, model: model))
     }
 }

@@ -234,13 +234,52 @@ extension ProfileReplica {
         return record
     }
 
+    func saveCaptureDefaults(_ draft: CaptureDefaults) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, p.generation == draft.generation, profile == draft.profile,
+                  inbox == draft.inbox else { throw ReplicaError.staleRequest }
+            let state = try readSnapshot()
+            func key(_ kind: String, _ id: String) throws -> RecordKey {
+                try RecordKey(profile: profile, scope: .personal, kind: kind, id: id)
+            }
+            let preference = try key("preference", "captureDefaults")
+            let priority = try key("preference", "defaultPriority")
+            guard try state.records[preference]?.payload.encoded() == draft.original?.encoded(),
+                  try state.records[priority]?.payload.encoded() == draft.originalPriority?.encoded()
+            else { throw CaptureDefaults.Issue.stale }
+            let destination = try key("project", draft.destination)
+            guard let project = state.records[destination], PersonalListChange.canCapture(project) else {
+                throw CaptureIssue.unavailableList
+            }
+            guard draft.tags.count <= 64 else { throw CaptureIssue.tooManyTags }
+            guard Set(draft.tags).count == draft.tags.count else { throw CaptureIssue.invalidTag }
+            for tag in draft.tags {
+                guard try state.records[key("tag", tag)]?.deleted == false else { throw CaptureIssue.deletedTag }
+            }
+            func write(_ key: RecordKey, _ value: WireValue, dependsOn dependency: UUID? = nil) throws {
+                let base = state.records[key]?.version
+                let mutation = try Mutation(key: key, schema: p.schema, base: base, operation: .put, payload: value)
+                try enqueue(mutation, base: base, position: p, predecessor: predecessor(of: key), dependency: dependency)
+            }
+            let payload = try draft.payload()
+            if try payload.encoded() != draft.original?.encoded() {
+                try write(preference, payload, dependsOn: predecessor(of: destination).flatMap(UUID.init(uuidString:)))
+            }
+            if draft.priority.rawValue != (draft.originalPriority?["value"]?.integer ?? 0) {
+                try write(priority, .object(["key": .string("defaultPriority"), "value": .integer(draft.priority.rawValue)]))
+            }
+        }
+    }
+
     private func captureTags(_ references: [CaptureReference], generation: String, contract: Contract,
-                             defaults: WireValue?) throws -> WireValue {
+                             defaults: WireValue?, excluding: Set<RecordKey>) throws -> WireValue {
         let explicit = references.filter { $0.isTag }
         let inherited = defaults?["tagIds"]?.array ?? []
         guard !explicit.isEmpty || !inherited.isEmpty else { return .array([]) }
         let live = try Set(visibleRecords(contract, kinds: "('tag')").filter { !$0.deleted }.map { $0.key.id })
-        var tags = inherited.filter { $0.string.map(live.contains) == true }
+        let removed = Set(excluding.filter { $0.profile == profile && $0.scope == .personal && $0.kind == "tag" }.map { $0.id })
+        var tags = inherited.filter { $0.string.map { live.contains($0) && !removed.contains($0) } == true }
         for ref in explicit {
             guard ref.generation == generation, ref.key.profile == profile, live.contains(ref.key.id)
             else { throw CaptureIssue.deletedTag }
@@ -256,7 +295,8 @@ extension ProfileReplica {
 
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
-                         references: [CaptureReference] = [], placement: Placement? = nil) throws -> RecordKey {
+                         references: [CaptureReference] = [], placement: Placement? = nil,
+                         ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], alarm: Bool? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
@@ -272,11 +312,15 @@ extension ProfileReplica {
                 "checklist": .array([]), "reminders": .array([])
             ]
             let defaults = p.schema == 3 ? try preference("captureDefaults", contract: contract) : nil
-            if let day {
+            if let day = day ?? (ignoresDefaultDay ? nil : CaptureDefaults.day(defaults, today: moment.today)) {
                 let schedule = try moment.schedule(day, defaults: defaults)
                 fields["schedule"] = schedule.value
                 fields["reminders"] = schedule.reminders
-            }
+                if let alarm {
+                    fields["reminders"] = .array(alarm ? [.object(["id": .string(UUID().uuidString.lowercased()),
+                        "anchor": .string("start"), "offsetMinutes": .integer(0)])] : [])
+                }
+            } else if alarm == true { throw CaptureIssue.missingDate }
             if p.schema < 2 && references.contains(where: { $0.isTag }) { throw CaptureIssue.deletedTag }
             if p.schema >= 2 {
                 if priority == nil, let priority = try preference("defaultPriority", contract: contract) {
@@ -284,7 +328,7 @@ extension ProfileReplica {
                 }
                 fields["columnId"] = .null
                 fields["parentId"] = .null
-                fields["tagIds"] = try captureTags(references, generation: p.generation, contract: contract, defaults: defaults)
+                fields["tagIds"] = try captureTags(references, generation: p.generation, contract: contract, defaults: defaults, excluding: excludedTags)
                 fields["siblingOrder"] = .string("0")
                 fields["cardOrder"] = .string("0")
             }

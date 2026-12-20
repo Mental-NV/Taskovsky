@@ -29,7 +29,7 @@ public struct CaptureReference: Hashable, Sendable {
 }
 
 public enum CaptureIssue: Error, Equatable, Sendable {
-    case unavailableList, deletedTag, invalidTag, tooManyTags
+    case unavailableList, deletedTag, invalidTag, tooManyTags, missingDate
 }
 
 extension AccountWorkspace {

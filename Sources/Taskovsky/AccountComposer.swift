@@ -15,7 +15,6 @@ import TaskovskySync
     @Published var draft = CaptureDraft() { didSet { if error != nil { error = nil } } }
     @Published private(set) var destination: CaptureReference
     @Published private(set) var priority: CapturePriority?
-    @Published private(set) var tags = [CaptureReference]()
     @Published private(set) var expanded = false
     @Published var descriptionText = "" { didSet { if error != nil { error = nil } } }
     @Published var error: String?
@@ -40,11 +39,10 @@ import TaskovskySync
 
     var selectedList: CaptureReference { draft.references.first { !$0.isTag } ?? destination }
     var selectedTags: [CaptureReference] {
-        let inline = draft.references.filter { $0.isTag }
-        let included = Set(inline.map { $0.key })
-        return inline + tags.filter { !included.contains($0.key) }
+        guard let workspace = model?.workspace else { return [] }
+        return draft.selectedTags(in: workspace)
     }
-    var references: [CaptureReference] { [selectedList] + selectedTags }
+    var references: [CaptureReference] { [selectedList] + draft.references.filter { $0.isTag } }
 
     func chooseList(_ next: CaptureReference) {
         destination = next
@@ -58,13 +56,8 @@ import TaskovskySync
     }
 
     func toggleTag(_ tag: CaptureReference) {
-        if selectedTags.contains(where: { $0.key == tag.key }) {
-            tags.removeAll { $0.key == tag.key }
-            editor.applyToolbar(draft.removingReference(tag.key))
-        } else {
-            tags.append(tag)
-            editor.focusTitle()
-        }
+        guard let workspace = model?.workspace else { return }
+        editor.applyToolbar(draft.togglingTag(tag, in: workspace))
     }
 
     private var width: CGFloat = 600
@@ -303,7 +296,8 @@ struct AccountCaptureForm: View {
         let priority = composer.draft.priority ?? composer.priority ?? workspace.defaultPriority
         let destination = composer.selectedList
         return HStack(spacing: 8) {
-            CaptureDateButton(editor: editor, day: composer.draft.day, firstWeekday: workspace.firstWeekday)
+            CaptureDateButton(editor: editor, day: workspace.captureDay(composer.draft, today: editor.today()),
+                              firstWeekday: workspace.firstWeekday)
             if !destination.isNoteList {
                 Menu {
                     ForEach(CapturePriority.allCases, id: \.self) { value in
@@ -313,10 +307,17 @@ struct AccountCaptureForm: View {
                         }
                     }
                 } label: {
-                    Image(systemName: priority == .none ? "flag" : "flag.fill")
-                        .foregroundStyle(priority.flagColor).frame(width: 22, height: 24)
+                    Image(systemName: "flag").frame(width: 22, height: 24)
                 }
-                .accessibilityLabel(ru ? "Приоритет" : "Priority").accessibilityIdentifier("GlobalPriority")
+                .overlay {
+                    if priority != .none {
+                        Image(systemName: "flag.fill").foregroundStyle(priority.flagColor)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel(ru ? "Приоритет" : "Priority")
+                .accessibilityValue(CaptureDraft.Choice.priority(priority).caption(russian: ru))
+                .accessibilityIdentifier("GlobalPriority")
                 .fixedSize()
             }
             Menu {
