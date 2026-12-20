@@ -31,18 +31,28 @@
 
 ## Autonomous goal
 
+Run this prompt from the Taskovsky repository root.
+
 ```text
-Deliver Taskovsky for Mac against the pinned TaskovskyNet server and Windows client.
-Read AGENTS.md, docs/parity/README.md, roadmap.md, tracker.md and verification.md.
-Use the group page for the next open workflow. Verify the pin before changing scope.
+/goal Deliver Taskovsky for Mac against the pinned TaskovskyNet server and Windows client.
+Read docs/README.md and the relevant business, UI and test guides in docs/spec/.
+Read README.md, roadmap.md, tracker.md and verification.md under docs/parity/.
+Use the group page for the next open workflow. Verify the reference revision.
 Start at phase 0 unless the repository already contains evidence for that prerequisite.
 Keep the Mac target first and the existing iPhone surfaces compatible with shared code.
 Work from actual client paths and handlers. Make necessary Mac adaptations explicit.
+Keep shared rules separate from platform UI. Preserve unsupported rich text and
+unrelated fields. Use only synthetic profiles and disposable services for testing.
 Implement a complete user action, its negative paths, persistence, tests and visual checks.
-Keep Windows and the server unchanged. Use synthetic profiles and disposable services.
+Keep Windows and the server unchanged. Report defects separately from intended behavior.
 Do not claim an unrun check, transfer a Windows score, inflate masks or invent a feature.
-Commit a bounded verified change and update the owning rows and current baseline.
-Follow the repository branch and draft PR rules. Do not merge or deploy without authority.
+
+Work directly on main. Check the working tree and remote head before each milestone.
+Preserve unrelated work. Follow the verification and checkpoint steps in this roadmap.
+Commit and push each verified milestone to main without a separate branch or pull request.
+Use the configured Git identity and plain, task-focused commit messages without tool
+attribution. Never force-push, overwrite someone else's work or deploy.
+
 Continue across sessions from the last verified candidate. If blocked, document the exact
 prerequisite and retry condition and continue the highest-priority independent work.
 Finish when all 173 Mac workflows, all six shared checks and I01–I12 pass on the final
@@ -51,10 +61,9 @@ candidate. Report remaining failures and unproven behavior separately.
 
 ## Checkpoint and resume
 
-- Select the earliest incomplete prerequisite or a ready workflow by phase, priority and ID. Start a bounded branch from the intended base. Read the source paths and the pinned cases in its group. Agree on fixture, dimensions, states, interactions and expected writes before coding.
-- Build the command and regression test first where practical. Run the native flow from its normal entry, then negative paths and relaunch. Recheck every affected consumer after shared work. A branch with a new screen but no durable behavior remains open.
-- Update the row with the current gate, tested revision, compact result and evidence location or exact next action. For phase 0 record the tested slice and missing prerequisite below. Keep raw captures and logs outside baseline docs. Commit only the bounded changes. A documentation-only follow-up can reference the tested implementation SHA.
-- Resume by reconciling the tracker with Git, checking that the evidence still matches the candidate, reopening stale gates and running the next pending check. On repeated failure, record the reproducible mismatch and change approach. Do not cycle on absent hardware or a missing fixture.
-- Keep the baseline truthful as behavior lands. This plan records intended work. Acceptance, deployment, destructive operations on real data and changes to upstream scope are separate decisions.
+1. **Choose a milestone.** Fetch `origin/main` and fast-forward local `main` when safe. Reconcile the tracker with the current code and reopen stale gates. Choose the earliest incomplete prerequisite or ready workflow by phase, priority and ID. Define the fixture, states, expected writes and checks before coding.
+2. **Verify the change.** Follow the [test guide](../spec/ci-cd.md) and [acceptance checks](verification.md). For Mac code run `swift test --disable-sandbox` and `./scripts/build-app.sh`. For shared changes also build and test iPhone. Exercise changed UI with disposable data, including keyboard, resize, interruption, Cancel, Escape, reload, Undo, appearance and reduced motion where applicable. For documentation alone check paths, links, anchors, labels and the file list.
+3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Record the gate, evidence location and next action in the owning row or the phase 0 checkpoint. Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
+4. **Publish the verified milestone.** Review the diff, stage only the intended files and check the staged diff. If `origin/main` advanced, reconcile the changes and rerun affected checks before pushing. Push a normal fast-forward update to `main` and verify the remote contains the commit. Report the SHA, environment, builds, automated tests, native observations and skipped checks separately. A later tracker update may reference that verified SHA.
 
 **Phase 0 checkpoint** · Open. Begin with pinned baseline verification and the disposable server and client fixtures. No Apple runtime gates have been attempted under this plan.

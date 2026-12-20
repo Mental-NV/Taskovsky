@@ -25,4 +25,4 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 
 ## Change specifications
 
-[TaskovskyNet parity for Mac and iPhone](parity/README.md) describes the target behavior and links to the implementation tracker. The baseline above describes the current apps.
+[TaskovskyNet parity for Mac and iPhone](parity/README.md) describes the target behavior and links to the implementation tracker. The [`/goal` prompt and milestone checks](parity/roadmap.md#autonomous-goal) guide implementation. The baseline above describes the current apps.

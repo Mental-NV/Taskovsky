@@ -32,4 +32,4 @@ To compile the app and test bundles on an Apple silicon Mac without running them
 
 ## Continuous integration
 
-The [workflow](../../.github/workflows/macos-ci.yml) tests and packages the Mac app and compiles the iPhone simulator targets. It does not run iPhone tests or exercise the UI. Pull requests and pushes to `main` that only touch `docs/`, the root README or AGENTS file skip automatic runs. A skipped workflow supplies no test result.
+The [workflow](../../.github/workflows/macos-ci.yml) tests and packages the Mac app and compiles the iPhone simulator targets. It does not run iPhone tests or exercise the UI. Pull requests and pushes to `main` that only touch `docs/` or the root README skip automatic runs. A skipped workflow supplies no test result.
