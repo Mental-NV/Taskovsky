@@ -3,10 +3,31 @@ import SwiftUI
 import TaskovskyCore
 import TaskovskySync
 
+@MainActor @Observable final class AccountFolderEditor: Identifiable {
+    var draft = PersonalFolderDraft() {
+        didSet {
+            // Moving first responder can write the same text back through the binding.
+            if draft != oldValue { failure = nil }
+        }
+    }
+    var failure: String?
+}
+
+extension PersonalFolderDraft.Issue {
+    var message: String {
+        switch self {
+        case .empty: "Folder name is empty."
+        case .tooLong: "Shorten the folder name to 64 characters or fewer."
+        case .invalidIcon: "Choose an icon from the list."
+        }
+    }
+}
+
 @MainActor @Observable final class AccountListEditor: Identifiable {
     let id = UUID()
     let session: UUID
     let generation: String
+    var folderEditor: AccountFolderEditor?
     var touched = false
     var failure: String?
     var draft: PersonalListDraft {
@@ -60,7 +81,20 @@ struct AccountListSheet: View {
     @Bindable var editor: AccountListEditor
     let width: Double
     let height: Double
-    private enum Field: Hashable { case icon, name, color, view, folder, kind, smart, cancel, add }
+    private enum Field: Hashable {
+        case icon, name, color, view, folder, kind, smart, cancel, add
+        case folderName, folderIcon, folderCancel, folderSave
+    }
+    private enum FolderChoice: Hashable { case existing(String?), create }
+    private var folderChoice: Binding<FolderChoice> {
+        Binding(get: { .existing(editor.draft.folder) }, set: { choice in
+            switch choice {
+            case let .existing(id): editor.draft.folder = id
+            case .create: model.newFolder(in: editor)
+            }
+        })
+    }
+    private var covered: Bool { showingIcons || editor.folderEditor != nil }
     @FocusState private var focus: Field?
     @State private var showingIcons = false
 
@@ -80,11 +114,11 @@ struct AccountListSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Add List").font(.title2.weight(.semibold)).padding(.bottom, 16)
                 HStack(spacing: 6) {
-                    iconButton
+                    iconButton(folder: false)
                     TextField("Name", text: $editor.draft.name)
                         .focused($focus, equals: .name).textFieldStyle(.roundedBorder).controlSize(.large)
                         .accessibilityLabel("List name").accessibilityIdentifier("ListName")
-                        .onSubmit { if !showingIcons { model.createList(editor) } }
+                        .onSubmit { if !covered { model.createList(editor) } }
                 }
                 if let message {
                     Text(message).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -105,14 +139,14 @@ struct AccountListSheet: View {
                 HStack(spacing: 12) {
                     if model.operation == .creatingList { ProgressView().controlSize(.small) }
                     Spacer()
-                    Button("Cancel") { model.cancelList(editor) }.keyboardShortcut(showingIcons ? nil : .cancelAction)
+                    Button("Cancel") { model.cancelList(editor) }.keyboardShortcut(covered ? nil : .cancelAction)
                         .focusable(true, interactions: .edit).focused($focus, equals: .cancel)
                         .onKeyPress(keys: [.space, .return]) { _ in
                             model.cancelList(editor)
                             return .handled
                         }
                     Button("Add") { model.createList(editor) }
-                        .keyboardShortcut(showingIcons ? nil : .defaultAction)
+                        .keyboardShortcut(covered ? nil : .defaultAction)
                         .focusable(true, interactions: .edit).focused($focus, equals: .add)
                         .onKeyPress(.space) { model.createList(editor); return .handled }
                         .disabled(issue != nil || blocked || model.operation != nil)
@@ -129,31 +163,93 @@ struct AccountListSheet: View {
             }
         }
         .frame(width: width, height: height)
-        .disabled(showingIcons)
-        .accessibilityHidden(showingIcons)
+        .disabled(covered)
+        .accessibilityHidden(covered)
+        .overlay {
+            if let folder = editor.folderEditor {
+                folderPanel(folder).disabled(showingIcons).accessibilityHidden(showingIcons)
+            }
+        }
         .overlay(alignment: .topLeading) { if showingIcons { iconPanel } }
         .onAppear { focus = .name }
+        .onChange(of: editor.folderEditor?.id) { _, id in
+            if id == nil { focus = .folder }
+        }
         .onChange(of: showingIcons) { _, open in
-            if !open { focus = .name }
+            if !open { focus = editor.folderEditor == nil ? .name : .folderName }
         }
         .onExitCommand {
             if showingIcons { showingIcons = false }
+            else if editor.folderEditor != nil { model.cancelFolder(in: editor) }
             else { model.cancelList(editor) }
         }
-        .interactiveDismissDisabled(showingIcons || model.operation == .creatingList)
+        .interactiveDismissDisabled(covered || model.operation == .creatingList)
     }
 
-    private var iconButton: some View {
-        let glyph = editor.draft.emoji
+    private func folderPanel(_ folder: AccountFolderEditor) -> some View {
+        @Bindable var folder = folder
+        func save() {
+            model.createFolder(in: editor)
+            if folder.failure != nil { focus = .folderName }
+        }
+        return ZStack {
+            Color.black.opacity(0.18).contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 14) {
+                Text("New Folder").font(.title2.weight(.semibold))
+                HStack(spacing: 6) {
+                    iconButton(folder: true)
+                    TextField("Name", text: $folder.draft.name)
+                        .focused($focus, equals: .folderName).textFieldStyle(.roundedBorder).controlSize(.large)
+                        .accessibilityLabel("Folder name").accessibilityIdentifier("FolderName")
+                        .onSubmit { if !showingIcons { save() } }
+                }
+                if let failure = blocked ? "Update Taskovsky before adding a folder." : folder.failure {
+                    Text(failure).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("FolderError")
+                }
+                HStack(spacing: 12) {
+                    if model.operation == .creatingFolder { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button("Cancel") { model.cancelFolder(in: editor) }
+                        .keyboardShortcut(showingIcons ? nil : .cancelAction)
+                        .focusable(true, interactions: .edit).focused($focus, equals: .folderCancel)
+                        .onKeyPress(keys: [.space, .return]) { _ in
+                            model.cancelFolder(in: editor)
+                            return .handled
+                        }
+                    Button("Save", action: save)
+                        .keyboardShortcut(showingIcons ? nil : .defaultAction)
+                        .focusable(true, interactions: .edit).focused($focus, equals: .folderSave)
+                        .onKeyPress(.space) { save(); return .handled }
+                        .disabled(blocked || model.operation != nil)
+                }.padding(.top, 4)
+            }
+            .padding(20).frame(width: min(380, width - 24))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+            .disabled(model.operation == .creatingFolder)
+            .task {
+                // Finish the originating menu or arrow event before assigning the first responder.
+                await Task.yield()
+                if editor.folderEditor === folder && !showingIcons { focus = .folderName }
+            }
+        }
+    }
+
+    private func iconButton(folder: Bool) -> some View {
+        let glyph = folder ? editor.folderEditor?.draft.icon ?? "" : editor.draft.emoji
+        let label = folder ? "Folder icon" : "List icon"
+        let placeholder = folder ? "folder" : "face.smiling"
         return Button { showingIcons.toggle() } label: {
-            ListSymbol(symbol: glyph.isEmpty ? "face.smiling" : glyph, size: 19)
+            ListSymbol(symbol: glyph.isEmpty ? placeholder : glyph, size: 19)
                 .foregroundStyle(glyph.isEmpty ? Color.secondary : Color.primary)
                 .frame(width: 32, height: 32).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("List icon").accessibilityValue(glyph).help("List icon")
-        .accessibilityIdentifier("PickEmoji")
-        .focusable(true, interactions: .edit).focused($focus, equals: .icon)
+        .accessibilityLabel(label).accessibilityValue(glyph).help(label)
+        .accessibilityIdentifier(folder ? "PickFolderIcon" : "PickEmoji")
+        .focusable(true, interactions: .edit).focused($focus, equals: folder ? .folderIcon : .icon)
         .onKeyPress(keys: [.space, .return]) { _ in
             showingIcons = true
             return .handled
@@ -166,7 +262,7 @@ struct AccountListSheet: View {
             Group {
                 if let catalog = ListIconCatalog.shared {
                     AccountListIconPicker(catalog: catalog, recent: model.navigation?.listIcons ?? [],
-                                          selected: editor.draft.emoji, apply: { value, close in
+                                          selected: editor.folderEditor?.draft.icon ?? editor.draft.emoji, apply: { value, close in
                         if let value { model.pickListIcon(value, in: editor, remember: close) }
                         if close { showingIcons = false }
                     }, maxHeight: min(363, height - 16))
@@ -186,14 +282,17 @@ struct AccountListSheet: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
                 Text("Folder")
-                Picker("Folder", selection: $editor.draft.folder) {
-                    Text("None").tag(String?.none)
-                    ForEach(model.lists?.catalog.folders ?? []) { folder in Text(folder.name).tag(Optional(folder.id)) }
-                    if let id = editor.draft.folder, model.lists?.catalog.folders.contains(where: { $0.id == id }) != true {
-                        Text("Unavailable").tag(Optional(id)).disabled(true)
+                let folders = model.lists?.catalog.folders ?? []
+                Picker("Folder", selection: folderChoice) {
+                    Text("None").tag(FolderChoice.existing(nil))
+                    ForEach(folders) { folder in Text(folder.name).tag(FolderChoice.existing(folder.id)) }
+                    if let id = editor.draft.folder, !folders.contains(where: { $0.id == id }) {
+                        Text("Unavailable").tag(FolderChoice.existing(id)).disabled(true)
                     }
+                    Divider()
+                    Text("New Folder…").tag(FolderChoice.create)
                 }.accessibilityIdentifier("ListGroup")
-                    .listChoice($editor.draft.folder, values: [nil] + (model.lists?.catalog.folders ?? []).map { Optional($0.id) })
+                    .listChoice(folderChoice, values: [.existing(nil)] + folders.map { .existing($0.id) } + [.create])
                     .focused($focus, equals: .folder).id(Field.folder)
             }
             GridRow {

@@ -138,9 +138,13 @@ final class ServiceTests: XCTestCase {
 
         // The list dialog offers three layouts for task and mixed lists,
         // and two for notes. Lose one successful batch, then reopen by ID.
+        var folderDraft = PersonalFolderDraft()
+        folderDraft.name = "Dockyard"
+        folderDraft.icon = "⚓"
+        let group = try await restarted.createFolder(folderDraft, generation: done.generation)
         var lists = [RecordKey: PersonalListDraft]()
         for kind in PersonalListDraft.Kind.allCases {
-            var draft = PersonalListDraft(folder: "A-folder")
+            var draft = PersonalListDraft(folder: kind == .task ? group.id : "A-folder")
             draft.kind = kind
             draft.color = "#35D870"
             draft.showInSmartLists = false
@@ -155,18 +159,21 @@ final class ServiceTests: XCTestCase {
         }
         XCTAssertEqual(lists.count, 8)
         let listBatch = try await client(device).prepare()
-        XCTAssertEqual(listBatch.ids.count, 8)
+        XCTAssertEqual(listBatch.ids.count, 9)
         _ = try await post(listBatch, access)
         let listRetry = try await client(device).prepare()
         XCTAssertEqual(listRetry.body, listBatch.body)
         try await sync(client(device), access)
         let settled = try await restarted.snapshot()
         XCTAssertTrue(settled.pending.isEmpty)
-        XCTAssertEqual(settled.sequence, done.sequence + 8)
+        XCTAssertEqual(settled.sequence, done.sequence + 9)
         let reader = try client(UUID())
         _ = try await login(reader)
         let pulled = try await reader.snapshot()
-        XCTAssertEqual(pulled.records.count, reloaded.records.count + 8)
+        XCTAssertEqual(pulled.records.count, reloaded.records.count + 9)
+        XCTAssertEqual(pulled.records[group]?.version, 1)
+        XCTAssertEqual(pulled.records[group]?.payload["name"], .string("⚓Dockyard"))
+        XCTAssertEqual(pulled.records[group]?.payload, settled.records[group]?.payload)
         for (id, draft) in lists {
             let item = try XCTUnwrap(pulled.records[id])
             XCTAssertEqual(item.version, 1)
@@ -175,7 +182,7 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(item.payload["emoji"]?.string.map { Array($0.utf8) },
                            Array((draft.name.isEmpty ? "" : draft.emoji).utf8))
             XCTAssertEqual(item.payload["color"], .string("#35D870"))
-            XCTAssertEqual(item.payload["groupId"], .string("A-folder"))
+            XCTAssertEqual(item.payload["groupId"], .string(draft.kind == .task ? group.id : "A-folder"))
             XCTAssertEqual(item.payload["layout"], .string(draft.layout.rawValue))
             XCTAssertEqual(item.payload["listType"], .string(draft.kind.rawValue))
             XCTAssertEqual(item.payload["showInSmartLists"], .bool(false))

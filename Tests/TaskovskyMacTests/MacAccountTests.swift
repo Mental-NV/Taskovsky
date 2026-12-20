@@ -356,6 +356,99 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testNestedFolderValidationCancelSaveAndIndependentPersistence() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let count = try XCTUnwrap(model.lists).sections.count
+        model.newList(folder: "A-folder")
+        let editor = try XCTUnwrap(model.listEditor)
+        editor.draft.name = "Inspection log"
+        editor.draft.layout = .board
+        model.pickListIcon("🌍", in: editor, remember: true)
+        let before = editor.draft
+        model.newFolder(in: editor)
+        let cancelled = try XCTUnwrap(editor.folderEditor)
+        try await render(AccountListSheet(model: model, editor: editor, width: 774, height: 460),
+                         name: "new-folder", widths: [774])
+        model.newFolder(in: editor)
+        model.cancelList(editor)
+        model.createList(editor)
+        XCTAssertTrue(model.listEditor === editor && editor.folderEditor === cancelled)
+        model.pickListIcon("⚓", in: editor, remember: true)
+        cancelled.draft.name = "   "
+        model.createFolder(in: editor)
+        XCTAssertEqual(cancelled.failure, "Folder name is empty.")
+        try await render(AccountListSheet(model: model, editor: editor, width: 364, height: 335),
+                         name: "new-folder-required", widths: [364])
+        cancelled.draft.name = "   "
+        XCTAssertEqual(cancelled.failure, "Folder name is empty.")
+        cancelled.draft.name = String(repeating: "🪸", count: 33)
+        XCTAssertNil(cancelled.failure)
+        model.createFolder(in: editor)
+        XCTAssertEqual(cancelled.failure, PersonalFolderDraft.Issue.tooLong.message)
+        model.cancelFolder(in: editor)
+        model.createFolder(in: editor)
+        XCTAssertNil(editor.folderEditor)
+        XCTAssertEqual(editor.draft, before)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        XCTAssertEqual(model.lists?.sections.count, count)
+        var ids = [String]()
+        for index in 0...1 {
+            if index == 1 { model.newList() }
+            let owner = try XCTUnwrap(model.listEditor)
+            owner.draft.name = before.name
+            model.newFolder(in: owner)
+            let folder = try XCTUnwrap(owner.folderEditor)
+            folder.draft.name = "Dockyard"
+            model.pickListIcon("⚓", in: owner, remember: true)
+            if index == 0 {
+                try await render(AccountListSheet(model: model, editor: owner, width: 774, height: 460),
+                                 name: "new-folder-name", widths: [774])
+            }
+            model.createFolder(in: owner)
+            model.createFolder(in: owner)
+            model.cancelFolder(in: owner)
+            model.cancelList(owner)
+            try await waitForIdle(model)
+            XCTAssertTrue(model.listEditor === owner)
+            XCTAssertNil(owner.folderEditor)
+            let id = try XCTUnwrap(owner.draft.folder)
+            XCTAssertNotEqual(id, "A-folder")
+            XCTAssertFalse(ids.contains(id))
+            ids.append(id)
+            let first = try XCTUnwrap(model.lists?.sections.first)
+            XCTAssertEqual(first.folder.id, id)
+            XCTAssertEqual(first.folder.name, "⚓Dockyard")
+            XCTAssertTrue(first.children.isEmpty)
+            if index == 0 {
+                var selected = before
+                selected.folder = id
+                XCTAssertEqual(owner.draft, selected)
+                model.cancelList(owner)
+                XCTAssertNil(model.listEditor)
+                try await render(AccountPanel(model: model, openLocal: {}), name: "empty-folder", widths: [1140])
+            } else {
+                model.createList(owner)
+                try await waitForIdle(model)
+            }
+        }
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        let lists = try XCTUnwrap(reopened.lists)
+        XCTAssertEqual(lists.sections.count, count + 2)
+        XCTAssertEqual(lists.entries.count, PersonalLists(session).entries.count + 1)
+        XCTAssertTrue(try XCTUnwrap(lists.sections.first { $0.id == ids[0] }).children.isEmpty)
+        let children = try XCTUnwrap(lists.sections.first { $0.id == ids[1] }).children
+        XCTAssertEqual(children.map(\.name), ["Inspection log"])
+        XCTAssertEqual(children.first?.folder, ids[1])
+        XCTAssertEqual(reopened.navigation?.listIcons, ["⚓", "🌍"])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testListCreationCancelCollisionAndRestoredSelection() async throws {
         let (root, model, session) = try await populatedAccount()
         let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })

@@ -12,10 +12,21 @@ struct SyncBatch: Sendable {
 
 extension ProfileReplica {
     func createList(_ draft: PersonalListDraft, generation: String) throws -> RecordKey {
+        try createListRecord(kind: "project", generation: generation) { try $0.payload(draft) }
+    }
+
+    func createFolder(_ draft: PersonalFolderDraft, generation: String) throws -> RecordKey {
+        try createListRecord(kind: "listGroup", generation: generation) { try $0.payload(draft) }
+    }
+
+    // FolderDialog commits before the parent project dialog. Both allocate
+    // order from the same projection, including the other pending inserts.
+    private func createListRecord(kind: String, generation: String,
+                                  makePayload: (PersonalListCatalog) throws -> WireValue) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             guard p.generation == generation else { throw ReplicaError.staleRequest }
-            guard p.schema == 3 else { throw WireError.unsupported("list creation") }
+            guard p.schema == 3 else { throw WireError.unsupported(kind == "project" ? "list creation" : "folder creation") }
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
             let records = try db.rows("""
@@ -24,8 +35,8 @@ extension ProfileReplica {
                 UNION ALL SELECT desired FROM outbox o WHERE kind IN ('project','listGroup') AND NOT EXISTS
                     (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
                 """).map { try record($0[0], contract) }
-            let payload = try PersonalListCatalog(records).payload(draft)
-            let key = try RecordKey(profile: profile, scope: .personal, kind: "project", id: UUID().uuidString.lowercased())
+            let payload = try makePayload(PersonalListCatalog(records))
+            let key = try RecordKey(profile: profile, scope: .personal, kind: kind, id: UUID().uuidString.lowercased())
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)
             try enqueue(mutation, base: nil, position: p)
             return key

@@ -27,6 +27,15 @@ public struct PersonalLists: Sendable {
         public var isNote: Bool { record.payload["itemType"] == .string("note") }
     }
 
+    public struct FolderSection: Identifiable, Sendable {
+        public var id: String { folder.id }
+        public let folder: PersonalListCatalog.Folder
+        public let children: [ListEntry]
+    }
+
+    public let ungrouped: [ListEntry]
+    public let sections: [FolderSection]
+    public let archived: [ListEntry]
     public let entries: [ListEntry]
     public let catalog: PersonalListCatalog
     private let tasks: [String: [AccountRecord]]
@@ -69,7 +78,10 @@ public struct PersonalLists: Sendable {
             else if let folder, names[folder] != nil { children[folder, default: []].append(entry) }
             else { loose.append(entry) }
         }
-        entries = top + loose + groups.flatMap { children[$0.id] ?? [] } + archived
+        ungrouped = top + loose
+        sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
+        self.archived = archived
+        entries = ungrouped + sections.flatMap(\.children) + archived
     }
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {

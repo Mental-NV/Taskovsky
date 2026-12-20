@@ -140,7 +140,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -203,21 +203,59 @@ final class MacAccount: ObservableObject {
     }
 
     func pickListIcon(_ glyph: String, in editor: AccountListEditor, remember: Bool) {
-        guard editor === listEditor, let workspace, editor.belongs(to: workspace), operation != .creatingList,
+        guard editor === listEditor, let workspace, editor.belongs(to: workspace), operation == nil,
               glyph.isEmpty || ListIconCatalog.shared?.icon(glyph) != nil else { return }
-        editor.draft.emoji = glyph
+        if let folder = editor.folderEditor { folder.draft.icon = glyph }
+        else { editor.draft.emoji = glyph }
         if remember, !glyph.isEmpty, var next = navigation {
             next.rememberIcon(glyph)
             updateNavigation(next)
         }
     }
 
+    func newFolder(in editor: AccountListEditor) {
+        guard editor === listEditor, editor.folderEditor == nil, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, operation == nil else { return }
+        editor.folderEditor = AccountFolderEditor()
+    }
+
+    func cancelFolder(in editor: AccountListEditor) {
+        if editor === listEditor && operation != .creatingFolder { editor.folderEditor = nil }
+    }
+
+    func createFolder(in editor: AccountListEditor) {
+        guard editor === listEditor, let folder = editor.folderEditor, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, operation == nil, !adding else { return }
+        let draft = folder.draft
+        if let issue = draft.issue {
+            folder.failure = issue.message
+            return
+        }
+        operation = .creatingFolder
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.createFolder(session: editor.session, generation: editor.generation, draft: draft)
+                guard editor === listEditor, folder === editor.folderEditor, editor.belongs(to: next.workspace) else { return }
+                self.workspace = next.workspace
+                editor.draft.folder = next.folder
+                editor.folderEditor = nil
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard editor === listEditor, folder === editor.folderEditor else { return }
+                folder.failure = (error as? PersonalFolderDraft.Issue)?.message ?? Self.describe(error)
+            }
+        }
+    }
+
     func cancelList(_ editor: AccountListEditor) {
-        if listEditor === editor && operation != .creatingList { listEditor = nil }
+        if listEditor === editor && editor.folderEditor == nil && operation != .creatingList { listEditor = nil }
     }
 
     func createList(_ editor: AccountListEditor) {
-        guard editor === listEditor, let workspace, editor.belongs(to: workspace),
+        guard editor === listEditor, editor.folderEditor == nil, let workspace, editor.belongs(to: workspace),
               !workspace.state.paused, let lists, operation == nil, !adding else { return }
         let draft = editor.draft
         editor.touched = true

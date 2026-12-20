@@ -22,6 +22,66 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testNewFolderIsIndependentAndItsIDSurvivesReopeningBeforeListCreation() async throws {
+        let replica = try open()
+        var folder = PersonalFolderDraft()
+        folder.icon = "⚓"
+        folder.name = "Dockyard"
+        try await replica.stage(fixture("v2"), schema: 2)
+        let old = try await replica.snapshot()
+        do { _ = try await replica.createFolder(folder, generation: old.generation); XCTFail() }
+        catch WireError.unsupported("folder creation") {}
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        do { _ = try await replica.createFolder(folder, generation: "stale"); XCTFail() }
+        catch ReplicaError.staleRequest {}
+        for (text, issue): (String, PersonalFolderDraft.Issue) in [
+            (" \t ", .empty), ("", .empty), (String(repeating: "🌊", count: 33), .tooLong)
+        ] {
+            folder.name = text
+            do { _ = try await replica.createFolder(folder, generation: before.generation); XCTFail() }
+            catch let problem as PersonalFolderDraft.Issue { XCTAssertEqual(problem, issue) }
+        }
+        folder.name = "Dockyard  "
+        folder.icon = "⚓🌊"
+        XCTAssertEqual(folder.issue, .invalidIcon)
+        folder.icon = "⚓"
+        let untouched = try await replica.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+        let group = try await replica.createFolder(folder, generation: before.generation)
+        XCTAssertNotNil(UUID(uuidString: group.id))
+        XCTAssertEqual(group.kind, "listGroup")
+        let reopened = try await open().snapshot()
+        XCTAssertEqual(reopened.pending, [group])
+        XCTAssertEqual(reopened.records[group]?.payload,
+                       .object(["name": .string("⚓Dockyard"), "sortOrder": .string("-268435456")]))
+        var draft = PersonalListDraft(folder: group.id)
+        draft.name = "Inspection log"
+        let project = try await open().createList(draft, generation: before.generation)
+        let queued = try await replica.snapshot()
+        XCTAssertEqual(queued.pending, [group, project])
+        XCTAssertEqual(queued.records[project]?.payload["groupId"], .string(group.id))
+        XCTAssertEqual(queued.records[project]?.rank, -536_870_912)
+        let batch = try await replica.prepare()
+        let rows = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(rows.map { $0["kind"] }, [.string("listGroup"), .string("project")])
+        XCTAssertEqual(rows[1]["payload"]?["groupId"], rows[0]["entityId"])
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, batch.body)
+        for (key, original) in before.records { XCTAssertEqual(queued.records[key]?.payload, original.payload) }
+    }
+
+    func testFolderNameValidationDoesNotApplyListNameRestrictions() {
+        var draft = PersonalFolderDraft()
+        draft.name = "#Field: notes"
+        XCTAssertNil(draft.issue)
+        draft.icon = "🏳️‍🌈"
+        draft.name = String(repeating: "🌊", count: 32)
+        XCTAssertNil(draft.issue)
+        draft.name = "  E\u{301}cole   "
+        XCTAssertEqual(Array(draft.title.utf8), Array("🏳️‍🌈  E\u{301}cole".utf8))
+    }
+
     func testListValidationScopesNamesAndRetainsDraftChoices() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

@@ -9,7 +9,8 @@ struct AccountSidebar: View {
     @FocusState private var focused: String?
 
     var body: some View {
-        let entries = model.lists?.entries ?? []
+        let lists = model.lists
+        let entries = lists?.entries ?? []
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -24,19 +25,24 @@ struct AccountSidebar: View {
                                 .accessibilityLabel("New list").help("New list").accessibilityIdentifier("NewListAction")
                         }
                     }.frame(height: 30).padding(.leading, 12)
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if let name = entry.folderName, index == 0 || entries[index - 1].folder != entry.folder {
-                            Label(name, systemImage: "folder").lineLimit(1)
-                                .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12).help(name)
-                                .contextMenu {
-                                    if model.workspace?.state.schema == 3 {
-                                        Button("Add List…") { model.newList(folder: entry.folder) }
-                                            .disabled(!model.canCreateList)
-                                    }
+                    ForEach(lists?.ungrouped ?? []) { listButton($0) }
+                    ForEach(lists?.sections ?? []) { section in
+                        Label(section.folder.name, systemImage: "folder").lineLimit(1)
+                            .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12).help(section.folder.name)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(section.folder.name)
+                            .accessibilityIdentifier("folder-\(section.id)")
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityAction(named: Text("Add List…")) { model.newList(folder: section.id) }
+                            .contextMenu {
+                                if model.workspace?.state.schema == 3 {
+                                    Button("Add List…") { model.newList(folder: section.id) }
+                                        .disabled(!model.canCreateList)
                                 }
-                        }
-                        listButton(entry)
+                            }
+                        ForEach(section.children) { listButton($0) }
                     }
+                    ForEach(lists?.archived ?? []) { listButton($0) }
                 }.padding(6)
             }
             .onAppear {

@@ -356,6 +356,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func createFolder(session id: UUID, generation: String, draft: PersonalFolderDraft) async throws
+        -> (workspace: AccountWorkspace, folder: String) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let key = try await session.replica.createFolder(draft, generation: generation)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return (try await session.view(), key.id)
+    }
+
     public func createList(session id: UUID, generation: String, draft: PersonalListDraft) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
