@@ -22,6 +22,143 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testListCopyRejectsStaleAndProtectedSourcesAndRetainsPendingHierarchy() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let (_, board, line) = try folderRecords(before)
+        for id in ["A-folder", "Inbox_A", "A-archive", "A-root"] {
+            let item = try XCTUnwrap(before.records.values.first { $0.key.id == id })
+            do {
+                _ = try await replica.duplicate(item, generation: before.generation, policy: .incomplete)
+                XCTFail("Protected row")
+            } catch ReplicaError.staleRecord {}
+        }
+        do {
+            _ = try await replica.duplicate(board, generation: "expired", policy: .keep)
+            XCTFail("Generation changed")
+        } catch ReplicaError.staleRequest {}
+        let move = try XCTUnwrap(PersonalListMove(moving: line, relativeTo: board, after: false))
+        try await replica.move(move, generation: before.generation)
+        do {
+            _ = try await replica.duplicate(line, generation: before.generation, policy: .reset)
+            XCTFail("Stale list")
+        } catch ReplicaError.staleRecord {}
+        let root = try XCTUnwrap(before.records.values.first { $0.key.id == "A-root" })
+        try await replica.saveTaskTitle(root, generation: before.generation, title: "Тест 🌲")
+        let key = try await replica.duplicate(board, generation: before.generation, policy: .incomplete)
+        let local = try await open().snapshot()
+        let children = local.records.values.filter { $0.projectID == key.id }
+        XCTAssertEqual(children.filter { $0.key.kind == "task" }.count, 6)
+        let column = try XCTUnwrap(children.first { $0.key.kind == "column" })
+        let task = try XCTUnwrap(children.first { $0.title == "Тест 🌲" })
+        let note = try XCTUnwrap(children.first { $0.payload["itemType"] == .string("note") })
+        XCTAssertEqual(task.payload["columnId"], .string(column.key.id))
+        XCTAssertEqual(task.content?.utf8.map { $0 }, root.content?.utf8.map { $0 })
+        XCTAssertNotEqual(task.payload["checklist"]?.array?.first?["id"], root.payload["checklist"]?.array?.first?["id"])
+        let view = try XCTUnwrap(local.records.values.first { $0.key.id == digest("project/" + key.id) })
+        XCTAssertEqual(view.payload["manualOrder"], .array([.string(task.key.id), .string(note.key.id)]))
+        XCTAssertFalse(local.pending.contains { $0.kind == "attachment" || $0.kind == "comment" })
+        let batch = try await open().prepare()
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+        let items = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        let project = try XCTUnwrap(items.first { $0["entityId"] == .string(key.id) }?["mutationId"])
+        for item in items where item["payload"]?["projectId"] == .string(key.id) {
+            XCTAssertEqual(item["dependsOn"], .array([project]))
+        }
+    }
+
+    func testCopyConflictParksSubmittedChildrenWithTheirOwnReceipts() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, _) = try folderRecords(state)
+        _ = try await replica.duplicate(board, generation: state.generation, policy: .reset)
+        let batch = try await replica.prepare()
+        let results = batch.ids.map { WireValue.object(["mutationId": .string($0), "status": .string("conflict"), "current": .null]) }
+        _ = try await replica.apply(response(batch, results: results, groups: [], through: state.sequence, more: false), to: batch)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records.count, state.records.count)
+        XCTAssertTrue(after.pending.isEmpty)
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.count, results.count)
+        for draft in drafts {
+            let fields = try WireValue.parse(Data(draft.savedFields.utf8))
+            XCTAssertEqual(fields["evidence"]?["mutationId"], .string(draft.id))
+        }
+    }
+
+    func testCopyNameUsesOrdinalCollisionsAndNeverSplitsSurrogates() {
+        let stem = String(repeating: "x", count: 250)
+        XCTAssertEqual(PersonalListCopy.name(stem + "🧭", excluding: []), stem + " Copy")
+        XCTAssertEqual(PersonalListCopy.name("e\u{301}  ", excluding: ["é Copy"]), "e\u{301} Copy")
+        XCTAssertEqual(PersonalListCopy.name("Map", excluding: ["map Copy", "Map Copy", "Map Copy 2"]), "Map Copy 3")
+    }
+
+    func testCopyMigrationKeepsFrozenFolderEffectsAndPendingMove() async throws {
+        let replica = try open()
+        try await replica.stage(folderFixture(), schema: 3)
+        let state = try await replica.snapshot()
+        let (folder, board, _) = try folderRecords(state)
+        try await replica.removeFolder(folder, generation: state.generation)
+        let request = try await replica.prepare()
+        let removed = try await replica.snapshot()
+        let current = try XCTUnwrap(removed.records[board.key])
+        let target = try XCTUnwrap(removed.records.values.first { $0.key.id == "A-empty" })
+        let move = try XCTUnwrap(PersonalListMove(moving: current, relativeTo: target, after: true))
+        try await replica.move(move, generation: state.generation)
+        let before = try await replica.snapshot()
+        try await replica.convertToFourthFormat()
+        let upgraded = try open()
+        let replay = try await upgraded.prepare()
+        XCTAssertEqual(request.body, replay.body)
+        let after = try await upgraded.snapshot()
+        XCTAssertEqual(after.pending, before.pending)
+        for (key, row) in before.records {
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try row.payload.encoded())
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: upgraded.directory.path)
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+    }
+
+    func testFileReadinessRequiresMatchingLengthAndValidTransferState() throws {
+        let file = try CopiedFile(.object(["sha256": .string(digest("example")), "byteLength": .integer(7)]))
+        func ready(_ value: WireValue, length: WireValue, chunks: [WireValue] = []) throws -> Bool {
+            try file.ready(WireValue.object(["ready": value, "byteLength": length, "chunks": .array(chunks)]).encoded())
+        }
+        XCTAssertFalse(try ready(.bool(false), length: .null))
+        XCTAssertTrue(try ready(.bool(true), length: .integer(7)))
+        XCTAssertThrowsError(try ready(.bool(true), length: .null))
+        XCTAssertThrowsError(try ready(.bool(true), length: .integer(8)))
+        XCTAssertThrowsError(try ready(.bool(false), length: .integer(7), chunks: [.integer(0), .integer(1)]))
+        XCTAssertThrowsError(try ready(.integer(1), length: .integer(7)))
+    }
+
+    func testCopyRejectsACycleInsteadOfSilentlyDroppingDescendants() async throws {
+        let replica = try open()
+        let invalid = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-root") })
+            var root = try XCTUnwrap(images[i].object)
+            var payload = try XCTUnwrap(root["payload"]?.object)
+            payload["parentId"] = .string("A-level1")
+            root["payload"] = .object(payload)
+            images[i] = .object(root)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(invalid, schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, _) = try folderRecords(state)
+        do {
+            _ = try await replica.duplicate(board, generation: state.generation, policy: .keep)
+            XCTFail("Broken copy")
+        } catch ReplicaError.staleRecord {}
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records.count, state.records.count)
+        XCTAssertTrue(after.pending.isEmpty)
+    }
+
     private func folderFixture(extraMembers count: Int = 0) throws -> Data {
         try page { page in
             var images = try XCTUnwrap(page["entities"]?.array)
@@ -903,7 +1040,19 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func convertToFourthFormat() throws {
+        try db.transaction {
+            try db.run("DROP INDEX outbox_dependency")
+            for table in ["outbox", "drafts"] {
+                try db.run("ALTER TABLE \(table) DROP COLUMN dependency")
+                try db.run("ALTER TABLE \(table) DROP COLUMN series_source")
+            }
+            try db.run("PRAGMA user_version=4")
+        }
+    }
+
     func convertToThirdFormat() throws {
+        try convertToFourthFormat()
         try db.transaction {
             try db.run("DROP VIEW overlays")
             try db.run("DROP TABLE local_effects")

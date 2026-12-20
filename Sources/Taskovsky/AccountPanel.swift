@@ -87,7 +87,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.listEditor { model.cancelList(editor) }
+            if let editor = model.copyEditor { model.cancelCopy(editor) }
+            else if let editor = model.listEditor { model.cancelList(editor) }
             else if let picker = model.picker { model.dismissPicker(picker) }
             else if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
@@ -181,6 +182,13 @@ struct AccountPanel: View {
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
                 .accessibilityHidden(sidebarOpen)
+                .sheet(item: Binding(get: { model.copyEditor }, set: { showing in
+                    if showing == nil, let editor = model.copyEditor { model.cancelCopy(editor) }
+                })) { editor in
+                    AccountCopySheet(model: model, editor: editor, width: min(550, max(330, bounds.size.width - 12)),
+                                     availableHeight: max(280, bounds.size.height - 65))
+                }
+                .onChange(of: nav.project) { _, _ in sidebarOpen = false }
                 .sheet(item: Binding(get: { model.listEditor }, set: { showing in
                     if showing == nil, let editor = model.listEditor { model.cancelList(editor) }
                 })) { editor in
@@ -559,7 +567,7 @@ struct AccountSettings: View {
                     Text(model.status)
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)
-                        .disabled(model.operation != nil || model.adding || model.listEditor != nil)
+                        .disabled(model.operation != nil || model.adding || model.listEditor != nil || model.copyEditor != nil)
                 } else {
                     Text("Sign in from the Taskovsky window.")
                 }

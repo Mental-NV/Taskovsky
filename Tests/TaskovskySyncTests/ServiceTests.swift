@@ -270,5 +270,114 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(afterDelete.records[item.key]?.version, item.version + 1)
             XCTAssertEqual(afterDelete.records[item.key]?.payload["groupId"], .null)
         }
+
+        guard let source = afterDelete.records.values.first(where: { $0.key.id == "C-project" }) else { return }
+        var keys = [RecordKey]()
+        for policy in ListCopyPolicy.allCases {
+            keys.append(try await restarted.duplicate(source, generation: afterDelete.generation, policy: policy))
+        }
+        let offline = try await client(device).snapshot()
+        try checkCopies(keys, in: offline)
+        var lost = false
+        for _ in 0..<20 {
+            let replica = try client(device)
+            if try await !replica.hasPending() { break }
+            var batch = try await replica.prepare()
+            if !batch.files.isEmpty {
+                for file in batch.files {
+                    let status = try await transport.send("GET", path: file.path, access: access)
+                    XCTAssertTrue(try file.ready(status))
+                }
+                batch = try await replica.prepare(verified: batch.files)
+            }
+            let changes = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+            XCTAssertFalse(changes.isEmpty)
+            if !lost, changes.contains(where: { $0["operation"] == .string("copySeries") }) {
+                _ = try await post(batch, access)
+                let retry = try await client(device).prepare()
+                XCTAssertEqual(retry.body, batch.body)
+                lost = true
+            }
+            let data = try await post(batch, access)
+            _ = try await replica.apply(data, to: batch)
+        }
+        XCTAssertTrue(lost)
+        let synced = try await restarted.snapshot()
+        XCTAssertTrue(synced.pending.isEmpty)
+        XCTAssertEqual(synced.drafts, offline.drafts)
+        let copyReader = try client(UUID())
+        let copyAccess = try await login(copyReader)
+        let confirmedCopies = try await copyReader.snapshot()
+        try checkCopies(keys, in: confirmedCopies)
+        for (key, expected) in offline.records where !expected.deleted {
+            XCTAssertEqual(try confirmedCopies.records[key]?.payload.encoded(), try expected.payload.encoded(), key.id)
+            if key.kind == "attachment", offline.pending.contains(key) {
+                for i in [0, 1] {
+                    let path = "/v3/me/attachments/\(key.id)/chunks/\(i)"
+                    let bytes = try WireValue.parse(await transport.send("GET", path: path, access: copyAccess))
+                    XCTAssertEqual(bytes["data"]?.string, Data(repeating: 65, count: i == 0 ? 262144 : 37).base64EncodedString())
+                }
+            }
+        }
+    }
+
+    private func checkCopies(_ keys: [RecordKey], in state: ReplicaSnapshot) throws {
+        let records = state.records.values
+        let source = try XCTUnwrap(records.first { $0.key.id == "C-parent" })
+        let titles = ["Field log Copy", "Field log Copy 2", "Field log Copy 3"]
+        var identities = Set<String>()
+        for (index, key) in keys.enumerated() {
+            let project = try XCTUnwrap(state.records[key])
+            XCTAssertEqual(project.payload["name"], .string(titles[index]))
+            XCTAssertEqual(project.rank, 134_217_728 >> index)
+            let entries = records.filter { $0.projectID == key.id }
+            let tasks = entries.filter { $0.key.kind == "task" }
+            let column = try XCTUnwrap(entries.first { $0.key.kind == "column" })
+            XCTAssertEqual(tasks.count, index == 0 ? 3 : 5)
+            XCTAssertTrue(tasks.allSatisfy { $0.payload["columnId"] == .string(column.key.id) })
+            let parent = try XCTUnwrap(tasks.first { $0.title == "Inventory" })
+            XCTAssertEqual(parent.payload["progress"], .integer(50))
+            XCTAssertNotNil(source.payload["reminders"]?.array?.first?["snooze"])
+            XCTAssertNil(parent.payload["reminders"]?.array?.first?["snooze"])
+            for field in ["checklist", "reminders"] {
+                let item = try XCTUnwrap(parent.payload[field]?.array?.first?["id"]?.string)
+                XCTAssertNotEqual(.string(item), source.payload[field]?.array?.first?["id"])
+                XCTAssertTrue(identities.insert(item).inserted)
+            }
+            XCTAssertEqual(parent.payload["checklist"]?.array?.first?["completed"], .bool(index != 2))
+            let child = try XCTUnwrap(tasks.first { $0.title == "Nested" })
+            let head = try XCTUnwrap(tasks.first { $0.title == "Evening inventory" })
+            var order: [WireValue] = [.string(head.key.id)]
+            if index == 0 {
+                XCTAssertEqual(child.payload["parentId"], .string(parent.key.id))
+            } else {
+                let done = try XCTUnwrap(tasks.first { $0.title == "Finished branch" })
+                let abandoned = try XCTUnwrap(tasks.first { $0.title == "Dropped" })
+                order.append(.string(done.key.id))
+                XCTAssertEqual(child.payload["parentId"], .string(done.key.id))
+                XCTAssertEqual(done.payload["status"], .string(index == 1 ? "completed" : "open"))
+                XCTAssertEqual(abandoned.payload["status"], .string(index == 1 ? "abandoned" : "open"))
+                XCTAssertEqual(done.payload["progress"], .integer(index == 1 ? 80 : 0))
+            }
+            let view = try XCTUnwrap(records.first { $0.key.id == digest("project/" + key.id) })
+            XCTAssertEqual(view.payload["manualOrder"], .array(order + [.string(parent.key.id), .string(child.key.id)]))
+            let series = entries.filter { $0.key.kind == "series" }
+            XCTAssertEqual(series.count, 2)
+            XCTAssertTrue(series.contains { $0.payload["linkedTaskId"] == .string(head.key.id) })
+            let morning = try XCTUnwrap(series.first { $0.payload["linkedTaskId"]?.string == nil })
+            XCTAssertEqual(morning.payload["excludedIndexes"], .array([.integer(1)]))
+            XCTAssertEqual(morning.payload["template"]?["columnId"], .string(column.key.id))
+            for owner in [parent, morning] {
+                let files = records.filter { $0.key.kind == "attachment" && $0.payload["taskId"] == .string(owner.key.id) }
+                XCTAssertEqual(files.count, 1)
+                let file = try XCTUnwrap(files.first)
+                XCTAssertEqual(file.payload["commentId"], .null)
+                if owner.key.kind == "task" {
+                    let expected = source.content?.replacingOccurrences(of: "(attachment:C-doc)", with: "(attachment:\(file.key.id))")
+                    XCTAssertEqual(parent.content.map { Data($0.utf8) }, expected.map { Data($0.utf8) })
+                } else { XCTAssertEqual(file.payload["ownerKind"], .string("series")) }
+            }
+            XCTAssertFalse(records.contains { $0.key.kind == "comment" && $0.payload["taskId"] == .string(parent.key.id) })
+        }
     }
 }

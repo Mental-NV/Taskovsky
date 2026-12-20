@@ -8,6 +8,7 @@ struct SyncBatch: Sendable {
     let cursor: String
     let ids: [String]
     let body: Data
+    let files: Set<CopiedFile>
 }
 
 extension ProfileReplica {
@@ -50,6 +51,46 @@ extension ProfileReplica {
         }
     }
 
+    func duplicate(_ source: AccountRecord, generation: String, policy: ListCopyPolicy) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            guard source.key.profile == profile else { throw ReplicaError.staleRecord }
+            try verifyInbox(Contract.load(3))
+            let plan = try PersonalListCopy(source, policy: policy, snapshot: readSnapshot())
+            try updateLists(plan.updates, position: p)
+            var owners = [RecordKey: UUID]()
+            for item in plan.creations {
+                let key = item.key
+                let previous = owners[key]
+                let base: Int64? = previous == nil ? nil : 1
+                let dependency: UUID?
+                if key.kind == "attachment" {
+                    guard let id = item.payload["taskId"]?.string else { throw ReplicaError.staleRecord }
+                    let owner = try RecordKey(profile: profile, scope: .personal,
+                                              kind: item.payload["ownerKind"]?.string ?? "task", id: id)
+                    guard let ownerID = owners[owner] else { throw ReplicaError.staleRecord }
+                    dependency = ownerID
+                } else {
+                    dependency = owners[plan.project]
+                }
+                let mutation = try Self.submission(key, base: base, payload: item.payload, schema: 3,
+                                                   dependency: dependency, source: item.seriesSource, id: UUID())
+                try enqueue(mutation, base: base, position: p, predecessor: previous?.uuidString.lowercased(),
+                            desired: item.payload, dependency: dependency, source: item.seriesSource)
+                owners[key] = mutation.id
+            }
+            return plan.project
+        }
+    }
+
+    private func updateLists(_ changes: [(AccountRecord, WireValue)], position p: Position) throws {
+        for (row, payload) in changes {
+            let mutation = try Mutation(key: row.key, schema: p.schema, base: row.version, operation: .put, payload: payload)
+            try enqueue(mutation, base: row.version, position: p, predecessor: predecessor(of: row.key))
+        }
+    }
+
     func move(_ action: PersonalListMove, generation: String) throws {
         try db.transaction {
             let p = try writablePosition()
@@ -57,11 +98,7 @@ extension ProfileReplica {
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
             let changes = try action.changes(in: visibleLists(contract))
-            for (row, payload) in changes {
-                let key = row.key
-                let mutation = try Mutation(key: key, schema: p.schema, base: row.version, operation: .put, payload: payload)
-                try enqueue(mutation, base: row.version, position: p, predecessor: predecessor(of: key))
-            }
+            try updateLists(changes, position: p)
         }
     }
 
@@ -232,20 +269,49 @@ extension ProfileReplica {
         ]).encoded()
     }
 
-    private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil) throws {
+    private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil,
+                         desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil) throws {
         let key = mutation.key
-        let image = try desiredImage(key: key, payload: mutation.payload, version: base ?? 1, schema: p.schema)
+        let image = try desiredImage(key: key, payload: desired ?? mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor) VALUES(?,?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source)
+            VALUES(?,?,?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
-                  base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null])
+                  base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null,
+                  dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null])
     }
 
-    func prepare() throws -> SyncBatch {
+    private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
+                                   dependency: UUID?, source: String?, id: UUID) throws -> Mutation {
+        // Only projectId is a wire dependency. A view or file still follows
+        // its owner locally if the owner is rejected before publication.
+        let dependencies = payload["projectId"] == nil ? [] : dependency.map { [$0] } ?? []
+        let command = source.map { WireValue.object(["sourceId": .string($0), "series": payload]) }
+        return try Mutation(key: key, schema: schema, base: base,
+                            operation: command != nil ? .copySeries : (payload == .null ? .delete : .put),
+                            payload: command ?? payload, dependencies: dependencies, id: id)
+    }
+
+    func parkMissingFile(_ file: CopiedFile, batch: SyncBatch) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard batch.owner == profile, batch.device == device, batch.generation == p.generation,
+                  batch.cursor == p.cursor, batch.files.contains(file),
+                  let row = try db.rows("""
+                    SELECT uid,kind,desired,frozen FROM outbox WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 1
+                    """).first, let uid = row[0].text, row[1].text == "attachment", row[3] == .null,
+                  try CopiedFile(record(row[2], Contract.load(p.schema)).payload) == file
+            else { throw ReplicaError.staleRequest }
+            try park(id: uid, reason: "attachment_unavailable")
+        }
+    }
+
+    func prepare(verified: Set<CopiedFile> = []) throws -> SyncBatch {
         try db.transaction {
             let p = try writablePosition()
             var pending: [WireValue] = []
             var ids: [String] = []
+            var files = Set<CopiedFile>()
             func body() throws -> Data {
                 try WireValue.object([
                     "deviceId": .string(device.uuidString.lowercased()), "cursor": .string(p.cursor), "mutations": .array(pending)
@@ -253,7 +319,7 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen,predecessor FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
@@ -263,8 +329,29 @@ extension ProfileReplica {
                         throw ReplicaError.incompatibleDatabase
                     }
                     let record = try record(row[3], Contract.load(p.schema))
-                    let mutation = try Mutation(key: record.key, schema: p.schema, base: row[2].number,
-                                                operation: record.deleted ? .delete : .put, payload: record.payload, id: id)
+                    let dependency = row[6].text.flatMap(UUID.init(uuidString:))
+                    guard row[6] == .null || dependency != nil else { throw ReplicaError.incompatibleDatabase }
+                    if !verified.isEmpty, record.key.kind != "attachment" { break }
+                    if record.key.kind == "attachment", row[4] == .null {
+                        // Publish only after the owner has reached confirmed.
+                        // Never preflight an uncertain frozen retry a second time.
+                        if !pending.isEmpty && verified.isEmpty { break }
+                        guard let owner = record.payload["taskId"]?.string else { throw ReplicaError.incompatibleDatabase }
+                        let kind = record.payload["ownerKind"]?.string ?? "task"
+                        let image = try db.rows("SELECT image FROM confirmed WHERE kind=? AND id=?",
+                                                [.text(kind), .text(owner)]).first?.first
+                        guard let image, try !self.record(image, Contract.load(p.schema)).deleted else {
+                            try park(id: uid, reason: "attachment_owner_missing")
+                            continue
+                        }
+                        let file = try CopiedFile(record.payload)
+                        if !verified.contains(file) {
+                            if pending.isEmpty { files.insert(file) }
+                            break
+                        }
+                    }
+                    let mutation = try Self.submission(record.key, base: row[2].number, payload: record.payload,
+                                                       schema: p.schema, dependency: dependency, source: row[7].text, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)
@@ -277,12 +364,12 @@ extension ProfileReplica {
                 }
             }
             return try SyncBatch(owner: profile, device: device, schema: p.schema, generation: p.generation,
-                                 cursor: p.cursor, ids: ids, body: body())
+                                 cursor: p.cursor, ids: ids, body: body(), files: files)
         }
     }
 
     func apply(_ bytes: Data, to request: SyncBatch) throws -> Bool {
-        guard request.owner == profile, request.device == device else { throw ReplicaError.staleRequest }
+        guard request.owner == profile, request.device == device, request.files.isEmpty else { throw ReplicaError.staleRequest }
         return try validating {
             try db.transaction {
                 let p = try writablePosition()
@@ -297,6 +384,7 @@ extension ProfileReplica {
                       let through = page["throughSequence"]?.string.flatMap(Int64.init),
                       results.count == request.ids.count else { throw ReplicaError.invalidReceipt }
                 let more = page["hasMore"] == .bool(true)
+                var rejected = [(String, WireValue)]()
                 for (uid, result) in zip(request.ids, results) {
                     guard result["mutationId"] == .string(uid),
                           let row = try db.rows("""
@@ -316,8 +404,13 @@ extension ProfileReplica {
                                 throw ReplicaError.invalidReceipt
                             }
                         }
-                        try park(id: uid, reason: result["status"]?.string ?? "rejected", receipt: result)
+                        rejected.append((uid, result))
                     }
+                }
+                // Record each submitted child's own receipt before parking
+                // unsent descendants with the reason of their failed parent.
+                for (uid, result) in rejected.reversed() {
+                    try park(id: uid, reason: result["status"]?.string ?? "rejected", receipt: result)
                 }
                 var sequence = p.sequence
                 var count = 0

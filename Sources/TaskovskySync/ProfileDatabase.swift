@@ -36,7 +36,7 @@ final class ProfileDatabase {
         sqlite3_busy_timeout(handle, 3000)
         let identity: [Value] = [.text(profile.origin.value), .text(account), .text(device.uuidString.lowercased()), .text(inbox)]
         guard let version = try rows("PRAGMA user_version").first?.first,
-              existing ? [.number(1), .number(2), .number(3), .number(4)].contains(version) : version == .number(0) else {
+              existing ? [.number(1), .number(2), .number(3), .number(4), .number(5)].contains(version) : version == .number(0) else {
             throw ReplicaError.incompatibleDatabase
         }
         if existing {
@@ -45,33 +45,16 @@ final class ProfileDatabase {
         try run("PRAGMA foreign_keys=ON")
         guard try rows("PRAGMA journal_mode=WAL") == [[.text("wal")]] else { throw ReplicaError.incompatibleDatabase }
         try run("PRAGMA synchronous=FULL")
-        if existing && version != .number(4) {
+        if existing && version != .number(5) {
             try backup()
             try transaction {
                 let current = try rows("PRAGMA user_version").first?.first
-                if current == .number(4) { return }
+                if current == .number(5) { return }
                 guard current == version else { throw ReplicaError.incompatibleDatabase }
-                if current == .number(1) {
-                    // Leave missing clocks and receipt metadata unknown.
-                    try run("ALTER TABLE drafts ADD COLUMN created_at TEXT")
-                    try run("ALTER TABLE drafts ADD COLUMN accepted_sequence INTEGER")
-                    try run("ALTER TABLE drafts ADD COLUMN accepted_version INTEGER")
+                if current != .number(4) {
+                    try migrateToFourthFormat(from: current)
                 }
-                // v3 permits one successor per mutation. A folder delete
-                // can have an independent successor on every affected list.
-                if current == .number(3) {
-                    try run("DROP INDEX outbox_heads")
-                    try run("DROP INDEX outbox_history")
-                } else {
-                    try run("ALTER TABLE drafts ADD COLUMN predecessor TEXT")
-                }
-                try run("ALTER TABLE outbox RENAME TO previous_edits")
-                try createOutbox()
-                let columns = "ordinal,uid,generation,kind,id,base,desired,frozen,accepted_sequence,accepted_version"
-                    + (current == .number(3) ? ",predecessor" : "")
-                try run("INSERT INTO outbox(\(columns)) SELECT \(columns) FROM previous_edits ORDER BY ordinal")
-                try run("DROP TABLE previous_edits")
-                try run("PRAGMA user_version=4")
+                try addCopyFields()
             }
         } else if !existing {
             try transaction {
@@ -106,12 +89,44 @@ final class ProfileDatabase {
                         created_at TEXT, accepted_sequence INTEGER, accepted_version INTEGER, predecessor TEXT
                     )
                     """)
-                try run("PRAGMA user_version=4")
+                try addCopyFields()
             }
         }
     }
 
     deinit { sqlite3_close_v2(handle) }
+
+    private func addCopyFields() throws {
+        for table in ["outbox", "drafts"] {
+            try run("ALTER TABLE \(table) ADD COLUMN dependency TEXT")
+            try run("ALTER TABLE \(table) ADD COLUMN series_source TEXT")
+        }
+        try run("CREATE INDEX outbox_dependency ON outbox(dependency)")
+        try run("PRAGMA user_version=5")
+    }
+
+    private func migrateToFourthFormat(from current: Value?) throws {
+        if current == .number(1) {
+            // Leave missing clocks and receipt metadata unknown.
+            try run("ALTER TABLE drafts ADD COLUMN created_at TEXT")
+            try run("ALTER TABLE drafts ADD COLUMN accepted_sequence INTEGER")
+            try run("ALTER TABLE drafts ADD COLUMN accepted_version INTEGER")
+        }
+        // v3 permits one successor per mutation. A folder delete
+        // can have an independent successor on every affected list.
+        if current == .number(3) {
+            try run("DROP INDEX outbox_heads")
+            try run("DROP INDEX outbox_history")
+        } else {
+            try run("ALTER TABLE drafts ADD COLUMN predecessor TEXT")
+        }
+        try run("ALTER TABLE outbox RENAME TO previous_edits")
+        try createOutbox()
+        let columns = "ordinal,uid,generation,kind,id,base,desired,frozen,accepted_sequence,accepted_version"
+            + (current == .number(3) ? ",predecessor" : "")
+        try run("INSERT INTO outbox(\(columns)) SELECT \(columns) FROM previous_edits ORDER BY ordinal")
+        try run("DROP TABLE previous_edits")
+    }
 
     private func createOutbox() throws {
         // Only the first mutation in each chain can be frozen. A deferred

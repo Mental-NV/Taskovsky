@@ -11,13 +11,14 @@ public struct ParkedDraft: Identifiable, Sendable {
     public let savedFields: String
 
     init(row: [ProfileDatabase.Value]) throws {
-        guard row.count == 13, let uid = row[0].text, let generation = row[1].text,
+        guard row.count == 15, let uid = row[0].text, let generation = row[1].text,
               let kind = row[2].text, let record = row[3].text, let bytes = row[5].data,
               let reason = row[7].text else { throw ReplicaError.incompatibleDatabase }
         let image = try WireValue.parse(bytes)
         let desired = image["payload"]
         id = uid
-        title = desired?["title"]?.string ?? desired?["name"]?.string ?? "Delete " + kind
+        title = desired?["title"]?.string ?? desired?["name"]?.string ?? desired?["template"]?["title"]?.string
+            ?? desired?["fileName"]?.string ?? (desired == .null ? "Delete " + kind : kind)
         content = desired?["content"]?.string ?? title
         self.reason = reason
         createdAt = row[9].text
@@ -33,6 +34,9 @@ public struct ParkedDraft: Identifiable, Sendable {
         if let createdAt { fields["createdAt"] = .string(createdAt) }
         if let predecessor = row[12].text { fields["predecessor"] = .string(predecessor) }
 
+        if let dependency = row[13].text { fields["dependency"] = .string(dependency) }
+        if let source = row[14].text { fields["seriesSource"] = .string(source) }
+
         // Format a separate display copy. The original frozen bytes, optional
         // fields and raw Markdown in SQLite remain untouched.
         let raw = try WireValue.object(fields).encoded()
@@ -45,7 +49,7 @@ public struct ParkedDraft: Identifiable, Sendable {
 extension ProfileReplica {
     func parkedDrafts() throws -> [ParkedDraft] {
         try db.rows("""
-            SELECT uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor
+            SELECT uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source
             FROM drafts ORDER BY rowid
             """).map(ParkedDraft.init)
     }

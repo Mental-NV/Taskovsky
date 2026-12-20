@@ -360,6 +360,82 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testDuplicateListPromptEdgesDoNotDependOnTextSelection() {
+        let prompt = CopyPromptScroll(frame: NSRect(x: 0, y: 0, width: 300, height: 66))
+        let label = NSTextField(wrappingLabelWithString: String(repeating: "W", count: 256))
+        label.frame = NSRect(x: 0, y: 0, width: 284, height: 238)
+        prompt.documentView = label
+        prompt.layoutSubtreeIfNeeded()
+        let visible = prompt.documentVisibleRect
+        prompt.goToEdge(end: true)
+        XCTAssertNotEqual(prompt.documentVisibleRect.minY, visible.minY)
+        XCTAssertEqual(prompt.documentVisibleRect.maxY, label.bounds.height, accuracy: 1)
+        prompt.goToEdge(end: false)
+        XCTAssertEqual(prompt.documentVisibleRect.minY, visible.minY, accuracy: 1)
+    }
+
+    func testDuplicateListCancelValidationCommitAndReopen() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let lists = try XCTUnwrap(model.lists)
+        for id in [session.inbox, "A-archive"] {
+            model.duplicateList(try XCTUnwrap(lists.projectsByID[id]))
+            XCTAssertNil(model.copyEditor)
+        }
+        let source = try XCTUnwrap(lists.projectsByID["A-board"])
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        model.changeTitle(" ", of: task)
+        model.duplicateList(source)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertNil(model.copyEditor)
+        model.cancelTitle()
+        model.duplicateList(source)
+        let original = try XCTUnwrap(model.copyEditor)
+        XCTAssertEqual(original.policy, .incomplete)
+        XCTAssertFalse(model.canChangeLists)
+        try await render(AccountCopySheet(model: model, editor: original, width: 550, availableHeight: 540),
+                         name: "duplicate", widths: [550])
+        let long = AccountCopyEditor(workspace: session, source: source, name: String(repeating: "W", count: 256))
+        long.policy = .reset
+        try await render(AccountCopySheet(model: model, editor: long, width: 364, availableHeight: 290),
+                         name: "duplicate-long", widths: [364])
+        original.policy = .reset
+        model.cancelCopy(original)
+        model.confirmCopy(original)
+        XCTAssertNil(model.copyEditor)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        model.duplicateList(source)
+        let editor = try XCTUnwrap(model.copyEditor)
+        XCTAssertEqual(editor.policy, .incomplete)
+        editor.policy = .keep
+        try await render(AccountCopySheet(model: model, editor: editor, width: 550, availableHeight: 500),
+                         name: "duplicate-keep", widths: [550])
+        model.confirmCopy(editor)
+        model.confirmCopy(editor)
+        try await waitForIdle(model)
+        XCTAssertNil(model.copyEditor)
+        let copy = try XCTUnwrap(model.navigation?.project)
+        XCTAssertNotEqual(copy, source.key.id)
+        let row = try XCTUnwrap(model.lists?.entries.first { $0.id == copy })
+        XCTAssertEqual(row.name, "Observations Copy")
+        let rows = model.visibleRows.map(\.id)
+        XCTAssertEqual(rows.count, 6)
+        XCTAssertTrue(rows.allSatisfy { UUID(uuidString: $0) != nil })
+        model.sync()
+        try await waitForIdle(model)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.project, copy)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), rows)
+        XCTAssertEqual(reopened.lists?.entries.filter { $0.name == row.name }.count, 1)
+        XCTAssertTrue(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "duplicate-open", widths: [1140, 582, 581])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testDeleteFolderKeepsSelectedListAndRejectsAnOldConfirmation() async throws {
         let (root, model, session) = try await populatedAccount()
         let existing = try XCTUnwrap(model.lists?.foldersByID["A-folder"])
@@ -908,7 +984,7 @@ final class MacAccountTests: XCTestCase {
         ])])
         let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
                                          .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
-                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null])
+                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null])
         XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
         XCTAssertTrue(draft.savedFields.contains("Preserve me"))
         XCTAssertNil(draft.createdAt)
@@ -931,10 +1007,14 @@ final class MacAccountTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         for width in widths {
-            let height = (panel as? AccountListSheet).map { Int($0.height) }
-                ?? (panel as? AccountListIconPicker).map { $0.query.isEmpty ? 363 : 323 }
-                ?? (panel as? AccountPickerView).map { Int($0.contentHeight) }
-                ?? [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
+            let height: Int
+            switch panel {
+            case let sheet as AccountListSheet: height = Int(sheet.height)
+            case let sheet as AccountCopySheet: height = Int(sheet.contentHeight)
+            case let icons as AccountListIconPicker: height = icons.query.isEmpty ? 363 : 323
+            case let picker as AccountPickerView: height = Int(picker.contentHeight)
+            default: height = [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
+            }
             let size = CGSize(width: width, height: height)
             window.appearance = NSAppearance(named: [581, 340, 364, 385].contains(width) ? .darkAqua : .aqua)
             window.setContentSize(size)

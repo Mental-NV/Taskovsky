@@ -67,6 +67,7 @@ final class MacAccount: ObservableObject {
             guard let workspace else {
                 picker = nil
                 listEditor = nil
+                copyEditor = nil
                 lists = nil
                 navigation = nil
                 visibleRows = []
@@ -74,6 +75,7 @@ final class MacAccount: ObservableObject {
             }
             let projection = PersonalLists(workspace)
             if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
+            if let copyEditor, !copyEditor.belongs(to: workspace) { self.copyEditor = nil }
             lists = projection
             var next: AccountNavigation
             if oldValue?.session == workspace.session, let navigation, navigation.belongs(to: workspace) {
@@ -118,6 +120,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var copyEditor: AccountCopyEditor?
     @Published private(set) var listEditor: AccountListEditor?
     @Published private(set) var navigationError = false
     var selection: RecordKey? {
@@ -199,7 +202,7 @@ final class MacAccount: ObservableObject {
     var canChangeLists: Bool {
         guard let workspace else { return false }
         return workspace.state.schema == 3 && !workspace.state.paused && operation == nil && !adding &&
-            picker == nil && listEditor == nil
+            picker == nil && listEditor == nil && copyEditor == nil
     }
 
     func moveListEntry(_ move: PersonalListMove) {
@@ -244,6 +247,47 @@ final class MacAccount: ObservableObject {
                         self.status = "This list or folder changed. Reopen its menu."
                     } else { self.status = Self.describe(error) }
                 }
+            }
+        }
+    }
+
+    func duplicateList(_ source: AccountRecord) {
+        guard canChangeLists, source.key.kind == "project", PersonalListMove.allows(source), let owner = workspace,
+              owner.state.records[source.key]?.deleted == false,
+              let name = lists?.entries.first(where: { $0.id == source.key.id })?.name else { return }
+        saveTitle { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace,
+                  current.session == owner.session, current.state.generation == owner.state.generation else { return }
+            self.copyEditor = AccountCopyEditor(workspace: current, source: source, name: name)
+        }
+    }
+
+    func cancelCopy(_ editor: AccountCopyEditor) {
+        if editor === copyEditor && operation != .changingLists { copyEditor = nil }
+    }
+
+    func confirmCopy(_ editor: AccountCopyEditor) {
+        guard editor === copyEditor, let workspace, editor.belongs(to: workspace),
+              !workspace.state.paused, operation == nil, !adding else { return }
+        let policy = editor.policy
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.duplicateList(session: editor.session, generation: editor.generation,
+                                                          source: editor.source, policy: policy)
+                guard editor === copyEditor, editor.belongs(to: next.workspace) else { return }
+                self.workspace = next.workspace
+                copyEditor = nil
+                navigate(to: next.project)
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard editor === copyEditor else { return }
+                if let issue = error as? ReplicaError, issue == .staleRecord || issue == .staleRequest {
+                    editor.failure = "This list changed. Reopen its menu."
+                } else { editor.failure = Self.describe(error) }
             }
         }
     }
@@ -336,12 +380,12 @@ final class MacAccount: ObservableObject {
 
     func present(_ mode: AccountPicker.Mode) {
         guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode,
-              listEditor == nil else { return }
+              listEditor == nil, copyEditor == nil else { return }
         let session = workspace.session
         saveTitle { [weak self] saved in
             guard saved, let self, let current = self.workspace, current.session == session,
                   let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode,
-                  self.listEditor == nil else { return }
+                  self.listEditor == nil, self.copyEditor == nil else { return }
             self.picker = AccountPicker(mode, workspace: current, projects: lists, history: navigation.history)
         }
     }

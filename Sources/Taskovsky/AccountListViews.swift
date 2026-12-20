@@ -191,6 +191,8 @@ struct AccountSidebar: View {
 
     @ViewBuilder private func folderMenu(_ record: AccountRecord) -> some View {
         if PersonalListMove.allows(record), let lists = model.lists {
+            Button("Duplicate…") { model.duplicateList(record) }
+                .disabled(!model.canChangeLists).accessibilityIdentifier("DuplicateProject")
             Menu("Move to folder") {
                 Button("Ungrouped") { assign(record, to: nil) }
                 ForEach(lists.catalog.folders) { folder in
@@ -213,6 +215,11 @@ struct AccountSidebar: View {
         .focusable(true, interactions: .edit).focused($focused, equals: record.key)
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
         .accessibilityLabel(title).accessibilityIdentifier("project-" + entry.id)
+        .accessibilityActions {
+            if PersonalListMove.allows(record), model.canChangeLists {
+                Button("Duplicate…") { model.duplicateList(record) }
+            }
+        }
         .accessibilityValue(entry.kind.label + " · " + entry.layout.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)

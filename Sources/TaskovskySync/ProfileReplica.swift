@@ -134,31 +134,33 @@ public actor ProfileReplica {
     }
 
     public func snapshot() throws -> ReplicaSnapshot {
-        try db.transaction {
-            let p = try position()
-            let contract = try Contract.load(p.schema)
-            var records: [RecordKey: AccountRecord] = [:]
-            for row in try db.rows("SELECT image FROM confirmed") {
-                let entity = try record(row[0], contract)
-                records[entity.key] = entity
-            }
-            var pending = Set<RecordKey>()
-            for row in try db.rows("SELECT desired,related FROM overlays ORDER BY ordinal") {
-                let entity = try record(row[0], contract)
-                records[entity.key] = entity
-                if row[1].number == 0 { pending.insert(entity.key) }
-            }
-            let drafts = try db.rows("SELECT COUNT(*) FROM drafts").first?.first?.number ?? 0
-            return ReplicaSnapshot(generation: p.generation, sequence: p.sequence, schema: p.schema, paused: p.paused,
-                                   records: records, pending: pending, drafts: Int(drafts))
+        try db.transaction { try readSnapshot() }
+    }
+
+    func readSnapshot() throws -> ReplicaSnapshot {
+        let p = try position()
+        let contract = try Contract.load(p.schema)
+        var records: [RecordKey: AccountRecord] = [:]
+        for row in try db.rows("SELECT image FROM confirmed") {
+            let entity = try record(row[0], contract)
+            records[entity.key] = entity
         }
+        var pending = Set<RecordKey>()
+        for row in try db.rows("SELECT desired,related FROM overlays ORDER BY ordinal") {
+            let entity = try record(row[0], contract)
+            records[entity.key] = entity
+            if row[1].number == 0 { pending.insert(entity.key) }
+        }
+        let drafts = try db.rows("SELECT COUNT(*) FROM drafts").first?.first?.number ?? 0
+        return ReplicaSnapshot(generation: p.generation, sequence: p.sequence, schema: p.schema, paused: p.paused,
+                               records: records, pending: pending, drafts: Int(drafts))
     }
 
     func park(id: String? = nil, reason: String, receipt: WireValue? = nil) throws {
         let filter = id == nil ? "" : """
              WHERE uid IN (
                 WITH RECURSIVE affected(uid) AS (
-                    SELECT ? UNION SELECT o.uid FROM outbox o JOIN affected a ON o.predecessor=a.uid
+                    SELECT ? UNION SELECT o.uid FROM outbox o JOIN affected a ON o.predecessor=a.uid OR o.dependency=a.uid
                 )
                 SELECT uid FROM affected
              )
@@ -166,8 +168,8 @@ public actor ProfileReplica {
         let target: [Value] = id.map { [.text($0)] } ?? []
         let outcome = try receipt.map { Value.blob(try $0.encoded()) } ?? .null
         try db.run("""
-            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor)
-            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version,predecessor
+            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source)
+            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version,predecessor,dependency,series_source
             FROM outbox
             """ + filter + " ORDER BY ordinal", [.text(reason), outcome] + target)
         try db.run("DELETE FROM outbox" + filter, target)

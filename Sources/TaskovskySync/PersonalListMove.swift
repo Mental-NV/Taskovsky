@@ -113,10 +113,16 @@ public struct PersonalListMove: Sendable {
             guard let index = peers.firstIndex(where: { $0.key == anchor }) else { throw ReplicaError.staleRecord }
             insertion = index + (after ? 1 : 0)
         }
+        fields["sortOrder"] = .string(String(Self.placement(in: peers, at: insertion, updating: &changes)))
+        return finish()
+    }
+
+    static func placement(in peers: [AccountRecord], at insertion: Int,
+                          updating changes: inout [(AccountRecord, WireValue)]) -> Int64 {
         let left = insertion > 0 ? peers[insertion - 1].rank : nil
         let right = insertion < peers.count ? peers[insertion].rank : nil
         if let rank = Self.rank(between: left, and: right) {
-            fields["sortOrder"] = .string(String(rank))
+            return rank
         } else {
             // ReserveRanksAfter writes changed peers first, then the moved item.
             for (index, peer) in peers.enumerated() {
@@ -125,8 +131,7 @@ public struct PersonalListMove: Sendable {
                 next["sortOrder"] = .string(String(rank))
                 changes.append((peer, .object(next)))
             }
-            fields["sortOrder"] = .string(String(Int64(insertion) * Self.step - Self.step / 2))
+            return Int64(insertion) * step - step / 2
         }
-        return finish()
     }
 }

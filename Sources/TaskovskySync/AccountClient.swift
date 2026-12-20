@@ -317,8 +317,19 @@ public actor AccountClient {
     private func pull(_ session: Session) async throws {
         var restarted = false
         while true {
-            let batch = try await session.replica.prepare()
+            var batch = try await session.replica.prepare()
             do {
+                if !batch.files.isEmpty {
+                    var verified = Set<CopiedFile>()
+                    for file in batch.files {
+                        let status = try await authorized(session, path: file.path)
+                        if try file.ready(status) { verified.insert(file) } else {
+                            try await session.replica.parkMissingFile(file, batch: batch)
+                        }
+                    }
+                    batch = try await session.replica.prepare(verified: verified)
+                    if !batch.files.isEmpty { continue }
+                }
                 let data = try await authorized(session, path: "/v\(batch.schema)/me/sync", method: "POST", body: batch.body)
                 try Task.checkCancellation()
                 let more = try await session.replica.apply(data, to: batch)
@@ -377,6 +388,15 @@ public actor AccountClient {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let key = try await session.replica.createFolder(draft, generation: generation)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return (try await session.view(), key.id)
+    }
+
+    public func duplicateList(session id: UUID, generation: String, source: AccountRecord, policy: ListCopyPolicy) async throws
+        -> (workspace: AccountWorkspace, project: String) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let key = try await session.replica.duplicate(source, generation: generation, policy: policy)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return (try await session.view(), key.id)
     }

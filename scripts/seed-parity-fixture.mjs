@@ -6,7 +6,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const directory = process.argv[2];
-if (!directory || process.argv.length !== 3)
+const duplicate = process.argv[3] === '--duplicate';
+if (!directory || process.argv.length !== (duplicate ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -163,6 +164,42 @@ const replacement = {...daily.template, title: 'Weekly journal', schedule: {...a
 const split = put('series', 'A-daily', {scope: 'future', changedAt: stamp, occurrenceKey: '3', successorId: 'fd847120-5300-4c16-90fa-ac3d42c98d63',
     replacement, rule: {frequency: 'weekly', interval: 1, count: 2}}, '2');
 await submit([{...split, operation: 'editOccurrence'}]);
+
+if (duplicate) {
+    const section = {projectId: 'C-project', columnId: 'C-column'};
+    const schedule = {mode: 'instant', timeZone, start: '2026-03-12T14:00:00Z', due: '2026-03-12T15:00:00Z'};
+    const occurrence = digest([schedule.mode, schedule.timeZone, schedule.start, schedule.due, 'start', '-5'].join('\n'));
+    const head = task('C-linked', 'Evening inventory', 5, section);
+    const done = task('C-done', 'Finished branch', 2, {...section, parentId: 'C-parent', progress: 80});
+    const abandoned = task('C-abandoned', 'Dropped', 4, {...section, progress: 30});
+    const trash = task('C-trash', 'Trashed', 6, section);
+    const file = {...changes.find(m => m.entityId === 'A-file').payload, taskId: 'C-parent', commentId: null};
+    const series = {...daily, projectId: 'C-project', template: {...daily.template, ...section, title: 'Morning inventory'}};
+    await submit([
+        put('listGroup', 'C-folder', named('Station', 536870912)),
+        list('C-project', 'Field log', 0, {groupId: 'C-folder', layout: 'board', color: '#4772FA', emoji: '⚓'}),
+        list('C-next', 'Destination', 1, {groupId: 'C-folder'}),
+        put('column', 'C-column', {...named('Review'), projectId: 'C-project'}),
+        task('C-parent', 'Inventory', 1, {...section, content: root.payload.content + '[Read](attachment:C-doc) Literal C-doc',
+            checklist: root.payload.checklist, progress: 50, tagIds: ['A-childTag'], schedule,
+            reminders: [{id: 'C-alarm', anchor: 'start', offsetMinutes: -5, snooze: {occurrence, fireAt: '2026-03-12T14:05:00Z'}}]}),
+        done, task('C-active', 'Nested', 3, {...section, parentId: 'C-done'}), abandoned, head, trash,
+        put('series', 'C-series', series),
+        put('attachment', 'C-doc', file),
+        put('attachment', 'C-series-file', {...file, ownerKind: 'series', taskId: 'C-series'}),
+        put('comment', 'C-comment', {sortOrder: '0', taskId: 'C-parent', body: 'Private', createdAt: stamp, editedAt: stamp}),
+        put('attachment', 'C-comment-file', {...file, commentId: 'C-comment'}),
+        put('viewSort', digest('project/C-project'), {view: 'project', targetId: 'C-project', orderBy: 'manual',
+            direction: 'ascending', groupBy: 'none', manualOrder: ['C-linked', 'C-done', 'C-parent', 'C-active']})
+    ]);
+    await submit([
+        revise(done, {status: 'completed', completedAt: stamp}), revise(abandoned, {status: 'abandoned'}),
+        revise(trash, {lifecycle: 'trash'}),
+        {...put('task', head.entityId, {seriesId: 'C-evening', series: {...series, linkedTaskId: head.entityId,
+            template: {...head.payload, schedule: allDay}}}, '1'), operation: 'startTaskRepeat'},
+        {...put('series', 'C-series', {occurrenceKey: '1', skippedAt: stamp}, '1'), operation: 'skipOccurrence'}
+    ]);
+}
 
 const final = await snapshot(3);
 const examples = new Map(final.entities.map(e => [e.kind, e]));
