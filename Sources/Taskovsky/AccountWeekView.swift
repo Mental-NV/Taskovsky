@@ -1,0 +1,273 @@
+import SwiftUI
+import TaskovskySync
+
+/// Calendar uses the profile projection even when the network is unavailable.
+/// Narrow windows pan the entire week, keeping the header above its columns.
+struct AccountWeekView: View {
+    let workspace: AccountWorkspace
+    let date: AccountDay
+    var clock = AccountClock(zone: .autoupdatingCurrent)
+    var now: Date = Date()
+    let select: (AccountDay) -> Void
+
+    @State private var jumping = false
+    private let gutter = 56.0
+    private let hour = 44.0
+    private var gregorian: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .current
+        return calendar
+    }
+
+    var body: some View {
+        let week = AccountWeek(workspace, containing: date, clock: clock)
+        let today = clock.local(now).day
+        VStack(spacing: 0) {
+            controls(week, today: today)
+            Divider()
+            GeometryReader { proxy in
+                let available = max(1, proxy.size.width - gutter)
+                let capacity = min(week.days.count, max(1, Int(available / 110)))
+                let width = available / Double(capacity)
+                let position = week.days.firstIndex(of: date) ?? 0
+                let leading = week.days[max(0, position - capacity / 2)]
+                let anchor = UnitPoint(x: gutter / max(gutter, proxy.size.width - width), y: 0)
+                ScrollViewReader { scroller in
+                    ScrollView(.horizontal) {
+                        VStack(spacing: 0) {
+                            headers(week, today: today, width: width)
+                            allDay(week, width: width, height: proxy.size.height)
+                            Divider()
+                            timeline(week, width: width)
+                        }
+                        .frame(width: gutter + width * Double(week.days.count), height: proxy.size.height)
+                    }
+                    .coordinateSpace(name: "AccountWeek")
+                    .onChange(of: leading, initial: true) { _, day in
+                        scroller.scrollTo(day, anchor: anchor)
+                    }
+                    .onChange(of: proxy.size.width) { _, _ in scroller.scrollTo(leading, anchor: anchor) }
+                }
+            }
+            Divider()
+            Text(week.hasRecurringEvents
+                 ? "Personal tasks and single events only. Recurring events aren’t shown."
+                 : "Personal tasks and single events only.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+        }.accessibilityIdentifier("AccountCalendar")
+    }
+
+    private func controls(_ week: AccountWeek, today: AccountDay) -> some View {
+        let middle = week.days[week.days.count / 2].components
+        return HStack(spacing: 10) {
+            Button {
+                jumping.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(gregorian.standaloneMonthSymbols[middle.month - 1] + " " + String(middle.year))
+                        .font(.system(size: 19, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Image(systemName: "chevron.down").font(.caption)
+                }
+            }.buttonStyle(.plain).help("Jump to date").accessibilityIdentifier("AccountCalendarJump")
+                .popover(isPresented: $jumping) {
+                    AccountDatePicker(initial: date, firstWeekday: week.days[0].weekday + 1) { day in
+                        jumping = false
+                        select(day)
+                    }
+                }
+            Spacer(minLength: 0)
+            weekButton(-7, label: "Previous week", icon: "chevron.left")
+            Button("Today") { select(today) }
+            weekButton(7, label: "Next week", icon: "chevron.right")
+        }
+        .padding(.horizontal, 14).padding(.top, 22).padding(.bottom, 12)
+    }
+
+    private func weekButton(_ days: Int, label: String, icon: String) -> some View {
+        let target = date.adding(days: days)
+        return Button {
+            if let target { select(target) }
+        } label: { Image(systemName: icon).frame(width: 22, height: 28).contentShape(Rectangle()) }
+            .buttonStyle(.plain).disabled(target == nil).accessibilityLabel(label).help(label)
+    }
+
+    private func headers(_ week: AccountWeek, today: AccountDay, width: Double) -> some View {
+        HStack(spacing: 0) {
+            Text("Week").foregroundStyle(.secondary).font(.caption).frame(width: gutter, height: 40).fixedWeekGutter()
+            ForEach(week.days, id: \.self) { day in
+                Button { select(day) } label: {
+                    HStack(spacing: 3) {
+                        Text(gregorian.shortWeekdaySymbols[day.weekday]).font(.callout)
+                        Text(String(day.components.day)).fontWeight(.semibold).monospacedDigit()
+                            .frame(width: 25, height: 25)
+                            .background(day == today ? Color.accentColor : Color.clear, in: Circle())
+                            .foregroundStyle(day == today ? Color.white : day == date ? Color.accentColor : .primary)
+                    }
+                    .frame(width: width, height: 40)
+                    .background(day == date ? Color.accentColor.opacity(0.09) : Color.clear)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(day.value)
+                .accessibilityAddTraits(day == date ? .isSelected : []).id(day)
+            }
+        }
+    }
+
+    private func allDay(_ week: AccountWeek, width: Double, height: Double) -> some View {
+        let rows = (week.spans.map(\.row).max() ?? -1) + 1
+        let content = max(36, Double(rows) * 22 + 6)
+        let band = min(content, min(100, max(48, height * 0.28)))
+        return HStack(spacing: 0) {
+            Text("All day").font(.caption).foregroundStyle(.secondary)
+                .frame(width: gutter, height: band).fixedWeekGutter()
+            ScrollView(.vertical) {
+                ZStack(alignment: .topLeading) {
+                    columns(week, width: width)
+                    ForEach(week.spans) { span in
+                        block(span.entry, width: Double(span.columns.count) * width - 4, height: 20)
+                            .offset(x: width * Double(span.columns.lowerBound) + 2, y: 3 + 22 * Double(span.row))
+                    }
+                }.frame(height: content)
+            }.frame(height: band)
+        }
+    }
+
+    private func columns(_ week: AccountWeek, width: Double) -> some View {
+        HStack(spacing: 0) {
+            ForEach(week.days, id: \.self) { day in
+                Rectangle()
+                    .fill(day.weekday == 0 || day.weekday == 6 ? Color.primary.opacity(0.035) : Color.clear)
+                    .frame(width: width)
+                    .overlay(alignment: .leading) { Divider() }
+            }
+        }
+    }
+
+    private func timeline(_ week: AccountWeek, width: Double) -> some View {
+        ScrollViewReader { scroller in
+            ScrollView {
+                ZStack(alignment: .topLeading) {
+                    VStack(spacing: 0) {
+                        ForEach(0..<24, id: \.self) { index in
+                            Rectangle().fill(Color.primary.opacity(0.11))
+                                .frame(height: 0.5).frame(height: hour, alignment: .top)
+                                .id(index)
+                        }
+                    }
+                    columns(week, width: width).padding(.leading, gutter)
+                    ForEach(week.days, id: \.self) { day in
+                        let x = gutter + width * Double(week.days.firstIndex(of: day) ?? 0)
+                        ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour)) { cell in
+                            let unit = (width - 4) / Double(cell.count)
+                            block(cell.item, width: max(1, unit - 1), height: cell.height)
+                                .offset(x: x + 2 + unit * Double(cell.column), y: cell.top)
+                        }
+                    }
+                }
+                .frame(height: 24 * hour)
+                .overlay(alignment: .leading) {
+                    VStack(spacing: 0) {
+                        ForEach(0..<24, id: \.self) { index in
+                            Text(String(format: "%02d:00", index)).font(.caption).monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: gutter, height: hour, alignment: .top)
+                        }
+                    }
+                    .fixedWeekGutter()
+                }
+                .clipped()
+            }
+            .onAppear { scroller.scrollTo(7, anchor: .top) }
+        }
+    }
+
+    private func block(_ item: AccountWeek.Entry, width: Double, height: Double) -> some View {
+        let title = item.record.title ?? ""
+        let color = item.id.kind == "event" ? Color.teal : Color.accentColor
+        return Text(verbatim: title).font(.system(size: 12, weight: .medium))
+            .lineLimit(height < 32 ? 1 : 2).padding(.horizontal, 5)
+            .frame(width: width, height: height, alignment: .leading)
+            .background(color.opacity(0.14))
+            .overlay(alignment: .leading) { color.frame(width: 2) }
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .help(title)
+    }
+}
+
+struct WeekCell: Identifiable {
+    let item: AccountWeek.Entry
+    let top: Double
+    let height: Double
+    var column = 0
+    var count = 1
+    var id: RecordKey { item.id }
+
+    // Layout uses painted bounds. A point gets 20 pt and a short duration at
+    // least 10 pt. Adjacent slots can reuse a lane, including across midnight.
+    static func layout(_ items: [AccountWeek.Entry], day: AccountDay, hour: Double) -> [WeekCell] {
+        var cells = items.map { item -> WeekCell in
+            let s = item.schedule
+            let start = s.start.day == day ? s.start.second : 0
+            let end = s.due.map { $0.day == day ? $0.second : 86400 } ?? start
+            let top = Double(start) / 3600 * hour
+            let height = end == start ? 20 : max(10, Double(end - start) / 3600 * hour)
+            return WeekCell(item: item, top: top, height: height)
+        }
+        cells.sort {
+            if $0.top != $1.top { return $0.top < $1.top }
+            if $0.height != $1.height { return $0.height > $1.height }
+            return ($0.item.record.rank ?? 0) < ($1.item.record.rank ?? 0)
+        }
+        var lanes = [Double]()
+        var first = 0, bottom = 0.0
+        for i in cells.indices {
+            if cells[i].top >= bottom {
+                for j in first..<i { cells[j].count = lanes.count }
+                first = i
+                lanes.removeAll(keepingCapacity: true)
+            }
+            let column = lanes.firstIndex { $0 <= cells[i].top } ?? lanes.count
+            cells[i].column = column
+            let end = cells[i].top + cells[i].height
+            if column == lanes.count { lanes.append(end) } else { lanes[column] = end }
+            bottom = max(bottom, end)
+        }
+        for i in first..<cells.count { cells[i].count = lanes.count }
+        return cells
+    }
+}
+
+private extension View {
+    func fixedWeekGutter() -> some View {
+        background(Color(nsColor: .textBackgroundColor))
+            .visualEffect { view, proxy in
+                view.offset(x: max(0, -proxy.frame(in: .named("AccountWeek")).minX))
+            }
+            .zIndex(1)
+    }
+}
+
+private struct AccountDatePicker: View {
+    let initial: AccountDay
+    let firstWeekday: Int
+    let select: (AccountDay) -> Void
+    private let clock = AccountClock(zone: .gmt)
+    private var calendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = clock.zone
+        cal.firstWeekday = firstWeekday
+        return cal
+    }
+    var body: some View {
+        let parts = initial.components
+        let date = calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
+        DatePicker("Jump to date", selection: Binding(get: { date ?? Date() },
+                    set: { select(clock.local($0).day) }), displayedComponents: .date)
+            .datePickerStyle(.graphical).labelsHidden()
+            .environment(\.calendar, calendar).environment(\.timeZone, clock.zone)
+            .padding(10)
+    }
+}

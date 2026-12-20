@@ -10,6 +10,8 @@
 
 A personal title must contain a non-whitespace character and fit within 1,024 Unicode scalars. Saving replaces only the title. Consecutive offline edits stay in order until the server acknowledges each preceding change and the local feed catches up. If a different payload supersedes the open task, the store can park the proposed edit with both images for inspection. Tasks linked to a series require a separate scope decision and cannot use this editor.
 
+[Account Week](../../Sources/TaskovskySync/AccountCalendar.swift) reads open personal tasks from active lists, including subtasks and the current linked recurrence head, and individual non-repeating events. The account week start defaults to Sunday. An instant uses the device offset at that instant. Floating times retain their wall values and all-day dates remain civil dates. A due-only record uses its due value for placement. A timed range ending at a later midnight excludes that last day. An all-day range includes its end date.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

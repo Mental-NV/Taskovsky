@@ -19,6 +19,17 @@ struct AccountNavigation: Equatable, Codable {
     var sidebarWidth: Double = 242
     var detailRatio: Double = 0.8
     var normalFrame: CGRect?
+    // Optional keys preserve views saved before the account Calendar existed.
+    private var calendarVisible: Bool?
+    private var calendarDate: String?
+    var inCalendar: Bool { calendarVisible == true && calendarDay != nil }
+    var calendarDay: AccountDay? { calendarDate.flatMap(AccountDay.init) }
+
+    mutating func showCalendar(_ day: AccountDay) {
+        calendarVisible = true
+        calendarDate = day.value
+        select(nil, in: [])
+    }
 
     init(_ workspace: AccountWorkspace) {
         origin = workspace.profile.origin.value
@@ -46,6 +57,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func open(_ id: String) {
+        calendarVisible = false
         guard project != id else { return }
         project = id
         select(nil, in: [])
@@ -74,7 +86,11 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
-        if !projection.entries.contains(where: { $0.id == project }) { open(inbox) }
+        if !projection.entries.contains(where: { $0.id == project }) {
+            let retainedDay = inCalendar ? calendarDay : nil
+            open(inbox)
+            if let retainedDay { showCalendar(retainedDay) }
+        }
         let rows = projection.rows(in: project, folded: folded)
         let visible = Set(rows.map(\.id))
         if selected != nil {

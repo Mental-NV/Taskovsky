@@ -159,43 +159,11 @@ struct AccountPanel: View {
                 let item = model.visibleRows.first { $0.id == nav.selected }?.record
                 HStack(spacing: 0) {
                     rail(workspace)
-                    if layout.sidebar > 0 {
-                        AccountSidebar(model: model, close: {}).padding(.top, 20).frame(width: layout.sidebar)
-                        PanelDivider { x, ended in
-                            let drag = sidebarDrag ?? (start: x, width: layout.sidebar)
-                            sidebarDrag = ended ? nil : drag
-                            model.adjustPanels(sidebar: drag.width + x - drag.start)
-                        }
-                        .frame(width: 3).accessibilityLabel("Resize lists")
-                        .accessibilityAdjustableAction { direction in
-                            model.adjustPanels(sidebar: layout.sidebar + (direction == .increment ? 10 : -10))
-                        }
+                    if nav.inCalendar, let day = nav.calendarDay {
+                        AccountWeekView(workspace: workspace, date: day) { model.showCalendar(on: $0) }
+                    } else {
+                        listPanes(workspace, nav, layout, item)
                     }
-                    taskArea(workspace, nav, layout)
-                        .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
-                        .frame(width: layout.area, alignment: .leading)
-                        .overlay(alignment: .trailing) {
-                            if layout.docked || (!presentation.hidden && item != nil) {
-                                detail(item).frame(width: layout.detail).background(.background)
-                                    .overlay(alignment: .leading) {
-                                        if layout.docked {
-                                            PanelDivider { x, ended in
-                                                let drag = detailDrag ?? (start: x, width: layout.detail)
-                                                detailDrag = ended ? nil : drag
-                                                let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
-                                                model.adjustPanels(ratio: width / (layout.area - width))
-                                            }
-                                            .accessibilityLabel("Resize detail")
-                                            .accessibilityAdjustableAction { direction in
-                                                let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
-                                                model.adjustPanels(ratio: width / (layout.area - width))
-                                            }
-                                        } else {
-                                            Color(nsColor: .separatorColor).frame(width: 1)
-                                        }
-                                    }
-                            }
-                        }
                 }
                 .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
                     .frame(width: 0, height: 0))
@@ -220,9 +188,54 @@ struct AccountPanel: View {
                         focus = .taskTitle
                     }
                 }
+                .onChange(of: nav.inCalendar) { _, _ in
+                    sidebarOpen = false
+                    presentation.show()
+                }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
             }
         }
+    }
+
+    @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
+                                        _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
+        if layout.sidebar > 0 {
+            AccountSidebar(model: model, close: {}).padding(.top, 20).frame(width: layout.sidebar)
+            PanelDivider { x, ended in
+                let drag = sidebarDrag ?? (start: x, width: layout.sidebar)
+                sidebarDrag = ended ? nil : drag
+                model.adjustPanels(sidebar: drag.width + x - drag.start)
+            }
+            .frame(width: 3).accessibilityLabel("Resize lists")
+            .accessibilityAdjustableAction { direction in
+                model.adjustPanels(sidebar: layout.sidebar + (direction == .increment ? 10 : -10))
+            }
+        }
+        taskArea(workspace, nav, layout)
+            .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
+            .frame(width: layout.area, alignment: .leading)
+            .overlay(alignment: .trailing) {
+                if layout.docked || (!presentation.hidden && item != nil) {
+                    detail(item).frame(width: layout.detail).background(.background)
+                        .overlay(alignment: .leading) {
+                            if layout.docked {
+                                PanelDivider { x, ended in
+                                    let drag = detailDrag ?? (start: x, width: layout.detail)
+                                    detailDrag = ended ? nil : drag
+                                    let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
+                                    model.adjustPanels(ratio: width / (layout.area - width))
+                                }
+                                .accessibilityLabel("Resize detail")
+                                .accessibilityAdjustableAction { direction in
+                                    let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
+                                    model.adjustPanels(ratio: width / (layout.area - width))
+                                }
+                            } else {
+                                Color(nsColor: .separatorColor).frame(width: 1)
+                            }
+                        }
+                }
+            }
     }
 
     private func compactSidebar(height: Double) -> some View {
@@ -252,9 +265,11 @@ struct AccountPanel: View {
             } label: { Image(systemName: "person.crop.circle").font(.title2) }
             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account").frame(height: 64)
             .disabled(model.operation != nil || model.adding)
-            Image(systemName: "checkmark.square").font(.title2).foregroundStyle(Color.accentColor)
-                .frame(width: 36, height: 36).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("Tasks").accessibilityAddTraits(.isSelected)
+            let calendar = model.navigation?.inCalendar == true
+            railButton("Tasks", icon: "checkmark.square", selected: !calendar) {
+                model.navigate(to: workspace.inbox)
+            }
+            railButton("Calendar", icon: "calendar", selected: calendar) { model.showCalendar() }
             Spacer()
             if model.syncing { ProgressView().controlSize(.small).frame(height: 48) }
             else {
@@ -263,6 +278,20 @@ struct AccountPanel: View {
                     .help("Sync now").accessibilityLabel("Sync now")
             }
         }.frame(width: AccountLayout.rail).background(Color.primary.opacity(0.045))
+    }
+
+    private func railButton(_ title: String, icon: String, selected: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.title2)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 36, height: 36)
+                .background(selected ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                .frame(height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(title).help(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .disabled(model.operation != nil || model.adding)
     }
 
     private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {

@@ -1,0 +1,207 @@
+import Foundation
+
+/// Gregorian dates on the wire are civil days, including dates that never
+/// occurred in a particular device zone. The ordinal starts on 0001-01-01.
+public struct AccountDay: Hashable, Comparable, Sendable {
+    fileprivate let ordinal: Int
+    private static let monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    private static func first(_ year: Int) -> Int {
+        let n = year - 1
+        return n * 365 + n / 4 - n / 100 + n / 400
+    }
+    private static func first(_ year: Int, _ month: Int) -> Int {
+        let leap = month > 2 && first(year + 1) - first(year) == 366
+        return first(year) + monthStarts[month - 1] + (leap ? 1 : 0)
+    }
+    fileprivate static let last = first(10000) - 1
+    fileprivate static let unixEpoch = first(1970)
+    fileprivate init(ordinal: Int) { self.ordinal = ordinal }
+
+    public init?(_ value: String) {
+        guard value.utf8.count == 10, let contract = try? Contract.load(3),
+              contract.accepts("Date", .string(value)) else { return nil }
+        self.init(validDate: value)
+    }
+
+    fileprivate init(validDate text: String) {
+        let parts = text.prefix(10).split(separator: "-")
+        ordinal = Self.first(Int(parts[0])!, Int(parts[1])!) + Int(parts[2])! - 1
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.ordinal < rhs.ordinal }
+    public func adding(days: Int) -> AccountDay? {
+        guard days >= -ordinal, days <= Self.last - ordinal else { return nil }
+        return AccountDay(ordinal: ordinal + days)
+    }
+
+    /// Sunday = 0, matching the account preference and System.DayOfWeek.
+    public var weekday: Int { (ordinal + 1) % 7 }
+    public var components: (year: Int, month: Int, day: Int) {
+        var lower = 1, upper = 10000
+        while lower + 1 < upper {
+            let mid = (lower + upper) / 2
+            if Self.first(mid) <= ordinal { lower = mid } else { upper = mid }
+        }
+        let month = (1...12).last { Self.first(lower, $0) <= ordinal }!
+        return (lower, month, ordinal - Self.first(lower, month) + 1)
+    }
+
+    public var value: String {
+        let (y, m, d) = components
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+}
+
+/// A display position, not a new instant. Floating values must keep even a
+/// skipped wall hour. Only UTC instants take the offset at that instant.
+public struct AccountClock: Sendable {
+    public let zone: TimeZone
+    public init(zone: TimeZone) { self.zone = zone }
+    public struct Position: Hashable, Comparable, Sendable {
+        public let day: AccountDay
+        public let second: Int
+        fileprivate var total: Int { day.ordinal * 86400 + second }
+        public static func < (lhs: Self, rhs: Self) -> Bool { lhs.total < rhs.total }
+    }
+
+    public func local(_ instant: Date) -> Position {
+        let raw = instant.timeIntervalSince1970
+        guard raw >= -Double(AccountDay.unixEpoch + 1) * 86400 else {
+            return Position(day: AccountDay(ordinal: 0), second: 0)
+        }
+        guard raw < Double(AccountDay.last - AccountDay.unixEpoch + 2) * 86400 else {
+            return Position(day: AccountDay(ordinal: AccountDay.last), second: 86399)
+        }
+        let seconds = Int(raw.rounded(.down))
+        let shifted = seconds + AccountDay.unixEpoch * 86400 + zone.secondsFromGMT(for: instant)
+        let clipped = min(max(0, shifted), (AccountDay.last + 1) * 86400 - 1)
+        return Position(day: AccountDay(ordinal: clipped / 86400), second: clipped % 86400)
+    }
+
+    // AccountRecord has already validated each endpoint against its schema.
+    fileprivate func position(_ text: String, mode: String) -> Position {
+        let day = AccountDay(validDate: text)
+        if mode == "allDay" { return Position(day: day, second: 0) }
+        let time = text.dropFirst(11).prefix(8).split(separator: ":")
+        let second = Int(time[0])! * 3600 + Int(time[1])! * 60 + Int(time[2])!
+        guard mode == "instant" else { return Position(day: day, second: second) }
+        let utc = (day.ordinal - AccountDay.unixEpoch) * 86400 + second
+        return local(Date(timeIntervalSince1970: Double(utc)))
+    }
+}
+
+public struct AccountSchedule: Sendable {
+    public let start: AccountClock.Position
+    public let due: AccountClock.Position?
+    public let dueOnly: Bool
+    public let allDay: Bool
+
+    init?(_ fields: WireValue, clock: AccountClock) {
+        guard let mode = fields["mode"]?.string,
+              let first = fields["start"]?.string ?? fields["due"]?.string else { return nil }
+        start = clock.position(first, mode: mode)
+        due = fields["due"]?.string.map { clock.position($0, mode: mode) }
+        dueOnly = fields["start"]?.string == nil
+        allDay = mode == "allDay"
+    }
+
+    public var lastDay: AccountDay {
+        guard let due else { return start.day }
+        if !allDay && due.second == 0 && start < due { return due.day.adding(days: -1) ?? start.day }
+        return due.day
+    }
+
+    public var inAllDayLane: Bool {
+        allDay || (due?.total ?? start.total) - start.total > 86400
+    }
+}
+
+/// The default Week view's personal tasks and non-recurring owned events.
+/// Repeating events must be expanded with their exclusions before display.
+/// Never substitute the template for an occurrence.
+public struct AccountWeek: Sendable {
+    public struct Entry: Identifiable, Sendable {
+        public let record: AccountRecord
+        public let schedule: AccountSchedule
+        public var id: RecordKey { record.key }
+    }
+
+    public struct Span: Identifiable, Sendable {
+        public let entry: Entry
+        public let columns: ClosedRange<Int>
+        public let row: Int
+        public var id: RecordKey { entry.id }
+    }
+
+    public let days: [AccountDay]
+    public let spans: [Span]
+    public let timed: [AccountDay: [Entry]]
+    public let hasRecurringEvents: Bool
+
+    public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock) {
+        let records = workspace.state.records.values.filter {
+            $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
+        }
+        func preference(_ id: String) -> WireValue? {
+            records.first { $0.key.kind == "preference" && $0.key.id == id }?.payload["value"]
+        }
+        let names = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"]
+        let first = names.firstIndex(of: preference("weekStart")?.string ?? "") ?? 0
+        let start = date.adding(days: -((date.weekday - first + 7) % 7)) ?? AccountDay(ordinal: 0)
+        let days = (0...6).compactMap { start.adding(days: $0) }
+        self.days = days
+        let end = days.last ?? start
+        let projects = Set(records.compactMap { record in
+            record.key.kind == "project" && record.payload["archived"] == .bool(false) ? record.key.id : nil
+        })
+        let courses = preference("timetableDisplay")?["calendar"] != .bool(false)
+        var entries = [Entry]()
+        var recurring = false
+        for record in records {
+            let payload = record.payload
+            switch record.key.kind {
+            case "task":
+                guard payload["lifecycle"] == .string("active"), payload["status"] == .string("open"),
+                      let project = record.projectID, projects.contains(project) else { continue }
+            case "event":
+                let details = payload["details"]
+                guard details?["archived"] != .bool(true),
+                      courses || details?["course"]?.object == nil else { continue }
+                if details?["rule"]?.object != nil || details?["segments"]?.array?.isEmpty == false ||
+                    details?["exceptions"]?.array?.isEmpty == false {
+                    recurring = true
+                    continue
+                }
+            default: continue
+            }
+            guard let fields = payload["schedule"], let schedule = AccountSchedule(fields, clock: clock),
+                  schedule.start.day <= end, schedule.lastDay >= start else { continue }
+            entries.append(Entry(record: record, schedule: schedule))
+        }
+        hasRecurringEvents = recurring
+        entries.sort { a, b in
+            if a.schedule.start != b.schedule.start { return a.schedule.start < b.schedule.start }
+            if a.schedule.lastDay != b.schedule.lastDay { return a.schedule.lastDay > b.schedule.lastDay }
+            if a.id.kind != b.id.kind { return a.id.kind < b.id.kind }
+            return a.id.id.utf8.lexicographicallyPrecedes(b.id.id.utf8)
+        }
+        var occupiedThrough = [Int]()
+        var spans = [Span](), timed = [AccountDay: [Entry]]()
+        for entry in entries {
+            let schedule = entry.schedule
+            let from = max(0, schedule.start.day.ordinal - start.ordinal)
+            let through = min(days.count - 1, schedule.lastDay.ordinal - start.ordinal)
+            guard from <= through else { continue }
+            if schedule.inAllDayLane {
+                let row = occupiedThrough.firstIndex { $0 < from } ?? occupiedThrough.count
+                if row == occupiedThrough.count { occupiedThrough.append(through) }
+                else { occupiedThrough[row] = through }
+                spans.append(Span(entry: entry, columns: from...through, row: row))
+            } else {
+                for i in from...through { timed[days[i], default: []].append(entry) }
+            }
+        }
+        self.spans = spans
+        self.timed = timed
+    }
+}

@@ -158,13 +158,24 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
+    func showCalendar(on day: AccountDay? = nil) {
+        guard let workspace, operation == nil, !adding else { return }
+        let session = workspace.session
+        saveTitle { [weak self] saved in
+            guard saved, let self, self.workspace?.session == session, var next = self.navigation else { return }
+            let today = AccountClock(zone: .current).local(Date()).day
+            next.showCalendar(day ?? next.calendarDay ?? today)
+            self.updateNavigation(next)
+        }
+    }
+
     func navigate(to id: String) {
         if titleDraft != nil {
             saveTitle { [weak self] saved in if saved { self?.navigate(to: id) } }
             return
         }
         guard let workspace, var next = navigation, let lists,
-              lists.entries.contains(where: { $0.id == id }), next.project != id else { return }
+              lists.entries.contains(where: { $0.id == id }), next.inCalendar || next.project != id else { return }
         next.open(id)
         visibleRows = next.reconcile(lists, inbox: workspace.inbox)
         updateNavigation(next)

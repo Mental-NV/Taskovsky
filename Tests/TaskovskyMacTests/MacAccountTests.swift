@@ -267,6 +267,71 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testWeekNavigationOnTheDisposableProfile() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
+            throw XCTSkip("Only run with an isolated TaskovskyNet service")
+        }
+        let config = try WireValue.parse(Data(contentsOf: URL(filePath: folder).appending(path: "account.json")))
+        let email = try XCTUnwrap(config["email"]?.string)
+        guard config["origin"]?.string == "http://127.0.0.1:55433", email.hasSuffix("@example.invalid"),
+              UUID(uuidString: String(email.prefix(36))) != nil else { return XCTFail("Expected a disposable account") }
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.server = "http://127.0.0.1:55433"
+        model.email = email
+        model.password = try XCTUnwrap(config["password"]?.string)
+        model.authenticate(register: false)
+        try await waitForIdle(model)
+        let session = try XCTUnwrap(model.workspace)
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        model.changeTitle("   ", of: task)
+        model.showCalendar()
+        try await waitForIdle(model)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).inCalendar)
+        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertEqual(model.selection, task.key)
+        model.cancelTitle()
+
+        let date = try XCTUnwrap(AccountDay("2026-03-02"))
+        let week = AccountWeek(session, containing: date,
+                               clock: AccountClock(zone: try XCTUnwrap(TimeZone(identifier: "America/New_York"))))
+        let slots = WeekCell.layout(week.timed[date] ?? [], day: date, hour: 44)
+        XCTAssertEqual(slots.map { $0.top }, [396, 418])
+        XCTAssertEqual(slots.map { $0.height }, [44, 44])
+        XCTAssertEqual(slots.map { $0.column }, [0, 1])
+        XCTAssertEqual(slots.map { $0.count }, [2, 2])
+        model.showCalendar(on: date)
+        XCTAssertTrue(try XCTUnwrap(model.navigation).inCalendar)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.navigation?.calendarDay, date)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "account-week",
+                         widths: [1140, 945, 581, 400]) { view, _ in
+            XCTAssertTrue(self.editableFields(in: view).isEmpty)
+        }
+        let sunday = try XCTUnwrap(date.adding(days: 6))
+        model.showCalendar(on: sunday)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "account-sunday", widths: [400, 581])
+        let after = try XCTUnwrap(date.adding(days: 7))
+        model.showCalendar(on: after)
+        model.navigate(to: session.inbox)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).inCalendar)
+        XCTAssertEqual(model.navigation?.project, session.inbox)
+        model.showCalendar()
+        XCTAssertEqual(model.navigation?.calendarDay, after)
+        model.showCalendar(on: date)
+        try await waitForIdle(model)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(try XCTUnwrap(reopened.navigation).inCalendar)
+        XCTAssertEqual(reopened.navigation?.calendarDay, date)
+        XCTAssertEqual(reopened.workspace?.state.records[task.key]?.payload, task.payload)
+        XCTAssertEqual(reopened.workspace?.state.pending, [])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testDraftPanelShowsUnmodifiedTextAtBothSheetSizes() async throws {
         let raw = "**Trail**\r\nПодготовить 🌊\n\n[Map](https://example.invalid)"
         let image = WireValue.object(["payload": .object([
