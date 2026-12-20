@@ -2168,34 +2168,41 @@ final class ReadOnlyNavigationTests: XCTestCase {
 
     @MainActor func testSortGroupSheetDismissalAndLargeText() {
         let app = launch(qaCase: "task-sort")
+        let sheet = app.scrollViews["taskSortGroupSheet"]
         func openSheet() {
             app.buttons["taskListActions"].tap()
             app.buttons["taskGroupAndSort"].tap()
-            XCTAssertTrue(app.buttons["sortCreated"].waitForExistence(timeout: 5))
+            // At accessibility sizes the lazy grid only creates the lower
+            // sort choices after the user scrolls down to them.
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         }
         openSheet()
+        XCTAssertTrue(app.buttons["sortCreated"].waitForExistence(timeout: 5))
         attach(app, "Sort Group supported pills light theme")
-        let sheet = app.scrollViews["taskSortGroupSheet"]
-        XCTAssertTrue(sheet.exists)
         sheet.swipeDown()
-        waitGone(app.buttons["sortCreated"])
+        waitGone(sheet)
         openSheet()
         XCTAssertTrue(app.buttons["groupDefault"].isSelected)
+        XCTAssertTrue(app.buttons["sortCreated"].waitForExistence(timeout: 5))
         sheet.swipeDown()
-        waitGone(app.buttons["sortCreated"])
+        waitGone(sheet)
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["mobileRootReady"].waitForExistence(timeout: 10))
         openSheet()
-        XCTAssertTrue(app.buttons["groupDefault"].isHittable)
+        let grouping = app.buttons["groupDefault"]
+        for _ in 0..<5 where !grouping.isHittable { sheet.swipeUp(velocity: .slow) }
+        XCTAssertTrue(grouping.isHittable)
+        XCTAssertTrue(grouping.isSelected)
         let priority = app.buttons["sortPriority"]
         for _ in 0..<5 where !priority.isHittable { sheet.swipeUp() }
+        XCTAssertTrue(app.buttons["sortCreated"].isHittable)
         XCTAssertTrue(priority.isHittable)
         XCTAssertGreaterThanOrEqual(priority.frame.height, 44)
         attach(app, "Sort Group largest text scrollable options")
         priority.tap()
-        waitGone(priority)
+        waitGone(sheet)
         openSheet()
         let restore = app.buttons["restoreDefaultTaskSort"]
         for _ in 0..<5 where !restore.isHittable || restore.frame.maxY > app.frame.maxY - 30 { sheet.swipeUp() }
@@ -2203,7 +2210,7 @@ final class ReadOnlyNavigationTests: XCTestCase {
         XCTAssertLessThanOrEqual(restore.frame.maxY, app.frame.maxY - 30)
         attach(app, "Sort Group largest text reachable restore")
         restore.tap()
-        waitGone(restore)
+        waitGone(sheet)
     }
 
     @MainActor func testTodaySortGroupSheetIndependentChoices() {
@@ -3841,7 +3848,9 @@ extension ReadOnlyNavigationTests {
         // Only the child's date changed: its detail now carries an actual
         // schedule while the parent stays unscheduled.
         app.buttons["Tasks"].tap()
-        goTo("Work", in: app)
+        // Switching tabs retains the current list. Re-selecting Work here
+        // would hide a regression that returned the user to Today.
+        XCTAssertTrue(app.staticTexts["Work"].waitForExistence(timeout: 5))
         row = app.buttons["Neutral arrange child one"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
