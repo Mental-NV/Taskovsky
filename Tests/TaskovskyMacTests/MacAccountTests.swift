@@ -286,6 +286,126 @@ final class MacAccountTests: XCTestCase {
         return (root, model, session)
     }
 
+    private func shellWindow(_ shell: AccountShell) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 480),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.title = "Taskovsky · Disposable window"
+        window.isReleasedWhenClosed = false
+        window.contentView = AccountShellAttachment.Anchor(shell: shell)
+        return window
+    }
+
+    func testDockAndMenuTargetOnlyThePrimaryAccountWindow() async throws {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        let shell = delegate.shell
+        let model = MacAccount(client: AccountClient(root: try directory()))
+        var opened = 0
+        XCTAssertTrue(delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        XCTAssertTrue(delegate.applicationShouldHandleReopen(app, hasVisibleWindows: false))
+        shell.configure(model) { opened += 1 }
+        XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        let window = shellWindow(shell)
+        defer { window.close() }
+        XCTAssertTrue(shell.window === window)
+        let menu = shell.menu()
+        XCTAssertEqual(menu.items.first?.title, "Open Taskovsky")
+        XCTAssertEqual(menu.items.last?.action, #selector(NSApplication.terminate(_:)))
+        menu.performActionForItem(at: 0)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(opened, 0)
+        window.miniaturize(nil)
+        for _ in 0..<50 where !window.isMiniaturized { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(window.isMiniaturized)
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(app, hasVisibleWindows: true))
+        for _ in 0..<50 where window.isMiniaturized { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(window.isMiniaturized)
+        XCTAssertTrue(window.isVisible)
+        window.orderOut(nil)
+        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: 0)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(shell.window === window)
+        XCTAssertEqual(opened, 0)
+        model.password = UUID().uuidString
+        window.close()
+        XCTAssertNil(shell.window)
+        XCTAssertTrue(model.password.isEmpty)
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(app, hasVisibleWindows: false))
+        XCTAssertEqual(opened, 1)
+        let other = shellWindow(shell)
+        defer { other.close() }
+        window.close()
+        XCTAssertTrue(shell.window === other)
+        shell.configure(nil) { XCTFail("Local mode must not open the account") }
+        menu.performActionForItem(at: 0)
+        XCTAssertNil(shell.window)
+        XCTAssertEqual(opened, 1)
+        XCTAssertTrue(delegate.applicationShouldTerminateAfterLastWindowClosed(app))
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
+    }
+
+    func testSavedShellStartupAndClosingWithDraft() async throws {
+        let (root, original, session) = try await populatedAccount()
+        XCTAssertTrue(MacWorkspaceMode.hasSavedAccount(root))
+        let model = MacAccount(client: AccountClient(root: root), openingSavedAccount: MacWorkspaceMode.hasSavedAccount(root))
+        let panel = AccountPanel(model: model, openLocal: {})
+        XCTAssertEqual(model.operation, .restoring)
+        XCTAssertNil(model.workspace)
+        try await render(panel.startup, name: "startup-rail", widths: [1140, 581, 400])
+        model.restore()
+        model.restore()
+        try await waitForIdle(model)
+        let loaded = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(loaded.profile, session.profile)
+        XCTAssertEqual(loaded.email, original.email)
+        XCTAssertNotEqual(loaded.session, session.session)
+        model.sync()
+        XCTAssertEqual(model.railStatus, "Syncing…")
+        try await waitForIdle(model)
+        XCTAssertEqual(model.railStatus, "Up to date")
+        let task = try XCTUnwrap(loaded.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        try await render(panel, name: "startup-ready", widths: [1140, 581, 400])
+        let shell = AccountShell()
+        var opened = 0
+        shell.configure(model) { opened += 1 }
+        let window = shellWindow(shell)
+        model.changeTitle("  ", of: task)
+        window.close()
+        try await waitForIdle(model)
+        XCTAssertEqual(opened, 1)
+        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertEqual(model.selection, task.key)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        model.cancelTitle()
+        let other = shellWindow(shell)
+        model.title = "Close shell"
+        model.add()
+        try await waitForIdle(model)
+        let added = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == "Close shell" })
+        model.selection = added.key
+        model.changeTitle("Resume 🌿", of: added)
+        other.close()
+        try await waitForIdle(model)
+        XCTAssertNil(model.titleDraft)
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(model.workspace?.session, loaded.session)
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.railStatus, "Up to date")
+        let resumed = MacAccount(client: AccountClient(root: root), openingSavedAccount: true)
+        resumed.restore()
+        try await waitForIdle(resumed)
+        XCTAssertEqual(resumed.workspace?.state.records[added.key]?.title, "Resume 🌿")
+        XCTAssertEqual(resumed.selection, added.key)
+        XCTAssertEqual(resumed.workspace?.state.pending.count, 0)
+        resumed.signOut()
+        try await waitForIdle(resumed)
+        XCTAssertFalse(MacWorkspaceMode.hasSavedAccount(root))
+    }
+
     func testWeekNavigationOnTheDisposableProfile() async throws {
         let (root, model, session) = try await populatedAccount()
         let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })

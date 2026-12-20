@@ -47,6 +47,7 @@ enum LaunchIsolation {
 @main
 struct TaskovskyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var mode = MacWorkspaceMode()
     @StateObject private var drafts = DetailDrafts()
     @StateObject private var actions = TaskActionCenter()
@@ -57,11 +58,11 @@ struct TaskovskyApp: App {
         // ~28pt hidden-titlebar chrome. A 580 content value here landed a 608
         // frame. The exact 580 total-window floor is enforced from measured
         // chrome by WindowFloorBridge in the workspace root.
-        WindowGroup("Taskovsky") {
+        Window("Taskovsky", id: AccountShell.windowID) {
             if mode.showsAccount {
                 AccountPanel(model: mode.account, openLocal: { mode.showsAccount = false })
                     .frame(minWidth: 400, minHeight: 400)
-                    .onAppear { appDelegate.account = mode.account }
+                    .background(AccountShellAttachment(shell: appDelegate.shell))
             } else {
                 WorkspaceView(store: mode.local, drafts: drafts, actions: actions)
                     .frame(minWidth: CGFloat(ResponsiveLayout.minWindowWidth), minHeight: 552)
@@ -70,6 +71,11 @@ struct TaskovskyApp: App {
         }
             .defaultSize(width: mode.showsAccount ? 1140 : 1280, height: mode.showsAccount ? 780 : 740)
             .windowStyle(.hiddenTitleBar)
+            .onChange(of: mode.showsAccount, initial: true) { _, active in
+                appDelegate.setAccount(active ? mode.account : nil) { [openWindow] in
+                    openWindow(id: AccountShell.windowID)
+                }
+            }
             .commands {
                 CalendarNavigationCommands(shortcuts: calendarShortcuts)
                 WorkspaceCommands(mode: mode, account: mode.account)
@@ -145,18 +151,43 @@ private struct WorkspaceCommands: Commands {
 #endif
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var account: MacAccount?
+    let shell = AccountShell()
+    private var statusItem: NSStatusItem?
+
+    func setAccount(_ account: MacAccount?, open: @escaping () -> Void) {
+        shell.configure(account, open: open)
+        if account != nil {
+            guard statusItem == nil else { return }
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = NSImage(systemSymbolName: "checkmark.square", accessibilityDescription: "Taskovsky")
+            item.button?.toolTip = "Taskovsky"
+            item.menu = shell.menu()
+            statusItem = item
+        } else if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard shell.account != nil else { return true }
+        shell.restore()
+        return false
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let account, account.titleDraft != nil else { return .terminateNow }
-        account.saveTitle { saved in sender.reply(toApplicationShouldTerminate: saved) }
+        guard let account = shell.account, account.titleDraft != nil else { return .terminateNow }
+        account.saveTitle { [weak shell] saved in
+            sender.reply(toApplicationShouldTerminate: saved)
+            if !saved { shell?.restore() }
+        }
         return .terminateLater
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { shell.account == nil }
 }
 
 extension Notification.Name {

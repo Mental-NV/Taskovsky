@@ -34,13 +34,17 @@ final class MacWorkspaceMode: ObservableObject {
         let directory = workspace.deletingLastPathComponent()
         // A QA JSON file can be next to unrelated data, including other QA files.
         let root = isolated ? directory.appending(path: workspace.lastPathComponent + ".account") : directory
-        account = MacAccount(client: AccountClient(root: root))
+        account = MacAccount(client: AccountClient(root: root), openingSavedAccount: Self.hasSavedAccount(root))
         showsAccount = Self.startsInAccount(workspace: workspace, root: root, isolated: isolated,
                                             arguments: CommandLine.arguments)
     }
 
+    static func hasSavedAccount(_ root: URL) -> Bool {
+        FileManager.default.fileExists(atPath: root.appending(path: "active-account.json").path)
+    }
+
     static func startsInAccount(workspace: URL, root: URL, isolated: Bool, arguments: [String]) -> Bool {
-        if FileManager.default.fileExists(atPath: root.appending(path: "active-account.json").path) { return true }
+        if hasSavedAccount(root) { return true }
         // Isolated launches normally select their designated local fixture.
         // Allow QA to exercise the same fresh sign-in without opening that file.
         if isolated { return arguments.contains("--account") }
@@ -156,7 +160,20 @@ final class MacAccount: ObservableObject {
 
     deinit { connectivity?.cancel(); titleDelay?.cancel() }
 
-    init(client: AccountClient) { self.client = client }
+    let openingSavedAccount: Bool
+
+    init(client: AccountClient, openingSavedAccount: Bool = false) {
+        self.client = client
+        self.openingSavedAccount = openingSavedAccount
+        if openingSavedAccount { operation = .restoring }
+    }
+
+    var railStatus: String {
+        if syncing { return "Syncing…" }
+        if !status.isEmpty { return status }
+        if let workspace, !workspace.state.pending.isEmpty { return "Waiting to sync" }
+        return ""
+    }
 
     private func updateNavigation(_ next: AccountNavigation) {
         guard let workspace, next != navigation else { return }

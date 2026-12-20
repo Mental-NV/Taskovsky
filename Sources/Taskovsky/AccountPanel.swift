@@ -40,7 +40,9 @@ struct AccountPanel: View {
 
     var body: some View {
         Group {
-            if model.operation == .restoring || model.operation == .signingOut {
+            if model.operation == .restoring && model.openingSavedAccount {
+                startup
+            } else if model.operation == .restoring || model.operation == .signingOut {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let workspace = model.workspace {
                 workspaceView(workspace).id(workspace.session)
@@ -272,31 +274,53 @@ struct AccountPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func rail(_ workspace: AccountWorkspace) -> some View {
+    var startup: some View {
+        HStack(spacing: 0) {
+            rail(nil).disabled(true)
+            Text("Opening workspace…")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("WorkspaceLoading")
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    private func rail(_ workspace: AccountWorkspace?) -> some View {
         VStack(spacing: 0) {
             Menu {
-                Text(workspace.email)
-                Text(workspace.profile.origin.value)
-                Divider()
-                AccountActions(prompt: $prompt, model: model, workspace: workspace)
-            } label: { Image(systemName: "person.crop.circle").font(.title2) }
-            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account").frame(height: 64)
+                if let workspace {
+                    Text(workspace.email)
+                    Text(workspace.profile.origin.value)
+                    Divider()
+                    AccountActions(prompt: $prompt, model: model, workspace: workspace)
+                }
+            } label: {
+                Image(systemName: "person.crop.circle").resizable().scaledToFit().frame(width: 32, height: 32)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Account").frame(height: 64)
+            .accessibilityValue(workspace?.email ?? "")
+            .help(workspace?.email ?? "Account")
             .disabled(model.operation != nil || model.adding)
             let calendar = model.navigation?.inCalendar == true
             let search = model.navigation?.searchQuery != nil
-            railButton("Tasks", icon: "checkmark.square", selected: !calendar && !search) {
-                model.navigate(to: workspace.inbox)
+            railButton("Tasks", icon: "checkmark.square", selected: workspace != nil && !calendar && !search) {
+                if let workspace { model.navigate(to: workspace.inbox) }
             }
             railButton("Calendar", icon: "calendar", selected: calendar) { model.showCalendar() }
-            if workspace.state.schema == 3 {
+            if workspace == nil || workspace?.state.schema == 3 {
                 railButton("Search", icon: "magnifyingglass", selected: search) { model.present(.search) }
             }
             Spacer()
-            if model.syncing { ProgressView().controlSize(.small).frame(height: 48) }
+            if model.syncing {
+                ProgressView().controlSize(.small).frame(height: 48)
+                    .accessibilityLabel(model.railStatus).help(model.railStatus)
+            }
             else {
                 Button { model.syncNow() } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 48) }
                     .buttonStyle(.plain).disabled(model.operation != nil || model.needsPassword)
-                    .help("Sync now").accessibilityLabel("Sync now")
+                    .help(model.railStatus.isEmpty ? "Sync now" : "Sync now · " + model.railStatus)
+                    .accessibilityLabel("Sync now").accessibilityValue(model.railStatus)
             }
         }.frame(width: AccountLayout.rail).background(Color.primary.opacity(0.045))
     }
@@ -311,7 +335,12 @@ struct AccountPanel: View {
                 .frame(height: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title).help(title)
+        .accessibilityIdentifier("AccountRail-" + title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityRemoveTraits(selected ? [] : .isSelected)
+        // AppKit can otherwise keep the first button's selected state after
+        // navigating by a command, even when its visual highlight is gone.
+        .id(selected)
         .disabled(model.operation != nil || model.adding)
     }
 

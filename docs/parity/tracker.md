@@ -70,7 +70,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). Check live input and comparison. |
+| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). [Live ⌘F](phase-0.md#account-window-activation). Check all sources and Windows comparison. |
 | [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | · | · | · | · | [Personal hits](phase-0.md#account-command-menu-and-search). Test duplicate titles in different lists, remaining groups and live input. |
 | [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | · | · | · | · | · | — |
 | [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | · | · | · | · | · | — |
@@ -80,10 +80,10 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | · | · | · | · | [Wide](phase-0.md#personal-list-navigation) and [compact](phase-0.md#compact-navigation-and-window-restore) restarts. Verify all 17 reference cases. |
-| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). Verify live ⌘K, focus, pointer and Windows cases. |
+| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). [Live ⌘K and pointer](phase-0.md#account-window-activation). Check compact widths, Russian and Windows cases. |
 | [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the Windows pair. |
 | [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Compare four cases on the reference desktop and verify reduced motion. |
-| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | · | · | · | · | · | — |
+| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | ~ | · | · | · | · | [Saved startup and AppKit restore](phase-0.md#account-window-activation). Check live Dock and menu bar input with Settings open and compare eight Windows states. |
 
 ## ORG1
 

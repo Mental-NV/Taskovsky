@@ -4,6 +4,8 @@ Both apps have separate local workspaces for [tasks and schedules](business.md).
 
 ## Mac account
 
+In account mode the [main window](../../Sources/Taskovsky/AccountShell.swift) stays separate from Settings. Opening a saved profile shows a disabled rail until the local workspace is ready. The account menu identifies the user and server. The sync control reports its state. Close leaves Taskovsky running. Use the Dock or Open Taskovsky in the menu bar to bring back the workspace. Closing the sign-in form clears the password. A failed title save reopens the editor with the draft. Quit ends the app after the title saves.
+
 [Sign in](../../Sources/Taskovsky/AccountPanel.swift) with a server origin, email and password. Register creates an account and requests workspace upgrades through v3. Existing accounts can upgrade from the account menu. On a Mac with an existing local file, use Sign in from Settings or the File menu. Open Local Workspace returns to that file from the signed-out form.
 
 Select a personal list to browse its open tasks and notes. Use the disclosure arrow to fold a branch. With a row focused, Left folds or selects its parent and Right expands or selects the first child. Up and Down move through visible rows. The sidebar button opens a panel under 582 points. Tab and Shift-Tab cycle through its lists. Escape or a click outside closes it. At larger widths the button folds the docked sidebar. The account saves the normal window frame and remembers the fold through compact mode. Detail docks from 946 points. This account view uses a list for all layouts. The original body, including Markdown, remains read-only.
