@@ -22,6 +22,124 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testListMovesRetainUnrelatedFieldsAndRejectStaleOrIllegalDestinations() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        func row(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(before.records.values.first { $0.key.id == id })
+        }
+        let board = try row("A-board"), line = try row("A-line"), folder = try row("A-folder")
+        let empty = try row("A-empty"), hidden = try row("A-hidden")
+        for record in [try row("Inbox_A"), try row("A-archive"), try row("A-note")] {
+            XCTAssertNil(PersonalListMove(moving: record, relativeTo: folder, after: true))
+            XCTAssertNil(PersonalListMove(moving: board, relativeTo: record, after: true))
+            XCTAssertNil(PersonalListMove(assigning: record, folder: folder))
+            XCTAssertNil(PersonalListMove(moving: record, down: false))
+        }
+        XCTAssertNil(PersonalListMove(moving: board, relativeTo: board, after: false))
+        XCTAssertNil(PersonalListMove(moving: folder, relativeTo: empty, after: true))
+        XCTAssertNil(PersonalListMove(assigning: board, folder: line))
+        let out = try XCTUnwrap(PersonalListMove(moving: board, relativeTo: empty, after: true))
+        do { try await replica.move(out, generation: "stale"); XCTFail() } catch ReplicaError.staleRequest {}
+        try await replica.move(out, generation: before.generation)
+        let moved = try await open().snapshot()
+        let outside = try XCTUnwrap(moved.records[board.key])
+        XCTAssertEqual(outside.payload["groupId"], .null)
+        XCTAssertEqual(outside.rank, 4)
+        XCTAssertEqual(moved.pending, [board.key])
+        do { try await replica.move(out, generation: before.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        let back = try XCTUnwrap(PersonalListMove(moving: outside, relativeTo: folder, after: false))
+        try await open().move(back, generation: before.generation)
+        let returned = try await replica.snapshot()
+        let inside = try XCTUnwrap(returned.records[board.key])
+        var expected = try XCTUnwrap(board.payload.object)
+        expected["sortOrder"] = .string("268435458")
+        XCTAssertEqual(inside.payload, .object(expected))
+        for (key, original) in before.records where key != board.key {
+            XCTAssertEqual(returned.records[key]?.payload, original.payload)
+        }
+        let assign = try XCTUnwrap(PersonalListMove(assigning: hidden, folder: folder))
+        try await replica.move(assign, generation: before.generation)
+        let assigned = try await replica.snapshot()
+        expected = try XCTUnwrap(hidden.payload.object)
+        expected["groupId"] = .string(folder.key.id)
+        XCTAssertEqual(assigned.records[hidden.key]?.payload, .object(expected))
+        let first = try await replica.prepare()
+        XCTAssertEqual(first.ids.count, 1)
+        let retry = try await open().prepare()
+        XCTAssertEqual(first.body, retry.body)
+    }
+
+    func testListMovesRejectAnotherProfilePinnedBoundaryAndStaleTarget() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let index = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-empty") })
+            var row = try XCTUnwrap(images[index].object)
+            var fields = try XCTUnwrap(row["payload"]?.object)
+            fields["pinned"] = .bool(true)
+            row["payload"] = .object(fields)
+            images[index] = .object(row)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let other = try open(account: UUID())
+        try await other.stage(data, schema: 3)
+        let local = try await replica.snapshot()
+        let foreign = try await other.snapshot()
+        func row(_ state: ReplicaSnapshot, _ id: String) throws -> AccountRecord {
+            try XCTUnwrap(state.records.values.first { $0.key.id == id })
+        }
+        let pinned = try row(local, "A-empty"), loose = try row(local, "A-hidden")
+        let folder = try row(local, "A-folder"), board = try row(local, "A-board")
+        XCTAssertNil(PersonalListMove(moving: loose, relativeTo: pinned, after: true))
+        XCTAssertNil(PersonalListMove(moving: pinned, relativeTo: board, after: true))
+        XCTAssertNil(PersonalListMove(assigning: loose, folder: try row(foreign, "A-folder")))
+        let stale = try XCTUnwrap(PersonalListMove(moving: board, relativeTo: loose, after: false))
+        let assign = try XCTUnwrap(PersonalListMove(assigning: loose, folder: folder))
+        do { try await other.move(assign, generation: foreign.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        try await replica.move(assign, generation: local.generation)
+        do { try await replica.move(stale, generation: local.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [loose.key])
+        let untouched = try await other.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+    }
+
+    func testListMoveRenumbersOnlyCrowdedPeersAndUsesFullSignedRange() async throws {
+        XCTAssertEqual(PersonalListMove.rank(between: .min, and: .max), -1)
+        XCTAssertEqual(PersonalListMove.rank(between: .min, and: .min + 3), .min + 1)
+        XCTAssertEqual(PersonalListMove.rank(between: .max - 3, and: .max), .max - 2)
+        XCTAssertNil(PersonalListMove.rank(between: .max - 1, and: .max))
+        XCTAssertNil(PersonalListMove.rank(between: nil, and: .min))
+        XCTAssertNil(PersonalListMove.rank(between: .max, and: nil))
+        XCTAssertEqual(PersonalListMove.rank(between: nil, and: nil), 0)
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let empty = try XCTUnwrap(before.records.values.first { $0.key.id == "A-empty" })
+        let first = try XCTUnwrap(before.records.values.first { $0.key.id == "A-board" })
+        let second = try XCTUnwrap(before.records.values.first { $0.key.id == "A-line" })
+        let noOp = try XCTUnwrap(PersonalListMove(moving: first, down: false))
+        try await replica.move(noOp, generation: before.generation)
+        let noChange = try await replica.snapshot()
+        XCTAssertTrue(noChange.pending.isEmpty)
+        let between = try XCTUnwrap(PersonalListMove(moving: empty, relativeTo: second, after: false))
+        try await replica.move(between, generation: before.generation)
+        let moved = try await open().snapshot()
+        XCTAssertEqual(moved.pending, [first.key, empty.key, second.key])
+        XCTAssertEqual(moved.records[first.key]?.rank, 0)
+        XCTAssertEqual(moved.records[second.key]?.rank, 268_435_456)
+        XCTAssertEqual(moved.records[empty.key]?.rank, 134_217_728)
+        XCTAssertEqual(moved.records[empty.key]?.payload["groupId"], .string("A-folder"))
+        let staleTarget = try XCTUnwrap(PersonalListMove(moving: first, relativeTo: second, after: true))
+        do { try await replica.move(staleTarget, generation: before.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        for (key, original) in before.records where !moved.pending.contains(key) {
+            XCTAssertEqual(moved.records[key]?.payload, original.payload)
+        }
+    }
+
     func testNewFolderIsIndependentAndItsIDSurvivesReopeningBeforeListCreation() async throws {
         let replica = try open()
         var folder = PersonalFolderDraft()

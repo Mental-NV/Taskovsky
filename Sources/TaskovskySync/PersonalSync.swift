@@ -11,6 +11,33 @@ struct SyncBatch: Sendable {
 }
 
 extension ProfileReplica {
+    private func visibleLists(_ contract: Contract) throws -> [AccountRecord] {
+        try db.rows("""
+            SELECT image FROM confirmed c WHERE kind IN ('project','listGroup') AND NOT EXISTS
+                (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
+            UNION ALL SELECT desired FROM outbox o WHERE kind IN ('project','listGroup') AND NOT EXISTS
+                (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
+            """).map { try record($0[0], contract) }
+    }
+
+    func move(_ action: PersonalListMove, generation: String) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            let contract = try Contract.load(p.schema)
+            try verifyInbox(contract)
+            let changes = try action.changes(in: visibleLists(contract))
+            for (row, payload) in changes {
+                let key = row.key
+                let predecessor = try db.rows("""
+                    SELECT uid FROM outbox WHERE kind=? AND id=? ORDER BY ordinal DESC LIMIT 1
+                    """, [.text(key.kind), .text(key.id)]).first?.first?.text
+                let mutation = try Mutation(key: key, schema: p.schema, base: row.version, operation: .put, payload: payload)
+                try enqueue(mutation, base: row.version, position: p, predecessor: predecessor)
+            }
+        }
+    }
+
     func createList(_ draft: PersonalListDraft, generation: String) throws -> RecordKey {
         try createListRecord(kind: "project", generation: generation) { try $0.payload(draft) }
     }
@@ -29,12 +56,7 @@ extension ProfileReplica {
             guard p.schema == 3 else { throw WireError.unsupported(kind == "project" ? "list creation" : "folder creation") }
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
-            let records = try db.rows("""
-                SELECT image FROM confirmed c WHERE kind IN ('project','listGroup') AND NOT EXISTS
-                    (SELECT 1 FROM outbox o WHERE o.kind=c.kind AND o.id=c.id)
-                UNION ALL SELECT desired FROM outbox o WHERE kind IN ('project','listGroup') AND NOT EXISTS
-                    (SELECT 1 FROM outbox child WHERE child.predecessor=o.uid)
-                """).map { try record($0[0], contract) }
+            let records = try visibleLists(contract)
             let payload = try makePayload(PersonalListCatalog(records))
             let key = try RecordKey(profile: profile, scope: .personal, kind: kind, id: UUID().uuidString.lowercased())
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)

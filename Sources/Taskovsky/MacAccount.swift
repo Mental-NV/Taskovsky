@@ -140,7 +140,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder, movingEntry }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -187,10 +187,40 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
-    var canCreateList: Bool {
+    var canCreateList: Bool { canChangeLists }
+
+    var canChangeLists: Bool {
         guard let workspace else { return false }
         return workspace.state.schema == 3 && !workspace.state.paused && operation == nil && !adding &&
             picker == nil && listEditor == nil
+    }
+
+    func moveListEntry(_ move: PersonalListMove) {
+        guard canChangeLists, let owner = workspace else { return }
+        saveTitle { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace,
+                  current.session == owner.session, current.state.generation == owner.state.generation else { return }
+            self.operation = .movingEntry
+            self.revision += 1
+            self.job = Task {
+                defer { self.operation = nil }
+                do {
+                    let next = try await self.client.moveListEntry(session: owner.session,
+                                                                   generation: owner.state.generation, move: move)
+                    guard self.workspace?.session == owner.session else { return }
+                    self.workspace = next
+                    if !next.state.pending.isEmpty {
+                        self.status = "Waiting to sync"
+                        self.scheduleSync(after: .milliseconds(350))
+                    }
+                } catch {
+                    guard self.workspace?.session == owner.session else { return }
+                    if let problem = error as? ReplicaError, problem == .staleRecord || problem == .staleRequest {
+                        self.status = "This list or folder changed. Reopen its menu."
+                    } else { self.status = Self.describe(error) }
+                }
+            }
+        }
     }
 
     func newList(folder: String? = nil) {

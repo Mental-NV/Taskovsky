@@ -189,5 +189,40 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(item.payload, settled.records[id]?.payload)
         }
         for (id, record) in reloaded.records { XCTAssertEqual(pulled.records[id]?.payload, record.payload) }
+
+        // Queue the return move before the first placement is acknowledged.
+        let board = try XCTUnwrap(pulled.records.values.first { $0.key.id == "A-board" })
+        let loose = try XCTUnwrap(pulled.records.values.first { $0.key.id == "A-empty" })
+        let firstFolder = try XCTUnwrap(pulled.records.values.first { $0.key.id == "A-folder" })
+        let nextFolder = try XCTUnwrap(pulled.records[group])
+        let out = try XCTUnwrap(PersonalListMove(moving: board, relativeTo: loose, after: true))
+        try await restarted.move(out, generation: pulled.generation)
+        let outside = try await client(device).snapshot()
+        XCTAssertEqual(outside.records[board.key]?.payload["groupId"], .null)
+        let again = try XCTUnwrap(outside.records[board.key])
+        let back = try XCTUnwrap(PersonalListMove(moving: again, relativeTo: firstFolder, after: true))
+        try await restarted.move(back, generation: pulled.generation)
+        let reorder = try XCTUnwrap(PersonalListMove(moving: nextFolder, down: true))
+        try await restarted.move(reorder, generation: pulled.generation)
+        let moved = try await client(device).snapshot()
+        XCTAssertEqual(moved.pending, [board.key, group])
+        let placed = try await restarted.prepare()
+        XCTAssertEqual(placed.ids.count, 1)
+        _ = try await post(placed, access)
+        let placedRetry = try await client(device).prepare()
+        XCTAssertEqual(placed.body, placedRetry.body)
+        try await sync(client(device), access)
+        try await sync(client(device), access)
+        let drained = try await restarted.snapshot()
+        XCTAssertTrue(drained.pending.isEmpty)
+        let finalReader = try client(UUID())
+        _ = try await login(finalReader)
+        let lastRead = try await finalReader.snapshot()
+        XCTAssertEqual(lastRead.records.count, pulled.records.count)
+        XCTAssertEqual(lastRead.records[board.key]?.version, board.version + 2)
+        XCTAssertEqual(lastRead.records[group]?.version, nextFolder.version + 1)
+        XCTAssertEqual(lastRead.records[group]?.rank, 268_435_456)
+        XCTAssertEqual(lastRead.records[board.key]?.rank, 268_435_458)
+        for (id, record) in moved.records { XCTAssertEqual(lastRead.records[id]?.payload, record.payload) }
     }
 }

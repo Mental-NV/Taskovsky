@@ -38,6 +38,8 @@ public struct PersonalLists: Sendable {
     public let archived: [ListEntry]
     public let entries: [ListEntry]
     public let catalog: PersonalListCatalog
+    public let projectsByID: [String: AccountRecord]
+    public let foldersByID: [String: AccountRecord]
     private let tasks: [String: [AccountRecord]]
 
     public init(_ workspace: AccountWorkspace) {
@@ -57,6 +59,8 @@ public struct PersonalLists: Sendable {
         catalog = PersonalListCatalog(records)
         let groups = catalog.folders
         let projects = records.filter { $0.key.kind == "project" }.sorted(by: precedes)
+        projectsByID = Dictionary(uniqueKeysWithValues: projects.map { ($0.key.id, $0) })
+        foldersByID = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "listGroup" }.map { ($0.key.id, $0) })
         var top = [ListEntry](), loose = [ListEntry](), archived = [ListEntry]()
         var children = [String: [ListEntry]]()
         let names = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.name) })

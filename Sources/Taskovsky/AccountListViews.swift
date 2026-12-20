@@ -2,15 +2,101 @@ import AppKit
 import SwiftUI
 import TaskovskySync
 
+private struct EntryFrames: PreferenceKey {
+    static let defaultValue: [RecordKey: CGRect] = [:]
+    static func reduce(value: inout [RecordKey: CGRect], nextValue: () -> [RecordKey: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, last in last })
+    }
+}
+
 struct AccountSidebar: View {
     @ObservedObject var model: MacAccount
     var compact = false
     var close: () -> Void
-    @FocusState private var focused: String?
+    private struct ListDrag {
+        let source: AccountRecord
+        var location: CGPoint
+    }
+    private struct Drop {
+        let target: RecordKey
+        let move: PersonalListMove
+        let intoFolder: Bool
+        let after: Bool
+    }
+    @FocusState private var focused: RecordKey?
+    @State private var frames = EntryFrames.defaultValue
+    @State private var viewport = CGSize.zero
+    @State private var drag: ListDrag?
+    @GestureState private var dragging = false
+    @State private var cancelled = false
+
+    private func drop(for drag: ListDrag) -> Drop? {
+        guard !cancelled, model.canChangeLists, CGRect(origin: .zero, size: viewport).contains(drag.location),
+              let (key, rect) = frames.first(where: { $0.value.contains(drag.location) }),
+              let target = model.workspace?.state.records[key] else { return nil }
+        let after = drag.location.y >= rect.midY
+        guard let move = PersonalListMove(moving: drag.source, relativeTo: target, after: after) else { return nil }
+        return Drop(target: key, move: move, intoFolder: key.kind == "listGroup" && drag.source.key.kind == "project",
+                    after: after)
+    }
+
+    private func step(_ source: AccountRecord, down: Bool) {
+        if let move = PersonalListMove(moving: source, down: down) { model.moveListEntry(move) }
+    }
+
+    @ViewBuilder private func movable<Content: View>(_ record: AccountRecord, @ViewBuilder content: () -> Content) -> some View {
+        if PersonalListMove.allows(record) {
+            content()
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: EntryFrames.self,
+                                               value: [record.key: proxy.frame(in: .named("AccountSidebar"))])
+                    }
+                }
+                .overlay {
+                    if let drag, let drop = drop(for: drag), drop.target == record.key {
+                        if drop.intoFolder {
+                            RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.10))
+                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor))
+                                .allowsHitTesting(false)
+                        } else {
+                            Rectangle().fill(Color.accentColor).frame(height: 2)
+                                .frame(maxHeight: .infinity, alignment: drop.after ? .bottom : .top)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                }
+                .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("AccountSidebar"))
+                    .updating($dragging) { _, state, _ in state = true }
+                    .onChanged { value in
+                        guard model.canChangeLists, !cancelled else { return }
+                        drag = ListDrag(source: drag?.source ?? record, location: value.location)
+                    }
+                    .onEnded { value in
+                        defer { drag = nil }
+                        guard var final = drag else { return }
+                        final.location = value.location
+                        if let drop = drop(for: final) { model.moveListEntry(drop.move) }
+                    })
+                .onKeyPress(keys: [.upArrow, .downArrow], phases: .down) { press in
+                    guard press.modifiers.intersection([.command, .option, .control, .shift]) == [.command, .option]
+                        else { return .ignored }
+                    step(record, down: press.key == .downArrow)
+                    return .handled
+                }
+                .accessibilityAction(named: Text("Move Up")) { step(record, down: false) }
+                .accessibilityAction(named: Text("Move Down")) { step(record, down: true) }
+        } else { content() }
+    }
+
+    private func assign(_ source: AccountRecord, to folder: AccountRecord?) {
+        if let move = PersonalListMove(assigning: source, folder: folder) { model.moveListEntry(move) }
+    }
+
 
     var body: some View {
         let lists = model.lists
-        let entries = lists?.entries ?? []
+        let keys = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -27,26 +113,28 @@ struct AccountSidebar: View {
                     }.frame(height: 30).padding(.leading, 12)
                     ForEach(lists?.ungrouped ?? []) { listButton($0) }
                     ForEach(lists?.sections ?? []) { section in
-                        Label(section.folder.name, systemImage: "folder").lineLimit(1)
-                            .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12).help(section.folder.name)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(section.folder.name)
-                            .accessibilityIdentifier("folder-\(section.id)")
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityAction(named: Text("Add List…")) { model.newList(folder: section.id) }
-                            .contextMenu {
-                                if model.workspace?.state.schema == 3 {
-                                    Button("Add List…") { model.newList(folder: section.id) }
-                                        .disabled(!model.canCreateList)
-                                }
-                            }
+                        if let record = lists?.foldersByID[section.id] {
+                            folderHeader(section, record: record)
+                        }
                         ForEach(section.children) { listButton($0) }
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
                 }.padding(6)
             }
+            .coordinateSpace(name: "AccountSidebar")
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+            .onPreferenceChange(EntryFrames.self) { frames = $0 }
+            .onChange(of: dragging) { _, active in
+                if !active { drag = nil; cancelled = false }
+            }
+            .onKeyPress(.escape) {
+                guard drag != nil else { return .ignored }
+                drag = nil
+                cancelled = true
+                return .handled
+            }
             .onAppear {
-                if let id = model.navigation?.project {
+                if let project = model.navigation?.project, let id = lists?.projectsByID[project]?.key {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -55,10 +143,10 @@ struct AccountSidebar: View {
             .background {
                 if compact {
                     CompactSidebarEscapeInput(cycle: { reverse in
-                        guard !entries.isEmpty else { return }
-                        let i = entries.firstIndex { $0.id == focused } ?? 0
+                        guard !keys.isEmpty else { return }
+                        let i = keys.firstIndex { $0 == focused } ?? 0
                         let step = reverse ? -1 : 1
-                        focused = entries[(i + step + entries.count) % entries.count].id
+                        focused = keys[(i + step + keys.count) % keys.count]
                     }, dismiss: close)
                     .frame(width: 0, height: 0).accessibilityHidden(true)
                 }
@@ -66,35 +154,83 @@ struct AccountSidebar: View {
         }
     }
 
-    private func listButton(_ entry: PersonalLists.ListEntry) -> some View {
+    private func folderHeader(_ section: PersonalLists.FolderSection, record: AccountRecord) -> some View {
+        movable(record) {
+            Label(section.folder.name, systemImage: "folder").lineLimit(1)
+                .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .help(section.folder.name)
+                .focusable(true, interactions: .edit).focused($focused, equals: record.key)
+                .onTapGesture { focused = record.key }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(section.folder.name)
+                .accessibilityIdentifier("folder-\(section.id)")
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityAction(named: Text("Add List…")) { model.newList(folder: section.id) }
+                .contextMenu {
+                    if model.workspace?.state.schema == 3 {
+                        Button("Add List…") { model.newList(folder: section.id) }
+                            .disabled(!model.canCreateList)
+                    }
+                }
+        }.id(record.key)
+    }
+
+    @ViewBuilder private func listButton(_ entry: PersonalLists.ListEntry) -> some View {
+        if let record = model.lists?.projectsByID[entry.id] {
+            movable(record) {
+                projectButton(entry, record: record)
+                    .contextMenu { folderMenu(record) }
+            }.id(record.key)
+        }
+    }
+
+    @ViewBuilder private func folderMenu(_ record: AccountRecord) -> some View {
+        if PersonalListMove.allows(record), let lists = model.lists {
+            Menu("Move to folder") {
+                Button("Ungrouped") { assign(record, to: nil) }
+                ForEach(lists.catalog.folders) { folder in
+                    Button(folder.name) {
+                        if let target = lists.foldersByID[folder.id] { assign(record, to: target) }
+                    }
+                }
+            }.disabled(!model.canChangeLists)
+        }
+    }
+
+    private func projectButton(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
         let selected = model.navigation?.project == entry.id
         let title = entry.name + (entry.archived ? " (archived)" : "")
         let open = { model.navigate(to: entry.id); close() }
         return Button(action: open) {
-            HStack(spacing: 8) {
-                if entry.emoji.isEmpty {
-                    Image(systemName: entry.id == model.workspace?.inbox ? "tray" : entry.archived ? "archivebox" : "list.bullet")
-                        .foregroundStyle(entry.color.map { Color(hex: $0) } ?? Color.primary)
-                        .frame(width: 18)
-                } else { Text(entry.emoji).font(.system(size: 16)).frame(width: 18) }
-                Text(title).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: 0)
-                if entry.pinned { Image(systemName: "pin.fill").font(.caption) }
-                if entry.count > 0 { Text(String(entry.count)).foregroundStyle(.secondary).font(.callout) }
-            }
-            .padding(.leading, entry.folderName != nil ? 30 : 12).padding(.trailing, 10)
-            .font(.system(size: 14)).frame(height: 36)
-            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+            projectLabel(entry, title: title, selected: selected)
         }
         .buttonStyle(.plain).help(title + " · " + entry.kind.label + " · " + entry.layout.label)
-        .focusable(true, interactions: .edit).focused($focused, equals: entry.id)
+        .focusable(true, interactions: .edit).focused($focused, equals: record.key)
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
         .accessibilityLabel(title).accessibilityIdentifier("project-" + entry.id)
         .accessibilityValue(entry.kind.label + " · " + entry.layout.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
-        .id(entry.id)
+    }
+
+    private func projectLabel(_ entry: PersonalLists.ListEntry, title: String, selected: Bool) -> some View {
+        let symbol = entry.id == model.workspace?.inbox ? "tray" : (entry.archived ? "archivebox" : "list.bullet")
+        return HStack(spacing: 8) {
+            if entry.emoji.isEmpty {
+                Image(systemName: symbol)
+                    .foregroundStyle(entry.color.map { Color(hex: $0) } ?? Color.primary)
+                    .frame(width: 18)
+            } else { Text(entry.emoji).font(.system(size: 16)).frame(width: 18) }
+            Text(title).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 0)
+            if entry.pinned { Image(systemName: "pin.fill").font(.caption) }
+            if entry.count > 0 { Text(String(entry.count)).foregroundStyle(.secondary).font(.callout) }
+        }
+        .padding(.leading, entry.folderName != nil ? 30 : 12).padding(.trailing, 10)
+        .font(.system(size: 14)).frame(height: 36)
+        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
     }
 }
 

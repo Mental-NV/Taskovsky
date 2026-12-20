@@ -356,6 +356,51 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testListMoveHonorsInvalidTitleAndKeepsTheOpenProjectAndItsRows() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let lists = try XCTUnwrap(model.lists)
+        let first = try XCTUnwrap(lists.projectsByID["A-board"])
+        let folder = try XCTUnwrap(lists.foldersByID["A-folder"])
+        let entry = try XCTUnwrap(lists.entries.first { $0.id == "A-board" })
+        let out = try XCTUnwrap(PersonalListMove(assigning: first, folder: nil))
+        let task = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "A-due" })
+        model.selection = task.key
+        model.changeTitle(" ", of: task)
+        model.moveListEntry(out)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        model.cancelTitle()
+        model.navigate(to: entry.id)
+        let rows = model.visibleRows.map(\.id)
+        XCTAssertFalse(rows.isEmpty)
+        model.moveListEntry(out)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.navigation?.project, entry.id)
+        XCTAssertEqual(model.visibleRows.map(\.id), rows)
+        XCTAssertTrue(try XCTUnwrap(model.lists).ungrouped.contains { $0.id == entry.id })
+        model.moveListEntry(out)
+        try await waitForIdle(model)
+        XCTAssertTrue(model.status.contains("changed"))
+        let moved = try XCTUnwrap(model.lists?.projectsByID[entry.id])
+        let back = try XCTUnwrap(PersonalListMove(assigning: moved, folder: folder))
+        model.moveListEntry(back)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.entries.first { $0.id == entry.id }, entry)
+        model.sync()
+        try await waitForIdle(model)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.project, entry.id)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), rows)
+        XCTAssertEqual(reopened.lists?.entries.first { $0.id == entry.id }, entry)
+        XCTAssertTrue(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "moved-list", widths: [1140, 582, 581])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testNestedFolderValidationCancelSaveAndIndependentPersistence() async throws {
         let (root, model, session) = try await populatedAccount()
         let count = try XCTUnwrap(model.lists).sections.count
