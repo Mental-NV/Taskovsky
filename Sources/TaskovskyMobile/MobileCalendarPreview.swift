@@ -796,6 +796,7 @@ private struct MobileCalendarContent: View {
                     .accessibilityLabel("Primary time zone " + calendar.timeZone.identifier)
                 ForEach(hourWindow.hours, id: \.self) { hour in
                     Text(String(format: "%02d", hour)).frame(width: primaryRulerWidth, height: hourHeight, alignment: .top)
+                        .accessibilityIdentifier("calendarPrimaryHour-\(hour)")
                 }
             }.overlay(alignment: .top) {
                 if hourWindow.canAdjustFolds {
@@ -914,8 +915,24 @@ private struct MobileCalendarContent: View {
         }
         .accessibilityIdentifier("calendarMonthGrid")
         return Group {
-            if let monthPosition { scroll.scrollPosition(id: monthPosition, anchor: .top) }
+            if let monthPosition { scroll.modifier(MonthViewport(week: monthPosition)) }
             else { scroll }
+        }
+    }
+
+    private struct MonthViewport: ViewModifier {
+        @Binding var week: Date?
+        @State private var target: Date?
+
+        func body(content: Content) -> some View {
+            content.scrollPosition(id: $target, anchor: .top)
+                // A new view starts at the first buffered week. Issue a real
+                // position change when it appears, including after dismissal
+                // when the parent still holds the same week as before.
+                .onChange(of: week, initial: true) { _, value in target = value }
+                .onChange(of: target) { _, value in
+                    if let value, value != week { week = value }
+                }
         }
     }
 
@@ -941,7 +958,10 @@ private struct MobileCalendarContent: View {
     private func monthWeek(_ dates: [Date], capacity: Int, cellHeight: CGFloat) -> some View {
         let layout = CalendarMonthWeekLayout(entries: entries, dates: dates, capacity: capacity, calendar: calendar)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 7), spacing: 1) {
-            ForEach(Array(dates.enumerated()), id: \.element) { index, day in
+            // The enclosing week's scroll target already owns its start date.
+            // Each week always has seven cells in weekday order.
+            ForEach(dates.indices, id: \.self) { index in
+                let day = dates[index]
                 monthCell(day, layout: layout.days[index], height: cellHeight)
             }
         }

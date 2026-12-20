@@ -3571,9 +3571,13 @@ extension ReadOnlyNavigationTests {
         let grouping = app.segmentedControls["arrangeGroup"]
         let filter = app.buttons["arrangeList"]
         XCTAssertTrue(grouping.waitForExistence(timeout: 5))
-        XCTAssertTrue(filter.isHittable)
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
         XCTAssertEqual(filter.label, "Filter")
         XCTAssertGreaterThan(filter.frame.minY, grouping.frame.maxY)
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["arrangeFilterAll"].waitForExistence(timeout: 5))
+        app.buttons["arrangeFilterCancel"].tap()
+        waitGone(app.buttons["arrangeFilterCancel"])
         grouping.buttons["Tag"].tap()
         XCTAssertTrue(grouping.buttons["Tag"].isSelected)
         grouping.buttons["List"].tap()
@@ -3877,6 +3881,18 @@ extension ReadOnlyNavigationTests {
         app.buttons["taskDetailDone"].tap()
     }
 
+    @MainActor private func arrangeDragPoint(_ grip: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
+        // On iOS 27 XCTest can report an invalid activation point on this
+        // draggable image. Verify the actual 44-point target and drag from
+        // its center. Each caller checks the result and Undo.
+        let panel = app.descendants(matching: .any)["calendarArrangePanel"].firstMatch
+        let frame = grip.frame
+        XCTAssertGreaterThanOrEqual(frame.width, 44)
+        XCTAssertGreaterThanOrEqual(frame.height, 44)
+        XCTAssertTrue(panel.frame.intersection(app.frame).contains(frame))
+        return grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+
     @MainActor func testCalendarArrangeDragSchedulesAndUndoes() {
         let app = launch(qaCase: "arrange")
         app.buttons["Calendar"].tap()
@@ -3896,8 +3912,7 @@ extension ReadOnlyNavigationTests {
         let grip = app.descendants(matching: .any)["calendarArrangeDrag-00000000-0000-0000-0000-000000000003"].firstMatch
         XCTAssertTrue(grip.waitForExistence(timeout: 5))
         func drag(to target: XCUICoordinate) {
-            XCTAssertTrue(grip.isHittable)
-            grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            arrangeDragPoint(grip, in: app)
                 .press(forDuration: 0.6, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.25)
         }
         drag(to: outside)
@@ -3936,15 +3951,21 @@ extension ReadOnlyNavigationTests {
             app.buttons["Calendar view"].tap()
             app.buttons[mode].tap()
             openArrange(app)
+            attach(app, "Arrange in \(mode)")
             let day = app.staticTexts["calendarMonthDay-2026-11-\(number)"]
             guard day.waitForExistence(timeout: 5) else { return XCTFail("The target date is unavailable in \(mode).") }
             let targetFrame = day.frame
             let panel = app.descendants(matching: .any)["calendarArrangePanel"].firstMatch
             XCTAssertLessThan(targetFrame.minX + 8, panel.frame.minX)
+            if mode == "Month" {
+                let viewport = app.scrollViews["calendarMonthGrid"].frame
+                XCTAssertTrue(viewport.contains(CGPoint(x: targetFrame.minX + 8, y: targetFrame.midY)),
+                              "Drop target \(targetFrame) is outside \(viewport)")
+            }
             let target = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: targetFrame.minX + 8, dy: targetFrame.midY))
-            guard grip.waitForExistence(timeout: 5), grip.isHittable else { return XCTFail("The Arrange grip is unavailable.") }
-            grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            guard grip.waitForExistence(timeout: 5) else { return XCTFail("The Arrange grip is unavailable.") }
+            arrangeDragPoint(grip, in: app)
                 .press(forDuration: 0.6, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.25)
             let notice = app.staticTexts["calendarScheduleNotice"]
             let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Schedule updated"), object: notice)
@@ -4236,8 +4257,9 @@ extension ReadOnlyNavigationTests {
         app.buttons["calendarEditCancel"].tap()
         waitGone(app.buttons["calendarEditDone"])
 
-        let hour = app.staticTexts["13"]
+        let hour = app.staticTexts["calendarPrimaryHour-13"]
         XCTAssertTrue(hour.exists)
+        XCTAssertEqual(hour.label, "13")
         func offset() -> CGFloat { handle.frame.minY - hour.frame.minY }
         let original = offset()
         let notice = app.staticTexts["calendarScheduleNotice"]
@@ -4363,8 +4385,11 @@ extension ReadOnlyNavigationTests {
         let destination = app.staticTexts["calendarMonthDay-2026-11-10"]
         XCTAssertTrue(grip.waitForExistence(timeout: 5))
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        let viewport = app.scrollViews["calendarMonthGrid"].frame
+        XCTAssertTrue(viewport.contains(grip.frame))
+        XCTAssertTrue(viewport.contains(CGPoint(x: destination.frame.midX, y: destination.frame.midY)))
         grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.5, thenDragTo: destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+            .press(forDuration: 0.6, thenDragTo: destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
                    withVelocity: .slow, thenHoldForDuration: 0.25)
     }
 
@@ -4411,6 +4436,7 @@ extension ReadOnlyNavigationTests {
         attach(app, "Month swipe opens the staged recurrence editor")
         cancel.tap()
         waitGone(done)
+        attach(app, "Month after cancelling recurrence edit")
         XCTAssertTrue(projected.exists)
         XCTAssertTrue(active.isHittable)
         XCTAssertEqual(header.value as? String, initialHeader)
@@ -4502,8 +4528,16 @@ extension ReadOnlyNavigationTests {
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         XCTAssertEqual(notice.label, "This occurrence updated")
 
+        // Let the previous success banner expire before opening the editor.
+        // Cancelling the staged skip must not publish a new notice or move
+        // the task. Reopening below must still offer the same exception.
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 8))
+        let visibleWeek = app.staticTexts["calendarMonthDay-2026-11-16"]
+        XCTAssertTrue(visibleWeek.waitForExistence(timeout: 5))
+        XCTAssertEqual(forecast.count, 1)
         func stage() {
             editCalendarCard(app, title: title)
+            XCTAssertTrue(restore.exists)
             reveal(skip, in: app)
             XCTAssertTrue(skip.isHittable)
             skip.tap()
@@ -4513,13 +4547,16 @@ extension ReadOnlyNavigationTests {
         attach(app, "Skip occurrence staged")
         app.buttons["calendarEditCancel"].tap()
         waitGone(done)
+        attach(app, "Month after cancelling a staged skip")
+        XCTAssertTrue(visibleWeek.waitForExistence(timeout: 5))
         XCTAssertEqual(forecast.count, 1)
-        XCTAssertEqual(notice.label, "This occurrence updated")
+        XCTAssertFalse(notice.exists)
 
         stage()
         done.tap()
         waitGone(done)
         XCTAssertEqual(notice.label, "Occurrence skipped")
+        XCTAssertTrue(visibleWeek.waitForExistence(timeout: 5))
         XCTAssertEqual(forecast.count, 0)
         let undo = app.buttons["undoCalendarSchedule"]
         XCTAssertTrue(undo.isEnabled)
@@ -5226,9 +5263,13 @@ extension ReadOnlyNavigationTests {
         let early = app.buttons["calendarHourBand-early"], late = app.buttons["calendarHourBand-late"]
         let marker = app.descendants(matching: .any)["calendarFoldCutoff-early"].firstMatch
         XCTAssertFalse(marker.exists)
+        app.buttons["calendarHours"].tap()
+        XCTAssertTrue(early.waitForExistence(timeout: 5))
         early.tap()
         XCTAssertFalse(marker.exists)
         late.tap()
+        app.buttons["calendarHoursDone"].tap()
+        waitGone(app.buttons["calendarHoursDone"])
         reveal(marker, in: app)
         XCTAssertEqual(marker.value as? String, "07:00")
         let handle = marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -5236,8 +5277,12 @@ extension ReadOnlyNavigationTests {
         let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "06:00"), object: marker)
         XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 8), .completed)
         attach(app, "Early cutoff moved to 06:00")
+        app.buttons["calendarHours"].tap()
+        XCTAssertTrue(early.waitForExistence(timeout: 5))
         early.tap()
         late.tap()
+        app.buttons["calendarHoursDone"].tap()
+        waitGone(app.buttons["calendarHoursDone"])
         let earlierTask = app.buttons["Read a chapter"]
         XCTAssertTrue(earlierTask.waitForExistence(timeout: 5))
         XCTAssertFalse(marker.exists)
