@@ -1,0 +1,279 @@
+import Foundation
+import SwiftUI
+import Network
+import TaskovskyCore
+import TaskovskySync
+
+/// No TaskStore is constructed for an account. Existing documents remain
+/// reachable explicitly and retain their original file and preference policies.
+@MainActor
+final class MacWorkspaceMode: ObservableObject {
+    let account: MacAccount
+    let localURL: URL
+    let isolated: Bool
+    @Published var showsAccount: Bool
+    private(set) lazy var local: TaskStore = {
+        if isolated {
+            let workspace = localURL
+            if !FileManager.default.fileExists(atPath: workspace.path) {
+                try? FileManager.default.createDirectory(at: workspace.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data("{\"tasks\":[],\"lists\":[],\"tags\":[],\"filters\":[]}".utf8).write(to: workspace)
+            }
+            return TaskStore(fileURL: workspace, settingsURL: LaunchIsolation.settingsOverride, seed: false)
+        }
+        AppMigration.migratePreferences()
+        return TaskStore()
+    }()
+
+    init() {
+        LaunchIsolation.warnIfNeeded()
+        let isolated = LaunchIsolation.isIsolated
+        self.isolated = isolated
+        let workspace = isolated ? LaunchIsolation.workspaceOverride ?? LaunchIsolation.fallbackWorkspace : TaskStore.defaultFileURL
+        localURL = workspace
+        let directory = workspace.deletingLastPathComponent()
+        // A QA JSON file can be next to unrelated data, including other QA files.
+        let root = isolated ? directory.appending(path: workspace.lastPathComponent + ".account") : directory
+        account = MacAccount(client: AccountClient(root: root))
+        showsAccount = Self.startsInAccount(workspace: workspace, root: root, isolated: isolated,
+                                            arguments: CommandLine.arguments)
+    }
+
+    static func startsInAccount(workspace: URL, root: URL, isolated: Bool, arguments: [String]) -> Bool {
+        if FileManager.default.fileExists(atPath: root.appending(path: "active-account.json").path) { return true }
+        // Isolated launches normally select their designated local fixture.
+        // Allow QA to exercise the same fresh sign-in without opening that file.
+        if isolated { return arguments.contains("--account") }
+        return !FileManager.default.fileExists(atPath: workspace.path)
+    }
+}
+
+@MainActor
+final class MacAccount: ObservableObject {
+    let client: AccountClient
+    @Published private(set) var workspace: AccountWorkspace?
+    @Published private(set) var status = ""
+    @Published private(set) var operation: Operation?
+    @Published private(set) var syncing = false
+    @Published var server = ""
+    @Published var email = ""
+    @Published var password = ""
+    @Published var title = ""
+    @Published var selection: RecordKey?
+    @Published var adding = false
+    @Published var needsPassword = false
+    @Published private(set) var readiness: Readiness?
+
+    enum Readiness: String {
+        case checking = "Checking the server…"
+        case ready = "Server is ready."
+        case maintenance = "Server is unavailable."
+        case cancelled = "Check cancelled."
+        case offline = "No connection"
+        case failed = "The server could not complete the request."
+    }
+
+    enum Operation { case restoring, authenticating, checking, upgrading, signingOut }
+    private var job: Task<Void, Never>?
+    private var worker: Task<Void, Never>?
+    private var debounce: Task<Void, Never>?
+    private var revision = 0
+    private var restored = false
+    private var connectivity: NWPathMonitor?
+
+    private func observeConnectivity() {
+        let monitor = NWPathMonitor()
+        connectivity = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in
+                guard let self, self.workspace != nil else { return }
+                self.sync()
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "Taskovsky.connectivity"))
+    }
+
+    deinit { connectivity?.cancel() }
+
+    init(client: AccountClient) { self.client = client }
+
+    func restore() {
+        guard !restored else { return }
+        restored = true
+        observeConnectivity()
+        operation = .restoring
+        job = Task {
+            defer { operation = nil }
+            do {
+                guard let saved = try await client.resume() else { return }
+                server = saved.profile.origin.value
+                email = saved.email
+                workspace = saved
+                scheduleSync(after: .zero)
+            } catch { status = Self.describe(error) }
+        }
+    }
+
+    func authenticate(register: Bool) {
+        guard operation == nil, workspace == nil else { return }
+        operation = .authenticating
+        status = register ? "Creating account and downloading your lists…" : "Signing in and downloading your lists…"
+        let (address, mail, secret) = (server, email, password)
+        job = Task {
+            defer { password = ""; operation = nil }
+            do {
+                let value = try await client.signIn(origin: ServerOrigin(address), email: mail, password: secret, register: register)
+                server = value.profile.origin.value
+                email = value.email
+                workspace = value
+                status = "Up to date"
+            } catch {
+                status = Task.isCancelled ? "Cancelled." : Self.describe(error)
+            }
+        }
+    }
+
+    func cancel() {
+        if operation == .authenticating || operation == .checking { job?.cancel() }
+    }
+
+    func add() {
+        guard let workspace, operation == nil, !adding else { return }
+        let input = title
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            status = Self.describe(WireError.unsupported("task"))
+            return
+        }
+        adding = true
+        revision += 1
+        Task {
+            defer { adding = false }
+            do {
+                let next = try await client.createInboxTask(session: workspace.session, title: input)
+                guard self.workspace?.session == next.session else { return }
+                self.workspace = next
+                if title.utf8.elementsEqual(input.utf8) { title = "" }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch { status = Self.describe(error) }
+        }
+    }
+
+    private func scheduleSync(after delay: Duration) {
+        debounce?.cancel()
+        debounce = Task {
+            do { try await Task.sleep(for: delay) } catch { return }
+            sync()
+        }
+    }
+
+    func sync() {
+        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding else { return }
+        debounce?.cancel()
+        debounce = nil
+        let requested = revision
+        syncing = true
+        worker = Task {
+            defer {
+                syncing = false
+                if requested != revision { scheduleSync(after: .milliseconds(350)) }
+            }
+            do {
+                let next = try await client.synchronize(session: session)
+                guard workspace?.session == session, requested == revision else { return }
+                workspace = next
+                status = next.state.pending.isEmpty ? "Up to date" : "Waiting to sync"
+            } catch {
+                guard workspace?.session == session, operation != .signingOut else { return }
+                if case ServerError.reauthenticate = error { needsPassword = true }
+                if let saved = try? await client.localWorkspace(session: session),
+                   requested == revision && workspace?.session == session {
+                    workspace = saved
+                }
+                if workspace?.session == session { status = Self.describe(error) }
+            }
+        }
+    }
+
+    func check() {
+        guard let session = workspace?.session, operation == nil, !syncing else { return }
+        operation = .checking
+        readiness = .checking
+        job = Task {
+            defer { operation = nil }
+            do {
+                let ready = try await client.checkReadiness(session: session)
+                try Task.checkCancellation()
+                if readiness != nil { readiness = ready ? .ready : .maintenance }
+            } catch {
+                guard readiness != nil else { return }
+                readiness = Task.isCancelled ? .cancelled : (error is URLError ? .offline : .failed)
+            }
+        }
+    }
+
+    func dismissReadiness() {
+        if operation == .checking { cancel() }
+        readiness = nil
+    }
+
+    func upgrade() {
+        guard let session = workspace?.session, operation == nil, !syncing, !adding else { return }
+        operation = .upgrading
+        status = "Upgrading workspace…"
+        job = Task {
+            defer { operation = nil }
+            do {
+                workspace = try await client.upgrade(session: session)
+                status = "Up to date"
+            } catch {
+                if let saved = try? await client.localWorkspace(session: session) { workspace = saved }
+                if case ServerError.reauthenticate = error { needsPassword = true }
+                status = Self.describe(error)
+            }
+        }
+    }
+
+    func signOut() {
+        guard let session = workspace?.session, operation == nil, !adding else { return }
+        operation = .signingOut
+        readiness = nil
+        debounce?.cancel()
+        worker?.cancel()
+        job = Task {
+            defer { operation = nil }
+            await worker?.value
+            status = ""
+            do { try await client.signOut(session: session) }
+            catch {
+                status = Self.describe(error)
+                if (try? await client.localWorkspace(session: session)) != nil { return }
+            }
+            selection = nil
+            workspace = nil
+            title = ""
+            needsPassword = false
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        switch error {
+        case WireError.unsupported("origin"): return "Enter a server origin. HTTP is available only on loopback."
+        case WireError.unsupported("Email"): return "Enter a valid email address."
+        case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
+        case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case WireError.unsupported, ReplicaError.paused: return "Update required. Your saved data is unchanged."
+        case ServerError.response(_, "invalid_credentials", _): return "Incorrect email or password."
+        case ServerError.response(429, _, _): return "Too many requests. Try again later."
+        case ServerError.response(503, _, _): return "Server is unavailable."
+        case ServerError.response(_, "reserved_entity_id", _): return "A task ID beginning with occ_ prevents this upgrade."
+        case ServerError.response(_, "email_exists", _): return "This email is registered. Sign in instead."
+        case ServerError.credentials: return "Could not access Keychain."
+        case ServerError.reauthenticate: return "Sign in again to sync. Your local changes are saved."
+        case ServerError.invalidResponse, WireError.malformed: return "Unexpected server response."
+        case is URLError: return "Offline · server unavailable"
+        default: return "Could not complete the operation. Please try again."
+        }
+    }
+}

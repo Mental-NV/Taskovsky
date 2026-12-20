@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "TaskovskyClipboard", dependencies: ["TaskovskyDomain"]),
         .target(name: "TaskovskySync", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace"]),
         .target(name: "TaskovskyCore", dependencies: ["TaskovskyDomain", "TaskovskyWorkspace", "TaskovskySync"]),
-        .executableTarget(name: "Taskovsky", dependencies: ["TaskovskyCore", "TaskovskyClipboard"]),
+        .executableTarget(name: "Taskovsky", dependencies: ["TaskovskyCore", "TaskovskyClipboard", "TaskovskySync"]),
         .testTarget(name: "TaskovskySyncTests", dependencies: ["TaskovskySync"], resources: [.copy("Fixtures")]),
         .testTarget(name: "TaskovskyMacTests", dependencies: ["Taskovsky"]),
         .testTarget(name: "TaskovskyCoreTests", dependencies: ["TaskovskyCore", "TaskovskyClipboard"]),

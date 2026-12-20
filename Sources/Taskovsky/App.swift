@@ -47,60 +47,78 @@ enum LaunchIsolation {
 @main
 struct TaskovskyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var store: TaskStore
+    @StateObject private var mode = MacWorkspaceMode()
     @StateObject private var drafts = DetailDrafts()
     @StateObject private var actions = TaskActionCenter()
     @StateObject private var calendarShortcuts = CalendarShortcutBindings()
-    init() {
-        if LaunchIsolation.isIsolated {
-            // Explicit file, no migration side effects on real storage. A
-            // missing/invalid flag value still isolates (fresh temp
-            // workspace, never the real one).
-            LaunchIsolation.warnIfNeeded()
-            let workspace = LaunchIsolation.workspaceOverride ?? LaunchIsolation.fallbackWorkspace
-            if !FileManager.default.fileExists(atPath: workspace.path) {
-                try? FileManager.default.createDirectory(at: workspace.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? Data("{\"tasks\":[],\"lists\":[],\"tags\":[],\"filters\":[]}".utf8).write(to: workspace)
-            }
-            _store = StateObject(wrappedValue: TaskStore(fileURL: workspace, settingsURL: LaunchIsolation.settingsOverride, seed: false))
-        } else {
-            AppMigration.migratePreferences()
-            _store = StateObject(wrappedValue: TaskStore())
-        }
-    }
     var body: some Scene {
         // Content floor for the measured compact reference (rail 62 + center
         // 320): 382 wide with 552 height = 580 total reference minus the
         // ~28pt hidden-titlebar chrome. A 580 content value here landed a 608
         // frame. The exact 580 total-window floor is enforced from measured
         // chrome by WindowFloorBridge in the workspace root.
-        WindowGroup("Taskovsky") { WorkspaceView(store: store, drafts: drafts, actions: actions).frame(minWidth: CGFloat(ResponsiveLayout.minWindowWidth), minHeight: 552).ignoresSafeArea(.container, edges: .top) }
-            .defaultSize(width: 1280, height: 740)
+        WindowGroup("Taskovsky") {
+            if mode.showsAccount {
+                AccountPanel(model: mode.account, openLocal: { mode.showsAccount = false })
+                    .frame(minWidth: 400, minHeight: 400)
+            } else {
+                WorkspaceView(store: mode.local, drafts: drafts, actions: actions)
+                    .frame(minWidth: CGFloat(ResponsiveLayout.minWindowWidth), minHeight: 552)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+        }
+            .defaultSize(width: mode.showsAccount ? 1140 : 1280, height: mode.showsAccount ? 780 : 740)
             .windowStyle(.hiddenTitleBar)
             .commands {
                 CalendarNavigationCommands(shortcuts: calendarShortcuts)
-                CommandGroup(replacing: .newItem) {
-                    Button("New Task") { NotificationCenter.default.post(name: .newTask, object: nil) }.keyboardShortcut("n")
-                    Button("New Note") { NotificationCenter.default.post(name: .newNote, object: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
-                    Divider()
-                    Button("New List") { NotificationCenter.default.post(name: .newList, object: nil) }.keyboardShortcut("l", modifiers: [.command, .shift])
-                }
-                CommandGroup(after: .newItem) {
-                    Button("Search") { NotificationCenter.default.post(name: .openSearch, object: nil) }.keyboardShortcut("f")
-                    Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }.keyboardShortcut("s", modifiers: [.command, .option])
-                    #if DEBUG
-                    Button("Toggle Minimum Window Size (Debug)") { DebugWindowSizing.toggle() }.keyboardShortcut("0", modifiers: [.command, .option])
-                    Button("Set Width 1060 (Debug)") { DebugWindowSizing.setContent(width: 1060, height: 700) }.keyboardShortcut("2", modifiers: [.command, .option])
-                    Button("Set Width 961 (Debug)") { DebugWindowSizing.setContent(width: 961, height: 700) }
-                    Button("Set Width 780 Minimum (Debug)") { DebugWindowSizing.setContent(width: 780, height: 500) }.keyboardShortcut("1", modifiers: [.command, .option])
-                    #endif
-                }
+                WorkspaceCommands(mode: mode, account: mode.account)
             }
-        Settings { SettingsView(store: store, calendarShortcuts: calendarShortcuts) }
+        Settings {
+            if mode.showsAccount {
+                AccountSettings(model: mode.account)
+            } else {
+                SettingsView(store: mode.local, calendarShortcuts: calendarShortcuts, signIn: { mode.showsAccount = true })
+            }
+        }
             .defaultSize(width: 800, height: 680).windowStyle(.hiddenTitleBar)
         WindowGroup("Task Details", for: UUID.self) { $id in
-            if let id { TaskDetailWindow(store: store, drafts: drafts, actions: actions, id: id) }
+            if let id, !mode.showsAccount { TaskDetailWindow(store: mode.local, drafts: drafts, actions: actions, id: id) }
         }.defaultSize(width: 464, height: 630)
+    }
+}
+
+// Commands have their own observation lifetime. A scene's initial mode
+// cannot decide which commands are available after the workspace changes.
+private struct WorkspaceCommands: Commands {
+    @ObservedObject var mode: MacWorkspaceMode
+    @ObservedObject var account: MacAccount
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            if mode.showsAccount {
+                Button("Sync now") { account.sync() }
+                    .disabled(account.workspace == nil || account.needsPassword || account.operation != nil || account.syncing)
+            } else {
+                Button("Sign in…") { mode.showsAccount = true }
+                Divider()
+                Button("New Task") { NotificationCenter.default.post(name: .newTask, object: nil) }.keyboardShortcut("n")
+                Button("New Note") { NotificationCenter.default.post(name: .newNote, object: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Divider()
+                Button("New List") { NotificationCenter.default.post(name: .newList, object: nil) }.keyboardShortcut("l", modifiers: [.command, .shift])
+            }
+        }
+        CommandGroup(after: .newItem) {
+            if !mode.showsAccount {
+                Button("Search") { NotificationCenter.default.post(name: .openSearch, object: nil) }.keyboardShortcut("f")
+                Button("Toggle Sidebar") { NotificationCenter.default.post(name: .toggleSidebar, object: nil) }.keyboardShortcut("s", modifiers: [.command, .option])
+                #if DEBUG
+                Button("Toggle Minimum Window Size (Debug)") { DebugWindowSizing.toggle() }.keyboardShortcut("0", modifiers: [.command, .option])
+                Button("Set Width 1060 (Debug)") { DebugWindowSizing.setContent(width: 1060, height: 700) }.keyboardShortcut("2", modifiers: [.command, .option])
+                Button("Set Width 961 (Debug)") { DebugWindowSizing.setContent(width: 961, height: 700) }
+                Button("Set Width 780 Minimum (Debug)") { DebugWindowSizing.setContent(width: 780, height: 500) }.keyboardShortcut("1", modifiers: [.command, .option])
+                #endif
+            }
+        }
     }
 }
 

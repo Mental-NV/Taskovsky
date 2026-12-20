@@ -11,8 +11,8 @@ struct SyncBatch: Sendable {
 }
 
 extension ProfileReplica {
-    /// Narrow command for a plain unscheduled Inbox task. Placement is supplied
-    /// by the capture adapter after checking sharing capabilities and defaults.
+    /// Plain unscheduled Inbox capture. Read defaults and ranks in the same
+    /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }
 
     func createInboxTask(title: String, content: String = "", placement: Placement? = nil) throws -> RecordKey {
@@ -28,6 +28,9 @@ extension ProfileReplica {
                 "checklist": .array([]), "reminders": .array([])
             ]
             if p.schema >= 2 {
+                if let priority = try preference("defaultPriority", contract: contract) {
+                    fields["priority"] = priority
+                }
                 fields["columnId"] = .null
                 fields["parentId"] = .null
                 fields["tagIds"] = .array([])
@@ -38,12 +41,24 @@ extension ProfileReplica {
                 fields["itemType"] = .string("task")
                 fields["pinned"] = .bool(false)
                 fields["progress"] = .integer(0)
-                if let placement { try place(&fields, placement: placement, contract: contract) }
+                if let placement {
+                    let preferred = try preference("captureDefaults", contract: contract)?["placement"]?.string
+                    try place(&fields, placement: preferred == "bottom" ? .bottom : placement, contract: contract)
+                }
             }
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: .object(fields))
             try enqueue(mutation, base: nil, position: p)
             return key
         }
+    }
+
+    private func preference(_ name: String, contract: Contract) throws -> WireValue? {
+        let rows = try db.rows("""
+            SELECT desired FROM outbox WHERE kind='preference' AND id=?
+            UNION ALL SELECT image FROM confirmed WHERE kind='preference' AND id=? LIMIT 1
+            """, [.text(name), .text(name)])
+        guard let image = rows.first?.first else { return nil }
+        return try record(image, contract).payload["value"]
     }
 
     private func place(_ fields: inout [String: WireValue], placement: Placement, contract: Contract) throws {

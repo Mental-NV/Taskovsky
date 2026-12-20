@@ -76,6 +76,8 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: TaskStore
     let calendarShortcuts: CalendarShortcutBindings
+    var signIn: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismissSettings
     @State private var section: Section = .smartLists
     @State private var editingTemplate: TemplateDraft?
     @State private var previewingTemplate: TaskTemplate?
@@ -107,6 +109,12 @@ struct SettingsView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
+                if let signIn {
+                    Button("Sign in…") {
+                        dismissSettings()
+                        signIn()
+                    }.padding(.bottom, 20)
+                }
             }.padding(.horizontal, 16).padding(.top, 32).frame(width: 220).frame(maxHeight: .infinity, alignment: .topLeading)
                 .background(Color(nsColor: .controlBackgroundColor))
                 .onReceive(NotificationCenter.default.publisher(for: .openSmartLists)) { _ in section = .smartLists }

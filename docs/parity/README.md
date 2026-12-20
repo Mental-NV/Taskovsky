@@ -1,6 +1,6 @@
 # Taskovsky for Mac and iPhone
 
-**Implementation target** · Mac reproduces the implemented behavior and appearance of the TaskovskyNet Windows client against its existing server. iPhone uses the same account and data engine within its current screens. This is a change specification. The [current Apple baseline](../README.md) still describes two independent local workspaces.
+**Implementation target** · Mac reproduces the implemented behavior and appearance of the TaskovskyNet Windows client against its existing server. iPhone uses the same account and data engine within its current screens. This is a change specification. The [current Apple baseline](../README.md) describes the separate local workspaces and the first Mac account actions.
 
 Start with [the execution sequence](roadmap.md) and [live tracker](tracker.md). Select one workflow ID, follow its group link for the actual Windows and Swift files, then run the [acceptance checks](verification.md). Existing Apple code is a starting point. No runtime results are claimed here.
 

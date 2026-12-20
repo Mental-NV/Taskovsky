@@ -1,8 +1,14 @@
 # Mac and iPhone interactions
 
-Both apps show the same kinds of [tasks and schedules](business.md) in separate local workspaces.
+Both apps have separate local workspaces for [tasks and schedules](business.md). Mac also has an account Inbox.
 
-## Mac
+## Mac account
+
+[Sign in](../../Sources/Taskovsky/AccountPanel.swift) with a server origin, email and password. Register creates an account and requests workspace upgrades through v3. Existing accounts can upgrade from the account menu. On a Mac with an existing local file, use Sign in from Settings or the File menu. Open Local Workspace returns to that file from the signed-out form.
+
+In the account Inbox, press Return to save an unscheduled task. A clock marks pending changes. Select an entry to read its text, including raw Markdown. Check connection tests readiness separately from Sync now. Account switching and sign-out require confirmation. The local task editor, advanced capture, full planning views and connection configuration are still separate work.
+
+## Mac local workspace
 
 - [Tasks](../../Sources/Taskovsky/App.swift) combines sidebar navigation, a list, board or timeline, and task detail. The detail pane can move into a drawer or open in its own window. [Quick Entry](../../Sources/Taskovsky/QuickEntry.swift) captures tasks and notes. When URL parsing is enabled, a URL used as a title can trigger a [web request](../../Sources/TaskovskyCore/URLTitle.swift) to fetch the page title.
 - [Task detail](../../Sources/Taskovsky/TaskDetail.swift) edits the title, description, checklist, linked children and metadata. The [rich editor](../../Sources/Taskovsky/RichBodyEditor.swift) supports inline and paragraph formatting. The [schedule editor](../../Sources/Taskovsky/ScheduleEditor.swift) stages changes. Canceling a nested custom repeat leaves the outer choice intact.

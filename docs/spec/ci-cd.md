@@ -16,6 +16,8 @@ python3 scripts/seed-qa-fixture.py
 open -n build/Taskovsky.app --args --workspace /tmp/TaskovskyQA/workspace.json
 ```
 
+For [Mac account tests](../parity/phase-0.md), add `--account` to an isolated `--workspace` launch to start at account entry. The device ID, marker and profiles live alongside the named file in a separate directory with the suffix `.account`. A saved account resumes on the next isolated launch for that same path. Sign out before removing a disposable directory to clear its Keychain entry.
+
 [`--workspace`](../../Sources/TaskovskyCore/IsolatedLaunch.swift) redirects data files. [Recent search terms](../../Sources/Taskovsky/SearchView.swift) still use standard preferences. Use synthetic data and avoid clearing personal search history.
 
 ## iPhone

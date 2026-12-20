@@ -2,7 +2,7 @@ import Foundation
 
 public enum ServerError: Error, Equatable, Sendable {
     case response(status: Int, code: String, retryAfter: Int?)
-    case invalidResponse, identity, reauthenticate, inProgress
+    case invalidResponse, identity, reauthenticate, inProgress, credentials
 }
 
 protocol ServerTransport: Sendable {

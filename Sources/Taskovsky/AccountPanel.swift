@@ -1,0 +1,319 @@
+import SwiftUI
+import TaskovskySync
+
+struct AccountPanel: View {
+    @ObservedObject var model: MacAccount
+    @State private var prompt: AccountPrompt?
+    let openLocal: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @FocusState private var focus: Field?
+    private enum Field { case server, email, password, cancel, title, check, dismiss, retry }
+
+    var body: some View {
+        Group {
+            if model.operation == .restoring || model.operation == .signingOut {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let workspace = model.workspace {
+                inbox(workspace).id(workspace.session)
+            } else {
+                signIn
+            }
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .onAppear { model.restore() }
+        .onChange(of: model.operation) { previous, current in
+            if current == .authenticating || current == .checking {
+                focus = nil
+                Task { @MainActor in
+                    await Task.yield()
+                    if model.operation == current { focus = .cancel }
+                }
+            }
+            if current == nil && previous == .authenticating && model.workspace == nil { focus = .password }
+            if current == nil && previous == .checking {
+                focus = model.readiness == nil ? .check : (model.readiness == .ready ? .dismiss : .retry)
+            }
+        }
+        .onChange(of: model.adding) { _, adding in
+            if !adding { focus = .title }
+        }
+        .onChange(of: phase) { _, phase in if phase == .active { model.sync() } }
+        .task(id: model.workspace?.session) {
+            guard model.workspace != nil else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if phase == .active && !model.adding { model.sync() }
+            }
+        }
+        .onDisappear { model.cancel() }
+        .modifier(AccountPrompts(prompt: $prompt, model: model))
+        .onExitCommand {
+            if model.readiness != nil { model.dismissReadiness(); focus = .check }
+            else if model.operation != nil { model.cancel() }
+            else if model.selection != nil { model.selection = nil }
+            else if focus == .title { model.title = ""; focus = nil }
+        }
+    }
+
+    // Cancel and Retry must accept keyboard focus even when system-wide
+    // keyboard navigation is off. The extra focus stop handles activation.
+    private func actionButton<Label: View>(_ field: Field, action: @escaping () -> Void,
+                                            @ViewBuilder label: () -> Label) -> some View {
+        Button(action: action, label: label)
+            .focusable(true, interactions: .edit)
+            .focused($focus, equals: field)
+            .onKeyPress(keys: [.space, .return], phases: .down) { _ in
+                action()
+                return .handled
+            }
+    }
+
+    private var signIn: some View {
+        GeometryReader { bounds in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Taskovsky").font(.system(size: 28, weight: .semibold)).padding(.bottom, 24)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Server").padding(.vertical, 4)
+                        TextField("", text: $model.server).accessibilityLabel("Server").focused($focus, equals: .server)
+                            .accessibilityIdentifier("Origin")
+                        Text("Email").padding(.top, 12).padding(.bottom, 4)
+                        TextField("", text: $model.email).accessibilityLabel("Email").focused($focus, equals: .email)
+                            .accessibilityIdentifier("Email")
+                        Text("Password").padding(.top, 12).padding(.bottom, 4)
+                        SecureField("", text: $model.password).accessibilityLabel("Password").focused($focus, equals: .password)
+                            .accessibilityIdentifier("Password")
+                    }
+                    .labelsHidden().textFieldStyle(AccountFieldStyle()).disabled(model.operation != nil)
+                    HStack(spacing: 8) {
+                        Button("Sign in") { model.authenticate(register: false) }
+                            .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                            .disabled(model.operation != nil).accessibilityIdentifier("Login")
+                        Button("Register") { model.authenticate(register: true) }
+                            .disabled(model.operation != nil)
+                        if model.operation == .authenticating {
+                            actionButton(.cancel, action: model.cancel) { Text("Cancel") }
+                                .keyboardShortcut(.cancelAction)
+                        }
+                    }.controlSize(.large).padding(.top, 16)
+                    Text(model.status).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("AccountStatus").padding(.top, 10)
+                    Button("Open Local Workspace") {
+                        model.password = ""
+                        openLocal()
+                    }
+                    .buttonStyle(.link).padding(.top, 12).disabled(model.operation != nil)
+                }
+                .frame(width: 318, alignment: .leading)
+                .padding(.vertical, 32)
+                .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+            }
+        }
+        .font(.system(size: 14))
+        .onAppear { focus = .server }
+    }
+
+    private func inbox(_ workspace: AccountWorkspace) -> some View {
+        let tasks = workspace.inboxTasks
+        let selected = model.selection.flatMap { id in tasks.first { $0.key == id } }
+        return GeometryReader { bounds in
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Inbox").font(.system(size: 20, weight: .semibold))
+                        Spacer()
+                        if model.syncing { ProgressView().controlSize(.small) }
+                        Button { model.sync() } label: { Image(systemName: "arrow.clockwise") }
+                            .disabled(model.syncing || model.operation != nil || model.needsPassword)
+                            .help("Sync now").accessibilityLabel("Sync now")
+                        Menu {
+                            Text(workspace.email)
+                            Text(workspace.profile.origin.value)
+                            Divider()
+                            AccountActions(prompt: $prompt, model: model, workspace: workspace)
+                        } label: { Image(systemName: "person.crop.circle").font(.title3) }
+                        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Account")
+                        .disabled(model.operation != nil || model.adding)
+                    }
+                    HStack(spacing: 8) {
+                        Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
+                            .buttonStyle(.plain).disabled(model.title.isEmpty).accessibilityLabel("Add task")
+                        TextField("Add task", text: $model.title)
+                            .textFieldStyle(.plain).font(.system(size: 14)).onSubmit { model.add() }
+                            .focused($focus, equals: .title).accessibilityIdentifier("QuickAdd")
+                    }
+                    .padding(.horizontal, 8).frame(minHeight: 39)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(tasks, id: \.key) { item in
+                                Button { model.selection = item.key } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "doc.text").foregroundStyle(.secondary)
+                                        Text(item.title ?? "").lineLimit(2).multilineTextAlignment(.leading)
+                                        Spacer()
+                                        if workspace.state.pending.contains(item.key) {
+                                            Image(systemName: "clock").accessibilityLabel("Waiting to sync")
+                                        }
+                                    }
+                                    .font(.system(size: 14)).padding(.horizontal, 10).frame(minHeight: 40)
+                                    .background(model.selection == item.key ? Color.accentColor.opacity(0.12) : .clear,
+                                                in: RoundedRectangle(cornerRadius: 6))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain).accessibilityIdentifier("task-" + item.key.id)
+                            }
+                        }
+                    }
+                    if workspace.state.drafts > 0 {
+                        Text("\(workspace.state.drafts) unsent changes saved for recovery.").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        if let readiness = model.readiness {
+                            Text(readiness.rawValue).accessibilityIdentifier("ConnectionStatus")
+                            Spacer()
+                            if readiness == .checking {
+                                actionButton(.cancel, action: model.cancel) { Text("Cancel") }
+                            } else if readiness != .ready {
+                                actionButton(.retry, action: model.check) { Text("Retry") }
+                                    .disabled(model.operation != nil || model.syncing)
+                            }
+                            actionButton(.dismiss, action: {
+                                model.dismissReadiness()
+                                focus = .check
+                            }) { Image(systemName: "xmark") }
+                            .buttonStyle(.plain).accessibilityLabel("Dismiss connection status")
+                        } else {
+                            Text(model.status).lineLimit(3).accessibilityIdentifier("SyncStatus")
+                            Spacer()
+                            actionButton(.check, action: model.check) { Text("Check connection") }
+                                .disabled(model.operation != nil || model.syncing)
+                        }
+                    }.font(.callout)
+                }
+                .padding(.leading, 16).padding(.trailing, 21).padding(.top, 32).padding(.bottom, 19)
+                if bounds.size.width >= 946 {
+                    Divider()
+                    detail(selected).frame(width: max(312, (bounds.size.width - 295) * 4 / 9))
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if bounds.size.width < 946, let selected {
+                    detail(selected).frame(width: min(310, bounds.size.width)).background(.background)
+                        .overlay(alignment: .leading) { Color(nsColor: .separatorColor).frame(width: 1) }
+                }
+            }
+        }
+    }
+
+    private func detail(_ item: AccountRecord?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let item {
+                HStack {
+                    Spacer()
+                    Button { model.selection = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Close detail")
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(item.title ?? "").font(.title2.bold())
+                        Text(verbatim: item.content ?? "")
+                    }
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct AccountFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.textFieldStyle(.plain).padding(.horizontal, 8).frame(height: 32)
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.4)))
+    }
+}
+
+private enum AccountPrompt: Identifiable {
+    case leave(UUID, switching: Bool)
+    case upgrade(UUID, Int64)
+
+    var id: UUID {
+        switch self {
+        case .leave(let id, _), .upgrade(let id, _): return id
+        }
+    }
+}
+
+private struct AccountActions: View {
+    @Binding var prompt: AccountPrompt?
+    @ObservedObject var model: MacAccount
+    let workspace: AccountWorkspace
+
+    var body: some View {
+        if workspace.state.schema < 3 {
+            Button("Upgrade workspace…") { prompt = .upgrade(workspace.session, workspace.state.schema) }
+                .disabled(model.syncing)
+        }
+        Button(model.needsPassword ? "Sign in again" : "Switch account or server") {
+            prompt = .leave(workspace.session, switching: true)
+        }
+        Button("Sign out") { prompt = .leave(workspace.session, switching: false) }
+    }
+}
+
+private struct AccountPrompts: ViewModifier {
+    @Binding var prompt: AccountPrompt?
+    @ObservedObject var model: MacAccount
+
+    func body(content: Content) -> some View {
+        content
+            .alert(item: $prompt) { prompt in
+                switch prompt {
+                case .leave(let id, let switching):
+                    let action = switching ? "Switch account or server" : "Sign out"
+                    let text = model.title.isEmpty ? "Queued changes stay on this Mac for this account."
+                        : "The unsaved title will be discarded. Queued changes stay on this Mac for this account."
+                    return Alert(title: Text(action + "?"), message: Text(text), primaryButton: .default(Text(action)) {
+                        guard model.workspace?.session == id else { return }
+                        model.signOut()
+                    }, secondaryButton: .cancel())
+                case .upgrade(let id, let schema):
+                    return Alert(title: Text("Upgrade to v\(schema + 1)?"),
+                                 message: Text("This upgrades the account on the server. Older clients may stop syncing. Pending changes will sync first."),
+                                 primaryButton: .default(Text("Upgrade")) {
+                        guard model.workspace?.session == id, model.workspace?.state.schema == schema else { return }
+                        model.upgrade()
+                    }, secondaryButton: .cancel())
+                }
+            }
+    }
+}
+
+struct AccountSettings: View {
+    @ObservedObject var model: MacAccount
+    @State private var prompt: AccountPrompt?
+
+    var body: some View {
+        Form {
+            Section("Account") {
+                if let workspace = model.workspace {
+                    LabeledContent("Email", value: workspace.email)
+                    LabeledContent("Server", value: workspace.profile.origin.value)
+                    LabeledContent("Account ID", value: workspace.profile.account.uuidString.lowercased())
+                    LabeledContent("Inbox", value: "\(workspace.inboxTasks.count)")
+                    LabeledContent("Pending edits", value: "\(workspace.state.pending.count)")
+                    LabeledContent("Saved drafts", value: "\(workspace.state.drafts)")
+                    Button("Sync now") { model.sync() }.disabled(model.syncing || model.operation != nil || model.needsPassword)
+                    Text(model.status)
+                    AccountActions(prompt: $prompt, model: model, workspace: workspace)
+                        .disabled(model.operation != nil || model.adding)
+                } else {
+                    Text("Sign in from the Taskovsky window.")
+                }
+            }
+        }.formStyle(.grouped).frame(minWidth: 400, minHeight: 320)
+            .modifier(AccountPrompts(prompt: $prompt, model: model))
+    }
+}

@@ -22,6 +22,31 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testCaptureUsesSavedPriorityAndPlacementFromTheSameProjection() async throws {
+        let replica = try open()
+        let defaults = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func preference(_ name: String, _ value: WireValue) -> WireValue {
+                .object(["entityId": .string(name), "kind": .string("preference"), "schemaVersion": .integer(3),
+                         "version": .string("1"), "deleted": .bool(false),
+                         "payload": .object(["key": .string(name), "value": value])])
+            }
+            images.append(preference("defaultPriority", .integer(5)))
+            images.append(preference("captureDefaults", .object([
+                "projectId": .null, "date": .string("none"), "durationMinutes": .null, "timedReminder": .null,
+                "allDayReminder": .null, "tagIds": .array([]), "recognizeDate": .bool(true), "placement": .string("bottom")
+            ])))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(defaults, schema: 3)
+        let one = try await replica.createInboxTask(title: "First", placement: .top)
+        let two = try await replica.createInboxTask(title: "Second", placement: .top)
+        let state = try await open().snapshot()
+        XCTAssertEqual(state.records[one]?.payload["priority"], .integer(5))
+        XCTAssertGreaterThan(try XCTUnwrap(state.records[two]?.rank), try XCTUnwrap(state.records[one]?.rank))
+        XCTAssertEqual(state.pending, [one, two])
+    }
+
     func testEveryContractReopensAndBacksUpOnUpgrade() async throws {
         for (name, schema) in [("v1", Int64(1)), ("v2", 2), ("populated", 3)] {
             let replica = try open()

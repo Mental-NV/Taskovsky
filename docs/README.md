@@ -10,15 +10,17 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 | --- | --- |
 | [TaskovskyDomain](../Sources/TaskovskyDomain) | Records, capture, task hierarchy, lifecycle, filters, rich text, recurrence and Calendar calculations. |
 | [TaskovskyWorkspace](../Sources/TaskovskyWorkspace) | File snapshots, revision checks, focused changes to JSON, drafts and recovery. |
-| [TaskovskySync](../Sources/TaskovskySync) | Versioned personal wire records, SQLite staging and queued Inbox writes. The apps link this library. Account UI and session ownership are still pending. |
+| [TaskovskySync](../Sources/TaskovskySync) | Personal account sessions, versioned wire records, SQLite staging and queued Inbox writes. The iPhone links this library and still uses its local workspace. |
 | [TaskovskyClipboard](../Sources/TaskovskyClipboard) | Translates formatted clipboard content into the shared rich text model. |
-| [TaskovskyCore](../Sources/TaskovskyCore) | Mac store, migration, layout, rendering and system services. Depends on Domain and Workspace. |
+| [TaskovskyCore](../Sources/TaskovskyCore) | Mac store, migration, layout, rendering and system services. Depends on Domain, Workspace and Sync. |
 | [Taskovsky](../Sources/Taskovsky) | Mac SwiftUI and AppKit views, windows, commands and editors. |
 | [TaskovskyMobile](../Sources/TaskovskyMobile) | iPhone SwiftUI and UIKit views, navigation, editors and workspace state. |
 
 ## Where data lives
 
-**Mac.** [TaskStore](../Sources/TaskovskyCore/TaskStore.swift) normally keeps `workspace.json` and `settings.json` in `~/Library/Application Support/Taskovsky/`. A new standard workspace includes starter data. If the workspace cannot be decoded, the store blocks writes to protect the original file.
+**Mac accounts.** [MacAccount](../Sources/Taskovsky/MacAccount.swift) opens a saved account or offers sign-in on first launch. The [account client](../Sources/TaskovskySync/AccountClient.swift) stores a device ID per server, a refresh token in Keychain, and each account’s records and queued edits under its own Application Support profile. The account view supports a plain Inbox capture and read-only detail.
+
+**Mac local workspace.** [TaskStore](../Sources/TaskovskyCore/TaskStore.swift) normally keeps `workspace.json` and `settings.json` in `~/Library/Application Support/Taskovsky/`. A new standard workspace includes starter data. If the workspace cannot be decoded, the store blocks writes to protect the original file.
 
 **iPhone.** [PhoneWorkspaceModel](../Sources/TaskovskyMobile/PhoneWorkspaceModel.swift) opens `Application Support/TaskovskyMobile/Local/` inside the app container. A new normal workspace starts empty. [WorkspaceFileRepository](../Sources/TaskovskyWorkspace/WorkspaceFileRepository.swift) checks the workspace and settings revision before committing edits. Incompatible data can block writes. Recoverable field edits and captures live separately from committed records.
 
