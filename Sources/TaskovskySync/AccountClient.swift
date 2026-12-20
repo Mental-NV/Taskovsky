@@ -8,6 +8,12 @@ public struct AccountWorkspace: Sendable {
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
 
+    public var defaultPriority: CapturePriority {
+        guard let key = try? RecordKey(profile: profile, scope: .personal, kind: "preference", id: "defaultPriority"),
+              let value = state.records[key]?.payload["value"]?.integer else { return .none }
+        return CapturePriority(rawValue: value) ?? .none
+    }
+
     public func canEditTitle(_ item: AccountRecord) -> Bool {
         guard !state.paused, item.key.profile == profile, item.key.scope == .personal,
               item.key.kind == "task", let current = state.records[item.key],
@@ -418,11 +424,12 @@ public actor AccountClient {
         return try await session.view()
     }
 
-    public func createInboxTask(session id: UUID, title: String, content: String = "") async throws -> AccountWorkspace {
+    public func createInboxTask(session id: UUID, title: String, content: String = "",
+                                priority: CapturePriority? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        _ = try await session.replica.createInboxTask(title: title, content: content,
+        _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority,
                                                      placement: session.supportsPlacement ? .top : nil)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

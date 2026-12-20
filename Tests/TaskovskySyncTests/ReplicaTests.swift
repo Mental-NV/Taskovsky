@@ -975,6 +975,12 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(state.records[one]?.payload["priority"], .integer(5))
         XCTAssertGreaterThan(try XCTUnwrap(state.records[two]?.rank), try XCTUnwrap(state.records[one]?.rank))
         XCTAssertEqual(state.pending, [one, two])
+        let explicit = try await replica.createInboxTask(title: "None", priority: CapturePriority.none)
+        let next = try await replica.createInboxTask(title: "Still high")
+        let reopened = try await open().snapshot()
+        XCTAssertEqual(reopened.records[explicit]?.payload["priority"], .integer(0))
+        XCTAssertEqual(reopened.records[next]?.payload["priority"], .integer(5))
+        XCTAssertEqual(reopened.records[next]?.payload["title"], .string("Still high"))
     }
 
     func testEveryContractReopensAndBacksUpOnUpgrade() async throws {

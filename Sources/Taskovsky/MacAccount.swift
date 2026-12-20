@@ -96,7 +96,15 @@ final class MacAccount: ObservableObject {
             }
         }
     }
-    @Published private(set) var status = ""
+    @Published private var accountStatus = ""
+    @Published private var captureError: String?
+    private(set) var status: String {
+        get { captureError ?? accountStatus }
+        set {
+            accountStatus = newValue
+            if captureError != nil { captureError = nil }
+        }
+    }
     @Published private(set) var operation: Operation?
     @Published private(set) var syncing = false
     @Published var server = "" {
@@ -106,7 +114,13 @@ final class MacAccount: ObservableObject {
     }
     @Published var email = ""
     @Published var password = ""
-    @Published var title = ""
+    @Published var capture = CaptureDraft() {
+        didSet { if captureError != nil { captureError = nil } }
+    }
+    var title: String {
+        get { capture.text }
+        set { capture = CaptureDraft(newValue) }
+    }
     struct TitleDraft {
         let session: UUID
         let generation: String
@@ -652,9 +666,9 @@ final class MacAccount: ObservableObject {
             return
         }
         guard let workspace, operation == nil, !adding, navigation?.project == workspace.inbox else { return }
-        let input = title
-        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            status = Self.describe(WireError.unsupported("task"))
+        let input = capture
+        guard !input.title.isEmpty else {
+            captureError = Self.describe(WireError.unsupported("task"))
             return
         }
         adding = true
@@ -662,12 +676,15 @@ final class MacAccount: ObservableObject {
         Task {
             defer { adding = false }
             do {
-                let next = try await client.createInboxTask(session: workspace.session, title: input)
+                let next = try await client.createInboxTask(session: workspace.session, title: input.title,
+                                                            priority: input.priority)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
-                if title.utf8.elementsEqual(input.utf8) { title = "" }
+                if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
+            } catch WireError.unsupported("task") {
+                captureError = Self.describe(WireError.unsupported("task"))
             } catch { status = Self.describe(error) }
         }
     }

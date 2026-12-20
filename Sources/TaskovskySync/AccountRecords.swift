@@ -84,6 +84,7 @@ public struct AccountRecord: Sendable {
 
     public var deleted: Bool { payload == .null }
     public var title: String? { payload["title"]?.string }
+    public var priority: CapturePriority? { payload["priority"]?.integer.flatMap(CapturePriority.init(rawValue:)) }
     public var content: String? { payload["content"]?.string }
     public var projectID: String? { payload["projectId"]?.string }
     public var rank: Int64? { payload["sortOrder"]?.string.flatMap(Int64.init) }

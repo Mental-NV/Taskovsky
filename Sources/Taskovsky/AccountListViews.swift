@@ -323,7 +323,8 @@ struct AccountTaskList: View {
             } label: {
                 HStack(spacing: 0) {
                     Image(systemName: row.isNote ? "doc.text" : "circle")
-                        .frame(width: 32).foregroundStyle(.secondary)
+                        .frame(width: 32)
+                        .foregroundStyle(row.isNote ? Color.secondary : (item.priority ?? .none).flagColor)
                     Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
                     if workspace.state.pending.contains(item.key) {

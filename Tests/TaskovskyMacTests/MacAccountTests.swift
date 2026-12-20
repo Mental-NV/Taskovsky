@@ -1040,6 +1040,112 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testInlinePriorityKeyboardUndoRedoAndCancelKeepTheFieldActive() async throws {
+        let (_, model, session) = try await populatedAccount()
+        let editor = AccountCaptureEditor()
+        let panel = AccountCaptureField(model: model, editor: editor)
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        try await render(panel, name: "capture-field", widths: [400]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            @MainActor func send(_ selector: Selector) {
+                XCTAssertTrue(editor.control(field, textView: input, doCommandBy: selector))
+            }
+            input.insertText("Lamp /Pri", replacementRange: input.selectedRange())
+            XCTAssertEqual(editor.menu?.choices, [.priorityCommand])
+            send(#selector(NSResponder.insertNewline(_:)))
+            XCTAssertEqual(model.title, "Lamp !")
+            send(#selector(NSResponder.moveUp(_:)))
+            XCTAssertEqual(editor.selected, 3)
+            send(#selector(NSResponder.moveDown(_:)))
+            XCTAssertEqual(editor.selected, 0)
+            input.insertText("Hi", replacementRange: input.selectedRange())
+            // The field's UndoManager groups edits from a single event.
+            // Deliver Tab on a subsequent turn, like a physical key press.
+            try await Task.sleep(for: .milliseconds(30))
+            send(#selector(NSResponder.insertTab(_:)))
+            XCTAssertEqual(model.title, "Lamp !High ")
+            XCTAssertEqual(model.capture.priority, .high)
+            XCTAssertNil(editor.menu)
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("undo:"), with: nil))
+            XCTAssertEqual(model.title, "Lamp !Hi")
+            XCTAssertNil(model.capture.priority)
+            XCTAssertEqual(editor.menu?.choices, [.priority(.high)])
+            XCTAssertTrue(input.tryToPerform(NSSelectorFromString("redo:"), with: nil))
+            XCTAssertEqual(model.title, "Lamp !High ")
+            XCTAssertEqual(model.capture.priority, .high)
+            input.insertText("dispatch", replacementRange: input.selectedRange())
+            XCTAssertEqual(model.capture.title, "Lamp dispatch")
+            input.insertText("Cancel /Pri", replacementRange: NSRange(location: 0, length: input.string.utf16.count))
+            XCTAssertNil(model.capture.priority)
+            send(#selector(NSResponder.cancelOperation(_:)))
+            XCTAssertNil(editor.menu)
+            XCTAssertEqual(model.title, "Cancel /Pri")
+            send(#selector(NSResponder.cancelOperation(_:)))
+            XCTAssertEqual(input.string, "")
+            XCTAssertEqual(model.title, "")
+            XCTAssertTrue(field.currentEditor() === input)
+        }
+        XCTAssertEqual(model.workspace?.state.pending, session.state.pending)
+        XCTAssertEqual(model.workspace?.inboxTasks.map(\.key), session.inboxTasks.map(\.key))
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
+    func testInlinePriorityChoicePersistsTheLiteralTitleAndExplicitValue() async throws {
+        let (root, model, session) = try await populatedAccount()
+        let priorStatus = model.status
+        for (marker, russian) in [("!Hi", false), ("!Вы", true)] {
+            let draft = CaptureDraft(marker)
+            let menu = try XCTUnwrap(draft.menu(selection: NSRange(location: marker.utf16.count, length: 0),
+                                                schema: session.state.schema, russian: russian))
+            model.capture = try XCTUnwrap(draft.accept(.priority(.high), from: menu)).draft
+            model.add()
+            XCTAssertFalse(model.adding)
+            XCTAssertEqual(model.workspace?.state.pending, session.state.pending)
+            XCTAssertEqual(model.capture.priority, .high)
+            XCTAssertTrue(model.status.contains("Enter a title"))
+            model.title = ""
+            XCTAssertEqual(model.status, priorStatus)
+        }
+        let draft = CaptureDraft("🌲 Lamp !")
+        let menu = try XCTUnwrap(draft.menu(selection: NSRange(location: draft.text.utf16.count, length: 0),
+                                            schema: session.state.schema, russian: false))
+        for (index, width) in [(0, 400), (3, 364)] {
+            let popup = AccountCaptureSuggestions(menu: menu, selected: index, priority: session.defaultPriority,
+                                                   choose: { _ in })
+            try await render(popup, name: "capture-choices", widths: [width])
+        }
+        let accepted = try XCTUnwrap(draft.accept(.priority(.high), from: menu)).draft
+        model.capture = accepted.changingText(to: accepted.text + "dispatch")
+        model.add()
+        model.add()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.title.isEmpty)
+        let created = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == "🌲 Lamp dispatch" })
+        XCTAssertEqual(created.priority, .high)
+        XCTAssertEqual(model.workspace?.inboxTasks.count, session.inboxTasks.count + 1)
+        model.title = "Literal !High"
+        model.add()
+        try await waitForIdle(model)
+        let literal = try XCTUnwrap(model.workspace?.inboxTasks.first { $0.title == "Literal !High" })
+        XCTAssertEqual(literal.priority, session.defaultPriority)
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.pending.count, 0)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.workspace?.state.records[created.key]?.priority, .high)
+        XCTAssertEqual(reopened.workspace?.state.records[created.key]?.title, "🌲 Lamp dispatch")
+        XCTAssertEqual(reopened.workspace?.state.records[literal.key]?.title, "Literal !High")
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "capture-persisted", widths: [1140, 400, 581])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testSearchSuggestionKeyboardSelectionWrapsThroughNoSelection() async throws {
         let (_, model, _) = try await populatedAccount()
         model.present(.search)
@@ -1243,6 +1349,7 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
+            case let choices as AccountCaptureSuggestions: height = choices.menu.choices.count * 34 + 10
             case let sheet as AccountListSheet: height = Int(sheet.height)
             case let sheet as AccountArchiveSheet: height = Int(sheet.contentHeight)
             case let sheet as AccountCopySheet: height = Int(sheet.contentHeight)

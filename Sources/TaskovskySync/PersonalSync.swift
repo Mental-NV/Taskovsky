@@ -199,7 +199,8 @@ extension ProfileReplica {
     /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }
 
-    func createInboxTask(title: String, content: String = "", placement: Placement? = nil) throws -> RecordKey {
+    func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
+                         placement: Placement? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
@@ -207,12 +208,12 @@ extension ProfileReplica {
             let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
             var fields: [String: WireValue] = [
                 "projectId": .string(inbox), "title": .string(title), "content": .string(content),
-                "priority": .integer(0), "status": .string("open"), "lifecycle": .string("active"),
+                "priority": .integer(priority?.rawValue ?? 0), "status": .string("open"), "lifecycle": .string("active"),
                 "sortOrder": .string("0"), "completedAt": .null, "schedule": .null,
                 "checklist": .array([]), "reminders": .array([])
             ]
             if p.schema >= 2 {
-                if let priority = try preference("defaultPriority", contract: contract) {
+                if priority == nil, let priority = try preference("defaultPriority", contract: contract) {
                     fields["priority"] = priority
                 }
                 fields["columnId"] = .null

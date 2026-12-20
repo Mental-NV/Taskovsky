@@ -32,6 +32,7 @@ struct AccountPanel: View {
     @State private var sidebarDrag: (start: Double, width: Double)?
     @State private var detailDrag: (start: Double, width: Double)?
     @State var presentation = AccountDetailPresentation()
+    @StateObject private var captureEditor = AccountCaptureEditor()
     let openLocal: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,7 +70,12 @@ struct AccountPanel: View {
                 focus = model.readiness == nil ? .check : (model.readiness == .ready ? .dismiss : .retry)
             }
         }
-        .onChange(of: model.workspace?.session) { _, _ in showDrafts = false; sidebarOpen = false; presentation.show() }
+        .onChange(of: model.workspace?.session) { _, _ in
+            captureEditor.reset()
+            showDrafts = false
+            sidebarOpen = false
+            presentation.show()
+        }
         .onChange(of: model.adding) { _, adding in
             if !adding { focus = .title }
         }
@@ -94,6 +100,7 @@ struct AccountPanel: View {
             else if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
+            else if captureEditor.cancel() { return }
             else if model.titleDraft != nil { model.cancelTitle(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
                 model.showResults(query)
@@ -391,13 +398,25 @@ struct AccountPanel: View {
             if nav.project == workspace.inbox {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
-                        .buttonStyle(.plain).disabled(model.title.isEmpty).accessibilityLabel("Add task")
-                    TextField("Add task", text: $model.title)
-                        .textFieldStyle(.plain).font(.system(size: 14)).onSubmit { model.add() }
-                        .focused($focus, equals: .title).accessibilityIdentifier("QuickAdd")
+                        .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
+                    AccountCaptureField(model: model, editor: captureEditor)
+                        .focused($focus, equals: .title)
                 }
                 .padding(.horizontal, 8).frame(minHeight: 39)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(alignment: .topLeading) {
+                    if let menu = captureEditor.menu {
+                        GeometryReader { proxy in
+                            let width = min(228, proxy.size.width)
+                            AccountCaptureSuggestions(menu: menu, selected: captureEditor.selected,
+                                priority: model.capture.priority ?? workspace.defaultPriority,
+                                choose: captureEditor.accept)
+                                .frame(width: width)
+                                .offset(x: min(max(0, captureEditor.anchor), proxy.size.width - width), y: 42)
+                        }
+                    }
+                }
+                .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
             AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }

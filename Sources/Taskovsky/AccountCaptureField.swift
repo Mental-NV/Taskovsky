@@ -1,0 +1,321 @@
+import AppKit
+import SwiftUI
+import TaskovskySync
+
+extension CapturePriority {
+    var flagColor: Color {
+        switch self {
+        case .high: Color(hex: "#E13E39")
+        case .medium: Color(hex: "#FBA80E")
+        case .low: Color(hex: "#4772FA")
+        case .none: .secondary
+        }
+    }
+}
+
+/// The usual window field editor is shared with the title, email and search
+/// fields. Quick Add needs its own undo stack to restore a choice and its text
+/// together and discard both at commit without clearing anybody else's undo.
+private final class CaptureTextView: NSTextView {
+    let history = UndoManager()
+    weak var owner: AccountCaptureEditor?
+    var replacement: NSRange?
+
+    override func becomeFirstResponder() -> Bool {
+        allowsUndo = false
+        return super.becomeFirstResponder()
+    }
+
+    override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+        if allowed && replacementString != nil { replacement = affectedCharRange }
+        return allowed
+    }
+
+    @objc(undo:) private func undoDraft(_ sender: Any?) { history.undo() }
+    @objc(redo:) private func redoDraft(_ sender: Any?) { history.redo() }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undoDraft(_:)): return isEditable && !hasMarkedText() && history.canUndo
+        case #selector(redoDraft(_:)): return isEditable && !hasMarkedText() && history.canRedo
+        default: return super.validateUserInterfaceItem(item)
+        }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, isEditable, !hasMarkedText(),
+           event.characters?.lowercased() == "z" || event.charactersIgnoringModifiers?.lowercased() == "z" {
+            switch event.modifierFlags.intersection([.command, .control, .option, .shift]) {
+            case .command: history.undo(); return true
+            case [.command, .shift]: history.redo(); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+           event.characters == " ", let exact = owner?.menu?.exact {
+            owner?.accept(exact)
+            return
+        }
+        super.keyDown(with: event)
+    }
+}
+
+private final class CaptureCell: NSTextFieldCell {
+    let input = CaptureTextView()
+    override func fieldEditor(for controlView: NSView) -> NSTextView? {
+        input.isFieldEditor = true
+        return input
+    }
+}
+
+struct AccountCaptureField: NSViewRepresentable {
+    @ObservedObject var model: MacAccount
+    let editor: AccountCaptureEditor
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.locale) private var locale
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        let cell = CaptureCell(textCell: "")
+        field.cell = cell
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 14)
+        field.usesSingleLineMode = true
+        cell.isScrollable = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityIdentifier("QuickAdd")
+        editor.attach(model, field: field, input: cell.input)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        editor.russian = locale.language.languageCode?.identifier == "ru"
+        let label = editor.russian ? "Добавить задачу" : "Add task"
+        field.placeholderString = label
+        field.setAccessibilityLabel(label)
+        field.isEnabled = enabled
+        editor.display(model.capture, in: field)
+    }
+}
+
+@MainActor final class AccountCaptureEditor: NSObject, ObservableObject, NSTextFieldDelegate {
+    @Published private(set) var menu: CaptureDraft.Menu?
+    @Published private(set) var selected = 0
+    @Published private(set) var anchor: CGFloat = 0
+    var russian = false
+    private weak var field: NSTextField?
+    private weak var input: CaptureTextView?
+    private weak var model: MacAccount?
+    private var applying = false
+    private var selection = NSRange(location: 0, length: 0)
+
+    fileprivate func attach(_ model: MacAccount, field: NSTextField, input: CaptureTextView) {
+        NotificationCenter.default.removeObserver(self)
+        self.model = model
+        self.field = field
+        self.input = input
+        input.owner = self
+        input.history.levelsOfUndo = 100
+        field.delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged),
+            name: NSTextView.didChangeSelectionNotification, object: input)
+    }
+
+    func reset() {
+        menu = nil
+        input?.history.removeAllActions()
+        input?.replacement = nil
+    }
+
+    func display(_ draft: CaptureDraft, in field: NSTextField) {
+        guard self.field === field, input?.hasMarkedText() != true else { return }
+        let active = field.currentEditor() as? NSTextView
+        let visible = active?.string ?? field.stringValue
+        if !visible.utf8.elementsEqual(draft.text.utf8) {
+            applying = true
+            field.stringValue = draft.text
+            active?.string = draft.text
+            selection = NSRange(location: draft.text.utf16.count, length: 0)
+            active?.setSelectedRange(selection)
+            if draft.text.isEmpty { input?.history.removeAllActions() }
+            applying = false
+        }
+        if let input, field.currentEditor() === input { highlight(draft, in: input) }
+    }
+
+    private func highlight(_ draft: CaptureDraft, in view: NSTextView) {
+        guard !view.hasMarkedText(), view.string.utf8.elementsEqual(draft.text.utf8),
+              let layout = view.layoutManager else { return }
+        let all = NSRange(location: 0, length: view.string.utf16.count)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        if let range = draft.priorityRange {
+            let color = NSColor((draft.priority ?? .none).flagColor)
+            layout.addTemporaryAttributes([.foregroundColor: color, .backgroundColor: color.withAlphaComponent(0.1)],
+                                          forCharacterRange: range)
+        }
+    }
+
+    @objc private func selectionChanged(_ notification: Notification) {
+        guard !applying, let input, field?.currentEditor() === input, input.replacement == nil,
+              let model, input.string.utf8.elementsEqual(model.title.utf8) else { return }
+        selection = input.selectedRange()
+        suggest()
+    }
+
+    private func suggest() {
+        guard let input, let model, let workspace = model.workspace, !input.hasMarkedText(),
+              field?.currentEditor() === input, field?.isEnabled == true,
+              let next = model.capture.menu(selection: selection, schema: workspace.state.schema, russian: russian)
+        else { menu = nil; return }
+        if let field, let window = field.window {
+            let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)
+            if !rect.isEmpty || rect.height > 0 {
+                anchor = field.convert(window.convertFromScreen(rect), from: nil).minX + 24
+            }
+        }
+        selected = 0
+        menu = next
+    }
+
+    func controlTextDidBeginEditing(_ notification: Notification) {
+        guard let input else { return }
+        input.allowsUndo = false
+        selection = input.selectedRange()
+        suggest()
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) { menu = nil }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard !applying, let input, let model, field?.currentEditor() === input else { return }
+        let range = input.replacement
+        input.replacement = nil
+        guard !input.hasMarkedText() else { menu = nil; return }
+        let current = model.capture
+        let next = current.changingText(to: input.string, replacing: range)
+        remember(current, selection: selection)
+        selection = input.selectedRange()
+        model.capture = next
+        highlight(next, in: input)
+        suggest()
+    }
+
+    private func remember(_ draft: CaptureDraft, selection: NSRange) {
+        input?.history.registerUndo(withTarget: self) { target in
+            target.replace(with: draft, selection: selection)
+        }
+    }
+
+    private func replace(with draft: CaptureDraft, selection next: NSRange) {
+        guard let input, let model, let field else { return }
+        remember(model.capture, selection: selection)
+        applying = true
+        input.replacement = nil
+        model.capture = draft
+        field.stringValue = draft.text
+        if field.currentEditor() !== input { field.window?.makeFirstResponder(field) }
+        input.string = draft.text
+        selection = NSMaxRange(next) <= draft.text.utf16.count ? next : NSRange(location: draft.text.utf16.count, length: 0)
+        input.setSelectedRange(selection)
+        input.scrollRangeToVisible(selection)
+        highlight(draft, in: input)
+        applying = false
+        suggest()
+    }
+
+    func accept(_ choice: CaptureDraft.Choice) {
+        guard let menu, let model, let result = model.capture.accept(choice, from: menu) else { return }
+        replace(with: result.draft, selection: NSRange(location: result.caret, length: 0))
+    }
+
+    func cancel() -> Bool {
+        if menu != nil { menu = nil; return true }
+        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty else { return false }
+        reset()
+        model.title = ""
+        if let field { display(model.capture, in: field) }
+        return true
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
+        if let event = NSApp.currentEvent, event.type == .keyDown,
+           !event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            // Modified Return belongs to the extended capture controls.
+            // Do not submit a task while the user is trying to add a body.
+            return selector == #selector(NSResponder.insertNewline(_:))
+        }
+        if let menu {
+            let count = menu.choices.count
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)): selected = (selected + 1) % count
+            case #selector(NSResponder.moveUp(_:)): selected = (selected + count - 1) % count
+            case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)):
+                accept(menu.choices[selected])
+            case #selector(NSResponder.cancelOperation(_:)): self.menu = nil
+            default: return false
+            }
+            return true
+        }
+        if selector == #selector(NSResponder.cancelOperation(_:)) { return cancel() }
+        if selector == #selector(NSResponder.insertNewline(_:)) { model?.add(); return true }
+        return false
+    }
+}
+
+struct AccountCaptureSuggestions: View {
+    let menu: CaptureDraft.Menu
+    let selected: Int
+    let priority: CapturePriority
+    let choose: (CaptureDraft.Choice) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(menu.choices.indices, id: \.self) { index in
+                let choice = menu.choices[index]
+                let active = index == selected
+                Button { choose(choice) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: choice == .priorityCommand ? "flag" : "flag.fill")
+                            .foregroundStyle(color(choice)).accessibilityHidden(true)
+                        Text(choice.caption(russian: menu.russian)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if choice == .priority(priority) {
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .padding(.horizontal, 12).frame(height: 34)
+                    .background(active ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityRemoveTraits(active ? [] : .isSelected)
+                .id(active)
+            }
+        }
+        .padding(5)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func color(_ choice: CaptureDraft.Choice) -> Color {
+        switch choice {
+        case .priority(let priority): priority.flagColor
+        case .priorityCommand: .secondary
+        }
+    }
+}
