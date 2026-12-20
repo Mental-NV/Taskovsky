@@ -476,8 +476,14 @@ final class ReadOnlyNavigationTests: XCTestCase {
         waitGone(task)
         app.buttons["Calendar actions"].tap()
         app.buttons["Filter View Range"].tap()
-        app.buttons["All"].tap()
-        app.buttons["calendarPreferencesDone"].tap()
+        let all = app.buttons["All"]
+        let done = app.buttons["calendarPreferencesDone"]
+        exposeSheetRow(all, below: done, in: app, towardTop: true)
+        all.tap()
+        XCTAssertEqual(all.value as? String, "Selected")
+        attach(app, "Calendar all sources restored")
+        done.tap()
+        waitGone(done)
         XCTAssertTrue(task.waitForExistence(timeout: 5))
         app.buttons["calendarOverviewDay-2026-11-9"].tap()
         XCTAssertTrue(app.buttons["calendarWeekOverviewBack"].waitForExistence(timeout: 5))
@@ -1570,6 +1576,40 @@ final class ReadOnlyNavigationTests: XCTestCase {
         if more.waitForExistence(timeout: 5) { more.tap() }
         let title = app.textViews["captureTitle"]; XCTAssertTrue(title.waitForExistence(timeout: 5)); return title
     }
+    /// A partially exposed table cell can be hittable even when its center is
+    /// under the sheet toolbar, a keyboard or the bottom of the display.
+    @MainActor private func exposeSheetRow(_ row: XCUIElement, below toolbar: XCUIElement,
+                                           in app: XCUIApplication, towardTop: Bool = false,
+                                           exposeTop: Bool = false,
+                                           file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(toolbar.waitForExistence(timeout: 5), file: file, line: line)
+        let bounds = app.frame
+        for _ in 0..<8 {
+            let top = toolbar.frame.maxY + 10
+            let keyboard = app.keyboards.firstMatch
+            // The iOS 26.5 keyboard frame omits the suggestion strip. Keep
+            // a full control height clear above it when targeting a row.
+            let bottom = min(bounds.maxY - 38, keyboard.exists ? keyboard.frame.minY - 56 : bounds.maxY)
+            guard bottom - top > 90 else { break }
+            let frame = row.exists ? row.frame : .zero
+            // The navigation bar can intercept a switch whose center is
+            // just below Done. Bring the top of that row into view too.
+            let firstY = exposeTop ? frame.minY : frame.midY
+            if !frame.isEmpty, firstY >= top, frame.midY <= bottom, row.isHittable { return }
+            let earlier = frame.isEmpty ? towardTop : firstY < top
+            let distance = min(210, (bottom - top) * 0.55)
+            let start = (top + bottom) / 2 + (earlier ? -distance : distance) / 2
+            let end = start + (earlier ? distance : -distance)
+            let edge = app.coordinate(withNormalizedOffset: .zero)
+            let x = bounds.width * 0.37
+            edge.withOffset(CGVector(dx: x, dy: start - bounds.minY))
+                .press(forDuration: 0.06, thenDragTo: edge.withOffset(CGVector(dx: x, dy: end - bounds.minY)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        attach(app, "Sheet row outside usable viewport")
+        XCTFail("Could not expose \(row) between the toolbar and bottom inset", file: file, line: line)
+    }
+
     @MainActor private func reveal(_ row: XCUIElement, in app: XCUIApplication, towardTop: Bool = false, mustBeVisible: Bool = true) {
         for _ in 0..<6 where !(mustBeVisible ? row.isHittable : row.exists) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: towardTop ? 0.23 : 0.48))
@@ -1730,9 +1770,12 @@ final class ReadOnlyNavigationTests: XCTestCase {
         let app = launch(qaCase: "capture-template"); _ = openCapture(app)
         let chooser = app.buttons["captureTemplatePicker"]; reveal(chooser, in: app); chooser.tap()
         app.buttons["Styled project"].tap()
-        let protectedBody = app.staticTexts["captureProtectedBody"]; reveal(protectedBody, in: app, towardTop: true)
+        let protectedBody = app.staticTexts["captureProtectedBody"]
+        let description = app.textViews["captureRichDescription"]
+        exposeSheetRow(protectedBody, below: app.buttons["captureAdd"], in: app, towardTop: true)
+        exposeSheetRow(description, below: app.buttons["captureAdd"], in: app, towardTop: true)
         XCTAssertFalse(app.textViews["captureDescription"].exists)
-        XCTAssertTrue(app.textViews["captureRichDescription"].exists)
+        XCTAssertTrue(description.exists)
         attach(app, "Capture protected template")
         app.buttons["captureAdd"].tap()
         XCTAssertTrue(app.buttons["taskDetailDone"].waitForExistence(timeout: 8))
@@ -4899,13 +4942,16 @@ extension ReadOnlyNavigationTests {
         waitGone(app.buttons["calendarPreferencesDone"])
     }
 
-    @MainActor private func setSwitch(_ id: String, to state: Bool, app: XCUIApplication) {
+    @MainActor private func setSwitch(_ id: String, to state: Bool, app: XCUIApplication,
+                                      below toolbar: XCUIElement? = nil, towardTop: Bool = false) {
         let toggle = app.switches[id]
-        reveal(toggle, in: app)
+        if let toolbar { exposeSheetRow(toggle, below: toolbar, in: app, towardTop: towardTop, exposeTop: true) }
+        else { reveal(toggle, in: app) }
         let desired = state ? "1" : "0"
         if toggle.value as? String != desired {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         }
+        if toolbar != nil { attach(app, "Selected " + id) }
         XCTAssertEqual(toggle.value as? String, desired)
     }
 
@@ -6488,8 +6534,20 @@ extension ReadOnlyNavigationTests {
     @MainActor private func openOrganization(_ app: XCUIApplication) {
         app.buttons["Open navigation"].tap()
         let manage = app.buttons["manageLists"]
-        reveal(manage, in: app)
-        manage.tap()
+        let done = app.buttons["drawerDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        // iOS 27 can return {-1, -1} for this visible control's activation
+        // point. Require its entire target and tap the measured center.
+        let bounds = app.frame, top = done.frame.maxY
+        let visible = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top - 34)
+        if !manage.exists || !visible.contains(manage.frame) { reveal(manage, in: app) }
+        let target = manage.frame
+        XCTAssertTrue(manage.isEnabled)
+        XCTAssertGreaterThanOrEqual(target.width, 44)
+        XCTAssertGreaterThanOrEqual(target.height, 44)
+        XCTAssertTrue(visible.contains(target))
+        attach(app, "Navigation manage lists")
+        manage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["organizationManagerDone"].waitForExistence(timeout: 5))
     }
 
@@ -6626,8 +6684,7 @@ extension ReadOnlyNavigationTests {
         reveal(keyword, in: app)
         keyword.tap()
         keyword.typeText("weekly")
-        reveal(app.switches["savedFilterPin"], in: app, towardTop: true)
-        setSwitch("savedFilterPin", to: true, app: app)
+        setSwitch("savedFilterPin", to: true, app: app, below: app.buttons["savedFilterDone"], towardTop: true)
         app.buttons["savedFilterDone"].tap()
         waitGone(app.buttons["savedFilterDone"])
         let managerRow = managedFilter("Weekly only", in: app)
@@ -7137,7 +7194,7 @@ extension ReadOnlyNavigationTests {
         task.tap()
         app.buttons["taskActions"].tap()
         let save = app.buttons["Save as Template"]
-        reveal(save, in: app)
+        exposeSheetRow(save, below: app.buttons["taskActionsDone"], in: app)
         save.tap()
         let submit = app.buttons["saveTaskTemplateDone"]
         XCTAssertTrue(submit.waitForExistence(timeout: 5))
@@ -8491,7 +8548,7 @@ extension ReadOnlyNavigationTests {
         revealListCreationMore(app)
         XCTAssertTrue(app.buttons["organizationPlacement"].exists)
         XCTAssertTrue(app.buttons["organizationIcon"].exists)
-        setSwitch("organizationPin", to: true, app: app)
+        setSwitch("organizationPin", to: true, app: app, below: app.buttons["organizationSave"])
         app.buttons["organizationCancel"].tap()
         app.alerts["Discard changes?"].buttons["Discard Changes"].tap()
         waitGone(app.buttons["organizationSave"])
