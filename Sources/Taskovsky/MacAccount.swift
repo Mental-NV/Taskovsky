@@ -1411,6 +1411,19 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func selectTaskZone(_ choice: AccountTaskZoneChoice, for editor: AccountTaskDateEditor) {
+        guard taskDateEditor === editor, editor.zoneChoice === choice, operation == nil,
+              let workspace, workspace.session == editor.session, workspace.state.generation == editor.generation,
+              selection == editor.task.key, var next = navigation, let id = choice.selected,
+              choice.rows.contains(where: { $0.id == id }) else { return }
+        do {
+            try editor.draft.selectZone(id.isEmpty ? nil : id)
+            next.rememberZone(id)
+            updateNavigation(next)
+            editor.zoneChoice = nil
+        } catch { editor.error = Self.describe(error) }
+    }
+
     func cancelTaskDate(_ editor: AccountTaskDateEditor) {
         if taskDateEditor === editor && operation == nil { taskDateEditor = nil }
     }

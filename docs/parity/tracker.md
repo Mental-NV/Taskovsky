@@ -143,7 +143,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates). Check standalone pointer and Windows. |
 | [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | · | · | · | · | [Default duration and overnight range](phase-0.md#personal-task-dates). Compare Windows and verify custom times. |
-| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | · | · | · | · | · | — |
+| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | · | · | · | · | [Zoned shifts and offsets](phase-0.md#personal-schedule-adjustments) |
 | [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | · | · | · | · | · | — |
 
 ## BOARD1

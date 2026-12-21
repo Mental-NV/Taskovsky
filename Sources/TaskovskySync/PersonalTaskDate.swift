@@ -15,6 +15,8 @@ public struct PersonalTaskDate: Sendable {
     private let owner: RecordKey
     private let initialDay: AccountDay
     private let original: WireValue
+    private var prior: WireValue
+    private var hiddenZone: String?
     private let originalReminders: WireValue?
     private let defaults: WireValue?
     private var reminders: [WireValue]
@@ -40,6 +42,7 @@ public struct PersonalTaskDate: Sendable {
         defaults = workspace.preferencePayload("captureDefaults")?["value"]
         reminders = task.payload["reminders"]?.array ?? []
         original = task.payload["schedule"] ?? .null
+        prior = original
         zone = original["timeZone"]?.string
         let clock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         if original == .null {
@@ -70,8 +73,9 @@ public struct PersonalTaskDate: Sendable {
 
     private static func adding(_ seconds: Int, to value: Position) throws -> Position {
         let total = value.second + seconds
-        guard total >= 0, let day = value.day.adding(days: total / 86400) else { throw Issue.outsideRange }
-        return Position(day: day, second: total % 86400)
+        let remainder = (total % 86400 + 86400) % 86400
+        guard let day = value.day.adding(days: (total - remainder) / 86400) else { throw Issue.outsideRange }
+        return Position(day: day, second: remainder)
     }
 
     public mutating func beginDuration(now: Position) throws {
@@ -136,6 +140,7 @@ public struct PersonalTaskDate: Sendable {
         guard !allDay else { return }
         allDay = true
         zone = nil
+        hiddenZone = nil
         start = start.map { Position(day: $0.day, second: 0) }
         due = due.map { Position(day: $0.day, second: 0) }
         reminders.removeAll()
@@ -157,29 +162,123 @@ public struct PersonalTaskDate: Sendable {
         }
     }
 
-    func apply(to task: AccountRecord, fields: inout [String: WireValue]) throws {
-        guard owner == task.key, original == task.payload["schedule"], originalReminders == task.payload["reminders"] else {
-            throw ReplicaError.staleRecord
+    public enum Mode: String, Sendable { case allDay, floating, instant }
+    public var mode: Mode { allDay ? .allDay : zone == nil ? .floating : .instant }
+
+    public mutating func setMode(_ mode: Mode, device: TimeZone) {
+        guard mode != self.mode else { return }
+        if self.mode == .floating {
+            zone = hiddenZone
+            hiddenZone = nil
         }
-        let mode = allDay ? "allDay" : zone == nil ? "floating" : "instant"
+        if mode == .allDay {
+            start = start.map { Position(day: $0.day, second: 0) }
+            due = due.map { Position(day: $0.day, second: 0) }
+        } else if mode == .floating {
+            hiddenZone = zone
+            zone = nil
+        } else if zone == nil {
+            zone = device.identifier
+        }
+        allDay = mode == .allDay
+    }
+
+    /// The advanced editor holds the wall components fixed when choosing a zone.
+    public mutating func selectZone(_ id: String?) throws {
+        guard mode != .floating, id != nil || allDay else { throw Issue.invalidRange }
+        if let id, TimeZone(identifier: id) == nil { throw Issue.invalidRange }
+        zone = id
+    }
+
+    public static func offset(at position: Position, in zone: TimeZone) -> Int? {
+        let clock = AccountClock(zone: zone)
+        guard let utc = clock.resolve(position.day, second: position.second) else { return nil }
+        return zone.secondsFromGMT(for: utc)
+    }
+
+    public struct Endpoint: Sendable {
+        public let due: Bool
+        public let position: Position
+        public let offset: Int?
+    }
+
+    /// Base the preview on the actual serialized instants. At a repeated hour
+    /// either endpoint can retain a later occurrence from a previous save.
+    public func preview() throws -> [Endpoint] {
+        let wire = try schedule()
+        let clock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
+        return ["start", "due"].compactMap { key in
+            guard let stamp = wire[key]?.string else { return nil }
+            let wall = clock.position(stamp, mode: mode.rawValue)
+            let offset = mode == .instant ? wall.total - AccountClock(zone: .gmt).position(stamp, mode: "instant").total : nil
+            return Endpoint(due: key == "due", position: wall, offset: offset)
+        }
+    }
+
+    public func adjusted(by change: PersonalTaskAdjustment) throws -> Self {
+        var next = self
+        // Match the endpoints of the proposed schedule before doing arithmetic.
+        // A date just edited into a clock gap can already have moved forward.
+        try next.normalize()
+        let seconds = try change.minutes(allDay: allDay) * 60
+        switch change.kind {
+        case .shift:
+            next.start = try next.start.map { try Self.adding(seconds, to: $0) }
+            next.due = try next.due.map { try Self.adding(seconds, to: $0) }
+            next.prior = .null
+        case .duration:
+            guard !note else { throw Issue.invalidRange }
+            let distance = allDay ? seconds - 86400 : seconds
+            if let first = next.start {
+                next.due = try Self.adding(distance, to: first)
+            } else if let last = next.due {
+                next.start = try Self.adding(-distance, to: last)
+            }
+            next.duration = true
+            next.editingEnd = false
+        }
+        try next.normalize()
+        return next
+    }
+
+    private mutating func normalize() throws {
+        prior = try schedule()
+        guard mode == .instant, let zone, let tz = TimeZone(identifier: zone) else { return }
+        let clock = AccountClock(zone: tz)
+        start = prior["start"]?.string.map { clock.position($0, mode: "instant") }
+        due = prior["due"]?.string.map { clock.position($0, mode: "instant") }
+    }
+
+    private func schedule() throws -> WireValue {
+        let mode = self.mode.rawValue
         let clock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         func endpoint(_ key: String, _ value: Position?) throws -> WireValue {
             guard let value else { return .null }
-            if original["mode"] == .string(mode), zone == original["timeZone"]?.string,
-               let prior = original[key]?.string, clock.position(prior, mode: mode) == value { return .string(prior) }
+            if prior["mode"] == .string(mode), zone == prior["timeZone"]?.string,
+               let saved = prior[key]?.string, clock.position(saved, mode: mode) == value { return .string(saved) }
             if allDay { return .string(value.day.value) }
             if mode == "instant" {
                 guard let instant = clock.resolve(value.day, second: value.second) else { throw Issue.outsideRange }
-                return .string(ISO8601DateFormatter().string(from: instant))
+                return .string(stamp(AccountClock(zone: .gmt).local(instant)) + "Z")
             }
+            return .string(stamp(value))
+        }
+        func stamp(_ value: Position) -> String {
             let t = value.second
-            return .string(value.day.value + String(format: "T%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60))
+            return value.day.value + String(format: "T%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
         }
         let first = try endpoint("start", start)
         let end = try endpoint("due", due)
         if let a = first.string, let b = end.string, a > b { throw Issue.invalidRange }
-        let schedule = WireValue.object(["mode": .string(mode), "timeZone": zone.map(WireValue.string) ?? .null,
-                                         "start": first, "due": end])
+        return .object(["mode": .string(mode), "timeZone": zone.map(WireValue.string) ?? .null,
+                        "start": first, "due": end])
+    }
+
+    func apply(to task: AccountRecord, fields: inout [String: WireValue]) throws {
+        guard owner == task.key, original == task.payload["schedule"], originalReminders == task.payload["reminders"] else {
+            throw ReplicaError.staleRecord
+        }
+        let schedule = try schedule()
         fields["schedule"] = schedule
         let rules = WireValue.array(reminders)
         fields["reminders"] = schedule == original ? rules : rules.withoutSnoozes

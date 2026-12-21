@@ -272,11 +272,22 @@ if (sections) {
 
 if (dates) {
     const schedule = {...allDay, start: '2026-12-31'};
+    const timeZone = 'America/New_York';
+    const start = '2026-03-07T06:30:00Z', due = '2026-03-07T07:15:00Z';
+    const occurrence = digest(['instant', timeZone, start, due, 'start', '-15'].join('\n'));
     await submit([
         put('preference', 'captureDefaults', {key: 'captureDefaults', value: {
             projectId: null, date: 'none', durationMinutes: 90, timedReminder: -5, allDayReminder: null,
             tagIds: [], recognizeDate: true
         }}),
+        task('D-zone', 'Berth change', -4, {schedule: {mode: 'instant', timeZone, start, due},
+            content: '> **Protected** [log](./berth)\r\n', tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 4},
+            reminders: [{id: 'ring', anchor: 'start', offsetMinutes: -15, snooze: {occurrence, fireAt: null}}]}),
+        task('D-offset', 'Inspect the tide recorder', -3, {schedule: {mode: 'instant', timeZone,
+            start: '2026-03-07T14:00:00Z', due: '2026-03-09T13:00:00Z'}}),
+        task('D-day', 'Dock inspection', -2, {schedule: {mode: 'allDay', timeZone, start: '2026-03-07', due: null}}),
+        task('D-due', 'Dock receipt', -1, {schedule: {mode: 'floating', timeZone: null,
+            start: null, due: '2026-12-31T00:30:00'}}),
         task('D-range', 'Calibrate the tide gauge', -8, {schedule, content: '> Keep **all** [details](./log)\r\n',
             progress: 35, priority: 3, tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 3}}),
         task('D-probe', 'Thermometer calibration', -7, {schedule}),

@@ -3429,9 +3429,247 @@ final class MacAccountTests: XCTestCase {
         let reopened = try XCTUnwrap(model.taskDateEditor)
         XCTAssertFalse(reopened === editor)
         XCTAssertEqual(reopened.draft.current.day.value, "2026-12-31")
+        for _ in 0..<50 where popup() == nil { try await Task.sleep(for: .milliseconds(15)) }
+        let second = try XCTUnwrap(popup())
+        try await Task.sleep(for: .milliseconds(240))
+        reopened.options()
+        try await Task.sleep(for: .milliseconds(250))
+        func send(_ text: String, _ code: UInt16) async throws {
+            let press = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: second.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            second.sendEvent(press)
+            try await Task.sleep(for: .milliseconds(240))
+        }
+        try await send(" ", 49)
+        XCTAssertEqual(reopened.adjustment?.kind, .shift)
+        try await send("\u{1b}", 53)
+        XCTAssertNil(reopened.adjustment)
+        XCTAssertTrue(model.taskDateEditor === reopened && second.isVisible)
+        try await send(" ", 49)
+        XCTAssertEqual(reopened.adjustment?.kind, .shift)
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(second.frame))
+        reopened.adjustment?.preset = nil
+        reopened.adjustment?.amount = "0"
+        try await Task.sleep(for: .milliseconds(90))
+        try await send("\r", 36)
+        XCTAssertEqual(reopened.adjustment?.amount, "0")
+        XCTAssertTrue(second.firstResponder is NSTextView)
+        try await send("\u{1b}", 53)
+        XCTAssertNil(reopened.adjustment)
+        XCTAssertEqual(reopened.draft.current.day.value, "2026-12-31")
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        reopened.chooseZone(recent: [], ru: false)
+        try await Task.sleep(for: .milliseconds(210))
+        let zones = try XCTUnwrap(reopened.zoneChoice)
+        XCTAssertEqual(zones.selected, "")
+        try await send("\u{f701}", 125)
+        XCTAssertEqual(zones.selected, reopened.clock.zone.identifier)
+        zones.query = "Europe/London"
+        try await Task.sleep(for: .milliseconds(100))
+        try await send("\r", 36)
+        XCTAssertNil(reopened.zoneChoice)
+        XCTAssertEqual(reopened.draft.zone, "Europe/London")
+        XCTAssertTrue(model.taskDateEditor === reopened && second.isVisible)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         model.cancelTaskDate(reopened)
+        XCTAssertEqual(model.workspace?.state.records[item.key]?.payload, item.payload)
         model.signOut()
         try await waitForIdle(model)
+    }
+
+    func testTaskZoneShiftSearchDurationAndOfflineRelaunch() async throws {
+        let (root, initial, session) = try await populatedAccount(dates: true)
+        let ny = "America/New_York"
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-07T08:30:00Z"))
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service })
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        func edit(_ model: MacAccount, _ id: String) throws -> AccountTaskDateEditor {
+            let task = try XCTUnwrap(model.visibleRows.first { $0.id == id }?.record)
+            model.selection = task.key
+            model.chooseTaskDate(task, now: date, zone: .gmt)
+            return try XCTUnwrap(model.taskDateEditor, model.status)
+        }
+        func save(_ model: MacAccount, _ editor: AccountTaskDateEditor, start: String, end: String,
+                  zone: String?) async throws -> AccountRecord {
+            model.saveTaskDate(editor)
+            try await waitForIdle(model)
+            XCTAssertNil(model.taskDateEditor, editor.error ?? model.status)
+            let key = editor.task.key
+            let result = try XCTUnwrap(model.workspace?.state.records[key])
+            let schedule = try XCTUnwrap(result.payload["schedule"])
+            XCTAssertEqual(schedule["start"], .string(start))
+            XCTAssertEqual(schedule["due"], .string(end))
+            XCTAssertEqual(schedule["timeZone"], zone.map(WireValue.string) ?? .null)
+            var wanted = try XCTUnwrap(editor.task.payload.object)
+            wanted["schedule"] = schedule
+            if key.id == "D-zone" {
+                wanted["reminders"] = .array([.object(["id": .string("ring"), "anchor": .string("start"),
+                                                       "offsetMinutes": .integer(-15)])])
+            }
+            XCTAssertEqual(try result.payload.encoded(), try WireValue.object(wanted).encoded())
+            return result
+        }
+        func capture(_ model: MacAccount, _ editor: AccountTaskDateEditor, _ name: String,
+                     dark: Bool = false, ru: Bool = false) async throws {
+            let panel = AccountTaskDatePanel(model: model, editor: editor)
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(panel, name: "zone-" + name, widths: [336], fittingHeight: 110...540, dark: dark)
+        }
+
+        // Inspect both offsets and save the zone from the time menu while offline.
+        XCTAssertNotNil(initial.workspace)
+        let offline = try await launch()
+        let offset = try edit(offline, "D-offset")
+        offset.chooseZone(recent: [], ru: false)
+        let from = try XCTUnwrap(offset.zoneChoice)
+        from.query = "New York"
+        XCTAssertEqual(from.summary(ru: false), "UTC−05:00 · 3/7/2026")
+        offset.zoneChoice = nil
+        offset.draft.selectEnd(true)
+        offset.chooseZone(recent: [], ru: false)
+        let to = try XCTUnwrap(offset.zoneChoice)
+        to.query = "New York"
+        XCTAssertEqual(to.summary(ru: false), "UTC−04:00 · 3/9/2026")
+        to.query = "no matching zone"
+        XCTAssertNil(to.selected)
+        XCTAssertNil(to.summary(ru: false))
+        offline.selectTaskZone(to, for: offset)
+        XCTAssertTrue(offset.zoneChoice === to)
+        try await capture(offline, offset, "empty")
+        to.query = "  LOS angeles  "
+        XCTAssertEqual(to.summary(ru: false), "UTC−07:00 · 3/9/2026")
+        try await capture(offline, offset, "end", dark: true)
+        offline.selectTaskZone(from, for: offset)
+        XCTAssertEqual(offset.draft.zone, ny)
+        offline.selectTaskZone(to, for: offset)
+        XCTAssertNil(offset.zoneChoice)
+        let losAngeles = "America/Los_Angeles"
+        let saved = try await save(offline, offset, start: "2026-03-07T17:00:00Z", end: "2026-03-09T16:00:00Z", zone: losAngeles)
+        XCTAssertEqual(offline.workspace?.state.pending, [saved.key])
+        let model = try await launch()
+        XCTAssertEqual(model.navigation?.taskZones, [losAngeles])
+        XCTAssertEqual(model.workspace?.state.records[saved.key]?.payload, saved.payload)
+        await service.connect(dropping: false)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.workspace?.state.records[saved.key]?.version, offset.task.version + 1)
+
+        let shift = try edit(model, "D-zone")
+        shift.options()
+        shift.adjust(.shift)
+        func preview() throws -> String {
+            let draft = try shift.draft.adjusted(by: XCTUnwrap(shift.adjustment))
+            return TaskDateText.preview(draft, ru: false)
+        }
+        XCTAssertEqual(try preview(), "Start · 3/8/2026 1:30 AM · UTC−05:00\nDue · 3/8/2026 3:15 AM · UTC−04:00")
+        try await capture(model, shift, "shift")
+        shift.adjustment?.preset = nil
+        shift.adjustment?.amount = "0"
+        XCTAssertThrowsError(try preview())
+        XCTAssertThrowsError(try shift.applyAdjustment())
+        XCTAssertNotNil(shift.adjustment)
+        try await capture(model, shift, "invalid")
+        shift.adjustment?.amount = "2"
+        XCTAssertTrue(try preview().contains("3/9/2026 2:15 AM · UTC−04:00"))
+        shift.adjustment = nil
+        XCTAssertEqual(shift.draft.start?.day.value, "2026-03-07")
+        XCTAssertEqual(model.workspace?.state.records[shift.task.key]?.payload, shift.task.payload)
+        shift.adjust(.shift)
+        try shift.applyAdjustment()
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        try await capture(model, shift, "options", dark: true, ru: true)
+        let zoned = try await save(model, shift, start: "2026-03-08T06:30:00Z", end: "2026-03-08T07:15:00Z", zone: ny)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.records[zoned.key]?.version, shift.task.version + 1)
+        let change = try edit(model, "D-zone")
+        change.options()
+        change.chooseZone(recent: model.navigation?.taskZones ?? [], ru: false)
+        let list = try XCTUnwrap(change.zoneChoice)
+        XCTAssertEqual(Array(list.rows.prefix(3).map(\.id)), ["GMT", ny, losAngeles])
+        list.step(1)
+        XCTAssertEqual(list.selected, losAngeles)
+        list.query = "Europe/London"
+        XCTAssertEqual(list.selected, "Europe/London")
+        try await capture(model, change, "london")
+        model.selectTaskZone(list, for: change)
+        let london = try await save(model, change, start: "2026-03-08T01:30:00Z", end: "2026-03-08T03:15:00Z", zone: "Europe/London")
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.records[london.key]?.version, shift.task.version + 2)
+
+        let day = try edit(model, "D-day")
+        day.options()
+        day.adjust(.shift)
+        try day.applyAdjustment()
+        day.adjust(.duration)
+        day.adjustment?.preset = nil
+        day.adjustment?.days = "0"
+        XCTAssertThrowsError(try day.applyAdjustment()) { error in
+            XCTAssertEqual((error as? PersonalTaskAdjustment.Invalid)?.range, 1...3652059)
+        }
+        day.adjustment?.days = "3"
+        try await capture(model, day, "inclusive")
+        try day.applyAdjustment()
+        let inclusive = try await save(model, day, start: "2026-03-08", end: "2026-03-10", zone: ny)
+        XCTAssertEqual(inclusive.payload["schedule"]?["mode"], .string("allDay"))
+        let due = try edit(model, "D-due")
+        due.options()
+        due.chooseZone(recent: [], ru: false)
+        XCTAssertNil(due.zoneChoice)
+        due.adjust(.duration)
+        due.adjustment?.preset = nil
+        due.adjustment?.minutes = "45"
+        try await capture(model, due, "duration", dark: true)
+        try due.applyAdjustment()
+        due.adjust(.shift)
+        due.adjustment?.advance = true
+        due.adjustment?.preset = nil
+        due.adjustment?.unit = .weeks
+        due.adjustment?.amount = "2"
+        try await capture(model, due, "advance", ru: true)
+        try due.applyAdjustment()
+        let floating = try await save(model, due, start: "2026-12-16T22:45:00", end: "2026-12-17T00:30:00", zone: nil)
+        model.syncNow()
+        try await waitForIdle(model)
+        let final = try await launch()
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.navigation?.taskZones, ["Europe/London", losAngeles])
+        for record in [saved, london, inclusive, floating] {
+            XCTAssertEqual(final.workspace?.state.records[record.key]?.payload, record.payload)
+        }
+        let reopened = try edit(final, "D-due")
+        reopened.options()
+        reopened.adjust(.duration)
+        XCTAssertEqual(reopened.adjustment?.hours, "1")
+        XCTAssertEqual(reopened.adjustment?.minutes, "45")
+        final.cancelTaskDate(reopened)
+        let restored = try edit(final, "D-zone")
+        restored.options()
+        XCTAssertEqual(TaskDateText.preview(restored.draft, ru: false),
+                       "Start · 3/8/2026 1:30 AM · UTC+00:00\nDue · 3/8/2026 3:15 AM · UTC+00:00")
+        try await capture(final, restored, "restored")
+        final.cancelTaskDate(restored)
+        let presentation = AccountDetailPresentation()
+        try await render(AccountPanel(model: final, presentation: presentation, openLocal: {}),
+                         name: "zone-detail", widths: [1140, 510]) { view, _ in
+            presentation.show()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(final.selection, london.key)
+        }
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
     }
 
     func testTaskDateYearBoundaryStagingLostReplyAndClear() async throws {

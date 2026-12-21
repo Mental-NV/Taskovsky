@@ -16,6 +16,40 @@ import TaskovskySync
     var months = false
     var error: String?
     var rangeError = false
+    enum Option { case zone, shift, duration }
+    var optionFocus: Option = .shift
+    var advanced = false
+    var adjustment: PersonalTaskAdjustment?
+    var zoneChoice: AccountTaskZoneChoice?
+    var returnToTime = false
+
+    func options() {
+        returnToTime = true
+        advanced = true
+    }
+
+    func chooseZone(recent: [String], ru: Bool) {
+        guard draft.mode != .floating else { return }
+        returnToTime = true
+        optionFocus = .zone
+        zoneChoice = AccountTaskZoneChoice(draft: draft, advanced: advanced, device: clock.zone, recent: recent, ru: ru)
+    }
+
+    func adjust(_ kind: PersonalTaskAdjustment.Kind) {
+        guard advanced, kind != .duration || !draft.note else { return }
+        optionFocus = kind == .duration ? .duration : .shift
+        adjustment = PersonalTaskAdjustment(kind, for: draft)
+    }
+
+    func applyAdjustment() throws {
+        guard let adjustment else { return }
+        draft = try draft.adjusted(by: adjustment)
+        pivot = draft.current.day
+        months = false
+        rangeError = false
+        error = nil
+        self.adjustment = nil
+    }
 
     init(task: AccountRecord, owner: AccountWorkspace, clock: AccountClock, now: Date) throws {
         self.task = task
@@ -78,7 +112,7 @@ import TaskovskySync
     }
 }
 
-private enum TaskDateText {
+enum TaskDateText {
     static func time(_ seconds: Int, ru: Bool) -> String {
         if ru { return String(format: "%02d:%02d", seconds / 3600, seconds / 60 % 60) }
         let hour = seconds / 3600
@@ -182,6 +216,27 @@ struct AccountTaskDatePanel: View {
     private typealias Field = AccountTaskDateEditor.Field
 
     var body: some View {
+        Group {
+            if let choice = editor.zoneChoice {
+                AccountTaskZonePanel(model: model, editor: editor, choice: choice, ru: ru)
+            } else if let span = editor.adjustment {
+                // SwiftUI can read the outgoing page during dismissal.
+                AccountTaskAdjustmentPanel(editor: editor, change: Binding(get: {
+                    editor.adjustment ?? span
+                }, set: { value in
+                    if editor.adjustment != nil { editor.adjustment = value }
+                }), ru: ru)
+            } else if editor.advanced {
+                AccountTaskOptions(model: model, editor: editor, ru: ru)
+            } else {
+                calendarPanel
+            }
+        }
+        .padding(14).frame(width: 336)
+        .disabled(model.operation != nil)
+    }
+
+    private var calendarPanel: some View {
         VStack(spacing: 8) {
             if draft.note {
                 Text(ru ? "Дата и напоминание" : "Date and Reminder").font(.headline)
@@ -230,8 +285,6 @@ struct AccountTaskDatePanel: View {
                     .accessibilityIdentifier("DateApply")
             }
         }
-        .padding(14).frame(width: 336)
-        .disabled(model.operation != nil)
         .onExitCommand { model.cancelTaskDate(editor) }
         .onKeyPress(keys: [.tab, .leftArrow, .rightArrow, .upArrow, .downArrow, .pageUp, .pageDown],
                     phases: [.down, .repeat]) { key in
@@ -252,7 +305,11 @@ struct AccountTaskDatePanel: View {
             else { return .ignored }
             return .handled
         }
-        .task { await Task.yield(); focus = .day }
+        .task {
+            await Task.yield()
+            focus = editor.returnToTime ? .time : .day
+            editor.returnToTime = false
+        }
     }
 
     private func tab(_ label: String, id: String, field: Field, active: Bool, action: @escaping () -> Void) -> some View {
@@ -377,6 +434,15 @@ struct AccountTaskDatePanel: View {
             }
             Button(ru ? "Другое время…" : "Custom time…") { customTime = true }
                 .accessibilityIdentifier("PickerCustomTime")
+            Divider()
+            if draft.zone != nil {
+                Button(ru ? "Часовой пояс…" : "Time zone…") {
+                    editor.chooseZone(recent: model.navigation?.taskZones ?? [], ru: ru)
+                }.accessibilityIdentifier("PickerZone")
+            }
+            Button(ru ? "Параметры даты и напоминания…" : "Date and reminder options…") {
+                editor.options()
+            }.accessibilityIdentifier("PickerAdvanced")
         } label: {
             HStack {
                 Image(systemName: "clock").frame(width: 18)

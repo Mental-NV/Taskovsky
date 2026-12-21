@@ -123,12 +123,19 @@ final class PersonalTaskDateTests: XCTestCase {
         let (owner, item) = try sample("instant", zone: "America/New_York", start: "2026-11-01T06:30:01Z", snoozed: true)
         var edit = try PersonalTaskDate(item, in: owner, today: day("2026-12-31"))
         XCTAssertEqual(edit.current.second, 5401)
+        XCTAssertEqual(try edit.preview().first?.offset, -18000)
+        edit.setMode(.floating, device: .gmt)
+        XCTAssertNil(try edit.preview().first?.offset)
+        edit.setMode(.instant, device: .gmt)
+        XCTAssertEqual(edit.zone, "America/New_York")
+        XCTAssertEqual(try edit.preview().first?.offset, -18000)
         edit.pick(try day("2026-11-01"))
         XCTAssertEqual(try PersonalTaskChange.date(edit).applying(to: item).encoded(), try item.payload.encoded())
         edit.pick(try day("2026-03-08"))
         try edit.setTime(minute: 150)
         let moved = try PersonalTaskChange.date(edit).applying(to: item)
         XCTAssertEqual(moved["schedule"]?["start"], .string("2026-03-08T07:30:00Z"))
+        XCTAssertEqual(try edit.preview().first?.position.second, 12600)
         XCTAssertEqual(moved["schedule"]?["timeZone"], .string("America/New_York"))
         XCTAssertEqual(moved["reminders"]?.array?.first?["id"], .string("alarm"))
         XCTAssertNil(moved["reminders"]?.array?.first?["snooze"])
@@ -159,5 +166,132 @@ final class PersonalTaskDateTests: XCTestCase {
         XCTAssertThrowsError(try last.beginDuration(now: .init(day: limit, second: 86399)))
         XCTAssertTrue(last.allDay && !last.duration)
         XCTAssertEqual(last.start?.day, limit)
+    }
+}
+
+extension PersonalTaskDateTests {
+    private func draft(_ mode: String, _ zone: String?, _ start: String?, _ due: String?, note: Bool = false) throws -> PersonalTaskDate {
+        let (owner, item) = try sample(mode, zone: zone, start: start, due: due, note: note)
+        return try PersonalTaskDate(item, in: owner, today: day("2026-03-07"))
+    }
+
+    func testWallShiftAcrossGapRecomputesBothOffsetsBeforeChangingZone() throws {
+        let ny = "America/New_York"
+        let (owner, item) = try sample("instant", zone: ny, start: "2026-03-07T06:30:00Z", due: "2026-03-07T07:15:00Z", snoozed: true)
+        let editor = try PersonalTaskDate(item, in: owner, today: day("2026-03-07"))
+        var shift = PersonalTaskAdjustment(.shift, for: editor)
+        XCTAssertEqual(shift.preset, 1440)
+        var result = try editor.adjusted(by: shift)
+        XCTAssertEqual(result.start?.second, 5400)
+        XCTAssertEqual(result.due?.second, 11700)
+        let tz = try XCTUnwrap(TimeZone(identifier: ny))
+        XCTAssertEqual(PersonalTaskDate.offset(at: try XCTUnwrap(result.start), in: tz), -18000)
+        XCTAssertEqual(PersonalTaskDate.offset(at: try XCTUnwrap(result.due), in: tz), -14400)
+        let saved = try PersonalTaskChange.date(result).applying(to: item)
+        XCTAssertEqual(saved["schedule"]?["start"], .string("2026-03-08T06:30:00Z"))
+        XCTAssertEqual(saved["schedule"]?["due"], .string("2026-03-08T07:15:00Z"))
+        XCTAssertNil(saved["reminders"]?.array?.first?["snooze"])
+        XCTAssertThrowsError(try result.selectZone(nil))
+        XCTAssertThrowsError(try result.selectZone("invalid/zone"))
+        XCTAssertEqual(result.zone, ny)
+        try result.selectZone("Europe/London")
+        let london = try PersonalTaskChange.date(result).applying(to: item)
+        XCTAssertEqual(london["schedule"]?["start"], .string("2026-03-08T01:30:00Z"))
+        XCTAssertEqual(london["schedule"]?["due"], .string("2026-03-08T03:15:00Z"))
+        shift.preset = nil
+        shift.amount = "2"
+        XCTAssertEqual(try editor.adjusted(by: shift).due?.second, 8100)
+        XCTAssertEqual(try PersonalTaskChange.date(editor).applying(to: item), item.payload)
+    }
+
+    func testGapInversionIsRejectedAndOverlapChoosesEarlierOccurrence() throws {
+        let ny = "America/New_York"
+        let bad = try draft("instant", ny, "2026-03-07T07:50:00Z", "2026-03-07T08:10:00Z")
+        XCTAssertThrowsError(try bad.adjusted(by: .init(.shift, for: bad))) {
+            XCTAssertEqual($0 as? PersonalTaskDate.Issue, .invalidRange)
+        }
+        let (owner, item) = try sample("instant", zone: ny, start: "2026-10-31T05:30:07Z", due: "2026-10-31T06:15:21Z")
+        let before = try PersonalTaskDate(item, in: owner, today: day("2026-10-31"))
+        let after = try before.adjusted(by: .init(.shift, for: before))
+        let saved = try PersonalTaskChange.date(after).applying(to: item)
+        XCTAssertEqual(saved["schedule"]?["start"], .string("2026-11-01T05:30:07Z"))
+        XCTAssertEqual(saved["schedule"]?["due"], .string("2026-11-01T07:15:21Z"))
+    }
+
+    func testShiftLimitsAndDatesOutsideWireCalendar() throws {
+        let date = try draft("floating", nil, "2026-03-07T01:30:00", nil)
+        var change = PersonalTaskAdjustment(.shift, for: date)
+        change.preset = nil
+        for (unit, limit) in [(PersonalTaskAdjustment.Unit.minutes, 59), (.hours, 23), (.days, 30), (.weeks, 8)] {
+            change.unit = unit
+            for invalid in ["", "-1", "+1", " 1", "1.5", "0", "１", String(limit + 1), String(UInt64.max)] {
+                change.amount = invalid
+                XCTAssertThrowsError(try date.adjusted(by: change))
+            }
+            change.amount = String(limit)
+            XCTAssertNoThrow(try date.adjusted(by: change))
+        }
+        let first = try draft("allDay", nil, "0001-01-01", nil)
+        let last = try draft("allDay", nil, nil, "9999-12-31")
+        XCTAssertThrowsError(try last.adjusted(by: change))
+        change.advance = true
+        XCTAssertThrowsError(try first.adjusted(by: change))
+        change.unit = .hours
+        XCTAssertThrowsError(try last.adjusted(by: change))
+        change.preset = 60
+        XCTAssertThrowsError(try last.adjusted(by: change))
+    }
+
+    func testCustomDurationKeepsDueAnchorAndAdvancesAcrossMidnight() throws {
+        var due = try draft("floating", nil, nil, "2026-12-31T00:30:00")
+        XCTAssertThrowsError(try due.selectZone("Europe/London"))
+        var span = PersonalTaskAdjustment(.duration, for: due)
+        span.preset = nil
+        span.minutes = "45"
+        let interval = try due.adjusted(by: span)
+        var move = PersonalTaskAdjustment(.shift, for: interval)
+        move.preset = nil
+        move.advance = true
+        move.unit = .weeks
+        move.amount = "2"
+        let saved = try interval.adjusted(by: move)
+        XCTAssertEqual(saved.start?.day.value, "2026-12-16")
+        XCTAssertEqual(saved.start?.second, 81900)
+        XCTAssertEqual(saved.due?.day.value, "2026-12-17")
+        XCTAssertEqual(saved.due?.second, 1800)
+        XCTAssertEqual(PersonalTaskAdjustment(.duration, for: saved).minutes, "45")
+        span.hours = "0"
+        span.minutes = "4"
+        XCTAssertEqual(try due.adjusted(by: span).start?.second, 1500)
+        span.minutes = "60"
+        XCTAssertThrowsError(try due.adjusted(by: span))
+        span.hours = "24"
+        span.minutes = "0"
+        XCTAssertThrowsError(try due.adjusted(by: span))
+    }
+
+    func testAllDayDurationIsInclusiveAndNotesCanOnlyShift() throws {
+        var date = try draft("allDay", "America/New_York", "2026-03-08", nil)
+        var span = PersonalTaskAdjustment(.duration, for: date)
+        XCTAssertEqual(span.preset, 1440)
+        span.preset = nil
+        for bad in ["0", "3652059", "3652060", "1e2"] {
+            span.days = bad
+            XCTAssertThrowsError(try date.adjusted(by: span))
+        }
+        span.days = "3"
+        let saved = try date.adjusted(by: span)
+        XCTAssertEqual(saved.due?.day.value, "2026-03-10")
+        XCTAssertEqual(saved.zone, date.zone)
+        XCTAssertEqual(PersonalTaskAdjustment(.duration, for: saved).days, "3")
+        try date.selectZone(nil)
+        XCTAssertNil(date.zone)
+        date.setMode(.instant, device: .gmt)
+        XCTAssertNotNil(date.zone)
+        date.setMode(.floating, device: .gmt)
+        XCTAssertNil(date.zone)
+        let note = try draft("allDay", nil, "2026-03-08", nil, note: true)
+        XCTAssertThrowsError(try note.adjusted(by: span))
+        XCTAssertEqual(try note.adjusted(by: .init(.shift, for: note)).start?.day.value, "2026-03-09")
     }
 }

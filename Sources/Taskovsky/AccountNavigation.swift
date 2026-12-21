@@ -51,6 +51,14 @@ struct AccountNavigation: Equatable, Codable {
         recentEmoji = catalog.recent([glyph] + listIcons).map(\.glyph)
     }
 
+    private var recentTimeZones: [String]?
+    var taskZones: [String] { recentTimeZones ?? [] }
+
+    mutating func rememberZone(_ id: String) {
+        guard !id.isEmpty, TimeZone(identifier: id) != nil else { return }
+        recentTimeZones = [id] + taskZones.filter { $0 != id }.prefix(4)
+    }
+
     private var recentWords: [String]?
     var history: [String] { recentWords ?? [] }
 
