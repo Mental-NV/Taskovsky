@@ -591,6 +591,40 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func showHistory(_ view: ClosedTaskView) {
+        guard let owner = workspace, navigation?.closedView != view, canChangeLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, let lists = self.lists,
+                  lists.history != nil, var next = self.navigation else { return }
+            next.openHistory(view)
+            self.visibleRows = next.reconcile(lists, inbox: current.inbox)
+            self.updateNavigation(next)
+        }
+    }
+
+    func toggleHistoryDate(_ id: String) {
+        guard let owner = workspace, navigation?.closedView == .completed, canChangeLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, var next = self.navigation,
+                  next.closedView == .completed, let lists = self.lists,
+                  let section = lists.history?.sections.first(where: { $0.id == id }) else { return }
+            next.toggleDate(section)
+            self.visibleRows = next.reconcile(lists, inbox: current.inbox)
+            self.updateNavigation(next)
+        }
+    }
+
+    func refreshHistoryClock(_ zone: TimeZone = .current) {
+        guard let workspace, var next = navigation, workspace.state.schema == 3 else { return }
+        let projection = PersonalLists(workspace, clock: AccountClock(zone: zone))
+        objectWillChange.send()
+        lists = projection
+        visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+        updateNavigation(next)
+    }
+
     func navigate(to id: String) {
         if detailDraft != nil {
             saveDetail { [weak self] saved in if saved { self?.navigate(to: id) } }
@@ -598,7 +632,7 @@ final class MacAccount: ObservableObject {
         }
         guard let workspace, var next = navigation, let lists,
               lists.entries.contains(where: { $0.id == id }),
-              next.inCalendar || next.searchQuery != nil || next.project != id else { return }
+              next.inCalendar || next.searchQuery != nil || next.closedView != nil || next.project != id else { return }
         next.open(id)
         visibleRows = next.reconcile(lists, inbox: workspace.inbox)
         updateNavigation(next)
@@ -626,8 +660,8 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    func recordScroll(session: UUID, project: String, id: String, offset: Double) {
-        guard workspace?.session == session, var next = navigation, next.project == project,
+    func recordScroll(session: UUID, project: String, closedView: ClosedTaskView?, id: String, offset: Double) {
+        guard workspace?.session == session, var next = navigation, next.project == project, next.closedView == closedView,
               visibleRows.contains(where: { $0.id == id }) else { return }
         next.scroll(id, by: offset)
         updateNavigation(next)
@@ -702,7 +736,9 @@ final class MacAccount: ObservableObject {
 
     private func captureProject(_ source: AccountComposer.Source) -> String? {
         guard let navigation, let lists else { return nil }
-        if source == .global || navigation.inCalendar || navigation.searchQuery != nil { return lists.defaultProjectID }
+        if source == .global || navigation.inCalendar || navigation.searchQuery != nil || navigation.closedView != nil {
+            return lists.defaultProjectID
+        }
         return lists.entries.first { !$0.archived && $0.id == navigation.project }?.id
     }
 
@@ -746,7 +782,7 @@ final class MacAccount: ObservableObject {
 
     func submitBoard(_ capture: AccountBoardCapture) {
         guard let workspace, !capture.saving, !adding, !creatingTag, let target = capture.current,
-              navigation?.project == target.project.key.id else { return }
+              navigation?.closedView == nil, navigation?.project == target.project.key.id else { return }
         guard !workspace.state.paused, operation == nil else {
             capture.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
@@ -896,7 +932,8 @@ final class MacAccount: ObservableObject {
             saveDetail { [weak self] saved in if saved { self?.add() } }
             return
         }
-        guard let workspace, operation == nil, !adding, !creatingTag, navigation?.project == workspace.inbox else { return }
+        guard let workspace, operation == nil, !adding, !creatingTag,
+              navigation?.closedView == nil, navigation?.project == workspace.inbox else { return }
         let input = capture
         guard !input.title.isEmpty else {
             captureError = Self.describe(WireError.unsupported("task"))
@@ -1029,7 +1066,7 @@ final class MacAccount: ObservableObject {
                 if let editor, taskMoveEditor === editor { taskMoveEditor = nil }
                 workspace = result.workspace
                 guard result.changed else { return }
-                if move.original.projectID != move.project, navigation?.project != move.project,
+                if move.original.projectID != move.project, navigation?.closedView != nil || navigation?.project != move.project,
                    let destination = lists?.taskDestinations.first(where: { $0.id == move.project }) {
                     showTaskNotice(destination: MoveNotice(project: destination.id, name: destination.name))
                 }
@@ -1186,13 +1223,20 @@ final class MacAccount: ObservableObject {
                     showTaskNotice(undo: result.undo)
                 }
                 guard workspace?.session == next.session else { return }
-                if var nextView = navigation, nextView.project == task.projectID, !task.isClosed {
+                if var nextView = navigation, nextView.closedView == nil, nextView.project == task.projectID, !task.isClosed {
                     nextView.revealCompleted()
                     updateNavigation(nextView)
                 }
                 workspace = next
-                if undo != nil, navigation?.project == task.projectID, navigation?.inCalendar == false,
-                   navigation?.searchQuery == nil { selection = task.key }
+                if var view = navigation, let closed = view.closedView, let lists, let history = lists.history {
+                    if closed == .completed, editor != nil || undo != nil {
+                        view.revealDate(of: task.key, in: history)
+                        visibleRows = view.reconcile(lists, inbox: next.inbox)
+                        updateNavigation(view)
+                    }
+                    if undo != nil || editor != nil { selection = task.key }
+                } else if undo != nil, navigation?.project == task.projectID, navigation?.inCalendar == false,
+                          navigation?.searchQuery == nil { selection = task.key }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
             } catch {

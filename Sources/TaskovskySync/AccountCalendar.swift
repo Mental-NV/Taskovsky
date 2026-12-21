@@ -90,7 +90,7 @@ public struct AccountClock: Sendable {
     }
 
     // AccountRecord has already validated each endpoint against its schema.
-    fileprivate func position(_ text: String, mode: String) -> Position {
+    func position(_ text: String, mode: String) -> Position {
         let day = AccountDay(validDate: text)
         if mode == "allDay" { return Position(day: day, second: 0) }
         let time = text.dropFirst(11).prefix(8).split(separator: ":")

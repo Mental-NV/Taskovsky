@@ -1,0 +1,57 @@
+import Foundation
+
+/// Default personal smart views. Project pagination and hierarchy do not
+/// apply to these results, even if a board was open before navigation.
+public enum ClosedTaskView: String, Codable, Hashable, Sendable {
+    case completed, abandoned
+}
+
+public struct PersonalTaskHistory: Sendable {
+    public struct Section: Identifiable, Sendable {
+        public let day: AccountDay?
+        public var id: String { day?.value ?? "unknown" }
+        public let rows: [PersonalLists.Row]
+    }
+
+    public let sidebar: [ClosedTaskView]
+    public let sections: [Section]
+    public let abandoned: [PersonalLists.Row]
+    private let total: Int
+
+    public func count(_ view: ClosedTaskView) -> Int { view == .completed ? total : abandoned.count }
+
+    public func rows(_ view: ClosedTaskView, folded: Set<String>) -> [PersonalLists.Row] {
+        switch view {
+        case .completed: sections.flatMap { folded.contains($0.id) ? [] : $0.rows }
+        case .abandoned: abandoned
+        }
+    }
+
+    init(activeClosed: [AccountRecord], lists: [PersonalLists.ListEntry], tags: [String: String], clock: AccountClock) {
+        let eligible = Set(lists.filter { !$0.archived && $0.showInSmartLists }.map(\.id))
+        let items = activeClosed.filter { $0.projectID.map(eligible.contains) == true }
+        func row(_ record: AccountRecord) -> PersonalLists.Row {
+            let names = record.payload["tagIds"]?.array?.compactMap { $0.string.flatMap { tags[$0] } }
+            return PersonalLists.Row(record: record, depth: 0, parent: nil, expanded: nil,
+                                     tagSummary: names?.joined(separator: " · ") ?? "")
+        }
+        abandoned = PersonalBoard.ordered(items.filter(\.isAbandoned), by: "sortOrder").map(row)
+        sidebar = abandoned.isEmpty ? [.completed] : [.completed, .abandoned]
+        let completed = items.filter(\.isCompleted).sorted(by: Self.newestFirst)
+        total = completed.count
+        var days = [AccountDay?]()
+        var grouped = [AccountDay?: [PersonalLists.Row]]()
+        for task in completed {
+            let day = task.completionTime(in: clock)?.day
+            if grouped[day] == nil { days.append(day) }
+            grouped[day, default: []].append(row(task))
+        }
+        sections = days.map { Section(day: $0, rows: grouped[$0] ?? []) }
+    }
+
+    static func newestFirst(_ left: AccountRecord, _ right: AccountRecord) -> Bool {
+        let l = left.payload["completedAt"]?.string ?? ""
+        let r = right.payload["completedAt"]?.string ?? ""
+        return l == r ? left.key.id.utf16.lexicographicallyPrecedes(right.key.id.utf16) : l > r
+    }
+}

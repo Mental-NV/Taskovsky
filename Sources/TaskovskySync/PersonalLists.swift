@@ -51,12 +51,13 @@ public struct PersonalLists: Sendable {
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
     public let taskDestinations: [PersonalTaskDestination]
+    public let history: PersonalTaskHistory?
     public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
     private let completed: [String: [AccountRecord]]
 
-    public init(_ workspace: AccountWorkspace) {
+    public init(_ workspace: AccountWorkspace, clock: AccountClock = AccountClock(zone: .current)) {
         let records = workspace.state.records.values.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
@@ -70,11 +71,7 @@ public struct PersonalLists: Sendable {
         self.tasks = tasks
         let closed = Dictionary(grouping: active.filter(\.isClosed), by: { $0.projectID! })
         completed = workspace.state.schema == 3 ? closed.mapValues { items in
-            items.filter(\.isCompleted).sorted { left, right in
-                let l = left.payload["completedAt"]?.string ?? ""
-                let r = right.payload["completedAt"]?.string ?? ""
-                return l == r ? left.key.id.utf16.lexicographicallyPrecedes(right.key.id.utf16) : l > r
-            }
+            items.filter(\.isCompleted).sorted(by: PersonalTaskHistory.newestFirst)
         } : [:]
 
         // Shell.Folders places pinned lists above loose lists and folders.
@@ -123,6 +120,9 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
+        history = workspace.state.schema == 3
+            ? PersonalTaskHistory(activeClosed: closed.values.flatMap { $0 }, lists: entries, tags: tagNames, clock: clock)
+            : nil
         let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         defaultCandidates = projects.filter(PersonalListChange.canCapture).compactMap { byID[$0.key.id] }
     }

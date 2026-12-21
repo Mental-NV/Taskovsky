@@ -8,6 +8,9 @@ struct AccountNavigation: Equatable, Codable {
     private let account: UUID
     private let generation: String
     private(set) var project: String
+    private(set) var closedView: ClosedTaskView?
+    private var foldedDates: Set<String>?
+    var foldedCompletionDays: Set<String> { foldedDates ?? [] }
     private(set) var selected: String?
     private var previous: String?
     private var next: String?
@@ -62,6 +65,7 @@ struct AccountNavigation: Equatable, Codable {
         searchQuery = query
         searchSelection = task
         if query != nil {
+            closedView = nil
             calendarVisible = false
             select(nil, in: [])
         }
@@ -71,6 +75,7 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func showCalendar(_ day: AccountDay) {
         search(nil)
+        closedView = nil
         calendarVisible = true
         calendarDate = day.value
         select(nil, in: [])
@@ -104,12 +109,40 @@ struct AccountNavigation: Equatable, Codable {
     mutating func open(_ id: String) {
         search(nil)
         calendarVisible = false
-        guard project != id else { return }
+        let leavingHistory = closedView != nil
+        closedView = nil
+        guard project != id || leavingHistory else { return }
         project = id
         foldCompleted = nil
         completionLimit = nil
         select(nil, in: [])
         scroll(nil, by: 0)
+    }
+
+    mutating func openHistory(_ view: ClosedTaskView) {
+        search(nil)
+        calendarVisible = false
+        closedView = view
+        select(nil, in: [])
+        scroll(nil, by: 0)
+    }
+
+    mutating func toggleDate(_ section: PersonalTaskHistory.Section) {
+        guard closedView == .completed else { return }
+        var dates = foldedCompletionDays
+        if !dates.insert(section.id).inserted {
+            dates.remove(section.id)
+        } else if section.rows.contains(where: { $0.id == selected }) {
+            select(nil, in: [])
+        }
+        foldedDates = dates.isEmpty ? nil : dates
+    }
+
+    mutating func revealDate(of key: RecordKey, in history: PersonalTaskHistory) {
+        guard closedView == .completed, let section = history.sections.first(where: { group in
+            group.rows.contains { $0.record.key == key }
+        }) else { return }
+        foldedDates?.remove(section.id)
     }
 
     mutating func select(_ id: String?, in rows: [PersonalLists.Row]) {
@@ -142,12 +175,14 @@ struct AccountNavigation: Equatable, Codable {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
             let query = searchQuery
-            open(inbox)
+            if closedView != nil { project = inbox } else { open(inbox) }
             if let retainedDay { showCalendar(retainedDay) }
             if let query { search(query) }
         }
         let rows: [PersonalLists.Row]
-        if let board = projection.boards[project] {
+        if let closedView, let history = projection.history {
+            rows = history.rows(closedView, folded: foldedCompletionDays)
+        } else if let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
         } else if showsCompleted && !completedFolded && projection.completedCount(in: project) > 0 {
             let page = projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
@@ -170,7 +205,8 @@ struct AccountNavigation: Equatable, Codable {
 struct AccountLayout {
     static func sidebarContentHeight(_ lists: PersonalLists?) -> Double {
         // Count the rendered headings, including empty and same-named folders.
-        Double(56 + 36 * (lists?.entries.count ?? 0) + 30 * (lists?.sections.count ?? 0))
+        let rows = (lists?.entries.count ?? 0) + (lists?.history?.sidebar.count ?? 0)
+        return Double(56 + 36 * rows + 30 * (lists?.sections.count ?? 0))
     }
 
     static let rail: Double = 50

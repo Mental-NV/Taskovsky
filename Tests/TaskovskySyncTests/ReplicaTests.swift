@@ -2057,6 +2057,70 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(kept.drafts, 0)
     }
 
+    func testClosedViewsSeparateDatesVisibilityAndUnpagedChildMembership() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func append(_ name: String, _ id: String, _ changes: [String: WireValue]) throws {
+                var image = try XCTUnwrap(images.first { $0["entityId"] == .string(name) }?.object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                fields.merge(changes) { _, value in value }
+                image["entityId"] = .string(id)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            for i in 0..<7 {
+                try append("A-completed", "C-\(i)", ["projectId": .string("A-board"), "parentId": .string("A-root"),
+                    "tagIds": .array([.string("A-childTag")]), "completedAt": .string("2026-03-02T22:15:00Z")])
+            }
+            for id in ["A-hidden", "A-archive"] {
+                try append("A-completed", "\(id)-done", ["projectId": .string(id)])
+                try append("A-abandoned", "\(id)-cancel", ["projectId": .string(id)])
+            }
+            try append("A-completed", "trashed", ["lifecycle": .string("trash")])
+            try append("A-abandoned", "previous", ["sortOrder": .string("-17")])
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let workspace = try await defaultsWorkspace(replica)
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
+        let lists = PersonalLists(workspace, clock: AccountClock(zone: zone))
+        let history = try XCTUnwrap(lists.history)
+        XCTAssertEqual(history.sidebar, [.completed, .abandoned])
+        XCTAssertEqual(history.count(.completed), 8)
+        XCTAssertEqual(history.count(.abandoned), 2)
+        XCTAssertEqual(history.sections.map(\.id), ["2026-03-03", "2026-03-02"])
+        XCTAssertEqual(history.sections.first?.rows.map(\.id), (0..<7).map { "C-\($0)" })
+        XCTAssertTrue(history.sections.first?.rows.allSatisfy {
+            $0.parent == nil && $0.depth == 0 && $0.expanded == nil && $0.tagSummary == "Spring"
+        } == true)
+        XCTAssertEqual(history.rows(.completed, folded: ["2026-03-03"]).map(\.id), ["A-completed"])
+        XCTAssertEqual(history.rows(.abandoned, folded: ["2026-03-03"]).map(\.id), ["previous", "A-abandoned"])
+        XCTAssertEqual(lists.page(in: "A-board", folded: []).limit, 5)
+        let utc = try XCTUnwrap(PersonalLists(workspace, clock: AccountClock(zone: .gmt)).history)
+        XCTAssertEqual(utc.sections.map(\.id), ["2026-03-02"])
+        XCTAssertEqual(utc.sections[0].rows.count, 8)
+        XCTAssertFalse(lists.rows(in: workspace.inbox, folded: []).contains { $0.record.isClosed })
+    }
+
+    func testClosedViewsTrackOfflineStatusChangesAndAutoVisibility() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let session = try await defaultsWorkspace(replica)
+        let task = try XCTUnwrap(session.state.records.values.first { $0.key.id == "A-abandoned" })
+        let change = try await replica.toggleCompletion(task, generation: session.state.generation, action: .complete)
+        let next = try await defaultsWorkspace(open())
+        let history = try XCTUnwrap(PersonalLists(next).history)
+        XCTAssertEqual(history.sidebar, [.completed])
+        XCTAssertEqual(history.count(.completed), 2)
+        XCTAssertTrue(history.rows(.completed, folded: []).contains { $0.record.key == task.key })
+        XCTAssertTrue(history.abandoned.isEmpty)
+        try await replica.undoCompletion(change)
+        let restored = try await defaultsWorkspace(open())
+        XCTAssertEqual(PersonalLists(restored).history?.abandoned.map(\.id), ["A-abandoned"])
+        XCTAssertEqual(PersonalLists(restored).history?.count(.completed), 1)
+    }
+
     func testCompletedPagesRetainAnOlderSelectionAndKeepOpenRowsSeparate() async throws {
         let replica = try open()
         let input = try page { page in

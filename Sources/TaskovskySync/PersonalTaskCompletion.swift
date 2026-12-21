@@ -6,9 +6,8 @@ extension AccountRecord {
     public var isClosed: Bool { isCompleted || isAbandoned }
 
     public func completionTime(in clock: AccountClock) -> AccountClock.Position? {
-        guard isCompleted, let value = payload["completedAt"]?.string,
-              let instant = ISO8601DateFormatter().date(from: value) else { return nil }
-        return clock.local(instant)
+        guard isCompleted, let value = payload["completedAt"]?.string else { return nil }
+        return clock.position(value, mode: "instant")
     }
 }
 

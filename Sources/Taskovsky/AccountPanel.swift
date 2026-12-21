@@ -78,13 +78,19 @@ struct AccountPanel: View {
             presentation.show()
         }
         .onChange(of: model.adding) { _, adding in
-            if !adding, model.lists?.boards[model.navigation?.project ?? ""] == nil,
+            if !adding, model.navigation?.closedView == nil, model.lists?.boards[model.navigation?.project ?? ""] == nil,
                model.listCapture?.window?.isVisible != true,
                model.globalCapture?.window?.isVisible != true { focus = .title }
         }
         .onChange(of: phase) { _, phase in
             if phase == .active { model.sync() }
             else { sidebarOpen = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            model.refreshHistoryClock()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            model.refreshHistoryClock()
         }
         .task(id: model.workspace?.session) {
             guard model.workspace != nil else { return }
@@ -183,48 +189,7 @@ struct AccountPanel: View {
             GeometryReader { bounds in
                 let layout = AccountLayout(width: bounds.size.width, folded: nav.sidebarFolded,
                                            requested: nav.sidebarWidth, ratio: nav.detailRatio)
-                let item = model.visibleRows.first { $0.id == nav.selected }?.record
-                HStack(spacing: 0) {
-                    rail(workspace)
-                    if nav.inCalendar, let day = nav.calendarDay {
-                        AccountWeekView(workspace: workspace, date: day) { model.showCalendar(on: $0) }
-                    } else if nav.searchQuery != nil {
-                        AccountResultsView(model: model, workspace: workspace, navigation: nav)
-                    } else {
-                        listPanes(workspace, nav, layout, item)
-                    }
-                }
-                .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
-                    .frame(width: 0, height: 0))
-                .accessibilityHidden(sidebarOpen)
-                .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
-                    set: { value in
-                        if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
-                    }), onDismiss: captureEditor.restoreFocus) { editor in
-                    AccountDefaultsSheet(model: model, editor: editor, width: min(560, max(360, bounds.size.width - 30)),
-                                         height: min(560, max(315, bounds.size.height - 70)))
-                }
-                .sheet(item: Binding(get: { model.archiveEditor }, set: { showing in
-                    if showing == nil, let editor = model.archiveEditor { model.cancelArchive(editor) }
-                })) { editor in
-                    AccountArchiveSheet(model: model, editor: editor, width: min(440, max(330, bounds.size.width - 30)),
-                                        availableHeight: max(288, bounds.size.height - 65))
-                }
-                .sheet(item: Binding(get: { model.copyEditor }, set: { showing in
-                    if showing == nil, let editor = model.copyEditor { model.cancelCopy(editor) }
-                })) { editor in
-                    AccountCopySheet(model: model, editor: editor, width: min(550, max(330, bounds.size.width - 12)),
-                                     availableHeight: max(280, bounds.size.height - 65))
-                }
-                .onChange(of: nav.project) { _, _ in sidebarOpen = false }
-                .sheet(item: Binding(get: { model.listEditor }, set: { showing in
-                    if showing == nil, let editor = model.listEditor { model.cancelList(editor) }
-                })) { editor in
-                    AccountListSheet(model: model, editor: editor,
-                                     width: min(editor.inbox ? 380 : 774, max(350, bounds.size.width - 36)),
-                                     height: min(editor.inbox ? 198 : (editor.source == nil ? 460 : 552),
-                                                 max(300, bounds.size.height - 65)))
-                }
+                workspacePanes(workspace, nav, layout, size: bounds.size)
                 .sheet(isPresented: Binding(get: { model.picker != nil }, set: { showing in
                     if !showing, let picker = model.picker { model.dismissPicker(picker) }
                 }), onDismiss: model.pickerClosed) {
@@ -282,6 +247,53 @@ struct AccountPanel: View {
             }), onDismiss: { focus = .taskMore }) { editor in
                 AccountTaskPropertiesSheet(model: model, editor: editor)
             }
+        }
+    }
+
+    private func workspacePanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
+                                _ layout: AccountLayout, size: CGSize) -> some View {
+        let item = model.visibleRows.first { $0.id == nav.selected }?.record
+        return HStack(spacing: 0) {
+            rail(workspace)
+            if nav.inCalendar, let day = nav.calendarDay {
+                AccountWeekView(workspace: workspace, date: day) { model.showCalendar(on: $0) }
+            } else if nav.searchQuery != nil {
+                AccountResultsView(model: model, workspace: workspace, navigation: nav)
+            } else {
+                listPanes(workspace, nav, layout, item)
+            }
+        }
+        .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
+            .frame(width: 0, height: 0))
+        .accessibilityHidden(sidebarOpen)
+        .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
+            set: { value in
+                if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
+            }), onDismiss: captureEditor.restoreFocus) { editor in
+            AccountDefaultsSheet(model: model, editor: editor, width: min(560, max(360, size.width - 30)),
+                                 height: min(560, max(315, size.height - 70)))
+        }
+        .sheet(item: Binding(get: { model.archiveEditor }, set: { showing in
+            if showing == nil, let editor = model.archiveEditor { model.cancelArchive(editor) }
+        })) { editor in
+            AccountArchiveSheet(model: model, editor: editor, width: min(440, max(330, size.width - 30)),
+                                availableHeight: max(288, size.height - 65))
+        }
+        .sheet(item: Binding(get: { model.copyEditor }, set: { showing in
+            if showing == nil, let editor = model.copyEditor { model.cancelCopy(editor) }
+        })) { editor in
+            AccountCopySheet(model: model, editor: editor, width: min(550, max(330, size.width - 12)),
+                             availableHeight: max(280, size.height - 65))
+        }
+        .onChange(of: nav.closedView) { _, _ in sidebarOpen = false }
+        .onChange(of: nav.project) { _, _ in sidebarOpen = false }
+        .sheet(item: Binding(get: { model.listEditor }, set: { showing in
+            if showing == nil, let editor = model.listEditor { model.cancelList(editor) }
+        })) { editor in
+            AccountListSheet(model: model, editor: editor,
+                             width: min(editor.inbox ? 380 : 774, max(350, size.width - 36)),
+                             height: min(editor.inbox ? 198 : (editor.source == nil ? 460 : 552),
+                                         max(300, size.height - 65)))
         }
     }
 
@@ -413,7 +425,8 @@ struct AccountPanel: View {
     }
 
     private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
-        let title = model.lists?.entries.first { $0.id == nav.project }?.name ?? "Inbox"
+        let title = nav.closedView?.title(russian: locale.language.languageCode?.identifier == "ru")
+            ?? model.lists?.entries.first { $0.id == nav.project }?.name ?? "Inbox"
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 actionButton(.sidebar, action: {
@@ -432,9 +445,11 @@ struct AccountPanel: View {
                 if workspace.state.schema == 3 {
                     let ru = locale.language.languageCode?.identifier == "ru"
                     Menu {
-                        Button(nav.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
-                                                  : (ru ? "Показать выполненные" : "Show Completed")) {
-                            model.changeCompletedView(.toggleVisibility)
+                        if nav.closedView == nil {
+                            Button(nav.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
+                                                      : (ru ? "Показать выполненные" : "Show Completed")) {
+                                model.changeCompletedView(.toggleVisibility)
+                            }
                         }
                         Button(nav.showsDetails ? (ru ? "Скрыть детали" : "Hide Details")
                                                 : (ru ? "Показать детали" : "Show Details"),
@@ -447,7 +462,7 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil {
+            if nav.closedView == nil && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
@@ -476,13 +491,13 @@ struct AccountPanel: View {
                 .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
-            if let board = model.lists?.boards[nav.project] {
+            if nav.closedView == nil, let board = model.lists?.boards[nav.project] {
                 AccountBoard(model: model, workspace: workspace, board: board.showingCompleted(nav.showsCompleted)) { presentation.show() }
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
-                    .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id([nav.project, nav.closedView?.rawValue ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if model.selection == nil || (!layout.docked && presentation.hidden) {
                 AccountTaskNotice(model: model)

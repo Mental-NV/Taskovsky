@@ -180,3 +180,59 @@ struct AccountTaskRowActions: View {
         }
     }
 }
+
+/// Both gestures present the same commands, including the scoped link.
+struct AccountTaskContextMenu: ViewModifier {
+    @ObservedObject var model: MacAccount
+    let item: AccountRecord
+    let address: String?
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var zone
+    @State private var anchor = MenuAnchor()
+    @State private var showFallback = false
+
+    @ViewBuilder private var commands: some View {
+        AccountTaskRowActions(model: model, item: item)
+        if let address {
+            Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
+                AccountTaskList.copyLink(address, to: .general)
+            }
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu { commands }
+            .background(AnchorView(anchor: anchor))
+            .onKeyPress(phases: .down) { press in
+                let mods = press.modifiers.intersection([.command, .shift, .control, .option])
+                guard (mods == .shift && press.key.character == "\u{f70d}") || (mods == .control && press.key == .return),
+                      let view = anchor.view, view.window != nil else { return .ignored }
+                if #available(macOS 14.4, *) {
+                    let menu = NSHostingMenu(rootView: commands.environment(\.locale, locale).environment(\.timeZone, zone))
+                    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.maxY), in: view)
+                } else {
+                    showFallback = true
+                }
+                return .handled
+            }
+            .popover(isPresented: $showFallback) {
+                VStack(alignment: .leading) { commands }.padding()
+            }
+    }
+
+    private final class MenuAnchor {
+        weak var view: NSView?
+    }
+
+    private struct AnchorView: NSViewRepresentable {
+        let anchor: MenuAnchor
+        final class Anchor: NSView {
+            override var isFlipped: Bool { true }
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        }
+
+        func makeNSView(context: Context) -> Anchor { Anchor() }
+        func updateNSView(_ view: Anchor, context: Context) { anchor.view = view }
+    }
+}

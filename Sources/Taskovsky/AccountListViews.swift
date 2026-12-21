@@ -24,7 +24,12 @@ struct AccountSidebar: View {
         let intoFolder: Bool
         let after: Bool
     }
-    @FocusState private var focused: RecordKey?
+    private enum Target: Hashable {
+        case record(RecordKey)
+        case history(ClosedTaskView)
+    }
+    @Environment(\.locale) private var locale
+    @FocusState private var focused: Target?
     @State private var frames = EntryFrames.defaultValue
     @State private var viewport = CGSize.zero
     @State private var drag: ListDrag?
@@ -97,7 +102,9 @@ struct AccountSidebar: View {
 
     var body: some View {
         let lists = model.lists
-        let keys = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
+        let projects = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
+        let actions = lists?.history?.sidebar ?? []
+        let keys = projects.map(Target.record) + actions.map(Target.history)
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -120,6 +127,10 @@ struct AccountSidebar: View {
                         ForEach(section.children) { listButton($0) }
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
+                    ForEach(actions, id: \.self) { view in
+                        historyButton(view, count: lists?.history?.count(view) ?? 0)
+                            .id(Target.history(view))
+                    }
                 }.padding(6)
             }
             .coordinateSpace(name: "AccountSidebar")
@@ -135,7 +146,9 @@ struct AccountSidebar: View {
                 return .handled
             }
             .onAppear {
-                if let project = model.navigation?.project, let id = lists?.projectsByID[project]?.key {
+                let active = model.navigation?.closedView.flatMap { actions.contains($0) ? Target.history($0) : nil }
+                let fallback = model.navigation.flatMap { lists?.projectsByID[$0.project]?.key }.map(Target.record)
+                if let id = active ?? fallback {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -161,8 +174,8 @@ struct AccountSidebar: View {
                 .foregroundStyle(.secondary).frame(height: 30).padding(.leading, 12)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 .help(section.folder.name)
-                .focusable(true, interactions: .edit).focused($focused, equals: record.key)
-                .onTapGesture { focused = record.key }
+                .focusable(true, interactions: .edit).focused($focused, equals: .record(record.key))
+                .onTapGesture { focused = .record(record.key) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(section.folder.name)
                 .accessibilityIdentifier("folder-\(section.id)")
@@ -177,7 +190,7 @@ struct AccountSidebar: View {
                             .disabled(!model.canChangeLists)
                     }
                 }
-        }.id(record.key)
+        }.id(Target.record(record.key))
     }
 
     @ViewBuilder private func listButton(_ entry: PersonalLists.ListEntry) -> some View {
@@ -185,7 +198,7 @@ struct AccountSidebar: View {
             movable(record) {
                 projectButton(entry, record: record)
                     .contextMenu { listMenu(entry, record: record) }
-            }.id(record.key)
+            }.id(Target.record(record.key))
         }
     }
 
@@ -226,15 +239,39 @@ struct AccountSidebar: View {
         }
     }
 
+    private func historyButton(_ view: ClosedTaskView, count: Int) -> some View {
+        let title = view.title(russian: locale.language.languageCode?.identifier == "ru")
+        let selected = model.navigation?.closedView == view
+        let open = { model.showHistory(view); close() }
+        return Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: view.symbol).frame(width: 18)
+                Text(title).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 0)
+                if count > 0 { Text(String(count)).foregroundStyle(.secondary).font(.callout) }
+            }
+            .padding(.leading, 12).padding(.trailing, 10)
+            .font(.system(size: 14)).frame(height: 36)
+            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(title)
+        .focusable(true, interactions: .edit).focused($focused, equals: .history(view))
+        .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
+        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(view.identifier)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityRemoveTraits(selected ? [] : .isSelected)
+    }
+
     private func projectButton(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
-        let selected = model.navigation?.project == entry.id
+        let selected = model.navigation?.closedView == nil && model.navigation?.project == entry.id
         let title = entry.name + (entry.archived ? " (archived)" : "")
         let open = { model.navigate(to: entry.id); close() }
         return Button(action: open) {
             projectLabel(entry, title: title, selected: selected)
         }
         .buttonStyle(.plain).help(title + " · " + entry.kind.label + " · " + entry.layout.label)
-        .focusable(true, interactions: .edit).focused($focused, equals: record.key)
+        .focusable(true, interactions: .edit).focused($focused, equals: .record(record.key))
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
         .accessibilityLabel(title).accessibilityIdentifier("project-" + entry.id)
         .accessibilityActions {
@@ -280,18 +317,29 @@ struct AccountTaskList: View {
     // Keep a single identity for a task when it moves across the heading.
     // Separate lazy collections can retain the old control after regrouping.
     private enum Element: Identifiable {
-        enum ID: Hashable { case task(String), completed }
-        case task(PersonalLists.Row), completed
+        enum ID: Hashable { case task(String), completed, day(String) }
+        case task(PersonalLists.Row), completed, day(PersonalTaskHistory.Section)
 
         var id: ID {
             switch self {
             case .task(let row): .task(row.id)
             case .completed: .completed
+            case .day(let section): .day(section.id)
             }
         }
     }
 
     private func elements(_ rows: [PersonalLists.Row], heading: Int?) -> [Element] {
+        if navigation.closedView == .completed, let history = model.lists?.history {
+            var result: [Element] = []
+            for section in history.sections {
+                result.append(.day(section))
+                if !navigation.foldedCompletionDays.contains(section.id) {
+                    result.append(contentsOf: section.rows.map(Element.task))
+                }
+            }
+            return result
+        }
         var items = rows.map(Element.task)
         if let heading { items.insert(.completed, at: heading) }
         return items
@@ -301,15 +349,24 @@ struct AccountTaskList: View {
         let rows = model.visibleRows
         let first = rows.firstIndex { $0.record.isCompleted } ?? rows.count
         let count = model.lists?.completedCount(in: navigation.project) ?? 0
-        let grouped = navigation.showsCompleted && count > 0
+        let grouped = navigation.closedView == nil && navigation.showsCompleted && count > 0
+        let content = elements(rows, heading: grouped ? first : nil)
         let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(elements(rows, heading: grouped ? first : nil)) { element in
+                    if content.isEmpty, navigation.closedView == .completed {
+                        Text(ru ? "Нет выполненных задач" : "No completed tasks")
+                            .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
+                    }
+                    ForEach(content) { element in
                         switch element {
                         case .task(let row):
                             taskRow(row)
+                        case .day(let section):
+                            CompletionHeading(section: section, folded: navigation.foldedCompletionDays.contains(section.id)) {
+                                model.toggleHistoryDate(section.id)
+                            }
                         case .completed:
                             Button { model.changeCompletedView(.fold) } label: {
                                 HStack {
@@ -336,7 +393,10 @@ struct AccountTaskList: View {
                         }
                     }
                 }
-                .background(ListViewport(rows: rows.map(\.id), header: grouped ? first : nil,
+                .background(ListViewport(rows: content.map { element in
+                    if case .task(let row) = element { return row.id }
+                    return nil
+                },
                     anchor: navigation.anchor, offset: navigation.offset,
                     restoreFocus: { range in
                         guard focused == nil, let selected = navigation.selected,
@@ -344,7 +404,8 @@ struct AccountTaskList: View {
                               model.selection == rows[index].record.key else { return }
                         focused = rows[index].record.key
                     }, save: { id, y in
-                        model.recordScroll(session: workspace.session, project: navigation.project, id: id, offset: y)
+                        model.recordScroll(session: workspace.session, project: navigation.project,
+                                           closedView: navigation.closedView, id: id, offset: y)
                     }))
             }
             .onChange(of: reveal) { _, id in
@@ -385,7 +446,7 @@ struct AccountTaskList: View {
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
-                            .foregroundStyle(item.isCompleted ? .secondary : .primary)
+                            .foregroundStyle(item.isClosed ? .secondary : .primary)
                         if navigation.showsDetails {
                             let preview = row.preview
                             if !preview.isEmpty || !row.tagSummary.isEmpty {
@@ -418,14 +479,6 @@ struct AccountTaskList: View {
                 .font(.system(size: 14)).frame(height: 40).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier("task-" + row.id)
-            .contextMenu {
-                AccountTaskRowActions(model: model, item: item)
-                if let address = workspace.taskAddress(item) {
-                    Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
-                        Self.copyLink(address, to: .general)
-                    }
-                }
-            }
             .accessibilityAddTraits(selected ? .isSelected : [])
             .focusable(true, interactions: .edit).focused($focused, equals: item.key)
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],
@@ -433,6 +486,7 @@ struct AccountTaskList: View {
                 guard press.modifiers.intersection([.shift, .command, .option, .control]).isEmpty else { return .ignored }
                 return navigate(press.key, row: row)
             }
+            .modifier(AccountTaskContextMenu(model: model, item: item, address: workspace.taskAddress(item)))
             AccountProgressRing(task: item)
         }
         .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
@@ -472,8 +526,8 @@ struct AccountTaskList: View {
 /// Rows have a fixed 40-point pitch. Remember the top identity and the
 /// clipped fraction, so inserts above it do not move the reading position.
 private struct ListViewport: NSViewRepresentable {
-    let rows: [String]
-    let header: Int?
+    // Every heading consumes one row in the scroll view but no task index.
+    let rows: [String?]
     let anchor: String?
     let offset: Double
     let restoreFocus: (Range<Int>) -> Void
@@ -503,7 +557,7 @@ private struct ListViewport: NSViewRepresentable {
         }
 
         func configure(_ next: ListViewport) {
-            let changed = next.rows != value?.rows || next.header != value?.header
+            let changed = next.rows != value?.rows
             value = next
             guard window != nil, changed || clip == nil else { return }
             restoring = true
@@ -521,9 +575,7 @@ private struct ListViewport: NSViewRepresentable {
                 NotificationCenter.default.addObserver(self, selector: #selector(scrolled),
                     name: NSView.boundsDidChangeNotification, object: content)
             }
-            let index = value.anchor.flatMap { value.rows.firstIndex(of: $0) }.map { row in
-                row + (row >= (value.header ?? .max) ? 1 : 0)
-            } ?? 0
+            let index = value.anchor.flatMap { value.rows.firstIndex(of: $0) } ?? 0
             let y = Double(index * 40) + min(39.99, max(0, value.offset))
             content.scroll(to: NSPoint(x: 0, y: y))
             scroll.reflectScrolledClipView(content)
@@ -531,17 +583,15 @@ private struct ListViewport: NSViewRepresentable {
             restoredFocus = true
             let start = Int(ceil(content.bounds.minY / 40))
             let end = max(start, Int(floor(content.bounds.maxY / 40)))
-            let header = value.header ?? .max
-            value.restoreFocus((start > header ? start - 1 : start)..<(end > header ? end - 1 : end))
+            func taskIndex(_ index: Int) -> Int { value.rows.prefix(index).compactMap { $0 }.count }
+            value.restoreFocus(taskIndex(start)..<taskIndex(end))
         }
 
         @objc private func scrolled() {
             guard !restoring, let clip, let value, window != nil else { return }
             let y = max(0, clip.bounds.minY)
             let position = Int(y / 40)
-            let index = position - (position > (value.header ?? .max) ? 1 : 0)
-            guard position != value.header, value.rows.indices.contains(index) else { return }
-            let id = value.rows[index]
+            guard value.rows.indices.contains(position), let id = value.rows[position] else { return }
             let offset = y - Double(position * 40)
             DispatchQueue.main.async { [weak self] in
                 guard self?.clip === clip, self?.value?.rows == value.rows else { return }
