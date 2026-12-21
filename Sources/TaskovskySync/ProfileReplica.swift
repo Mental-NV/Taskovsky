@@ -10,6 +10,7 @@ public struct ReplicaSnapshot: Sendable {
     public let records: [RecordKey: AccountRecord]
     public let pending: Set<RecordKey>
     public let drafts: Int
+    var recentCreations: [RecordKey] = []
 }
 
 public actor ProfileReplica {
@@ -146,14 +147,16 @@ public actor ProfileReplica {
             records[entity.key] = entity
         }
         var pending = Set<RecordKey>()
+        var created = [RecordKey]()
         for row in try db.rows("SELECT desired,related FROM overlays ORDER BY ordinal") {
             let entity = try record(row[0], contract)
+            if entity.key.kind == "task", records[entity.key] == nil { created.append(entity.key) }
             records[entity.key] = entity
             if row[1].number == 0 { pending.insert(entity.key) }
         }
         let drafts = try db.rows("SELECT COUNT(*) FROM drafts").first?.first?.number ?? 0
         return ReplicaSnapshot(generation: p.generation, sequence: p.sequence, schema: p.schema, paused: p.paused,
-                               records: records, pending: pending, drafts: Int(drafts))
+                               records: records, pending: pending, drafts: Int(drafts), recentCreations: created.reversed())
     }
 
     func park(id: String? = nil, reason: String, receipt: WireValue? = nil) throws {

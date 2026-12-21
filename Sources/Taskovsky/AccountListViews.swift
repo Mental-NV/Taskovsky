@@ -418,7 +418,10 @@ struct AccountTaskList: View {
                 },
                     anchor: navigation.anchor, offset: navigation.offset,
                     restoreFocus: { range in
-                        guard focused == nil, model.relativeDraft == nil, let selected = navigation.selected,
+                        // A cross-list link opens the detail over the newly
+                        // mounted list. Its viewport must not steal focus.
+                        guard overlayEdge == nil, focused == nil, model.relativeDraft == nil,
+                              let selected = navigation.selected,
                               let index = rows.firstIndex(where: { $0.id == selected }), range.contains(index),
                               model.selection == rows[index].record.key else { return }
                         focused = rows[index].record.key
@@ -436,10 +439,15 @@ struct AccountTaskList: View {
             .onChange(of: model.relativeDraft?.id, initial: true) { _, id in
                 if let id { reader.scrollTo(Element.ID.insertion(id)) }
             }
+            .onChange(of: model.parentRowFocus) { _, request in
+                guard let request else { return }
+                reader.scrollTo(Element.ID.task(request.key.id))
+                focused = request.key
+            }
             .onChange(of: model.rowFocus) { _, request in
                 guard let request, model.selection == request.key else { return }
                 reader.scrollTo(Element.ID.task(request.key.id))
-                focused = request.key
+                if !request.showDetail { focused = request.key }
             }
             .onChange(of: reveal) { _, id in
                 if let id {

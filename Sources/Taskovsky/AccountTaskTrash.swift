@@ -47,6 +47,7 @@ struct AccountTaskConfirmation: View {
     let errorID: String
     let cancel: () -> Void
     let confirm: () -> Void
+    var role: ButtonRole? = .destructive
     @Environment(\.locale) private var locale
     private enum Choice { case cancel, accept }
     @FocusState private var choice: Choice?
@@ -70,7 +71,7 @@ struct AccountTaskConfirmation: View {
                     .focusable(true, interactions: .edit).focused($choice, equals: .cancel)
                     .onKeyPress(keys: [.space, .return]) { _ in cancel(); return .handled }
                     .accessibilityIdentifier("Cancel")
-                Button(action, role: .destructive) { confirm() }
+                Button(action, role: role) { confirm() }
                     .focusable(true, interactions: .edit).focused($choice, equals: .accept)
                     .onKeyPress(keys: [.space, .return]) { _ in confirm(); return .handled }
                     .accessibilityIdentifier("Accept")

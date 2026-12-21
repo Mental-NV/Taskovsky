@@ -68,7 +68,7 @@ public struct PersonalBoard: Sendable {
 /// Replica.ReserveRanksAfter reserves halfway into a two-step gap. If the
 /// edge is saturated, accumulate both order changes in a single task edit.
 struct CaptureRanks {
-    private static let step: Int64 = 268_435_456
+    static let step: Int64 = 268_435_456
     private(set) var changes = [RecordKey: [String: WireValue]]()
 
     mutating func reserve(_ peers: [AccountRecord], field: String, bottom: Bool) throws -> WireValue {
@@ -84,20 +84,26 @@ struct CaptureRanks {
             guard let value = ordered[index].payload[field]?.string.flatMap(Int64.init) else { throw ReplicaError.staleRecord }
             return value
         }
-        let span = 2 * Self.step
-        let left: Int64
-        if slot == 0 {
-            let first = try number(0)
-            left = first < .min + span ? .min : first - span
-        } else { left = try number(slot - 1) }
-        let right = slot < ordered.count ? try number(slot) : (left > .max - span ? .max : left + span)
-        if left < right, left + 1 < right {
-            return .string(String((left & right) + ((left ^ right) >> 1)))
+        if let rank = try Self.midpoint(slot: slot, count: ordered.count, number: number) {
+            return .string(String(rank))
         }
         for (index, peer) in ordered.enumerated() {
             let rank = WireValue.string(String(Int64(index) * Self.step))
             if peer.payload[field] != rank { changes[peer.key, default: [:]][field] = rank }
         }
         return .string(String(Int64(slot - 1) * Self.step + Self.step / 2))
+    }
+
+    static func midpoint(slot: Int, count: Int, number: (Int) throws -> Int64) throws -> Int64? {
+        guard count > 0 else { return 0 }
+        let span = 2 * Self.step
+        let left: Int64
+        if slot == 0 {
+            let first = try number(0)
+            left = first < .min + span ? .min : first - span
+        } else { left = try number(slot - 1) }
+        let right = slot < count ? try number(slot) : (left > .max - span ? .max : left + span)
+        guard left < right, left + 1 < right else { return nil }
+        return (left & right) + ((left ^ right) >> 1)
     }
 }

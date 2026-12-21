@@ -20,7 +20,7 @@ public struct PersonalTaskBranch: Sendable {
     public let members: Set<String>
     private let tasks: [String: AccountRecord]
     private let linked: Set<String>
-    private let branch: [AccountRecord]
+    let branch: [AccountRecord]
     private let savedEdit: (key: RecordKey, fields: WireValue)?
 
     public static func supports(_ project: String, in state: ReplicaSnapshot) -> Bool {
@@ -35,10 +35,16 @@ public struct PersonalTaskBranch: Sendable {
 
     public init(_ root: AccountRecord, in state: ReplicaSnapshot, saving edit: PersonalTaskText? = nil,
                 of editing: AccountRecord? = nil) throws {
+        try self.init(root, in: state, saving: edit, of: editing, linking: false)
+    }
+
+    init(_ root: AccountRecord, in state: ReplicaSnapshot, saving edit: PersonalTaskText? = nil,
+         of editing: AccountRecord? = nil, linking: Bool) throws {
         let key = root.key
         guard key.kind == "task", key.scope == .personal, let project = root.projectID,
-              Self.supports(project, in: state), root.schema == 3,
-              root.payload["itemType"] == .string("task"), root.payload["status"] == .string("open"),
+              state.schema == 3, !state.paused, root.schema == 3,
+              linking || Self.supports(project, in: state), root.payload["itemType"] == .string("task"),
+              root.payload["status"] == .string("open") || linking && root.isClosed,
               try state.records[RecordKey(profile: key.profile, scope: .personal, kind: "project",
                                           id: project)]?.payload["archived"] == .bool(false) else {
             throw ReplicaError.staleRecord

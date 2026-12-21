@@ -542,6 +542,15 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
+    public func linkParent(_ link: PersonalParentLink, to target: RecordKey?, flatten: Bool) async throws
+        -> (workspace: AccountWorkspace, changed: Bool) {
+        let session = try current(link.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        let changed = try await session.replica.linkParent(link, to: target, flatten: flatten)
+        guard active?.id == link.session else { throw ReplicaError.staleRequest }
+        return try await (session.view(), changed)
+    }
+
     public func moveBranch(session id: UUID, branch: PersonalTaskBranch, to point: PersonalTaskBranch.Position) async throws
         -> (workspace: AccountWorkspace, changed: Bool) {
         let session = try current(id)

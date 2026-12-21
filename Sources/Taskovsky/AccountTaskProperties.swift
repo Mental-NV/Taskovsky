@@ -197,6 +197,7 @@ struct AccountTaskMenu: NSViewRepresentable {
 
     final class Control: NSButton {
         var pin: (() -> Void)?
+        var parentLink: (() -> Void)?
         var child: (() -> Void)?
         var duplicate: (() -> Void)?
         var trash: (() -> Void)?
@@ -214,6 +215,7 @@ struct AccountTaskMenu: NSViewRepresentable {
 
         @objc func trashTask() { trash?() }
         @objc func abandonTask() { abandon?() }
+        @objc func linkParent() { parentLink?() }
         @objc func addChild() { child?() }
         @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
@@ -289,6 +291,13 @@ struct AccountTaskMenu: NSViewRepresentable {
                                      action: #selector(Control.addChild), keyEquivalent: "")
             child.setAccessibilityIdentifier("ReadingAddSubtask")
             child.target = control
+        }
+        if model.workspace?.canToggleCompletion(task) == true {
+            control.parentLink = { model.chooseParent(task) }
+            let parent = menu.addItem(withTitle: ru ? "Связать родительскую задачу…" : "Link Parent Task…",
+                                      action: #selector(Control.linkParent), keyEquivalent: "")
+            parent.setAccessibilityIdentifier("ReadingLinkParent")
+            parent.target = control
         }
         let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
                                      action: #selector(Control.copyTask), keyEquivalent: "")

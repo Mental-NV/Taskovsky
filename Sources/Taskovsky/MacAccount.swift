@@ -76,6 +76,9 @@ final class MacAccount: ObservableObject {
                 completionDateEditor = nil
                 clearChecklistConversion()
                 taskMoveEditor = nil
+                parentPicker = nil
+                cancelledParentRow = nil
+                parentRowFocus = nil
                 taskCopyPrompt = nil
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
@@ -244,7 +247,7 @@ final class MacAccount: ObservableObject {
 
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
-            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
+            propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
 
@@ -1035,6 +1038,81 @@ final class MacAccount: ObservableObject {
     }
 
     @Published private(set) var moveNotice: MoveNotice?
+    @Published private(set) var parentPicker: AccountParentPicker?
+
+    private var cancelledParentRow: RecordKey?
+    @Published private(set) var parentRowFocus: RowFocus?
+
+    func chooseParent(_ task: AccountRecord, unlink: Bool = false, fromRow: Bool = false) {
+        afterTaskText(task) { [weak self] item, owner in
+            guard let self else { return }
+            do {
+                let picker = try AccountParentPicker(item, in: owner, fromRow: fromRow)
+                self.cancelledParentRow = nil
+                if unlink {
+                    guard picker.link.current != nil else { return }
+                    self.saveParent(picker, to: nil, direct: true)
+                } else { self.parentPicker = picker }
+            } catch { self.status = Self.describe(error) }
+        }
+    }
+
+    func cancelParent(_ picker: AccountParentPicker) {
+        guard parentPicker === picker, operation == nil else { return }
+        if picker.fromRow { cancelledParentRow = picker.link.root.key }
+        parentPicker = nil
+    }
+
+    // Wait until AppKit has finished restoring the sheet owner. The
+    // context-clicked row need not be the selected task.
+    func restoreParentRow() -> Bool {
+        guard let key = cancelledParentRow else { return false }
+        cancelledParentRow = nil
+        guard visibleRows.contains(where: { $0.record.key == key }) else { return false }
+        parentRowFocus = RowFocus(key: key)
+        return true
+    }
+
+    func selectParent(_ picker: AccountParentPicker, target: RecordKey?) {
+        guard parentPicker === picker, operation == nil, picker.error == nil, picker.warning == nil else { return }
+        do {
+            if let target, try picker.link.needsConfirmation(target) {
+                picker.warning = picker.rows.first { $0.id == target }
+                return
+            }
+            saveParent(picker, to: target)
+        } catch { picker.error = Self.describe(error) }
+    }
+
+    func confirmParent(_ picker: AccountParentPicker) {
+        guard parentPicker === picker, picker.error == nil, let target = picker.warning else { return }
+        saveParent(picker, to: target.id, flatten: true)
+    }
+
+    private func saveParent(_ picker: AccountParentPicker, to target: RecordKey?, flatten: Bool = false, direct: Bool = false) {
+        guard operation == nil, workspace?.session == picker.link.session else { return }
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let result = try await client.linkParent(picker.link, to: target, flatten: flatten)
+                guard workspace?.session == result.workspace.session else { return }
+                parentPicker = nil
+                workspace = result.workspace
+                if let root = result.workspace.state.records[picker.link.root.key] { revealTask(root, showDetail: true) }
+                if result.changed {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch {
+                let message = error as? ReplicaError == .staleRecord
+                    ? "The tasks changed. Choose the parent again." : Self.describe(error)
+                if direct { status = message } else { picker.error = message }
+            }
+        }
+    }
+
     @Published private(set) var taskMoveEditor: AccountTaskMoveEditor?
 
     func openMoveDestination(_ notice: MoveNotice) {
@@ -1605,6 +1683,7 @@ final class MacAccount: ObservableObject {
     struct RowFocus: Equatable {
         let id = UUID()
         let key: RecordKey
+        var showDetail = false
     }
 
     @Published private(set) var relativeDraft: RelativeDraft?
@@ -1683,7 +1762,7 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    private func revealTask(_ task: AccountRecord) {
+    private func revealTask(_ task: AccountRecord, showDetail: Bool = false) {
         guard let owner = workspace, let lists, var next = navigation else { return }
         if task.isAbandoned { next.openHistory(.abandoned) }
         else { next.reveal(task, in: owner) }
@@ -1699,7 +1778,7 @@ final class MacAccount: ObservableObject {
         next.select(task.key.id, in: rows)
         visibleRows = rows
         updateNavigation(next)
-        rowFocus = RowFocus(key: task.key)
+        rowFocus = RowFocus(key: task.key, showDetail: showDetail)
     }
 
     func moveChecklistItem(_ id: String, to index: Int, in list: PersonalChecklist, of item: AccountRecord) {

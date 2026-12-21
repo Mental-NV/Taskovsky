@@ -507,7 +507,21 @@ extension ProfileReplica {
         }
     }
 
-    private func enqueueRankEdits(_ edits: [(AccountRecord, WireValue)], after owner: RecordKey?, position p: Position)
+    func linkParent(_ link: PersonalParentLink, to target: RecordKey?, flatten: Bool) throws -> Bool {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, link.root.key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let plan = try link.plan(target, flatten: flatten, in: readSnapshot())
+            _ = try enqueueRankEdits(plan.edits, after: plan.parent, position: p) { change in
+                if change.key == link.root.key { try self.predict(plan.effects, for: change, position: p) }
+            }
+            return !plan.edits.isEmpty
+        }
+    }
+
+    private func enqueueRankEdits(_ edits: [(AccountRecord, WireValue)], after owner: RecordKey?, position p: Position,
+                                  onWrite: (Mutation) throws -> Void = { _ in })
         throws -> UUID? {
         var dependency = try owner.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
         for (peer, fields) in edits {
@@ -515,6 +529,7 @@ extension ProfileReplica {
             let prior = try predecessor(of: peer.key)
             try enqueue(edit, base: peer.version, position: p, predecessor: prior,
                         dependency: dependency?.uuidString.lowercased() == prior ? nil : dependency)
+            try onWrite(edit)
             dependency = edit.id
         }
         return dependency

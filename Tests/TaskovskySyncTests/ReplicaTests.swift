@@ -1555,6 +1555,180 @@ final class ReplicaTests: XCTestCase {
         try XCTUnwrap(state.records.values.first { $0.key.kind == "task" && $0.key.id == id })
     }
 
+    private func parentLink(_ id: String, _ state: ReplicaSnapshot, _ replica: ProfileReplica) throws -> PersonalParentLink {
+        let owner = AccountWorkspace(session: UUID(), profile: replica.profile, email: "parents@example.invalid",
+                                     inbox: replica.inbox, state: state, profileDirectory: replica.directory)
+        return try PersonalParentLink(branchItem(id, state), in: owner)
+    }
+
+    func testParentLinkKeywordExclusionsRecentCreationsAndInvalidTargets() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let first = try await replica.createInboxTask(title: "Trail camera")
+        let second = try await replica.createInboxTask(title: "Field maps")
+        let state = try await replica.snapshot()
+        let pick = try parentLink("A-level1", state, replica)
+        XCTAssertEqual(pick.current?.key.id, "A-root")
+        XCTAssertEqual(pick.results(" ").prefix(2).map(\.id), [second, first])
+        XCTAssertLessThanOrEqual(pick.results("").count, 15)
+        XCTAssertEqual(pick.results("visit site").first?.projectName, "Expeditions")
+        XCTAssertEqual(pick.results("CAMERA").count, 2)
+        XCTAssertTrue(pick.results("Field notes").isEmpty)
+        XCTAssertTrue(pick.results("level").isEmpty)
+        for id in ["A-root", "A-level1", "A-level4", "A-note", "A-journal", "A-trash", "A-completed", "A-abandoned"] {
+            let item = try branchItem(id, state)
+            XCTAssertThrowsError(try pick.plan(item.key, flatten: true, in: state), id)
+        }
+        for id in ["A-note", "A-journal", "A-trash"] {
+            XCTAssertThrowsError(try parentLink(id, state, replica))
+        }
+        for id in ["A-completed", "A-abandoned"] {
+            let source = try parentLink(id, state, replica)
+            let plan = try source.plan(first, flatten: false, in: state)
+            XCTAssertEqual(plan.edits.first?.1["status"], source.root.payload["status"])
+        }
+        let root = try parentLink("A-due", state, replica)
+        XCTAssertThrowsError(try root.plan(nil, flatten: false, in: state))
+        XCTAssertEqual(root.results("Check lens").map(\.id.id), ["A-root"])
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [first, second])
+    }
+
+    func testParentLinkOverflowReopensThenParksRootAndChildOnRejection() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await replica.snapshot()
+        let link = try parentLink("A-root", initial, replica)
+        let target = try branchItem("A-due", initial)
+        XCTAssertTrue(try link.needsConfirmation(target.key))
+        do {
+            _ = try await replica.linkParent(link, to: target.key, flatten: false)
+            XCTFail("Exceeded five levels without approval")
+        } catch PersonalParentLink.Issue.needsConfirmation {}
+        let cancelled = try await open().snapshot()
+        XCTAssertTrue(cancelled.pending.isEmpty)
+        let changed = try await replica.linkParent(link, to: target.key, flatten: true)
+        XCTAssertTrue(changed)
+        let local = try await open().snapshot()
+        XCTAssertEqual(Set(local.pending.map(\.id)), ["A-root", "A-level4"])
+        for (key, old) in initial.records {
+            var expected = old.payload
+            if key.id == "A-root" || key.id.hasPrefix("A-level"), var fields = expected.object {
+                fields["projectId"] = .string(replica.inbox)
+                fields["columnId"] = .null
+                if key.id == "A-root" {
+                    fields["parentId"] = .string("A-due")
+                    fields["siblingOrder"] = .string("0")
+                }
+                if key.id == "A-level4" {
+                    fields["parentId"] = .string("A-level2")
+                    fields["siblingOrder"] = .string("268435459")
+                }
+                expected = .object(fields)
+            }
+            XCTAssertEqual(try local.records[key]?.payload.encoded(), try expected.encoded(), key.id)
+        }
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 1)
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+        let conflict = WireValue.object(["mutationId": .string(batch.ids[0]), "status": .string("conflict"), "current": .null])
+        let data = try response(batch, results: [conflict], groups: [], through: initial.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let final = try await open().snapshot()
+        XCTAssertTrue(final.pending.isEmpty)
+        XCTAssertEqual(final.drafts, 2)
+        for (key, old) in initial.records {
+            XCTAssertEqual(try final.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+    }
+
+    func testParentLinkFifthLevelAttachmentExactLimitAndUnlink() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let link = try parentLink("A-due", state, replica)
+        let fifth = try branchItem("A-level4", state)
+        let fourth = try branchItem("A-level3", state)
+        XCTAssertFalse(try link.needsConfirmation(fourth.key))
+        XCTAssertTrue(try link.needsConfirmation(fifth.key))
+        let exact = try link.plan(fourth.key, flatten: false, in: state)
+        let adjusted = try link.plan(fifth.key, flatten: true, in: state)
+        XCTAssertEqual(exact.edits.first?.1, adjusted.edits.first?.1)
+        XCTAssertEqual(adjusted.edits.first?.1["parentId"], .string(fourth.key.id))
+        XCTAssertEqual(adjusted.edits.first?.1["columnId"], .string("A-column"))
+        _ = try await replica.linkParent(link, to: fifth.key, flatten: true)
+        let linked = try await open().snapshot()
+        let unlink = try parentLink("A-due", linked, replica)
+        XCTAssertEqual(unlink.current?.key, fourth.key)
+        let noChange = try await replica.linkParent(unlink, to: fifth.key, flatten: true)
+        XCTAssertFalse(noChange)
+        _ = try await replica.linkParent(unlink, to: nil, flatten: false)
+        let final = try await open().snapshot()
+        let source = try branchItem("A-due", final)
+        XCTAssertEqual(source.payload["parentId"], .null)
+        XCTAssertNil(source.taskSectionID)
+        XCTAssertEqual(source.projectID, "A-board")
+        XCTAssertEqual(source.payload["schedule"], link.root.payload["schedule"])
+    }
+
+    func testParentLinkFlattensSeveralDescendantsInOrderAndRespacesSaturatedPeer() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-level4") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["siblingOrder"] = .string(String(Int64.max))
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let state = try await replica.snapshot()
+        let root = try branchItem("A-range", state)
+        let first = try await replica.insertRelativeTask(PersonalRelativeTask(root, child: true, in: state), title: "First")
+        let nested = try await replica.snapshot()
+        let second = try await replica.insertRelativeTask(
+            PersonalRelativeTask(XCTUnwrap(nested.records[first]), child: true, in: nested), title: "Second")
+        let local = try await replica.snapshot()
+        let pick = try parentLink("A-range", local, replica)
+        let target = try branchItem("A-level4", local)
+        let plan = try pick.plan(target.key, flatten: true, in: local)
+        XCTAssertEqual(plan.edits.map { $0.0.key }, [target.key, root.key, first, second])
+        XCTAssertEqual(plan.edits.map { $0.1["siblingOrder"]?.string }, ["0", "134217728", "402653184", "671088640"])
+        XCTAssertEqual(plan.effects.count, 2)
+        for (_, fields) in plan.edits {
+            XCTAssertEqual(fields["parentId"], .string("A-level3"))
+            XCTAssertEqual(fields["columnId"], .string("A-column"))
+            XCTAssertEqual(fields["projectId"], .string("A-board"))
+        }
+    }
+
+    func testParentLinkRejectsStaleTargetAndNewDescendantsWithoutPartialMoves() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let source = try branchItem("A-range", state)
+        let target = try branchItem("A-due", state)
+        let link = try parentLink("A-range", state, replica)
+        try await replica.saveTaskTitle(target, generation: state.generation, title: "Taken")
+        do {
+            _ = try await replica.linkParent(link, to: target.key, flatten: true)
+            XCTFail("Accepted changed target")
+        } catch ReplicaError.staleRecord {}
+        let changed = try await replica.snapshot()
+        let retry = try parentLink("A-range", changed, replica)
+        let added = try await replica.insertRelativeTask(PersonalRelativeTask(source, child: true, in: changed), title: "New")
+        do {
+            _ = try await replica.linkParent(retry, to: target.key, flatten: true)
+            XCTFail("Accepted changed branch")
+        } catch ReplicaError.staleRecord {}
+        let final = try await replica.snapshot()
+        XCTAssertEqual(final.pending, [target.key, added])
+        XCTAssertEqual(final.records[source.key]?.payload, source.payload)
+    }
+
     func testBranchMoveInsideThenOutdentRetainsContentAcrossReopenAndReplay() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

@@ -53,6 +53,7 @@ struct AccountBoard: View {
     let showDetail: () -> Void
     @StateObject private var capture = AccountBoardCapture()
     @FocusState private var addFocus: String?
+    @FocusState private var cardFocus: RecordKey?
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
     private var russian: Bool { locale.language.languageCode?.identifier == "ru" }
@@ -84,6 +85,11 @@ struct AccountBoard: View {
             }
             .onChange(of: model.selection) { _, selected in
                 if capture.current == nil, let selected { reader.scrollTo(selected) }
+            }
+            .onChange(of: model.parentRowFocus) { _, request in
+                guard let request else { return }
+                reader.scrollTo(request.key)
+                cardFocus = request.key
             }
             .onChange(of: capture.current) { _, target in
                 if let target { reader.scrollTo(target) }
@@ -158,6 +164,12 @@ struct AccountBoard: View {
             .foregroundStyle(item.isClosed ? .secondary : .primary)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("board-card-" + row.id)
+            .focusable(true, interactions: .edit).focused($cardFocus, equals: item.key)
+            .onKeyPress(keys: [.space, .return]) { _ in
+                model.selection = item.key
+                showDetail()
+                return .handled
+            }
         }
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))

@@ -120,6 +120,10 @@ struct AccountTaskRowActions: View {
                     Button(ru ? "Добавить задачу ниже" : "Add task below") { model.beginRelative(item, child: false) }
                         .accessibilityIdentifier("RowAddBelow")
                 }
+                if model.workspace?.canToggleCompletion(item) == true {
+                    Button(ru ? "Связать родительскую задачу…" : "Link Parent Task…") { model.chooseParent(item, fromRow: true) }
+                        .accessibilityIdentifier("RowLinkParent")
+                }
                 Button(ru ? "Дублировать" : "Duplicate") { model.duplicateTask(item, russian: ru) }
                     .accessibilityIdentifier("RowDuplicateTask")
                 Menu(ru ? "Переместить в" : "Move to") {

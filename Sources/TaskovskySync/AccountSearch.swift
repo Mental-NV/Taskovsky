@@ -18,6 +18,7 @@ public struct AccountSearch: Sendable {
     }
 
     private let tasks: [Indexed]
+    var hits: [Hit] { tasks.map(\.hit) }
 
     public init(_ workspace: AccountWorkspace) {
         let rows = workspace.state.records.values.filter {

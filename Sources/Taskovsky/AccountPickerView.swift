@@ -18,7 +18,11 @@ struct AccountPickerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 if search { Image(systemName: "magnifyingglass").foregroundStyle(.secondary) }
-                AccountQueryField(picker: picker, model: model)
+                AccountQueryField(text: picker.text,
+                                  hint: search ? "Search tasks and lists" : "Type a command or search",
+                                  tabMoves: search, change: picker.change, move: picker.move,
+                                  cancel: { model.dismissPicker(picker) },
+                                  enter: { model.choose(picker.enter, from: picker) })
                 if !search { Text("⌘K").font(.callout).foregroundStyle(.secondary) }
                 if search && !picker.text.isEmpty {
                     Button { picker.change("") } label: { Image(systemName: "xmark.circle.fill") }
@@ -126,9 +130,14 @@ struct AccountPickerView: View {
 
 /// Keep arrows in the results while the field editor owns typing and marked
 /// text. The sheet lets AppKit restore the invoking window's first responder.
-private struct AccountQueryField: NSViewRepresentable {
-    let picker: AccountPicker
-    let model: MacAccount
+struct AccountQueryField: NSViewRepresentable {
+    let text: String
+    let hint: String
+    let tabMoves: Bool
+    let change: (String) -> Void
+    let move: (Int) -> Void
+    let cancel: () -> Void
+    let enter: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -151,12 +160,11 @@ private struct AccountQueryField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.owner = self
-        let hint = picker.mode == .commands ? "Type a command or search" : "Search tasks and lists"
         field.placeholderString = hint
         field.setAccessibilityLabel(hint)
-        if field.stringValue != picker.text {
-            field.stringValue = picker.text
-            field.currentEditor()?.selectedRange = NSRange(location: picker.text.utf16.count, length: 0)
+        if !field.stringValue.utf8.elementsEqual(text.utf8) {
+            field.stringValue = text
+            field.currentEditor()?.selectedRange = NSRange(location: text.utf16.count, length: 0)
         }
     }
 
@@ -166,21 +174,20 @@ private struct AccountQueryField: NSViewRepresentable {
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
-            owner.picker.change(field.stringValue)
+            owner.change(field.stringValue)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             guard !textView.hasMarkedText() else { return false }
-            let picker = owner.picker
             switch selector {
-            case #selector(NSResponder.moveDown(_:)): picker.move(1)
-            case #selector(NSResponder.moveUp(_:)): picker.move(-1)
+            case #selector(NSResponder.moveDown(_:)): owner.move(1)
+            case #selector(NSResponder.moveUp(_:)): owner.move(-1)
             case #selector(NSResponder.insertTab(_:)):
-                if picker.mode == .search { picker.move(1) }
+                if owner.tabMoves { owner.move(1) }
             case #selector(NSResponder.insertBacktab(_:)):
-                if picker.mode == .search { picker.move(-1) }
-            case #selector(NSResponder.cancelOperation(_:)): owner.model.dismissPicker(picker)
-            case #selector(NSResponder.insertNewline(_:)): owner.model.choose(picker.enter, from: picker)
+                if owner.tabMoves { owner.move(-1) }
+            case #selector(NSResponder.cancelOperation(_:)): owner.cancel()
+            case #selector(NSResponder.insertNewline(_:)): owner.enter()
             default: return false
             }
             return true

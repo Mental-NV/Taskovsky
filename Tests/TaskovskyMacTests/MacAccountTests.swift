@@ -2145,6 +2145,105 @@ final class MacAccountTests: XCTestCase {
                         options: .withoutOverwriting)
     }
 
+    func testParentLinkExcludedChoicesOverflowCancellationAndCrossListReopen() async throws {
+        let (directory, model, session) = try await populatedAccount(transfer: true)
+        model.navigate(to: "A-board")
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "A-root" }?.record)
+        model.selection = root.key
+        model.changeTitle("  ", of: root)
+        model.chooseParent(root)
+        try await waitForIdle(model)
+        XCTAssertNil(model.parentPicker)
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
+
+        model.chooseParent(root, fromRow: true)
+        let picker = try XCTUnwrap(model.parentPicker)
+        XCTAssertFalse(model.canChangeLists)
+        XCTAssertNil(picker.selected)
+        XCTAssertFalse(picker.rows.contains { $0.id.id == "A-root" || $0.id.id.hasPrefix("A-level") })
+        picker.change("Level 5")
+        XCTAssertTrue(picker.rows.isEmpty)
+        picker.move(1)
+        XCTAssertNil(picker.selected)
+        try await render(AccountParentSheet(model: model, picker: picker), name: "parent-empty", widths: [352])
+        picker.change("Inspection")
+        XCTAssertEqual(picker.rows.count, 2)
+        picker.move(-1)
+        XCTAssertEqual(picker.selected, picker.rows.last?.id)
+        picker.move(1)
+        XCTAssertNil(picker.selected)
+        picker.change("Inspection 2")
+        picker.move(1)
+        let target = try XCTUnwrap(picker.selected)
+        XCTAssertEqual(target.id, "A-slot1")
+        try await render(AccountParentSheet(model: model, picker: picker), name: "parent-choice", widths: [352])
+        model.selectParent(picker, target: target)
+        XCTAssertEqual(picker.warning?.id, target)
+        try await render(AccountParentSheet(model: model, picker: picker), name: "parent-limit", widths: [336], fittingHeight: 110...230)
+        try await render(AccountParentSheet(model: model, picker: picker).environment(\.locale, Locale(identifier: "ru")),
+                         name: "parent-limit-ru", widths: [340], fittingHeight: 110...230)
+        model.cancelParent(picker)
+        XCTAssertTrue(model.restoreParentRow())
+        XCTAssertFalse(model.restoreParentRow())
+        XCTAssertEqual(model.parentRowFocus?.key, root.key)
+        model.confirmParent(picker)
+        XCTAssertNil(model.parentPicker)
+        XCTAssertEqual(model.selection, root.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.navigation?.project, "A-board")
+
+        model.changeTitle("Read the tide table", of: root)
+        model.chooseParent(root)
+        try await waitForIdle(model)
+        let confirmed = try XCTUnwrap(model.parentPicker)
+        XCTAssertEqual(confirmed.link.root.title, "Read the tide table")
+        confirmed.change("Inspection 2")
+        model.selectParent(confirmed, target: target)
+        XCTAssertEqual(confirmed.warning?.id, target)
+        model.confirmParent(confirmed)
+        try await waitForIdle(model)
+        XCTAssertNil(model.parentPicker, confirmed.error ?? model.status)
+        XCTAssertEqual(model.navigation?.project, "A-line")
+        XCTAssertEqual(model.selection, root.key)
+        XCTAssertEqual(model.rowFocus?.showDetail, true)
+        XCTAssertEqual(model.visibleRows.filter { $0.depth == 4 }.map(\.id), ["A-level3", "A-level4"])
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        let owner = try XCTUnwrap(reopened.workspace)
+        XCTAssertEqual(owner.profile, session.profile)
+        XCTAssertEqual(reopened.selection, root.key)
+        let moved = try XCTUnwrap(owner.state.records[root.key])
+        XCTAssertEqual(moved.projectID, "A-line")
+        XCTAssertEqual(moved.title, "Read the tide table")
+        XCTAssertEqual(moved.content?.utf8.map { $0 }, root.content?.utf8.map { $0 })
+        XCTAssertEqual(owner.parent(of: moved)?.key, target)
+        XCTAssertEqual(reopened.visibleRows.filter { $0.depth == 4 }.map(\.id), ["A-level3", "A-level4"])
+        reopened.chooseParent(moved)
+        let linked = try XCTUnwrap(reopened.parentPicker)
+        XCTAssertEqual(linked.linked?.key, target)
+        try await render(AccountParentSheet(model: reopened, picker: linked), name: "parent-linked", widths: [352])
+        linked.change("Inspection 2")
+        XCTAssertNil(linked.linked)
+        XCTAssertTrue(linked.rows.isEmpty)
+        linked.change("")
+        reopened.selectParent(linked, target: nil)
+        try await waitForIdle(reopened)
+        XCTAssertNil(reopened.workspace?.parent(of: moved))
+        XCTAssertEqual(reopened.workspace?.state.records[root.key]?.projectID, "A-line")
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(reopened.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(reopened.workspace?.state.drafts, 0)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testBranchDragUsesThePointerIndentAndSignedOffsets() {
         XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 58, x: 19), 0)
         XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 58, x: 38), 1)
@@ -3229,6 +3328,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400],
+                                 fittingHeight: ClosedRange<Int>? = nil,
                                  check: (NSView, Int) async throws -> Void = { _, _ in }) async throws {
         _ = NSApplication.shared
         let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
@@ -3240,6 +3340,10 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
+            case _ where fittingHeight != nil:
+                height = Int(view.fittingSize.height.rounded(.up))
+                XCTAssertTrue(try XCTUnwrap(fittingHeight).contains(height))
+            case is AccountParentSheet: height = 388
             case is AccountChecklistDateSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((280...475).contains(height))

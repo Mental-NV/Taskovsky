@@ -115,7 +115,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
+            if let picker = model.parentPicker { model.cancelParent(picker) }
+            else if let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
             else if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
             else if let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
             else if let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
@@ -245,7 +246,8 @@ struct AccountPanel: View {
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
                 .onChange(of: model.rowFocus) { _, request in
                     guard let request, request.key == model.selection else { return }
-                    presentation.hideOverlay()
+                    if request.showDetail { presentation.show() }
+                    else { presentation.hideOverlay() }
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { AccountChecklistBanner(delivery: model.checklistAlarms) }
@@ -277,6 +279,13 @@ struct AccountPanel: View {
                 if showing == nil, let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
             }), onDismiss: { if model.selection != nil { focus = .taskMore } }) { prompt in
                 AccountTaskCopySheet(model: model, prompt: prompt)
+            }
+            .sheet(item: Binding(get: { model.parentPicker }, set: { showing in
+                if showing == nil, let picker = model.parentPicker { model.cancelParent(picker) }
+            }), onDismiss: {
+                if !model.restoreParentRow(), model.selection != nil { focus = .taskMore }
+            }) { picker in
+                AccountParentSheet(model: model, picker: picker)
             }
             .sheet(item: Binding(get: { model.taskMoveEditor }, set: { showing in
                 if showing == nil, let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
@@ -645,6 +654,14 @@ struct AccountPanel: View {
                             .focusable(true, interactions: .edit)
                             .onKeyPress(keys: [.space, .return]) { _ in model.openParent(of: item); return .handled }
                             .accessibilityIdentifier("DetailParent").help(parent.title ?? "")
+                            .contextMenu {
+                                if model.workspace?.canToggleCompletion(item) == true {
+                                    Button(ru ? "Изменить…" : "Edit…") { model.chooseParent(item) }
+                                    Button(ru ? "Отменить связь с родительской задачей" : "Unlink Parent Task") {
+                                        model.chooseParent(item, unlink: true)
+                                    }
+                                }
+                            }
                         }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {
