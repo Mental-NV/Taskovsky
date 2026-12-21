@@ -150,7 +150,7 @@ final class AccountBranchDrop {
         }
         guard let position = resolved else { preview = nil; return }
         let indices = drag.rows.indices.filter { drag.tree.members.contains(drag.rows[$0].id) && !drag.rows[$0].record.isClosed }
-        let crossing = position.section != drag.tree.root.taskSectionID
+        let crossing = position.group != nil || position.section != drag.tree.root.taskSectionID
         let line = index + (position.below ? 1 : 0)
         let top = CGFloat(line - (crossing ? 0 : indices.filter { $0 < at }.count)) * 40
         preview = Preview(position: position, index: at, top: top, moving: indices, crossing: crossing)
@@ -159,6 +159,7 @@ final class AccountBranchDrop {
     func label(_ ru: Bool) -> String {
         guard let drag, let point = preview?.position else { return "" }
         func title(_ id: String) -> String { drag.rows.first { $0.id == id }?.record.title ?? "" }
+        if let group = point.group?.fieldTitle(ru) { return (ru ? "Переместить в группу «" + group + "»" : "Move to " + group) }
         if let before = point.before { return (ru ? "Переместить перед " : "Move before ") + title(before) }
         if let parent = point.parent { return (ru ? "Переместить в " : "Move inside ") + title(parent) }
         return ru ? "Переместить в конец раздела" : "Move to the end of the section"

@@ -176,9 +176,11 @@ public struct PersonalLists: Sendable {
     private func hierarchy(_ tasks: [AccountRecord], folded: Set<String>) -> [Row] {
         let visible = Set(tasks.map(\.key.id))
         let order = tasks.first?.projectID.flatMap { orders[$0] }
+        let groups = order?.groupSortKeys(tasks) ?? [:]
         let ordered = tasks.sorted { a, b in
             let pinned = a.payload["pinned"] == .bool(true)
             if pinned != (b.payload["pinned"] == .bool(true)) { return pinned }
+            if let left = groups[a.key.id], let right = groups[b.key.id], left != right { return left < right }
             if let result = order?.precedes(a, b) { return result }
             let left = a.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? a.rank ?? 0
             let right = b.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? b.rank ?? 0

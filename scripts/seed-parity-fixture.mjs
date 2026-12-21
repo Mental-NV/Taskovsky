@@ -249,16 +249,21 @@ if (board) {
 
 if (sections) {
     const projectId = 'S-log';
+    const schedule = {mode: 'instant', timeZone: 'America/New_York', start: '2026-03-07T07:30:17Z', due: '2026-03-07T08:10:17Z'};
+    const occurrence = digest([schedule.mode, schedule.timeZone, schedule.start, schedule.due, 'start', '-5'].join('\n'));
+    const reminders = [{id: 'S-alarm', anchor: 'start', offsetMinutes: -5, snooze: {occurrence, fireAt: '2026-03-07T07:35:17Z'}}];
     const north = {projectId, columnId: 'S-north'}, south = {projectId, columnId: 'S-south'};
     await submit([
         list(projectId, 'Inspection log', 9, {listType: 'task'}),
         put('column', north.columnId, {...named('North bench'), projectId}),
         put('column', south.columnId, {...named('South bench', 1), projectId}),
         put('column', 'S-empty', {...named('Spare bench', 2), projectId}),
-        task('S-radio', 'Radio checks', '9007199254740993', {...north, content: '> Keep **all** [details](./log)\r\n'}),
+        task('S-radio', 'Radio checks', '9007199254740993', {...north, priority: 5, schedule, reminders,
+            content: '> Keep **all** [details](./log)\r\n'}),
         task('S-cable', 'Cable details', -7, {...north, parentId: 'S-radio', schedule: allDay}),
-        task('S-tools', 'Unassigned tools', -1, north),
-        task('S-alpha', 'Alpha peer', 99, south),
+        task('S-tools', 'Unassigned tools', -1, {...north, priority: 1, schedule: {...allDay, start: '2026-03-08'}}),
+        task('S-alpha', 'Alpha peer', 99, {...south, priority: 3,
+            schedule: {...allDay, start: '2026-03-08', due: '2026-03-09'}}),
         task('S-zeta', 'Zeta peer', -77, south)
     ]);
 }
@@ -300,4 +305,5 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'board'), '--board'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'transfer'), '--transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'sections'), '--sections'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'groups'), '--sections'], {stdio: 'inherit'});
 }

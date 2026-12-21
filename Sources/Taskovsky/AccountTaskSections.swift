@@ -7,6 +7,17 @@ extension PersonalListOrder.Section {
         case .unassigned: "unassigned"
         case .pinned: "pinned"
         case .column(let id): "column-" + id
+        case .priority(let level): "priority-" + String(level.rawValue)
+        case .due(let day): "due-" + (day?.value ?? "none")
+        }
+    }
+
+    func fieldTitle(_ ru: Bool) -> String? {
+        switch self {
+        case .priority(.none): ru ? "Без приоритета" : "No priority"
+        case .priority(let level): level.detailLabel(ru)
+        case .due(let day): day?.value ?? (ru ? "Без даты" : "No due date")
+        default: nil
         }
     }
 }
@@ -28,6 +39,7 @@ struct AccountSectionHeading: View {
         case .pinned: return ru ? "Закреплённые" : "Pinned"
         case .unassigned: return ru ? "Без раздела" : "Unassigned"
         case .column: return section.heading.name
+        case .priority, .due: return section.heading.id.fieldTitle(ru) ?? ""
         }
     }
 
@@ -57,17 +69,23 @@ struct AccountListOrderMenu: View {
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     var body: some View {
-        if order.supportsSections {
-            Menu(ru ? "Группировать по" : "Group by") {
+        Menu(ru ? "Группировать по" : "Group by") {
+            if order.supportsSections {
                 choice(ru ? "Разделы" : "Section", id: "ListGroupBy-section", marked: order.group == .section) {
                     choose(.group(.section))
                 }
-                choice(ru ? "Нет" : "None", id: "ListGroupBy-none", marked: order.group == PersonalListOrder.Group.none) {
-                    choose(.group(.none))
-                }
             }
-            .accessibilityIdentifier("ListGroupBy")
+            choice(ru ? "Дата" : "Date", id: "ListGroupBy-due", marked: order.group == .due) {
+                choose(.group(.due))
+            }
+            choice(ru ? "Приоритет" : "Priority", id: "ListGroupBy-priority", marked: order.group == .priority) {
+                choose(.group(.priority))
+            }
+            choice(ru ? "Нет" : "None", id: "ListGroupBy-none", marked: order.group == PersonalListOrder.Group.none) {
+                choose(.group(.none))
+            }
         }
+        .accessibilityIdentifier("ListGroupBy")
         Menu(ru ? "Сортировать по" : "Sort by") {
             choice(ru ? "Вручную" : "Custom", id: "ListOrderBy-manual", marked: order.sort == .manual) {
                 choose(.sort(.manual))

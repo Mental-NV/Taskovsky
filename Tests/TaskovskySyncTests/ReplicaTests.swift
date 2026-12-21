@@ -1729,7 +1729,7 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(final.records[source.key]?.payload, source.payload)
     }
 
-    private func sortedSections() throws -> Data {
+    private func sortedSections(group: String = "section") throws -> Data {
         try page { page in
             var images = try XCTUnwrap(page["entities"]?.array)
             let column = try XCTUnwrap(images.first { $0["entityId"] == .string("A-column") }?.object)
@@ -1746,7 +1746,7 @@ final class ReplicaTests: XCTestCase {
                 var image = try XCTUnwrap(images[i].object)
                 guard var fields = image["payload"]?.object else { continue }
                 if image["kind"] == .string("viewSort") {
-                    fields["groupBy"] = .string("section")
+                    fields["groupBy"] = .string(group)
                     fields["orderBy"] = .string("title")
                 } else if image["entityId"] == .string("A-board") {
                     fields["layout"] = .string("list")
@@ -1754,6 +1754,7 @@ final class ReplicaTests: XCTestCase {
                     fields["projectId"] = .string("A-board")
                     fields["columnId"] = .string("S-south")
                     fields["title"] = .string(id == "A-slot0" ? "Zeta peer" : "Alpha peer")
+                    if group == "priority" { fields["priority"] = .integer(id == "A-slot0" ? 5 : 1) }
                 }
                 image["payload"] = .object(fields)
                 images[i] = .object(image)
@@ -1766,6 +1767,107 @@ final class ReplicaTests: XCTestCase {
         PersonalLists(AccountWorkspace(session: UUID(), profile: replica.profile, email: "sections@example.invalid",
                                        inbox: replica.inbox, state: state, profileDirectory: replica.directory,
                                        supportsListPresentation: capable))
+    }
+
+    func testGroupPriorityUsesInheritedHeadingAndChangesOnlyTheRoot() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(group: "priority"), schema: 3)
+        let state = try await replica.snapshot()
+        let lists = sectionLists(state, replica)
+        let order = try XCTUnwrap(lists.orders["A-board"])
+        let groups = order.headings(lists.rows(in: "A-board", folded: []))
+        XCTAssertEqual(groups.map(\.id), [.priority(.high), .priority(.low), .priority(.medium), .priority(.none)])
+        let rows = groups.flatMap(\.rows)
+        let source = try branchItem("A-root", state)
+        let tree = try PersonalTaskBranch(source, in: state)
+        XCTAssertEqual(Set(groups.first { $0.id == .priority(.medium) }?.rows.map(\.id) ?? []), tree.members)
+        let child = try PersonalTaskBranch(branchItem("A-level1", state), in: state)
+        XCTAssertNil(child.placement(rows: rows, target: "A-slot0", below: true, requested: 0))
+        XCTAssertNil(child.placement(heading: .priority(.none)))
+        XCTAssertNil(tree.placement(heading: .priority(.medium)))
+        XCTAssertNil(tree.placement(heading: .due(nil)))
+        XCTAssertNil(tree.placement(heading: .column("S-south")))
+        let point = try XCTUnwrap(tree.placement(rows: rows, target: "A-slot0", below: true, requested: 4))
+        XCTAssertEqual(point.group, .priority(.high))
+        XCTAssertNil(point.before)
+        XCTAssertEqual(point.depth, 0)
+        _ = try await replica.moveBranch(tree, to: point)
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.pending, [source.key])
+        var expected = try XCTUnwrap(source.payload.object)
+        expected["priority"] = .integer(5)
+        XCTAssertEqual(try local.records[source.key]?.payload.encoded(), try WireValue.object(expected).encoded())
+        for (key, original) in state.records where key != source.key {
+            XCTAssertEqual(try local.records[key]?.payload.encoded(), try original.payload.encoded())
+        }
+        let moved = try PersonalTaskBranch(branchItem("A-root", local), in: local)
+        let clear = try XCTUnwrap(moved.placement(heading: .priority(.none)))
+        try await replica.changeOrder(order, to: .group(.due))
+        do {
+            _ = try await replica.moveBranch(moved, to: clear)
+            XCTFail("Accepted an obsolete priority heading")
+        } catch ReplicaError.staleRecord {}
+    }
+
+    func testGroupDateHeadingCreatesAllDayStartAndClearsScheduleWithoutDetachingChildren() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(group: "due"), schema: 3)
+        let state = try await replica.snapshot()
+        let source = try branchItem("A-root", state)
+        let tree = try PersonalTaskBranch(source, in: state)
+        let other = try branchItem("A-slot0", state)
+        let day = try XCTUnwrap(other.schedule(clock: AccountClock(zone: .gmt))?.listDate.day)
+        XCTAssertNil(tree.placement(heading: .due(nil)))
+        XCTAssertNil(tree.placement(heading: .due(day.adding(days: 1))))
+        let point = try XCTUnwrap(tree.placement(heading: .due(day)))
+        _ = try await replica.moveBranch(tree, to: point)
+        let local = try await open().snapshot()
+        let item = try branchItem("A-root", local)
+        XCTAssertEqual(item.payload["schedule"], .object(["mode": .string("allDay"), "timeZone": .null,
+                                                         "start": .string(day.value), "due": .null]))
+        let moved = try PersonalTaskBranch(item, in: local)
+        let clear = try XCTUnwrap(moved.placement(heading: .due(nil)))
+        _ = try await replica.moveBranch(moved, to: clear)
+        let final = try await open().snapshot()
+        XCTAssertEqual(try final.records[source.key]?.payload.encoded(), try source.payload.encoded())
+        XCTAssertEqual(try branchItem("A-level1", final).payload["parentId"], .string("A-root"))
+        XCTAssertEqual(Set(final.pending), [source.key])
+    }
+
+    func testGroupDateEndpointsStayInTheirZoneAcrossGapsAndOverlaps() throws {
+        let owner = try ProfileID(origin: ServerOrigin("https://test.example.invalid"), account: account)
+        let images = try XCTUnwrap(WireValue.parse(fixture("populated"))["entities"]?.array)
+        let image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-root") }?.object)
+        func shift(_ mode: String, _ start: String?, _ due: String?, _ from: String, _ to: String) throws -> WireValue {
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            var record = image
+            fields["schedule"] = .object(["mode": .string(mode), "start": start.map(WireValue.string) ?? .null,
+                                          "due": due.map(WireValue.string) ?? .null,
+                                          "timeZone": mode == "instant" ? .string("America/New_York") : .null])
+            fields["reminders"] = .array([.object(["id": .string("alarm"), "anchor": .string(due == nil ? "start" : "due"),
+                                                  "offsetMinutes": .integer(-5)])])
+            record["payload"] = .object(fields)
+            let item = try AccountRecord(image: .object(record), profile: owner, contract: Contract.load(3))
+            XCTAssertEqual(PersonalListOrder.Group.due.fieldSection(of: item), .due(AccountDay(from)))
+            let cleared = try PersonalListOrder.Section.due(nil).applying(to: item)
+            XCTAssertEqual(cleared["reminders"], .array([]))
+            XCTAssertEqual(cleared["schedule"], .null)
+            let fieldsAfter = try PersonalListOrder.Section.due(AccountDay(to)).applying(to: item)
+            XCTAssertEqual(fieldsAfter["reminders"], fields["reminders"])
+            return try XCTUnwrap(fieldsAfter["schedule"])
+        }
+        let gap = try shift("instant", "2026-03-07T07:30:17Z", "2026-03-07T08:10:17Z", "2026-03-07", "2026-03-08")
+        XCTAssertEqual(gap["start"], .string("2026-03-08T07:30:17Z"))
+        XCTAssertEqual(gap["due"], gap["start"])
+        let fall = try shift("instant", "2026-10-31T05:30:07Z", nil, "2026-10-31", "2026-11-01")
+        XCTAssertEqual(fall["start"], .string("2026-11-01T05:30:07Z"))
+        let overnight = try shift("instant", nil, "2026-03-07T02:10:00Z", "2026-03-06", "2026-03-09")
+        XCTAssertEqual(overnight["start"], .null)
+        XCTAssertEqual(overnight["due"], .string("2026-03-10T01:10:00Z"))
+        let span = try shift("floating", "2026-03-05T13:02:11", "2026-03-07T06:30:00", "2026-03-07", "2026-03-10")
+        XCTAssertEqual(span["start"], .string("2026-03-08T13:02:11"))
+        XCTAssertEqual(span["due"], .string("2026-03-10T06:30:00"))
+        XCTAssertThrowsError(try shift("allDay", "2026-03-05", "2026-03-07", "2026-03-07", "0001-01-01"))
     }
 
     func testSortedSectionFoldedBranchPreservesRanksOnRowAndHeadingDrop() async throws {

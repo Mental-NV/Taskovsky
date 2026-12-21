@@ -11,6 +11,7 @@ public struct PersonalTaskBranch: Sendable {
         public let target: String
         public let below: Bool
         public internal(set) var isHeading = false
+        public internal(set) var group: PersonalListOrder.Section? = nil
     }
 
     public let root: AccountRecord
@@ -22,6 +23,7 @@ public struct PersonalTaskBranch: Sendable {
     private let tasks: [String: AccountRecord]
     private let view: AccountRecord?
     private let columns: [String: AccountRecord]
+    private let fieldGroups: [String: PersonalListOrder.Section]
     private var keepsRanks: Bool { view?.payload["orderBy"] == .string("title") }
     private let linked: Set<String>
     let branch: [AccountRecord]
@@ -35,11 +37,11 @@ public struct PersonalTaskBranch: Sendable {
         }) else { return true }
         let grouping = view.payload["groupBy"]?.string
         let mode = view.payload["orderBy"]?.string ?? ""
-        if grouping == "section" || mode == "title" {
+        if grouping != "none" || mode == "title" {
             guard let list = try? RecordKey(profile: view.key.profile, scope: .personal, kind: "project", id: project),
                   state.records[list]?.payload["layout"] == .string("list") else { return false }
         }
-        return (grouping == "none" || grouping == "section") && ["default", "manual", "title"].contains(mode)
+        return grouping.flatMap(PersonalListOrder.Group.init(rawValue:)) != nil && ["default", "manual", "title"].contains(mode)
     }
 
     public init(_ root: AccountRecord, in state: ReplicaSnapshot, saving edit: PersonalTaskText? = nil,
@@ -92,6 +94,19 @@ public struct PersonalTaskBranch: Sendable {
         self.tasks = rows
         let list = try RecordKey(profile: key.profile, scope: .personal, kind: "project", id: project)
         self.view = try state.records[PersonalListOrder.key(for: list)]
+        var groups = [String: PersonalListOrder.Section]()
+        if let code = view?.payload["groupBy"]?.string, let group = PersonalListOrder.Group(rawValue: code),
+           group == .priority || group == .due {
+            for task in rows.values {
+                var top = task
+                for _ in 0..<4 {
+                    guard let id = top.payload["parentId"]?.string, let parent = rows[id] else { break }
+                    top = parent
+                }
+                groups[task.key.id] = group.fieldSection(of: top)
+            }
+        }
+        self.fieldGroups = groups
         self.columns = Dictionary(uniqueKeysWithValues: records.filter {
             $0.key.kind == "column" && $0.projectID == project
         }.map { ($0.key.id, $0) })
@@ -119,13 +134,16 @@ public struct PersonalTaskBranch: Sendable {
         guard let index = rows.firstIndex(where: { $0.id == target }), let hit = tasks[target],
               rows[index].record.key == hit.key, !hit.isClosed,
               target == root.key.id || !members.contains(target) else { return nil }
+        if let group = fieldGroups[target], group != fieldGroups[root.key.id] {
+            return fieldPlacement(group, target: target, below: below)
+        }
         let slot = index + (below ? 1 : 0)
         func neighbor(_ start: Int, step: Int) -> AccountRecord? {
             var i = start
             while rows.indices.contains(i) {
                 let row = rows[i]
                 if let item = tasks[row.id], !members.contains(row.id), !item.isClosed,
-                   item.taskSectionID == hit.taskSectionID { return item }
+                   fieldGroups[row.id] == fieldGroups[target], item.taskSectionID == hit.taskSectionID { return item }
                 i += step
             }
             return nil
@@ -154,11 +172,21 @@ public struct PersonalTaskBranch: Sendable {
                         depth: depth, target: target, below: below)
     }
 
+    private func fieldPlacement(_ group: PersonalListOrder.Section, target: String?, below: Bool) -> Position? {
+        guard depth == 0, fieldGroups[root.key.id] != group else { return nil }
+        if let target {
+            guard fieldGroups[target] == group, tasks[target]?.isClosed == false else { return nil }
+        } else if !fieldGroups.values.contains(group) { return nil }
+        return Position(parent: nil, section: root.taskSectionID, before: nil, depth: 0,
+                        target: target ?? "", below: below, isHeading: target == nil, group: group)
+    }
+
     public func placement(heading: PersonalListOrder.Section) -> Position? {
+        if !fieldGroups.isEmpty { return fieldPlacement(heading, target: nil, below: true) }
         guard !columns.isEmpty, view == nil || view?.payload["groupBy"] == .string("section") else { return nil }
         let section: String?
         switch heading {
-        case .pinned: return nil
+        case .pinned, .priority, .due: return nil
         case .unassigned:
             guard tasks.values.contains(where: { $0.taskSectionID == nil && !$0.taskPinned }) else { return nil }
             section = nil
@@ -183,7 +211,10 @@ public struct PersonalTaskBranch: Sendable {
             guard let column = live.columns[key], column.version == original.version,
                   try column.payload.encoded() == original.payload.encoded() else { throw ReplicaError.staleRecord }
         }
-        if point.isHeading {
+        if let group = point.group {
+            guard live.fieldPlacement(group, target: point.isHeading ? nil : point.target, below: point.below) == point
+            else { throw ReplicaError.staleRecord }
+        } else if point.isHeading {
             let heading = point.section.map(PersonalListOrder.Section.column) ?? .unassigned
             guard live.placement(heading: heading) == point else { throw ReplicaError.staleRecord }
         } else {
@@ -195,6 +226,7 @@ public struct PersonalTaskBranch: Sendable {
             guard let current = live.tasks[id], current.version == original.version,
                   try current.payload.encoded() == expected?.encoded() else { throw ReplicaError.staleRecord }
         }
+        if let group = point.group { return [(source, try group.applying(to: source))] }
         if let section = point.section {
             let key = try RecordKey(profile: root.key.profile, scope: .personal, kind: "column", id: section)
             guard state.records[key]?.projectID == project else { throw ReplicaError.staleRecord }

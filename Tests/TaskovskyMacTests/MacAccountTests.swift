@@ -1250,14 +1250,14 @@ final class MacAccountTests: XCTestCase {
     }
 
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
-                                  sections: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  sections: Bool = false, groups: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2243,6 +2243,90 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(reopened.workspace?.state.drafts, 0)
         reopened.signOut()
         try await waitForIdle(reopened)
+    }
+
+    func testGroupBranchRowAndHeadingUseFieldDestinationsThroughSyncAndRestart() async throws {
+        let (directory, model, _) = try await populatedAccount(groups: true)
+        model.navigate(to: "S-log")
+        func choose(_ choice: PersonalListOrder.Choice) async throws {
+            model.changeOrder(try XCTUnwrap(model.lists?.orders["S-log"]), to: choice)
+            try await waitForIdle(model)
+        }
+        try await choose(.sort(.title))
+        try await choose(.group(.priority))
+        model.syncNow()
+        try await waitForIdle(model)
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "S-radio" }?.record)
+        let child = try XCTUnwrap(model.visibleRows.first { $0.id == "S-cable" }?.record)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-radio", "S-cable", "S-tools", "S-alpha", "S-zeta"])
+        let tree = model.branchDrop
+        func hover(_ item: AccountRecord, start: Int, end: Int) {
+            model.cancelTaskDrag()
+            tree.begin(item, in: model, at: CGPoint(x: tree.viewport.minX + 16,
+                                                   y: tree.content.minY + CGFloat(40 * start + 20)))
+            tree.update(CGPoint(x: tree.viewport.midX, y: tree.content.minY + CGFloat(40 * end + 8)))
+        }
+        try await render(AccountPanel(model: model, openLocal: {}), name: "group-priority", widths: [1140, 400]) { view, _ in
+            hover(child, start: 2, end: 4)
+            XCTAssertNil(tree.preview)
+            hover(root, start: 1, end: 4)
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(tree.label(false), "Move to Low")
+            XCTAssertEqual(tree.preview?.top, 160)
+            XCTAssertEqual(tree.preview?.crossing, true)
+            XCTAssertEqual(tree.preview?.position.group, .priority(.low))
+            XCTAssertEqual(tree.preview?.position.isHeading, false)
+        }
+        model.cancelTaskDrag()
+        tree.release(in: model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        hover(root, start: 1, end: 4)
+        tree.release(in: model)
+        try await waitForIdle(model)
+        let low = try XCTUnwrap(model.workspace?.state.records[root.key])
+        var expected = try XCTUnwrap(root.payload.object)
+        expected["priority"] = .integer(1)
+        XCTAssertEqual(try low.payload.encoded(), try WireValue.object(expected).encoded())
+        try await choose(.group(.due))
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-radio", "S-cable", "S-tools", "S-alpha", "S-zeta"])
+        let current = try XCTUnwrap(model.workspace?.state.records[root.key])
+        try await render(AccountPanel(model: model, openLocal: {}), name: "group-date", widths: [1140, 400]) { view, _ in
+            hover(current, start: 1, end: 3)
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(tree.label(false), "Move to 2026-03-08")
+            XCTAssertEqual(tree.preview?.top, 160)
+            XCTAssertEqual(tree.preview?.position.isHeading, true)
+        }
+        model.cancelTaskDrag()
+        tree.begin(current, in: model)
+        tree.step(vertical: 1)
+        XCTAssertEqual(tree.preview?.position.group, .due(AccountDay("2026-03-08")))
+        tree.release(in: model)
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.lists?.orders["S-log"]?.group, .due)
+        XCTAssertEqual(reopened.lists?.orders["S-log"]?.sort, .title)
+        let moved = try XCTUnwrap(reopened.workspace?.state.records[root.key])
+        var schedule = try XCTUnwrap(root.payload["schedule"]?.object)
+        schedule["start"] = .string("2026-03-08T07:30:17Z")
+        schedule["due"] = schedule["start"]
+        expected["schedule"] = .object(schedule)
+        expected["reminders"] = root.payload["reminders"]?.withoutSnoozes
+        XCTAssertEqual(try moved.payload.encoded(), try WireValue.object(expected).encoded())
+        XCTAssertEqual(try reopened.workspace?.state.records[child.key]?.payload.encoded(), try child.payload.encoded())
+        XCTAssertEqual(reopened.workspace?.state.records[child.key]?.version, child.version)
+        XCTAssertEqual(reopened.visibleRows.map(\.id).prefix(3), ["S-radio", "S-cable", "S-tools"])
     }
 
     func testSortedSectionFoldedBranchDropBoundaryAndRelaunch() async throws {

@@ -29,6 +29,7 @@ public struct AccountDay: Hashable, Comparable, Sendable {
     }
 
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.ordinal < rhs.ordinal }
+    func days(until end: Self) -> Int { end.ordinal - ordinal }
     public func adding(days: Int) -> AccountDay? {
         guard days >= -ordinal, days <= Self.last - ordinal else { return nil }
         return AccountDay(ordinal: ordinal + days)
