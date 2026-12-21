@@ -452,6 +452,24 @@ extension ProfileReplica {
                         proposed: proposed.payload, parkChanged: parkChanged)
     }
 
+    func changeLifecycle(_ command: PersonalTaskLifecycle) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == command.generation, p.schema == 3, command.task.key.profile == profile else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            let plan = try command.plan(in: readSnapshot())
+            let row = plan.current
+            let mutation = try Mutation(key: row.key, schema: p.schema, base: row.version,
+                                        operation: plan.payload == .null ? .delete : .put, payload: plan.payload)
+            let dependency = try plan.destination.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: row.version, position: p, predecessor: predecessor(of: row.key),
+                        dependency: dependency)
+            try predict(plan.effects, for: mutation, position: p)
+        }
+    }
+
     func moveTask(_ move: PersonalTaskMove, generation: String) throws -> Bool {
         try db.transaction {
             let p = try writablePosition()

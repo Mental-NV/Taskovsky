@@ -255,6 +255,114 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testTrashCancellationUndoRestoreAndPermanentAbsenceThroughRestart() async throws {
+        guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
+            throw XCTSkip("Only run with an isolated TaskovskyNet service")
+        }
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.restore()
+        try await waitForIdle(model)
+        model.server = "http://127.0.0.1:55433"
+        model.email = UUID().uuidString + "@example.invalid"
+        model.password = UUID().uuidString
+        model.authenticate(register: true)
+        try await waitForIdle(model)
+        for title in ["Check the desk", "Принять вахту 🌿"] {
+            model.title = title
+            model.add()
+            try await waitForIdle(model)
+        }
+        model.syncNow()
+        try await waitForIdle(model)
+        let session = try XCTUnwrap(model.workspace)
+        let first = try XCTUnwrap(session.inboxTasks.first { $0.title == "Check the desk" })
+        let second = try XCTUnwrap(session.inboxTasks.first { $0.title == "Принять вахту 🌿" })
+        model.selection = first.key
+        model.changeTitle(" ", of: first)
+        model.trashTask(first)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertEqual(model.selection, first.key)
+        model.cancelDetail()
+        model.requestTaskTrash(first)
+        let cancel = try XCTUnwrap(model.taskRemovalPrompt)
+        try await render(AccountTaskTrashSheet(model: model, prompt: cancel), name: "trash-row", widths: [336])
+        model.cancelTaskRemoval(cancel)
+        model.confirmTaskRemoval(cancel)
+        XCTAssertNil(model.trashNotice)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.requestTaskTrash(first)
+        let prompt = try XCTUnwrap(model.taskRemovalPrompt)
+        model.confirmTaskRemoval(prompt)
+        model.confirmTaskRemoval(prompt)
+        try await waitForIdle(model)
+        XCTAssertNil(model.selection)
+        let undo = try XCTUnwrap(model.trashNotice)
+        model.undoTrash(undo)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, first.key)
+        XCTAssertNil(model.trashNotice)
+        model.changeDescription("Logbook **entry** 🌿", of: first)
+        model.trashTask(first)
+        try await waitForIdle(model)
+        XCTAssertNil(model.trashNotice)
+        XCTAssertNil(model.detailDraft)
+        model.showHistory(.trash)
+        let discarded = try XCTUnwrap(model.visibleRows.first?.record)
+        XCTAssertEqual(discarded.key, first.key)
+        XCTAssertEqual(discarded.content, "Logbook **entry** 🌿")
+        model.selection = first.key
+        model.requestTaskPurge(discarded)
+        let keep = try XCTUnwrap(model.taskRemovalPrompt)
+        try await render(AccountTaskTrashSheet(model: model, prompt: keep), name: "trash-confirm", widths: [336, 340])
+        model.cancelTaskRemoval(keep)
+        model.confirmTaskRemoval(keep)
+        XCTAssertEqual(model.selection, first.key)
+        model.restoreTask(discarded, to: session.inbox)
+        try await waitForIdle(model)
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        XCTAssertNil(model.selection)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "trash-empty", widths: [1140, 400])
+        model.navigate(to: session.inbox)
+        model.selection = second.key
+        let long = (1...42).map { "Inspection item \($0)" }.joined(separator: "\n")
+        model.changeTitle(long, of: second)
+        model.trashTask(second)
+        try await waitForIdle(model)
+        model.showHistory(.trash)
+        model.selection = second.key
+        let remove = try XCTUnwrap(model.visibleRows.first?.record)
+        XCTAssertEqual(remove.key, second.key)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "trash-item", widths: [1140, 581, 400])
+        model.requestTaskPurge(remove)
+        let purge = try XCTUnwrap(model.taskRemovalPrompt)
+        XCTAssertEqual(purge.task.title, long)
+        try await render(AccountTaskTrashSheet(model: model, prompt: purge), name: "trash-long", widths: [336, 340])
+        model.confirmTaskRemoval(purge)
+        model.confirmTaskRemoval(purge)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskRemovalPrompt)
+        XCTAssertNil(model.selection)
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.navigation?.closedView, .trash)
+        XCTAssertTrue(reopened.visibleRows.isEmpty)
+        let state = try XCTUnwrap(reopened.workspace?.state)
+        XCTAssertEqual(state.drafts, 0)
+        XCTAssertTrue(state.pending.isEmpty)
+        XCTAssertTrue(state.records[second.key]?.deleted ?? true)
+        XCTAssertEqual(state.records[first.key]?.content, "Logbook **entry** 🌿")
+        XCTAssertFalse(try XCTUnwrap(state.records[first.key]).isTrashed)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testClosedHistorySwitchFoldGuardRegroupAndRestore() async throws {
         let (directory, model, session) = try await populatedAccount(board: true)
         model.navigate(to: "A-board")
@@ -284,7 +392,7 @@ final class MacAccountTests: XCTestCase {
         model.toggleCompletion(dropped)
         try await waitForIdle(model)
         XCTAssertTrue(model.visibleRows.isEmpty)
-        XCTAssertEqual(model.lists?.history?.sidebar, [.completed])
+        XCTAssertEqual(model.lists?.history?.sidebar, [.completed, .trash])
         let undo = try XCTUnwrap(model.completionNotice)
         model.undoCompletion(undo)
         try await waitForIdle(model)
@@ -1018,7 +1126,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     func testDuplicateListPromptEdgesDoNotDependOnTextSelection() {
-        let prompt = CopyPromptScroll(frame: NSRect(x: 0, y: 0, width: 300, height: 66))
+        let prompt = AccountPromptScroll(frame: NSRect(x: 0, y: 0, width: 300, height: 66))
         let label = NSTextField(wrappingLabelWithString: String(repeating: "W", count: 256))
         label.frame = NSRect(x: 0, y: 0, width: 284, height: 238)
         prompt.documentView = label
@@ -2478,6 +2586,9 @@ final class MacAccountTests: XCTestCase {
             case is AccountCompletionDateSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((230...355).contains(height))
+            case is AccountTaskTrashSheet:
+                height = Int(view.fittingSize.height.rounded(.up))
+                XCTAssertTrue((110...260).contains(height))
             case is AccountTaskCopySheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((150...265).contains(height))

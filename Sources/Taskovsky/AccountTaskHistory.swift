@@ -5,12 +5,26 @@ extension ClosedTaskView {
     func title(russian: Bool) -> String {
         switch self {
         case .completed: russian ? "Выполненные" : "Completed"
+        case .trash: russian ? "Корзина" : "Trash"
         case .abandoned: russian ? "Отменённые" : "Abandoned"
         }
     }
 
-    var symbol: String { self == .completed ? "checkmark.circle" : "xmark.circle" }
-    var identifier: String { self == .completed ? "CompletedAction" : "AbandonedAction" }
+    var symbol: String {
+        switch self {
+        case .completed: "checkmark.circle"
+        case .abandoned: "xmark.circle"
+        case .trash: "trash"
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .completed: "CompletedAction"
+        case .abandoned: "AbandonedAction"
+        case .trash: "TrashViewAction"
+        }
+    }
 }
 
 struct CompletionHeading: View {

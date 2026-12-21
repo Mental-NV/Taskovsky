@@ -71,6 +71,7 @@ final class MacAccount: ObservableObject {
                 completionDateEditor = nil
                 taskMoveEditor = nil
                 taskCopyPrompt = nil
+                taskRemovalPrompt = nil
                 defaultsEditor = nil
             }
             guard let workspace else {
@@ -229,7 +230,8 @@ final class MacAccount: ObservableObject {
 
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
-            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil
+            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
+            taskRemovalPrompt != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -1079,6 +1081,99 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    struct TrashNotice: Identifiable {
+        let id = UUID()
+        let restore: PersonalTaskLifecycle
+    }
+
+    @Published private(set) var trashNotice: TrashNotice?
+    @Published private(set) var taskRemovalPrompt: AccountTaskRemovalPrompt?
+
+    func requestTaskTrash(_ task: AccountRecord) {
+        guard canChangeLists, !savingDetail, let owner = workspace, owner.canEditTitle(task) else { return }
+        taskRemovalPrompt = AccountTaskRemovalPrompt(task, owner: owner)
+    }
+
+    func requestTaskPurge(_ task: AccountRecord) {
+        guard task.key == selection, canChangeLists, let owner = workspace, owner.canManageTrash(task) else { return }
+        do {
+            let command = try PersonalTaskLifecycle(task, action: .purge, in: owner)
+            taskRemovalPrompt = AccountTaskRemovalPrompt(task, owner: owner, purge: command)
+        } catch { status = Self.describe(error) }
+    }
+
+    func cancelTaskRemoval(_ prompt: AccountTaskRemovalPrompt) {
+        if taskRemovalPrompt === prompt, operation == nil { taskRemovalPrompt = nil }
+    }
+
+    func confirmTaskRemoval(_ prompt: AccountTaskRemovalPrompt) {
+        guard taskRemovalPrompt === prompt, prompt.error == nil, operation == nil,
+              let owner = workspace, !owner.state.paused, owner.session == prompt.session,
+              owner.state.generation == prompt.generation else { return }
+        if let purge = prompt.purge {
+            applyLifecycle(purge, in: owner, prompt: prompt)
+        } else {
+            taskRemovalPrompt = nil
+            trashTask(prompt.task, offerUndo: true)
+        }
+    }
+
+    func trashTask(_ task: AccountRecord, offerUndo: Bool = false) {
+        afterTaskText(task) { [weak self] item, current in
+            do {
+                let command = try PersonalTaskLifecycle(item, action: .trash, in: current)
+                self?.applyLifecycle(command, in: current, offerUndo: offerUndo)
+            } catch { self?.status = Self.describe(error) }
+        }
+    }
+
+    func restoreTask(_ task: AccountRecord, to project: String) {
+        guard task.key == selection, canChangeLists, let owner = workspace, owner.canManageTrash(task) else { return }
+        do {
+            let command = try PersonalTaskLifecycle(task, action: .restore(project), in: owner)
+            applyLifecycle(command, in: owner)
+        } catch { status = Self.describe(error) }
+    }
+
+    func undoTrash(_ notice: TrashNotice) {
+        guard notice.id == trashNotice?.id, canChangeLists, !savingDetail else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let owner = self.workspace, notice.id == self.trashNotice?.id else { return }
+            self.showTaskNotice()
+            self.applyLifecycle(notice.restore, in: owner, selectRestored: true)
+        }
+    }
+
+    private func applyLifecycle(_ command: PersonalTaskLifecycle, in owner: AccountWorkspace,
+                                prompt: AccountTaskRemovalPrompt? = nil, offerUndo: Bool = false, selectRestored: Bool = false) {
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let result = try await client.changeLifecycle(session: owner.session, command: command)
+                guard workspace?.session == result.session, workspace?.state.generation == result.state.generation else { return }
+                if let prompt, taskRemovalPrompt === prompt { taskRemovalPrompt = nil }
+                let close = selection == command.task.key
+                workspace = result
+                if close { selection = nil }
+                if selectRestored, visibleRows.contains(where: { $0.record.key == command.task.key }) {
+                    selection = command.task.key
+                }
+                if offerUndo, let item = result.state.records[command.task.key], let source = item.projectID,
+                   let restore = try? PersonalTaskLifecycle(item, action: .restore(source), in: result) {
+                    showTaskNotice(trash: TrashNotice(restore: restore))
+                } else {
+                    showTaskNotice()
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                if let prompt { prompt.error = Self.describe(error) } else { status = Self.describe(error) }
+            }
+        }
+    }
+
     struct CompletionNotice: Identifiable {
         let id = UUID()
         let change: PersonalTaskCompletion
@@ -1087,14 +1182,17 @@ final class MacAccount: ObservableObject {
     @Published private(set) var completionNotice: CompletionNotice?
     private var noticeTimer: Task<Void, Never>?
 
-    private func showTaskNotice(undo: PersonalTaskCompletion? = nil, destination: MoveNotice? = nil) {
+    private func showTaskNotice(undo: PersonalTaskCompletion? = nil, destination: MoveNotice? = nil,
+                                trash: TrashNotice? = nil) {
         noticeTimer?.cancel()
         moveNotice = destination
+        trashNotice = trash
         completionNotice = undo.map(CompletionNotice.init)
-        guard let id = completionNotice?.id ?? moveNotice?.id else { return }
+        guard let id = completionNotice?.id ?? moveNotice?.id ?? trashNotice?.id else { return }
         noticeTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             if self?.completionNotice?.id == id { self?.completionNotice = nil }
+            if self?.trashNotice?.id == id { self?.trashNotice = nil }
             if self?.moveNotice?.id == id { self?.moveNotice = nil }
         }
     }
@@ -1508,6 +1606,8 @@ final class MacAccount: ObservableObject {
         case CaptureIssue.tooManyTags: return "Choose at most 64 tags."
         case PersonalTaskCompletion.Issue.missingDay: return "This date does not exist in your time zone."
         case PersonalTaskCompletion.Issue.futureDay: return "Choose today or an earlier date."
+        case PersonalTaskLifecycle.Issue.changedRelated: return "Related items changed. Open the task again before deleting it."
+        case PersonalTaskLifecycle.Issue.tooManyRelated: return "This deletion affects more than 63 related records."
         case PersonalTaskMove.Issue.missingList: return "Choose an active destination list."
         case PersonalTaskMove.Issue.missingSection: return "The destination section is unavailable."
         case PersonalTaskMove.Issue.tooManyRelated: return "This move affects more than 63 related records. Move some tasks separately."

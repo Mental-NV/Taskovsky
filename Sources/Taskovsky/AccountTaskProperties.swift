@@ -198,6 +198,7 @@ struct AccountTaskMenu: NSViewRepresentable {
     final class Control: NSButton {
         var pin: (() -> Void)?
         var duplicate: (() -> Void)?
+        var trash: (() -> Void)?
         var abandon: (() -> Void)?
         var properties: (() -> Void)?
         var move: ((String?) -> Void)?
@@ -210,6 +211,7 @@ struct AccountTaskMenu: NSViewRepresentable {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
         }
 
+        @objc func trashTask() { trash?() }
         @objc func abandonTask() { abandon?() }
         @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
@@ -267,6 +269,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
         control.duplicate = { model.duplicateTask(task, russian: ru) }
+        control.trash = { model.trashTask(task) }
         control.properties = { model.showTaskProperties(task) }
         let menu = NSMenu()
         let pin = task.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
@@ -284,6 +287,10 @@ struct AccountTaskMenu: NSViewRepresentable {
         duplicate.target = control
         menu.addItem(withTitle: ru ? "Свойства задачи" : "Task properties",
                      action: #selector(Control.showProperties), keyEquivalent: "").target = control
+        menu.addItem(.separator())
+        let trash = menu.addItem(withTitle: ru ? "Удалить" : "Delete", action: #selector(Control.trashTask), keyEquivalent: "")
+        trash.setAccessibilityIdentifier("DetailTrash")
+        trash.target = control
         control.menu = menu
     }
 }

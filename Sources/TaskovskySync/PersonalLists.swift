@@ -121,7 +121,8 @@ public struct PersonalLists: Sendable {
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
         history = workspace.state.schema == 3
-            ? PersonalTaskHistory(activeClosed: closed.values.flatMap { $0 }, lists: entries, tags: tagNames, clock: clock)
+            ? PersonalTaskHistory(activeClosed: closed.values.flatMap { $0 }, trashed: records.filter(\.isTrashed),
+                                  lists: entries, tags: tagNames, clock: clock)
             : nil
         let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         defaultCandidates = projects.filter(PersonalListChange.canCapture).compactMap { byID[$0.key.id] }

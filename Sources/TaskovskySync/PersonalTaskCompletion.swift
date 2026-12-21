@@ -65,13 +65,7 @@ public struct PersonalTaskCompletion: Sendable {
             outcome = abandon ? .abandoned : .completed
             // ReminderOccurrence.Prune removes the snooze on a closed owner.
             // Keep the original in the undo image with every other field.
-            if let reminders = fields["reminders"]?.array {
-                fields["reminders"] = .array(reminders.map { value in
-                    guard var reminder = value.object else { return value }
-                    reminder["snooze"] = nil
-                    return .object(reminder)
-                })
-            }
+            fields["reminders"] = fields["reminders"]?.withoutSnoozes
         }
         after = .object(fields)
     }

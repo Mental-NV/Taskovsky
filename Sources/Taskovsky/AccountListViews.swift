@@ -355,6 +355,10 @@ struct AccountTaskList: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if content.isEmpty, navigation.closedView == .trash {
+                        Text(ru ? "Корзина пуста" : "Trash is empty")
+                            .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
+                    }
                     if content.isEmpty, navigation.closedView == .completed {
                         Text(ru ? "Нет выполненных задач" : "No completed tasks")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
@@ -430,7 +434,7 @@ struct AccountTaskList: View {
                 .buttonStyle(.plain).accessibilityIdentifier("branch-" + row.id)
                 .accessibilityLabel((expanded ? "Collapse " : "Expand ") + (item.title ?? ""))
             } else { Color.clear.frame(width: 20) }
-            if !row.isNote && item.schema == 3 {
+            if !item.isTrashed && !row.isNote && item.schema == 3 {
                 AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id).frame(width: 32)
             }
             Button {
@@ -463,7 +467,7 @@ struct AccountTaskList: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    if navigation.showsDetails, let schedule = item.schedule(clock: AccountClock(zone: zone)) {
+                    if !item.isTrashed, navigation.showsDetails, let schedule = item.schedule(clock: AccountClock(zone: zone)) {
                         let today = AccountClock(zone: zone).local(Date()).day
                         let ru = locale.language.languageCode?.identifier == "ru"
                         Text(schedule.listCaption(today: today, russian: ru))

@@ -183,22 +183,30 @@ struct AccountTaskNotice: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        } else if let notice = model.trashNotice {
+            undo(russian: locale.language.languageCode?.identifier == "ru", outcome: nil) { model.undoTrash(notice) }
         } else if let notice = model.completionNotice {
-            let ru = locale.language.languageCode?.identifier == "ru"
-            HStack(spacing: 10) {
-                let status = message(notice.change.outcome, russian: ru)
-                Image(systemName: status.icon)
-                Text(status.title).lineLimit(2)
-                Spacer(minLength: 0)
-                Button(ru ? "Отменить" : "Undo") { model.undoCompletion(notice) }
-                    .buttonStyle(.link).accessibilityIdentifier("UndoTaskChange")
-                    .focusable(true, interactions: .edit)
-                    .onKeyPress(keys: [.space, .return]) { _ in model.undoCompletion(notice); return .handled }
-                    .disabled(!model.canChangeLists || model.savingDetail)
+            undo(russian: locale.language.languageCode?.identifier == "ru", outcome: notice.change.outcome) {
+                model.undoCompletion(notice)
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
         }
+    }
+
+    private func undo(russian ru: Bool, outcome: PersonalTaskCompletion.Outcome?, perform: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            let status = outcome.map { message($0, russian: ru) }
+                ?? (icon: "trash", title: ru ? "Перемещено в корзину" : "Moved to Trash")
+            Image(systemName: status.icon)
+            Text(status.title).lineLimit(2)
+            Spacer(minLength: 0)
+            Button(ru ? "Отменить" : "Undo") { perform() }
+                .buttonStyle(.link).accessibilityIdentifier("UndoTaskChange")
+                .focusable(true, interactions: .edit)
+                .onKeyPress(keys: [.space, .return]) { _ in perform(); return .handled }
+                .disabled(!model.canChangeLists || model.savingDetail)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func message(_ outcome: PersonalTaskCompletion.Outcome, russian ru: Bool) -> (icon: String, title: String) {

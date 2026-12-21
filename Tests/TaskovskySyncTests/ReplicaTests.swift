@@ -1671,6 +1671,208 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(PersonalTaskCopy.rank(before: 7, lower: nil), 7 - 268_435_456)
     }
 
+    func testTrashAndRestoreRetainProtectedDataAndClearOnlySnoozes() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-slot0") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["reminders"] = .array([.object([
+                "id": .string("alarm"), "anchor": .string("start"), "offsetMinutes": .integer(-5),
+                "snooze": .object(["occurrence": .string(digest("alarm")), "fireAt": .string("2026-03-02T14:00:00Z")])
+            ])])
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        for id in ["A-root", "A-slot0", "A-completed", "A-note"] {
+            let item = try XCTUnwrap(before.state.records.values.first { $0.key.id == id })
+            try await replica.changeLifecycle(PersonalTaskLifecycle(item, action: .trash, in: before))
+        }
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 4)
+        let middle = try await defaultsWorkspace(open())
+        let history = try XCTUnwrap(PersonalLists(middle).history)
+        XCTAssertEqual(Set(history.trash.map(\.id)), ["A-root", "A-slot0", "A-completed", "A-note", "A-trash"])
+        XCTAssertTrue(history.sections.isEmpty)
+        for row in history.trash where row.id != "A-trash" {
+            let item = row.record
+            XCTAssertFalse(middle.canEditTitle(item))
+            XCTAssertFalse(middle.canToggleCompletion(item))
+            XCTAssertNil(middle.taskAddress(item))
+            XCTAssertThrowsError(try PersonalTaskLifecycle(item, action: .trash, in: middle))
+            let project = try XCTUnwrap(item.projectID)
+            try await replica.changeLifecycle(PersonalTaskLifecycle(item, action: .restore(project), in: middle))
+        }
+        let after = try await open().snapshot()
+        for (key, row) in before.state.records {
+            var fields = try XCTUnwrap(row.payload.object)
+            if key.id == "A-slot0" {
+                fields["reminders"] = .array([.object([
+                    "id": .string("alarm"), "anchor": .string("start"), "offsetMinutes": .integer(-5)
+                ])])
+            }
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try WireValue.object(fields).encoded(), key.id)
+        }
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+    }
+
+    func testTrashRestoreMovesBranchAndProtectsStaleAndArchivedDestinations() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let row = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-level1" })
+        XCTAssertThrowsError(try PersonalTaskLifecycle(row, action: .purge, in: before))
+        let trash = try PersonalTaskLifecycle(row, action: .trash, in: before)
+        try await replica.changeLifecycle(trash)
+        do { try await replica.changeLifecycle(trash); XCTFail() } catch ReplicaError.staleRecord {}
+        let middle = try await defaultsWorkspace(replica)
+        let task = try XCTUnwrap(middle.state.records[row.key])
+        for project in ["unknown", "A-archive"] {
+            let restore = try PersonalTaskLifecycle(task, action: .restore(project), in: middle)
+            do { try await replica.changeLifecycle(restore); XCTFail() } catch PersonalTaskMove.Issue.missingList {}
+        }
+        let purge = try PersonalTaskLifecycle(task, action: .purge, in: middle)
+        try await replica.changeLifecycle(PersonalTaskLifecycle(task, action: .restore("A-empty"), in: middle))
+        do { try await replica.changeLifecycle(purge); XCTFail() } catch ReplicaError.staleRecord {}
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.pending, [row.key])
+        for (key, old) in before.state.records {
+            var expected = old.payload
+            if key.id.hasPrefix("A-level"), var fields = expected.object {
+                fields["projectId"] = .string("A-empty")
+                fields["columnId"] = .null
+                if key == row.key { fields["parentId"] = .null }
+                expected = .object(fields)
+            }
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try expected.encoded(), key.id)
+        }
+    }
+
+    func testTrashPurgeProjectsSingleDeleteAndParksDependentChildOnConflict() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-root") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["lifecycle"] = .string("trash")
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let task = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-root" })
+        let purge = try PersonalTaskLifecycle(task, action: .purge, in: before)
+        try await replica.changeLifecycle(purge)
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 1)
+        XCTAssertEqual(try WireValue.parse(batch.body)["mutations"]?.array?.first?["operation"], .string("delete"))
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.pending, [task.key])
+        for (key, row) in before.state.records {
+            var fields = try XCTUnwrap(row.payload.object)
+            if ["A-root", "A-comment", "A-file"].contains(key.id) {
+                XCTAssertTrue(local.records[key]?.deleted == true, key.id)
+                continue
+            }
+            if ["A-history", "A-clock"].contains(key.id) { fields["taskId"] = .null }
+            if key.id == "A-level1" { fields["parentId"] = .null }
+            XCTAssertEqual(try local.records[key]?.payload.encoded(), try WireValue.object(fields).encoded(), key.id)
+        }
+        let child = try XCTUnwrap(local.records.values.first { $0.key.id == "A-level1" })
+        try await replica.changeTask(child, generation: local.generation, change: .pin(true))
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let conflict = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        _ = try await replica.apply(response(batch, results: [conflict], groups: [], through: local.sequence, more: false), to: batch)
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        XCTAssertEqual(after.drafts, 2)
+        for (key, old) in before.state.records {
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+    }
+
+    func testTrashIncludesHiddenAndArchivedListsButProtectsLinkedTasks() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-trash") }?.object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            for project in ["A-hidden", "A-archive"] {
+                image["entityId"] = .string("removed-" + project)
+                fields["projectId"] = .string(project)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            let series = try XCTUnwrap(images.first { $0["entityId"] == .string("A-evening") })
+            let linked = try XCTUnwrap(series["payload"]?["linkedTaskId"])
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == linked && $0["kind"] == .string("task") })
+            var related = try XCTUnwrap(images[i].object)
+            var payload = try XCTUnwrap(related["payload"]?.object)
+            payload["lifecycle"] = .string("trash")
+            related["payload"] = .object(payload)
+            images[i] = .object(related)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let rows = try XCTUnwrap(PersonalLists(before).history?.trash)
+        XCTAssertEqual(rows.count, 4)
+        let linked = try XCTUnwrap(rows.first { !$0.id.hasPrefix("removed-") && $0.id != "A-trash" }?.record)
+        XCTAssertFalse(before.canManageTrash(linked))
+        XCTAssertThrowsError(try PersonalTaskLifecycle(linked, action: .purge, in: before))
+        let archived = try XCTUnwrap(rows.first { $0.id == "removed-A-archive" }?.record)
+        let invalid = try PersonalTaskLifecycle(archived, action: .restore("A-archive"), in: before)
+        do { try await replica.changeLifecycle(invalid); XCTFail() } catch PersonalTaskMove.Issue.missingList {}
+        let restore = try PersonalTaskLifecycle(archived, action: .restore(before.inbox), in: before)
+        try await replica.changeLifecycle(restore)
+        let after = try await defaultsWorkspace(open())
+        XCTAssertEqual(after.state.pending, [archived.key])
+        XCTAssertEqual(after.state.records[archived.key]?.projectID, before.inbox)
+        XCTAssertEqual(PersonalLists(after).history?.count(.trash), 3)
+    }
+
+    func testTrashPurgeRejectsChangedChildrenAndOversizedEffects() async throws {
+        for count in [1, 64] {
+            let replica = try open(account: UUID())
+            let input = try page { page in
+                var images = try XCTUnwrap(page["entities"]?.array)
+                var item = try XCTUnwrap(images.first { $0["entityId"] == .string("A-Inbox") }?.object)
+                var payload = try XCTUnwrap(item["payload"]?.object)
+                payload["parentId"] = .string("A-trash")
+                item["payload"] = .object(payload)
+                for i in 0..<count {
+                    item["entityId"] = .string("child-\(i)")
+                    images.append(.object(item))
+                }
+                page["entities"] = .array(images)
+            }
+            try await replica.stage(input, schema: 3)
+            let before = try await defaultsWorkspace(replica)
+            let task = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-trash" })
+            if count > 63 {
+                XCTAssertThrowsError(try PersonalTaskLifecycle(task, action: .purge, in: before)) {
+                    XCTAssertEqual($0 as? PersonalTaskLifecycle.Issue, .tooManyRelated)
+                }
+                continue
+            }
+            let purge = try PersonalTaskLifecycle(task, action: .purge, in: before)
+            let child = try XCTUnwrap(before.state.records.values.first { $0.key.id == "child-0" })
+            try await replica.changeTask(child, generation: before.state.generation, change: .pin(true))
+            do { try await replica.changeLifecycle(purge); XCTFail() } catch PersonalTaskLifecycle.Issue.changedRelated {}
+            let after = try await replica.snapshot()
+            XCTAssertEqual(after.pending, [child.key])
+            XCTAssertTrue(after.records[task.key]?.isTrashed == true)
+        }
+    }
+
     func testTaskMovePredictsTheBranchAndParksEditsOnRejectedMove() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -2086,7 +2288,7 @@ final class ReplicaTests: XCTestCase {
         let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
         let lists = PersonalLists(workspace, clock: AccountClock(zone: zone))
         let history = try XCTUnwrap(lists.history)
-        XCTAssertEqual(history.sidebar, [.completed, .abandoned])
+        XCTAssertEqual(history.sidebar, [.completed, .abandoned, .trash])
         XCTAssertEqual(history.count(.completed), 8)
         XCTAssertEqual(history.count(.abandoned), 2)
         XCTAssertEqual(history.sections.map(\.id), ["2026-03-03", "2026-03-02"])
@@ -2111,7 +2313,7 @@ final class ReplicaTests: XCTestCase {
         let change = try await replica.toggleCompletion(task, generation: session.state.generation, action: .complete)
         let next = try await defaultsWorkspace(open())
         let history = try XCTUnwrap(PersonalLists(next).history)
-        XCTAssertEqual(history.sidebar, [.completed])
+        XCTAssertEqual(history.sidebar, [.completed, .trash])
         XCTAssertEqual(history.count(.completed), 2)
         XCTAssertTrue(history.rows(.completed, folded: []).contains { $0.record.key == task.key })
         XCTAssertTrue(history.abandoned.isEmpty)

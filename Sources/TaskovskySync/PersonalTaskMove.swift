@@ -46,18 +46,18 @@ public struct PersonalTaskMove: Sendable {
         var effects: [(AccountRecord, WireValue)] = []
     }
 
-    func plan(in state: ReplicaSnapshot) throws -> Plan? {
+    func plan(in state: ReplicaSnapshot, restoring: Bool = false) throws -> Plan? {
         let key = original.key
         guard key.scope == .personal, key.kind == "task", original.schema == 3,
               let current = state.records[key], let source = current.projectID,
-              current.payload["lifecycle"] == .string("active"),
+              current.payload["lifecycle"] == .string(restoring ? "trash" : "active"),
               try current.payload.encoded() == original.payload.encoded(),
               var fields = current.payload.object else { throw ReplicaError.staleRecord }
         func address(_ kind: String, _ id: String) throws -> RecordKey {
             try RecordKey(profile: key.profile, scope: .personal, kind: kind, id: id)
         }
         let owner = try address("project", project)
-        guard try state.records[address("project", source)]?.payload["archived"] == .bool(false),
+        guard try restoring || state.records[address("project", source)]?.payload["archived"] == .bool(false),
               state.records[owner]?.payload["archived"] == .bool(false) else { throw Issue.missingList }
         if let section, try state.records[address("column", section)]?.projectID != project { throw Issue.missingSection }
         let records = state.records.values.filter { !$0.deleted && $0.key.profile == key.profile && $0.key.scope == .personal }
@@ -65,6 +65,11 @@ public struct PersonalTaskMove: Sendable {
         let linked = Set(series.compactMap { $0.payload["linkedTaskId"]?.string })
         guard !linked.contains(key.id) else { throw ReplicaError.staleRecord }
         let crossing = source != project
+        if restoring {
+            guard section == nil else { throw Issue.missingSection }
+            fields["lifecycle"] = .string("active")
+            if !crossing { return Plan(owner: owner, root: (current, .object(fields))) }
+        }
         guard crossing || current.payload["columnId"]?.string != section else { return nil }
 
         let column = section.map(WireValue.string) ?? .null

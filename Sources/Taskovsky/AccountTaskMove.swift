@@ -79,7 +79,7 @@ struct AccountTaskMoveSheet: View {
     }
 }
 
-private struct DestinationField: NSViewRepresentable {
+struct DestinationField: NSViewRepresentable {
     let identifier: String
     let label: String
     let values: [(String, String)]
@@ -175,6 +175,9 @@ struct AccountTaskRowActions: View {
                     }
                     Button(ru ? "Выбрать список…" : "Choose a list…") { model.chooseTaskDestination(item) }
                 }
+                Divider()
+                Button(ru ? "Удалить…" : "Delete…", role: .destructive) { model.requestTaskTrash(item) }
+                    .accessibilityIdentifier("RowDelete")
             }
             .disabled(!model.canChangeLists || model.savingDetail)
         }
@@ -206,7 +209,7 @@ struct AccountTaskContextMenu: ViewModifier {
             .background(AnchorView(anchor: anchor))
             .onKeyPress(phases: .down) { press in
                 let mods = press.modifiers.intersection([.command, .shift, .control, .option])
-                guard (mods == .shift && press.key.character == "\u{f70d}") || (mods == .control && press.key == .return),
+                guard !item.isTrashed, (mods == .shift && press.key.character == "\u{f70d}") || (mods == .control && press.key == .return),
                       let view = anchor.view, view.window != nil else { return .ignored }
                 if #available(macOS 14.4, *) {
                     let menu = NSHostingMenu(rootView: commands.environment(\.locale, locale).environment(\.timeZone, zone))

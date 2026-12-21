@@ -3,7 +3,7 @@ import Foundation
 /// Default personal smart views. Project pagination and hierarchy do not
 /// apply to these results, even if a board was open before navigation.
 public enum ClosedTaskView: String, Codable, Hashable, Sendable {
-    case completed, abandoned
+    case completed, abandoned, trash
 }
 
 public struct PersonalTaskHistory: Sendable {
@@ -16,18 +16,26 @@ public struct PersonalTaskHistory: Sendable {
     public let sidebar: [ClosedTaskView]
     public let sections: [Section]
     public let abandoned: [PersonalLists.Row]
+    public let trash: [PersonalLists.Row]
     private let total: Int
 
-    public func count(_ view: ClosedTaskView) -> Int { view == .completed ? total : abandoned.count }
+    public func count(_ view: ClosedTaskView) -> Int {
+        switch view {
+        case .completed: total
+        case .abandoned: abandoned.count
+        case .trash: trash.count
+        }
+    }
 
     public func rows(_ view: ClosedTaskView, folded: Set<String>) -> [PersonalLists.Row] {
         switch view {
         case .completed: sections.flatMap { folded.contains($0.id) ? [] : $0.rows }
         case .abandoned: abandoned
+        case .trash: trash
         }
     }
 
-    init(activeClosed: [AccountRecord], lists: [PersonalLists.ListEntry], tags: [String: String], clock: AccountClock) {
+    init(activeClosed: [AccountRecord], trashed: [AccountRecord], lists: [PersonalLists.ListEntry], tags: [String: String], clock: AccountClock) {
         let eligible = Set(lists.filter { !$0.archived && $0.showInSmartLists }.map(\.id))
         let items = activeClosed.filter { $0.projectID.map(eligible.contains) == true }
         func row(_ record: AccountRecord) -> PersonalLists.Row {
@@ -36,7 +44,8 @@ public struct PersonalTaskHistory: Sendable {
                                      tagSummary: names?.joined(separator: " · ") ?? "")
         }
         abandoned = PersonalBoard.ordered(items.filter(\.isAbandoned), by: "sortOrder").map(row)
-        sidebar = abandoned.isEmpty ? [.completed] : [.completed, .abandoned]
+        trash = PersonalBoard.ordered(trashed, by: "sortOrder").map(row)
+        sidebar = abandoned.isEmpty ? [.completed, .trash] : [.completed, .abandoned, .trash]
         let completed = items.filter(\.isCompleted).sorted(by: Self.newestFirst)
         total = completed.count
         var days = [AccountDay?]()

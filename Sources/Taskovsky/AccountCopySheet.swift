@@ -38,15 +38,11 @@ struct AccountCopySheet: View {
     let editor: AccountCopyEditor
     let width: CGFloat
     let availableHeight: CGFloat
-    @State private var scroll = CopyPromptScroll()
+    @State private var scroll = AccountPromptScroll()
 
     private var prompt: String { "Choose which tasks to copy from “\(editor.name)”." }
     private var promptWidth: CGFloat { width - 72 }
-    private var textHeight: CGFloat {
-        let field = NSTextField(wrappingLabelWithString: prompt)
-        field.font = .systemFont(ofSize: 14)
-        return ceil(field.sizeThatFits(NSSize(width: promptWidth, height: .greatestFiniteMagnitude)).height)
-    }
+    private var textHeight: CGFloat { AccountPromptLabel.height(for: prompt, width: promptWidth) }
     private var controlsHeight: CGFloat { editor.failure == nil ? 230 : 268 }
     private var promptHeight: CGFloat {
         let line = NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: 14))
@@ -58,7 +54,7 @@ struct AccountCopySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Duplicate List").font(.system(size: 17, weight: .semibold)).padding(.bottom, 18)
-            CopyPrompt(text: prompt, width: promptWidth, height: textHeight, scroll: scroll)
+            AccountPromptLabel(text: prompt, width: promptWidth, height: textHeight, scroll: scroll)
                 .frame(height: promptHeight).padding(.bottom, 13)
             ForEach(ListCopyPolicy.allCases, id: \.self) { option in
                 CopyRadio(option: option, checked: option == editor.policy, choose: { editor.policy = option },
@@ -92,40 +88,6 @@ struct AccountCopySheet: View {
     }
 }
 
-final class CopyPromptScroll: NSScrollView {
-    // A wrapping NSTextField is a label, so it has no insertion point for
-    // AppKit's beginning/end-of-document responder actions.
-    func goToEdge(end: Bool) {
-        guard let label = documentView else { return }
-        let limit = max(0, label.bounds.height - contentView.bounds.height)
-        let y = label.isFlipped == end ? limit : 0
-        contentView.scroll(to: NSPoint(x: 0, y: y))
-        reflectScrolledClipView(contentView)
-    }
-}
-
-private struct CopyPrompt: NSViewRepresentable {
-    let text: String
-    let width: CGFloat
-    let height: CGFloat
-    let scroll: CopyPromptScroll
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 14)
-        label.setAccessibilityIdentifier("Prompt")
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = label
-        return scroll
-    }
-
-    func updateNSView(_ view: NSScrollView, context: Context) {
-        view.documentView?.setFrameSize(NSSize(width: width, height: height))
-    }
-}
-
 /// Native radio buttons expose the checked option and accept first responder
 /// even when keyboard navigation is disabled for ordinary push buttons.
 private struct CopyRadio: NSViewRepresentable {
@@ -133,7 +95,7 @@ private struct CopyRadio: NSViewRepresentable {
     let checked: Bool
     let choose: () -> Void
     let move: (Int) -> Void
-    let scroll: CopyPromptScroll
+    let scroll: AccountPromptScroll
     let submit: () -> Void
     let cancel: () -> Void
 

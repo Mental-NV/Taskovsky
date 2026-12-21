@@ -62,11 +62,7 @@ public enum PersonalListChange: Sendable {
             guard var fields = row.payload.object, let reminders = fields["reminders"]?.array,
                   reminders.contains(where: { $0["snooze"] != nil }) else { continue }
             guard changes.count < 63 else { throw Issue.tooManySnoozes }
-            fields["reminders"] = .array(reminders.map { value in
-                guard var reminder = value.object else { return value }
-                reminder["snooze"] = nil
-                return .object(reminder)
-            })
+            fields["reminders"] = fields["reminders"]?.withoutSnoozes
             changes.append((row, .object(fields)))
         }
         return changes

@@ -102,7 +102,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
+            if let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
+            else if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
             else if let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
             else if let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
             else if let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
@@ -226,6 +227,11 @@ struct AccountPanel: View {
                     presentation.show()
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
+            }
+            .sheet(item: Binding(get: { model.taskRemovalPrompt }, set: { showing in
+                if showing == nil, let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
+            })) { prompt in
+                AccountTaskTrashSheet(model: model, prompt: prompt)
             }
             .sheet(item: Binding(get: { model.completionDateEditor }, set: { showing in
                 if showing == nil, let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
@@ -630,7 +636,10 @@ struct AccountPanel: View {
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
                     HStack {
-                        if model.workspace?.canEditTitle(item) == true {
+                        if model.workspace?.canManageTrash(item) == true {
+                            AccountTrashActions(model: model, task: item, sourceName: list.name)
+                                .id(item.key)
+                        } else if model.workspace?.canEditTitle(item) == true {
                             AccountTaskMenu(model: model, task: item, destination: list.name)
                                 .frame(height: 24).focused($focus, equals: .taskMove)
                             Spacer(minLength: 4)
