@@ -97,7 +97,7 @@ struct AccountPanel: View {
         }
         .onChange(of: phase) { _, phase in
             if phase == .active { model.sync() }
-            else { sidebarOpen = false }
+            else { sidebarOpen = false; model.cancelTaskDrag() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
             model.refreshHistoryClock()
@@ -381,8 +381,8 @@ struct AccountPanel: View {
             }
             .coordinateSpace(name: "AccountChecklistDrop")
             .background {
-                if model.checklistDrop.drag != nil {
-                    CompactSidebarEscapeInput { model.checklistDrop.cancel() }.frame(width: 0, height: 0)
+                if model.checklistDrop.drag != nil || model.branchDrop.drag != nil {
+                    CompactSidebarEscapeInput { model.cancelTaskDrag() }.frame(width: 0, height: 0)
                 }
             }
     }
@@ -544,7 +544,9 @@ struct AccountPanel: View {
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
+                let covered = !layout.docked && !presentation.hidden && model.selection != nil && model.relativeDraft == nil
+                AccountTaskList(model: model, workspace: workspace, navigation: nav,
+                                overlayEdge: covered ? layout.area - layout.detail : nil) { presentation.show() }
                     .id([nav.project, nav.closedView?.rawValue ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if model.selection == nil || (!layout.docked && presentation.hidden) {

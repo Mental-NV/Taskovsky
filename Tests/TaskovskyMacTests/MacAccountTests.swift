@@ -471,6 +471,28 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(drop.hit(CGPoint(x: 129, y: 145), ids: ["bottom"]))
     }
 
+    func testChecklistDropVisibleGripUsesSharedCoordinatesAtBothWidths() async throws {
+        let (_, model, owner) = try await populatedAccount(transfer: true)
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "A-due" }?.record)
+        let target = try XCTUnwrap(model.visibleRows.first { $0.id == "T-target" }?.record)
+        model.selection = target.key
+        model.recordScroll(session: owner.session, project: owner.inbox, closedView: nil, id: root.key.id, offset: 0)
+        let presentation = AccountDetailPresentation()
+        try await render(AccountPanel(model: model, presentation: presentation, openLocal: {}),
+                         name: "checklist-source-grip", widths: [400, 1140]) { view, width in
+            presentation.show()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            let tree = model.branchDrop
+            let grip = try XCTUnwrap(tree.grips[root.key])
+            XCTAssertTrue(tree.exposed.contains(CGPoint(x: grip.midX, y: grip.midY)))
+            XCTAssertEqual(tree.exposed.maxX, width == 400 ? 40 : tree.viewport.maxX, accuracy: 0.5)
+            XCTAssertFalse(tree.exposed.contains(CGPoint(x: model.checklistDrop.viewport.midX, y: grip.midY)))
+        }
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
     func testChecklistDropConfirmsBothHalvesAndRetainsProjectedIDsThroughSyncAndRestart() async throws {
         let (directory, model, session) = try await populatedAccount(transfer: true)
         XCTAssertTrue(session.supportsChecklistTransfers)
@@ -2121,6 +2143,127 @@ final class MacAccountTests: XCTestCase {
         let bytes = try XCTUnwrap(image.representation(using: .png, properties: [:]))
         try bytes.write(to: URL(filePath: path).appending(path: "\(name)-\(Int(view.bounds.width)).png"),
                         options: .withoutOverwriting)
+    }
+
+    func testBranchDragUsesThePointerIndentAndSignedOffsets() {
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 58, x: 19), 0)
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 58, x: 38), 1)
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 58, x: 39), 2)
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 2, origin: 80, x: 58), 2)
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 1, origin: 38, x: 77), 1)
+        XCTAssertEqual(AccountBranchDrop.depth(initial: 1, origin: 38, x: 78), 2)
+    }
+
+    func testBranchDragPreviewCancelValidationFoldedMoveAndRelaunch() async throws {
+        let (directory, model, session) = try await populatedAccount(transfer: true)
+        model.navigate(to: "A-line")
+        func find(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(model.visibleRows.first { $0.id == id }?.record)
+        }
+        let parent = try find("A-range")
+        let destination = try find("A-slot0")
+        func add(_ name: String, to task: AccountRecord) async throws -> AccountRecord {
+            model.beginRelative(task, child: true)
+            model.editRelative(try XCTUnwrap(model.relativeDraft), title: name)
+            model.saveDetail()
+            try await waitForIdle(model)
+            let key = try XCTUnwrap(model.selection)
+            return try XCTUnwrap(model.workspace?.state.records[key])
+        }
+        let source = try await add("Inspect the compass", to: parent)
+        let child = try await add("Check the light", to: source)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.toggleBranch(source.key)
+        XCTAssertEqual(model.selection, source.key)
+        let tree = model.branchDrop
+        func start() throws {
+            let at = try XCTUnwrap(model.visibleRows.firstIndex { $0.record.key == source.key })
+            tree.begin(try find(source.key.id), in: model,
+                       at: CGPoint(x: tree.viewport.minX + 36, y: tree.content.minY + CGFloat(at * 40 + 20)))
+            XCTAssertEqual(tree.drag?.tree.members, Set([source.key.id, child.key.id]))
+        }
+        func hover() throws {
+            let at = try XCTUnwrap(model.visibleRows.firstIndex { $0.record.key == destination.key })
+            tree.update(CGPoint(x: tree.viewport.minX + 80, y: tree.content.minY + CGFloat(at * 40 + 30)))
+            XCTAssertEqual(tree.preview?.position.parent, destination.key.id)
+            XCTAssertNil(tree.preview?.position.before)
+            XCTAssertEqual(tree.label(false), "Move inside " + (destination.title ?? ""))
+        }
+        try await render(AccountPanel(model: model, openLocal: {}), name: "branch-guide", widths: [1140, 400]) { view, _ in
+            model.cancelTaskDrag()
+            try start()
+            try hover()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(tree.preview?.position.parent, destination.key.id)
+            XCTAssertEqual(model.selection, source.key)
+            XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        }
+        model.cancelTaskDrag()
+        let box = CGRect(x: 50, y: 120, width: 350, height: 160)
+        tree.frame(box, viewport: true)
+        tree.frame(box, viewport: false)
+        tree.overlayEdge = nil
+        try start()
+        tree.update(CGPoint(x: 135, y: 124))
+        XCTAssertEqual(tree.edge, -1)
+        tree.update(CGPoint(x: 190, y: 274))
+        XCTAssertEqual(tree.edge, 1)
+        try hover()
+        tree.overlayEdge = 100
+        XCTAssertNil(tree.preview)
+        tree.overlayEdge = nil
+        try hover()
+        tree.update(CGPoint(x: 402, y: 235))
+        XCTAssertNil(tree.preview)
+        tree.release(in: model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        try start()
+        try hover()
+        model.cancelTaskDrag()
+        tree.release(in: model)
+        XCTAssertEqual(model.selection, source.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+
+        model.changeTitle("   ", of: source)
+        tree.begin(source, in: model, at: CGPoint(x: 86, y: 180))
+        XCTAssertNil(tree.drag)
+        tree.update(CGPoint(x: 130, y: 230))
+        XCTAssertNil(tree.preview)
+        tree.release(in: model)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertEqual(model.detailDraft?.text.title, "   ")
+        XCTAssertEqual(model.workspace?.parent(of: source)?.key, parent.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.cancelDetail()
+        model.changeTitle("Move the compass", of: source)
+        try start()
+        try hover()
+        tree.release(in: model)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, source.key)
+        XCTAssertEqual(try find(source.key.id).title, "Move the compass")
+        XCTAssertTrue(model.navigation?.folded.contains(source.key.id) == true)
+        XCTAssertEqual(model.workspace?.parent(of: source)?.key, destination.key)
+        XCTAssertFalse(model.visibleRows.contains { $0.record.key == child.key })
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.workspace?.profile, session.profile)
+        XCTAssertEqual(reopened.workspace?.parent(of: source)?.key, destination.key)
+        XCTAssertEqual(reopened.workspace?.parent(of: child)?.key, source.key)
+        XCTAssertEqual(reopened.selection, source.key)
+        reopened.toggleBranch(source.key)
+        XCTAssertTrue(reopened.visibleRows.contains { $0.record.key == child.key && $0.depth == 2 })
+        reopened.signOut()
+        try await waitForIdle(reopened)
     }
 
     func testRelativeTaskFocusValidationFoldsParentAndIndependentCompletion() async throws {

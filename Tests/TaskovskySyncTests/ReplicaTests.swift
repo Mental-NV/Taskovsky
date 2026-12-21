@@ -1544,6 +1544,181 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    private func branchRows(_ state: ReplicaSnapshot, in replica: ProfileReplica, project: String = "A-line",
+                            folded: Set<String> = []) -> [PersonalLists.Row] {
+        let owner = AccountWorkspace(session: UUID(), profile: replica.profile, email: "branch@example.invalid",
+                                     inbox: replica.inbox, state: state, profileDirectory: replica.directory)
+        return PersonalLists(owner).rows(in: project, folded: folded)
+    }
+
+    private func branchItem(_ id: String, _ state: ReplicaSnapshot) throws -> AccountRecord {
+        try XCTUnwrap(state.records.values.first { $0.key.kind == "task" && $0.key.id == id })
+    }
+
+    func testBranchMoveInsideThenOutdentRetainsContentAcrossReopenAndReplay() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await replica.snapshot()
+        let rows = branchRows(initial, in: replica)
+        XCTAssertEqual(rows.map(\.id), ["A-range", "A-slot0", "A-slot1"])
+        let source = try branchItem("A-slot0", initial)
+        let pick = try PersonalTaskBranch(source, in: initial)
+        let same = try XCTUnwrap(pick.placement(rows: rows, target: "A-slot0", below: true, requested: 0))
+        let unchanged = try await replica.moveBranch(pick, to: same)
+        XCTAssertFalse(unchanged)
+        let inside = try XCTUnwrap(pick.placement(rows: rows, target: "A-slot0", below: true, requested: 5))
+        XCTAssertEqual(inside.parent, "A-range")
+        XCTAssertEqual(inside.depth, 1)
+        XCTAssertNil(inside.before)
+        let changed = try await replica.moveBranch(pick, to: inside)
+        XCTAssertTrue(changed)
+        let nested = try await open().snapshot()
+        let child = try branchItem("A-slot0", nested)
+        XCTAssertEqual(child.payload["parentId"], .string("A-range"))
+        XCTAssertEqual(child.payload["siblingOrder"], .string("0"))
+        XCTAssertEqual(nested.pending, [source.key])
+        let first = try await replica.prepare()
+        let next = try PersonalTaskBranch(child, in: nested)
+        let root = try XCTUnwrap(next.placement(rows: branchRows(nested, in: replica), target: "A-slot0", below: false, requested: 0))
+        XCTAssertEqual(root.before, "A-slot1")
+        XCTAssertNil(root.parent)
+        _ = try await replica.moveBranch(next, to: root)
+        let final = try await open().snapshot()
+        var expected = try XCTUnwrap(source.payload.object)
+        expected["siblingOrder"] = .string("2")
+        XCTAssertEqual(try final.records[source.key]?.payload.encoded(), try WireValue.object(expected).encoded())
+        for (key, original) in initial.records where key != source.key {
+            XCTAssertEqual(try final.records[key]?.payload.encoded(), try original.payload.encoded())
+        }
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, first.body)
+        let rejected = WireValue.object(["mutationId": .string(first.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await replica.apply(response(first, results: [rejected], groups: [], through: initial.sequence, more: false), to: first)
+        let rolledBack = try await open().snapshot()
+        XCTAssertEqual(rolledBack.drafts, 2)
+        XCTAssertTrue(rolledBack.pending.isEmpty)
+        XCTAssertEqual(rolledBack.records[source.key]?.payload, source.payload)
+    }
+
+    func testBranchMoveRebalancesAdjacentRanksAndChainsEveryWrite() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let rows = branchRows(state, in: replica)
+        let move = try PersonalTaskBranch(branchItem("A-range", state), in: state)
+        let point = try XCTUnwrap(move.placement(rows: rows, target: "A-slot0", below: true, requested: 0))
+        XCTAssertEqual(point.before, "A-slot1")
+        _ = try await replica.moveBranch(move, to: point)
+        let saved = try await open().snapshot()
+        XCTAssertEqual(branchRows(saved, in: replica).map(\.id), ["A-slot0", "A-range", "A-slot1"])
+        for (id, rank) in [("A-slot0", "0"), ("A-range", "134217728"), ("A-slot1", "268435456")] {
+            let item = try branchItem(id, saved)
+            var expected = try XCTUnwrap(state.records[item.key]?.payload.object)
+            expected["siblingOrder"] = .string(rank)
+            XCTAssertEqual(try WireValue.object(expected).encoded(), try item.payload.encoded())
+        }
+        let batch = try await replica.prepare()
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(edits.count, 3)
+        for (earlier, later) in zip(edits, edits.dropFirst()) {
+            XCTAssertEqual(later["dependsOn"], .array([try XCTUnwrap(earlier["mutationId"])]))
+        }
+    }
+
+    func testBranchMoveRejectsCycleDepthStaleAndProtectedRowsWithoutWriting() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        for id in ["A-note", "A-journal", "A-trash", "A-completed", "A-abandoned"] {
+            let task = try branchItem(id, state)
+            XCTAssertThrowsError(try PersonalTaskBranch(task, in: state))
+        }
+        let root = try branchItem("A-root", state)
+        let move = try PersonalTaskBranch(root, in: state)
+        XCTAssertEqual(move.height, 4)
+        XCTAssertEqual(move.members.count, 5)
+        let board = branchRows(state, in: replica, project: "A-board")
+        XCTAssertNil(move.placement(rows: board, target: "A-level4", below: false, requested: 3))
+        for parent in ["A-level1", "A-note", "A-due"] {
+            let cycle = PersonalTaskBranch.Position(parent: parent, section: root.taskSectionID, before: nil,
+                                                     depth: 1, target: "A-root", below: false)
+            XCTAssertThrowsError(try move.plan(cycle, in: state))
+        }
+        let first = try branchItem("A-range", state)
+        let next = try PersonalTaskBranch(first, in: state)
+        let rows = branchRows(state, in: replica)
+        let spot = try XCTUnwrap(next.placement(rows: rows, target: "A-slot0", below: true, requested: 1))
+        let prior = try await replica.snapshot()
+        XCTAssertTrue(prior.pending.isEmpty)
+        let unrelated = try branchItem("A-slot1", state)
+        try await replica.saveTaskTitle(unrelated, generation: state.generation, title: "Concurrent change")
+        do {
+            _ = try await replica.moveBranch(next, to: spot)
+            XCTFail("Accepted stale tree")
+        } catch ReplicaError.staleRecord {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [unrelated.key])
+        XCTAssertEqual(after.records[first.key]?.payload, first.payload)
+    }
+
+    func testBranchMoveCarriesFoldedDescendantsAndDependsOnNewParent() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await replica.snapshot()
+        let root = try branchItem("A-range", initial)
+        let child = try await replica.insertRelativeTask(PersonalRelativeTask(root, child: true, in: initial), title: "Keep")
+        let nested = try await replica.snapshot()
+        let parent = try await replica.insertRelativeTask(PersonalRelativeTask(branchItem("A-slot1", nested), child: false, in: nested),
+                                                          title: "Destination")
+        let first = try await replica.snapshot()
+        let pick = try PersonalTaskBranch(root, in: first)
+        let folded = branchRows(first, in: replica, folded: [root.key.id])
+        XCTAssertFalse(folded.contains { $0.id == child.id })
+        XCTAssertTrue(pick.members.contains(child.id))
+        let point = try XCTUnwrap(pick.placement(rows: folded, target: parent.id, below: true, requested: 1))
+        _ = try await replica.moveBranch(pick, to: point)
+        let final = try await open().snapshot()
+        XCTAssertEqual(final.records[root.key]?.payload["parentId"], .string(parent.id))
+        XCTAssertEqual(final.records[child]?.payload, first.records[child]?.payload)
+        let batch = try await replica.prepare()
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        let owner = try XCTUnwrap(edits.first { $0["entityId"] == .string(parent.id) })
+        XCTAssertEqual(edits.last?["dependsOn"], .array([try XCTUnwrap(owner["mutationId"])]))
+    }
+
+    func testBranchMoveChecksPinnedBoundarySortedListsAndClosedTargets() async throws {
+        let replica = try open()
+        let sorted = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["kind"] == .string("viewSort") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["orderBy"] = .string("title")
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(sorted, schema: 3)
+        let state = try await replica.snapshot()
+        XCTAssertFalse(PersonalTaskBranch.supports("A-board", in: state))
+        XCTAssertThrowsError(try PersonalTaskBranch(branchItem("A-root", state), in: state))
+        let item = try branchItem("A-slot0", state)
+        try await replica.changeTask(item, generation: state.generation, change: .pin(true))
+        let pinned = try await replica.snapshot()
+        let pick = try PersonalTaskBranch(branchItem("A-range", pinned), in: pinned)
+        let rows = branchRows(pinned, in: replica)
+        XCTAssertNil(pick.placement(rows: rows, target: item.key.id, below: false, requested: 0))
+        let inbox = try PersonalTaskBranch(branchItem("A-Inbox", pinned), in: pinned)
+        let list = branchRows(pinned, in: replica, project: replica.inbox)
+        let linked = try XCTUnwrap(inbox.placement(rows: list, target: "A-journal", below: true, requested: 1))
+        XCTAssertNil(linked.parent)
+        let closed = PersonalTaskBranch.Position(parent: "A-completed", section: nil, before: nil,
+                                                 depth: 1, target: "A-due", below: true)
+        XCTAssertThrowsError(try inbox.plan(closed, in: pinned))
+        let snapshot = try await open().snapshot()
+        XCTAssertEqual(snapshot.pending, [item.key])
+    }
+
     func testRelativeTaskSignedMidpointsAndExclusiveUpperLimit() {
         XCTAssertEqual(PersonalRelativeTask.rank(after: .min, before: .max), -1)
         XCTAssertEqual(PersonalRelativeTask.rank(after: -6, before: -1), -4)

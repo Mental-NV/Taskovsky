@@ -114,7 +114,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [TASK2-01](groups/TASK2.md#task2-01) Create siblings and children and follow the parent breadcrumb | ~ | · | · | · | · | [Personal task insertion](phase-0.md#relative-tasks-and-parent-navigation) |
-| [TASK2-02](groups/TASK2.md#task2-02) Drag to reparent, outdent or cancel a branch | · | · | · | · | · | — |
+| [TASK2-02](groups/TASK2.md#task2-02) Drag to reparent, outdent or cancel a branch | ~ | · | · | · | · | [Personal branch drag](phase-0.md#personal-branch-drag) |
 | [TASK2-03](groups/TASK2.md#task2-03) Link a parent across lists and handle the fifth-level limit | · | · | · | · | · | — |
 | [TASK2-04](groups/TASK2.md#task2-04) Drop a branch into a sorted group or across a section boundary | · | · | · | · | · | — |
 

@@ -73,19 +73,31 @@ struct CaptureRanks {
 
     mutating func reserve(_ peers: [AccountRecord], field: String, bottom: Bool) throws -> WireValue {
         let ordered = PersonalBoard.ordered(peers, by: field)
-        guard let item = bottom ? ordered.last : ordered.first else { return .string("0") }
-        guard let edge = item.payload[field]?.string.flatMap(Int64.init) else { throw ReplicaError.staleRecord }
+        return try reserve(in: ordered, at: bottom ? ordered.count : 0, field: field)
+    }
+
+    /// The caller has already sorted and removed the moving branch.
+    mutating func reserve(in ordered: [AccountRecord], at slot: Int, field: String) throws -> WireValue {
+        guard (0...ordered.count).contains(slot) else { throw ReplicaError.staleRecord }
+        guard !ordered.isEmpty else { return .string("0") }
+        func number(_ index: Int) throws -> Int64 {
+            guard let value = ordered[index].payload[field]?.string.flatMap(Int64.init) else { throw ReplicaError.staleRecord }
+            return value
+        }
         let span = 2 * Self.step
-        let gap = bottom ? (edge > .max - span ? .max - edge : span)
-                         : (edge < .min + span ? edge - .min : span)
-        if gap > 1 {
-            let rank = bottom ? edge + gap / 2 : edge - (gap + 1) / 2
-            return .string(String(rank))
+        let left: Int64
+        if slot == 0 {
+            let first = try number(0)
+            left = first < .min + span ? .min : first - span
+        } else { left = try number(slot - 1) }
+        let right = slot < ordered.count ? try number(slot) : (left > .max - span ? .max : left + span)
+        if left < right, left + 1 < right {
+            return .string(String((left & right) + ((left ^ right) >> 1)))
         }
         for (index, peer) in ordered.enumerated() {
             let rank = WireValue.string(String(Int64(index) * Self.step))
             if peer.payload[field] != rank { changes[peer.key, default: [:]][field] = rank }
         }
-        return .string(String((bottom ? Int64(ordered.count - 1) : -1) * Self.step + Self.step / 2))
+        return .string(String(Int64(slot - 1) * Self.step + Self.step / 2))
     }
 }

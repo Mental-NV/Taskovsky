@@ -68,6 +68,7 @@ final class MacAccount: ObservableObject {
             checklistAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                cancelTaskDrag()
                 relativeDraft = nil
                 rowFocus = nil
                 showTaskNotice()
@@ -1384,6 +1385,38 @@ final class MacAccount: ObservableObject {
     func changeDescription(_ content: String, of item: AccountRecord) {
         guard item.supportsDescriptionEdit else { return }
         changeText(of: item) { $0.content = content }
+    }
+
+    let branchDrop = AccountBranchDrop()
+
+    func cancelTaskDrag() {
+        branchDrop.cancel()
+        checklistDrop.cancel()
+    }
+
+    func finishBranchMove(_ drag: AccountBranchDrop.Drag, to point: PersonalTaskBranch.Position) {
+        guard canChangeLists, workspace?.session == drag.session, selection == drag.selection else { return }
+        saveDetail { [weak self] saved in
+            guard let self, saved, self.canChangeLists, self.workspace?.session == drag.session,
+                  self.navigation?.project == drag.tree.project, self.navigation?.closedView == nil,
+                  self.selection == drag.selection, self.visibleRows.map(\.id) == drag.rows.map(\.id) else { return }
+            self.operation = .changingTask
+            self.revision += 1
+            Task {
+                defer { self.operation = nil }
+                do {
+                    let result = try await self.client.moveBranch(session: drag.session, branch: drag.tree, to: point)
+                    guard self.workspace?.session == drag.session, result.changed else { return }
+                    self.workspace = result.workspace
+                    if let root = result.workspace.state.records[drag.tree.root.key] { self.revealTask(root) }
+                    self.status = "Waiting to sync"
+                    self.scheduleSync(after: .milliseconds(350))
+                } catch {
+                    self.status = error as? ReplicaError == .staleRecord
+                        ? "The list changed or the destination is unavailable. Choose a position again." : Self.describe(error)
+                }
+            }
+        }
     }
 
     let checklistDrop = AccountChecklistDrop()

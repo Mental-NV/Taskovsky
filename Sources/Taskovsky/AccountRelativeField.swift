@@ -20,7 +20,7 @@ struct AccountRelativeField: View {
                     .help(error).accessibilityLabel(error)
             }
         }
-        .padding(.leading, 58 + CGFloat(min(depth, 4)) * 20 + (child ? 16 : 0))
+        .padding(.leading, 78 + CGFloat(min(depth, 4)) * 20 + (child ? 16 : 0))
         .padding(.trailing, 8).frame(height: 40)
     }
 }

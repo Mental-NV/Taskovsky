@@ -542,6 +542,15 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
+    public func moveBranch(session id: UUID, branch: PersonalTaskBranch, to point: PersonalTaskBranch.Position) async throws
+        -> (workspace: AccountWorkspace, changed: Bool) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let changed = try await session.replica.moveBranch(branch, to: point)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await (session.view(), changed)
+    }
+
     public func transferToChecklist(_ change: PersonalChecklistTransfer) async throws -> AccountWorkspace {
         let session = try current(change.session)
         guard !upgrading else { throw ServerError.inProgress }

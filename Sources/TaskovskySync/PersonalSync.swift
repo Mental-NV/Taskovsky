@@ -325,14 +325,7 @@ extension ProfileReplica {
             let plan = try insert.plan(title, in: readSnapshot())
             // Queue in rank order. Each re-spaced peer keeps its own predecessor.
             // A rejected anchor or rank edit must also park the new task.
-            var dependency = try predecessor(of: insert.anchor.key).flatMap(UUID.init(uuidString:))
-            for (peer, fields) in plan.edits {
-                let edit = try Mutation(key: peer.key, schema: p.schema, base: peer.version, operation: .put, payload: fields)
-                let prior = try predecessor(of: peer.key)
-                try enqueue(edit, base: peer.version, position: p, predecessor: prior,
-                            dependency: dependency?.uuidString.lowercased() == prior ? nil : dependency)
-                dependency = edit.id
-            }
+            let dependency = try enqueueRankEdits(plan.edits, after: insert.anchor.key, position: p)
             let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: plan.fields)
             try enqueue(mutation, base: nil, position: p, dependency: dependency)
@@ -511,6 +504,33 @@ extension ProfileReplica {
             try predict(plan.effects, for: root, position: p)
             for child in plan.edits { _ = try write(child, after: root.id) }
             return true
+        }
+    }
+
+    private func enqueueRankEdits(_ edits: [(AccountRecord, WireValue)], after owner: RecordKey?, position p: Position)
+        throws -> UUID? {
+        var dependency = try owner.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
+        for (peer, fields) in edits {
+            let edit = try Mutation(key: peer.key, schema: p.schema, base: peer.version, operation: .put, payload: fields)
+            let prior = try predecessor(of: peer.key)
+            try enqueue(edit, base: peer.version, position: p, predecessor: prior,
+                        dependency: dependency?.uuidString.lowercased() == prior ? nil : dependency)
+            dependency = edit.id
+        }
+        return dependency
+    }
+
+    func moveBranch(_ branch: PersonalTaskBranch, to point: PersonalTaskBranch.Position) throws -> Bool {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == branch.generation, p.schema == 3, branch.root.key.profile == profile else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            let edits = try branch.plan(point, in: readSnapshot())
+            let parent = try point.parent.map { try RecordKey(profile: profile, scope: .personal, kind: "task", id: $0) }
+            _ = try enqueueRankEdits(edits, after: parent, position: p)
+            return !edits.isEmpty
         }
     }
 

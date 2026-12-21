@@ -308,9 +308,11 @@ struct AccountTaskList: View {
     @ObservedObject var model: MacAccount
     let workspace: AccountWorkspace
     let navigation: AccountNavigation
+    var overlayEdge: CGFloat?
     let showDetail: () -> Void
     @FocusState private var focused: RecordKey?
     @State private var reveal: String?
+    @State private var hovered: RecordKey?
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
 
@@ -407,6 +409,9 @@ struct AccountTaskList: View {
                         }
                     }
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {
+                    model.branchDrop.frame($0, viewport: false)
+                }
                 .background(ListViewport(rows: content.map { element in
                     if case .task(let row) = element { return row.id }
                     return nil
@@ -422,6 +427,9 @@ struct AccountTaskList: View {
                                            closedView: navigation.closedView, id: id, offset: y)
                     }))
             }
+            .modifier(AccountBranchGesture(model: model, overlayEdge: overlayEdge) { id, direction in
+                reader.scrollTo(Element.ID.task(id), anchor: direction < 0 ? .top : .bottom)
+            })
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 if let id = model.relativeDraft?.id { reader.scrollTo(Element.ID.insertion(id), anchor: .center) }
             }
@@ -445,11 +453,19 @@ struct AccountTaskList: View {
     private func taskRow(_ row: PersonalLists.Row) -> some View {
         let item = row.record
         let selected = navigation.selected == row.id
+        let moves = navigation.closedView == nil && !item.isClosed && workspace.canToggleCompletion(item)
+        let hierarchy = moves && PersonalTaskBranch.supports(navigation.project, in: workspace.state)
+        let checklist = moves && workspace.supportsChecklistTransfers && !selected && model.selection != nil &&
+            model.checklistDrop.destination == model.selection &&
+            model.selection.flatMap { workspace.state.records[$0]?.projectID } == item.projectID
+        let preview = model.branchDrop.preview
+        let index = preview.flatMap { _ in model.visibleRows.firstIndex { $0.id == row.id } }
+        let hidden = preview?.crossing == false && index.map { preview?.moving.contains($0) == true } == true
         return HStack(spacing: 0) {
-            if workspace.supportsChecklistTransfers, !row.isNote, !item.isClosed, !item.isTrashed, !selected,
-               let target = model.checklistDrop.destination, target == model.selection,
-               workspace.state.records[target]?.projectID == item.projectID {
-                AccountChecklistSource(model: model, task: item)
+            if hierarchy || checklist {
+                AccountTaskGrip(model: model, task: item, checklist: checklist, hierarchy: hierarchy, hovered: hovered == item.key)
+            } else if navigation.closedView == nil && item.schema == 3 {
+                Color.clear.frame(width: 20)
             }
             if let expanded = row.expanded {
                 Button { model.toggleBranch(item.key) } label: {
@@ -530,6 +546,12 @@ struct AccountTaskList: View {
         .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .onHover { inside in
+            if inside { hovered = item.key }
+            else if hovered == item.key { hovered = nil }
+        }
+        .opacity(hidden ? 0 : 1)
+        .offset(y: index.flatMap { preview?.shift($0) } ?? 0)
     }
 
     static func copyLink(_ address: String, to pasteboard: NSPasteboard) {
