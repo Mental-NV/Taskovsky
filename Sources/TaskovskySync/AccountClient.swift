@@ -687,6 +687,18 @@ public actor AccountClient {
         return try await current(id).http.ready()
     }
 
+    public func claimTaskAlerts(session id: UUID, generation: String, now: Date, zone: TimeZone) async throws -> TaskAlertSweep {
+        let session = try current(id)
+        let claimed = try await session.replica.claimTaskAlerts(generation: generation, now: now, zone: zone)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return claimed
+    }
+
+    public func dismissTaskAlert(_ alert: PersonalTaskAlert, session id: UUID, generation: String) async throws {
+        let session = try current(id)
+        try await session.replica.dismissTaskAlert(alert, generation: generation)
+    }
+
     public func signOut(session id: UUID) async throws {
         try begin()
         defer { busy = false }

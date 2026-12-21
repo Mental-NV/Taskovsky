@@ -161,7 +161,9 @@ private struct WorkspaceCommands: Commands {
     private var statusItem: NSStatusItem?
 
     func setAccount(_ account: MacAccount?, open: @escaping () -> Void) {
+        if shell.account !== account { shell.account?.taskAlarms.stop() }
         shell.configure(account, open: open)
+        account?.taskAlarms.start()
         if account != nil {
             guard statusItem == nil else { return }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

@@ -252,7 +252,12 @@ struct AccountPanel: View {
                     else { presentation.hideOverlay() }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { AccountChecklistBanner(delivery: model.checklistAlarms) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    AccountTaskAlertBanner(model: model, delivery: model.taskAlarms)
+                    AccountChecklistBanner(delivery: model.checklistAlarms)
+                }
+            }
             .sheet(item: Binding(get: { model.checklistTransferPrompt }, set: { showing in
                 if showing == nil, let prompt = model.checklistTransferPrompt { model.cancelChecklistTransfer(prompt) }
             })) { prompt in
@@ -848,6 +853,9 @@ struct AccountSettings: View {
                         Button(AccountComposer.russian ? "Параметры новых задач…" : "Task defaults…") {
                             model.openDefaults(from: .settings)
                         }.disabled(!model.canChangeLists).accessibilityIdentifier("TaskDefaults")
+                    }
+                    if workspace.state.schema == 3 && model.taskAlarms.supportsNotifications {
+                        AccountTaskNotificationSettings(delivery: model.taskAlarms)
                     }
                     ConnectionButton(model: model)
                     AccountActions(prompt: $prompt, model: model, workspace: workspace)

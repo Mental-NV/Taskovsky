@@ -3,20 +3,30 @@ import CryptoKit
 import TaskovskyDomain
 import TaskovskyWorkspace
 
-// Inert Mac boundary: no concrete OS center and no app/UI integration yet.
-enum MacReminderAuthorization { case notDetermined, authorized, denied }
-struct MacReminderNotification: Equatable {
-    let identifier: String
-    let title: String
-    let body: String
-    let metadata: [String: String]
+// Both planners use the same permission and posting boundary. The local
+// document coordinator owns only the scheduled requests under its prefix.
+package enum MacReminderAuthorization { case notDetermined, authorized, denied }
+package struct MacReminderNotification: Equatable {
+    package let identifier: String
+    package let title: String
+    package let body: String
+    package let metadata: [String: String]
+
+    package init(identifier: String, title: String, body: String, metadata: [String: String]) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        self.metadata = metadata
+    }
 }
-@MainActor protocol MacReminderCenter: AnyObject {
+@MainActor package protocol MacReminderPosting: AnyObject {
     func authorization() async throws -> MacReminderAuthorization
     func requestAuthorization() async throws -> Bool
+    func add(_ request: MacReminderNotification) async throws
+}
+@MainActor protocol MacReminderCenter: MacReminderPosting {
     func pending() async throws -> [MacReminderNotification]
     func remove(identifiers: [String]) async throws
-    func add(_ request: MacReminderNotification) async throws
 }
 
 enum MacReminderFailureStage: Equatable { case authorization, snapshot, clock, pending, ownership, removal, addition }

@@ -280,6 +280,11 @@ if (dates) {
             projectId: null, date: 'none', durationMinutes: 90, timedReminder: -5, allDayReminder: null,
             tagIds: [], recognizeDate: true
         }}),
+        task('R-bell', 'Check the pressure gauge before the night shift', -10,
+            {schedule: {mode: 'instant', timeZone: 'Europe/London', start: '2029-01-03T09:00:00Z', due: null},
+             reminders: [['older', -45], ['today', -15], ['next', 0], ['last', 60]].map(([id, offsetMinutes]) =>
+                 ({id, anchor: 'start', offsetMinutes})),
+             content: '> **Protected** [pressure](./dial)\r\n', tagIds: ['A-childTag'], progress: 10}),
         task('R-spring', 'Inspection reminder', -12, {schedule: {mode: 'allDay', timeZone, start: '2027-03-15', due: null},
             reminders: [{id: 'unrelated-rule', anchor: 'start', offsetMinutes: 120}],
             content: '> **Protected** [inspection](./dock)\r\n', priority: 3, tagIds: ['A-childTag']}),

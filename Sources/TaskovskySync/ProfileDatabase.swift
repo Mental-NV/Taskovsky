@@ -36,7 +36,7 @@ final class ProfileDatabase {
         sqlite3_busy_timeout(handle, 3000)
         let identity: [Value] = [.text(profile.origin.value), .text(account), .text(device.uuidString.lowercased()), .text(inbox)]
         guard let version = try rows("PRAGMA user_version").first?.first,
-              existing ? [.number(1), .number(2), .number(3), .number(4), .number(5), .number(6), .number(7)].contains(version) : version == .number(0) else {
+              existing ? [.number(1), .number(2), .number(3), .number(4), .number(5), .number(6), .number(7), .number(8)].contains(version) : version == .number(0) else {
             throw ReplicaError.incompatibleDatabase
         }
         if existing {
@@ -45,20 +45,17 @@ final class ProfileDatabase {
         try run("PRAGMA foreign_keys=ON")
         guard try rows("PRAGMA journal_mode=WAL") == [[.text("wal")]] else { throw ReplicaError.incompatibleDatabase }
         try run("PRAGMA synchronous=FULL")
-        if existing && version != .number(7) {
+        if existing && version != .number(8) {
             try backup()
             try transaction {
                 let current = try rows("PRAGMA user_version").first?.first
-                if current == .number(7) { return }
-                guard current == version else { throw ReplicaError.incompatibleDatabase }
-                if current != .number(6) {
-                    if current != .number(5) {
-                        if current != .number(4) { try migrateToFourthFormat(from: current) }
-                        try addCopyFields()
-                    }
-                    try addChecklistMove()
-                }
-                try addSharedReviews()
+                if current == .number(8) { return }
+                guard current == version, let format = current?.number else { throw ReplicaError.incompatibleDatabase }
+                if format < 4 { try migrateToFourthFormat(from: current) }
+                if format < 5 { try addCopyFields() }
+                if format < 6 { try addChecklistMove() }
+                if format < 7 { try addSharedReviews() }
+                try addTaskAlerts()
             }
         } else if !existing {
             try transaction {
@@ -96,8 +93,18 @@ final class ProfileDatabase {
                 try addCopyFields()
                 try addChecklistMove()
                 try addSharedReviews()
+                try addTaskAlerts()
             }
         }
+    }
+
+    private func addTaskAlerts() throws {
+        try run("""
+            CREATE TABLE task_alerts (
+                identity TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('fired','dismissed','missed'))
+            ) WITHOUT ROWID
+            """)
+        try run("PRAGMA user_version=8")
     }
 
     private func addSharedReviews() throws {

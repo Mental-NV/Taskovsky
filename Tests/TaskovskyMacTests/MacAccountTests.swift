@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TaskovskyCore
 @testable import TaskovskySync
 import XCTest
 @testable import Taskovsky
@@ -33,6 +34,29 @@ private actor SearchReplayTransport: ServerTransport {
             throw URLError(.networkConnectionLost)
         }
         return result
+    }
+}
+
+@MainActor private final class TestTaskNotifications: AccountReminderPosting {
+    var access = MacReminderAuthorization.notDetermined
+    var requests = 0
+    var posts: [MacReminderNotification] = []
+    var history: [String] = []
+    var fail = false
+    var attempts = 0
+    func authorization() async -> MacReminderAuthorization { access }
+    func requestAuthorization() async -> Bool {
+        requests += 1
+        access = .authorized
+        return true
+    }
+    func delivered() async -> [String] { history }
+    func remove(_ identifiers: [String]) { history.removeAll { identifiers.contains($0) } }
+    func add(_ request: MacReminderNotification) async throws {
+        attempts += 1
+        if fail { throw CocoaError(.fileWriteUnknown) }
+        posts.append(request)
+        history.append(request.identifier)
     }
 }
 
@@ -3511,6 +3535,159 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(model.workspace?.state.records[item.key]?.payload, item.payload)
         model.signOut()
         try await waitForIdle(model)
+    }
+
+    func testTaskAlertSnoozeSkipDismissAndClearAcrossRelaunch() async throws {
+        let (root, initial, session) = try await populatedAccount(dates: true)
+        let task = try XCTUnwrap(initial.visibleRows.first { $0.id == "R-bell" }?.record)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2029-01-03T08:45:00Z"))
+        let poster = TestTaskNotifications()
+        let otherID = "taskovsky.personal-task.unknown"
+        let staleID = "taskovsky.personal-task." + String(repeating: "a", count: 64)
+        poster.history = [otherID, staleID]
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root), notifications: poster)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let alerts = model.taskAlarms
+        await alerts.checkPermission()
+        XCTAssertEqual(alerts.authorization, .notDetermined)
+        XCTAssertEqual(poster.requests, 0)
+        try await render(AccountTaskNotificationSettings(delivery: alerts).padding(12).frame(width: 400, alignment: .leading),
+                         name: "alert-permission",
+                         widths: [400], fittingHeight: 28...120)
+        await alerts.checkPermission(request: true)
+        XCTAssertEqual(poster.requests, 1)
+        XCTAssertEqual(alerts.authorization, .authorized)
+        await alerts.tick(at: now, zone: .gmt, background: true)
+        let first = try XCTUnwrap(alerts.visible)
+        XCTAssertEqual(first.key, task.key)
+        XCTAssertEqual(first.rule.id, "today")
+        XCTAssertEqual(alerts.alerts.count, 1)
+        XCTAssertEqual(poster.history, [otherID, "taskovsky.personal-task." + first.id])
+        XCTAssertEqual(poster.posts.count, 1)
+        let notice = try XCTUnwrap(poster.posts.first)
+        XCTAssertEqual(notice.title, "Taskovsky")
+        XCTAssertFalse(notice.body.contains(try XCTUnwrap(task.title)))
+        XCTAssertEqual(notice.metadata, ["source": "personal-task-v1"])
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        await alerts.tick(at: now, zone: .gmt, background: true)
+        XCTAssertEqual(poster.posts.count, 1)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "alert-due", widths: [1140, 510, 400])
+        try await render(AccountTaskAlertBanner(model: model, delivery: alerts).environment(\.locale, Locale(identifier: "ru_RU"))
+                         .frame(width: 400), name: "alert-ru", widths: [400], fittingHeight: 42...160, dark: true)
+        model.respond(to: first, alarm: .snoozed(now), now: now, zone: .gmt)
+        XCTAssertEqual(alerts.visible, first)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let snooze = now.addingTimeInterval(600)
+        model.respond(to: first, alarm: .snoozed(snooze), now: now, zone: .gmt)
+        try await waitForIdle(model)
+        XCTAssertNil(alerts.visible)
+        XCTAssertEqual(poster.history, [otherID])
+        model.syncNow()
+        try await waitForIdle(model)
+        let saved = try XCTUnwrap(model.workspace?.state.records[task.key])
+        XCTAssertEqual(saved.version, task.version + 1)
+        let rule = try XCTUnwrap(saved.payload["reminders"]?.array?[1])
+        XCTAssertEqual(rule["snooze"]?["fireAt"], .string("2029-01-03T08:55:00Z"))
+        let after = try await launch()
+        let delivery = after.taskAlarms
+        await delivery.tick(at: snooze.addingTimeInterval(-1), zone: .gmt, background: false)
+        XCTAssertNil(delivery.visible)
+        await delivery.tick(at: snooze, zone: .gmt, background: false)
+        let second = try XCTUnwrap(delivery.visible)
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertEqual(second.rule.alarm, .snoozed(snooze))
+        XCTAssertEqual(poster.posts.count, 1)
+        after.respond(to: first, alarm: .skipped, now: snooze, zone: .gmt)
+        await delivery.dismiss(first)
+        XCTAssertEqual(delivery.visible, second)
+        XCTAssertTrue(after.workspace?.state.pending.isEmpty == true)
+        after.respond(to: second, alarm: .skipped, now: snooze, zone: .gmt)
+        try await waitForIdle(after)
+        after.syncNow()
+        try await waitForIdle(after)
+        XCTAssertNil(delivery.visible)
+        let skipped = try XCTUnwrap(after.workspace?.state.records[task.key])
+        XCTAssertEqual(skipped.version, task.version + 2)
+        var original = try XCTUnwrap(task.payload.object)
+        var rules = try XCTUnwrap(original["reminders"]?.array)
+        var picked = try XCTUnwrap(rules[1].object)
+        picked["snooze"] = .object(["occurrence": try XCTUnwrap(rule["snooze"]?["occurrence"]), "fireAt": .null])
+        rules[1] = .object(picked)
+        original["reminders"] = .array(rules)
+        XCTAssertEqual(skipped.payload, .object(original))
+        poster.access = .denied
+        let next = now.addingTimeInterval(900)
+        await delivery.tick(at: next, zone: .gmt, background: true)
+        let third = try XCTUnwrap(delivery.visible)
+        XCTAssertEqual(third.rule.id, "next")
+        XCTAssertEqual(delivery.authorization, .denied)
+        XCTAssertEqual(poster.requests, 1)
+        XCTAssertEqual(poster.posts.count, 1)
+        try await render(AccountTaskNotificationSettings(delivery: delivery).padding(12).frame(width: 400, alignment: .leading),
+                         name: "alert-denied",
+                         widths: [400], fittingHeight: 28...120, dark: true)
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 110),
+                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = NSHostingView(rootView: AccountTaskAlertBanner(model: after, delivery: delivery))
+        panel.makeKeyAndOrderFront(nil)
+        defer { panel.close() }
+        try await Task.sleep(for: .milliseconds(150))
+        panel.makeFirstResponder(nil)
+        panel.selectPreviousKeyView(nil)
+        try await Task.sleep(for: .milliseconds(90))
+        let space = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: panel.windowNumber, context: nil,
+                                                   characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        panel.sendEvent(space)
+        for _ in 0..<40 where delivery.visible != nil { try await Task.sleep(for: .milliseconds(15)) }
+        XCTAssertNil(delivery.visible)
+        await delivery.dismiss(third)
+        XCTAssertNil(delivery.visible)
+        XCTAssertTrue(after.workspace?.state.pending.isEmpty == true)
+        let final = try await launch()
+        let last = final.taskAlarms
+        await last.tick(at: next, zone: .gmt, background: true)
+        XCTAssertNil(last.visible)
+        XCTAssertEqual(final.workspace?.state.records[task.key]?.version, skipped.version)
+        poster.access = .authorized
+        poster.fail = true
+        let finalDate = next.addingTimeInterval(3600)
+        await last.tick(at: finalDate, zone: .gmt, background: true)
+        let fourth = try XCTUnwrap(last.visible)
+        XCTAssertEqual(fourth.rule.id, "last")
+        XCTAssertTrue(last.systemFailed)
+        XCTAssertEqual(poster.attempts, 2)
+        await last.tick(at: finalDate, zone: .gmt, background: true)
+        XCTAssertEqual(poster.attempts, 2)
+        final.selection = task.key
+        final.chooseTaskDate(skipped)
+        final.saveTaskDate(try XCTUnwrap(final.taskDateEditor), clear: true)
+        try await waitForIdle(final)
+        XCTAssertNil(last.visible)
+        final.respond(to: fourth, alarm: .skipped, now: finalDate, zone: .gmt)
+        final.syncNow()
+        try await waitForIdle(final)
+        let cleared = try XCTUnwrap(final.workspace?.state.records[task.key])
+        XCTAssertEqual(cleared.version, task.version + 3)
+        original["schedule"] = .null
+        original["reminders"] = .array([])
+        XCTAssertEqual(cleared.payload, .object(original))
+        await last.tick(at: finalDate.addingTimeInterval(3600), zone: .gmt, background: true)
+        XCTAssertNil(last.visible)
+        for (key, source) in session.state.records where key != task.key {
+            XCTAssertEqual(final.workspace?.state.records[key]?.payload, source.payload)
+        }
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+        XCTAssertTrue(last.alerts.isEmpty)
     }
 
     func testTaskReminderCivilTimedSnoozeSkipRestoreAndReopen() async throws {

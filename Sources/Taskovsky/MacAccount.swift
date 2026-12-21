@@ -34,7 +34,9 @@ final class MacWorkspaceMode: ObservableObject {
         let directory = workspace.deletingLastPathComponent()
         // A QA JSON file can be next to unrelated data, including other QA files.
         let root = isolated ? directory.appending(path: workspace.lastPathComponent + ".account") : directory
-        account = MacAccount(client: AccountClient(root: root), openingSavedAccount: Self.hasSavedAccount(root))
+        let notifications = !isolated && Bundle.main.bundleURL.pathExtension == "app" ? AccountSystemNotifications() : nil
+        account = MacAccount(client: AccountClient(root: root), openingSavedAccount: Self.hasSavedAccount(root),
+                             notifications: notifications)
         showsAccount = Self.startsInAccount(workspace: workspace, root: root, isolated: isolated,
                                             arguments: CommandLine.arguments)
     }
@@ -63,9 +65,11 @@ struct AccountFolderRemoval: Identifiable {
 final class MacAccount: ObservableObject {
     let client: AccountClient
     let checklistAlarms = AccountChecklistAlarms()
+    let taskAlarms: AccountTaskAlarms
     @Published private(set) var workspace: AccountWorkspace? {
         didSet {
             checklistAlarms.update(workspace)
+            taskAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
                 searchEditor = nil
@@ -231,8 +235,9 @@ final class MacAccount: ObservableObject {
 
     let openingSavedAccount: Bool
 
-    init(client: AccountClient, openingSavedAccount: Bool = false) {
+    init(client: AccountClient, openingSavedAccount: Bool = false, notifications: (any AccountReminderPosting)? = nil) {
         self.client = client
+        taskAlarms = AccountTaskAlarms(client: client, center: notifications)
         self.openingSavedAccount = openingSavedAccount
         if openingSavedAccount { operation = .restoring }
     }
@@ -1422,6 +1427,23 @@ final class MacAccount: ObservableObject {
             updateNavigation(next)
             editor.zoneChoice = nil
         } catch { editor.error = Self.describe(error) }
+    }
+
+    func respond(to alert: PersonalTaskAlert, alarm: PersonalTaskReminder.Alarm,
+                 now: Date = Date(), zone: TimeZone = .current) {
+        guard taskAlarms.visible?.sameOccurrence(as: alert) == true, let item = workspace?.state.records[alert.key] else { return }
+        afterTaskText(item) { [weak self] _, owner in
+            guard let self, self.taskAlarms.visible?.sameOccurrence(as: alert) == true,
+                  let current = owner.state.records[alert.key] else { return }
+            do {
+                let draft = try alert.change(alarm, in: owner, zone: zone, now: now)
+                self.writeTask(current, in: owner, change: .date(draft))
+            } catch ReplicaError.staleRecord {
+                self.taskAlarms.update(owner, zone: zone)
+            } catch {
+                self.status = AccountComposer.russian ? "Выберите будущее время." : "Choose a future time."
+            }
+        }
     }
 
     func cancelTaskDate(_ editor: AccountTaskDateEditor) {

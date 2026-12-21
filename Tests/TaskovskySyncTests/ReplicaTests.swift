@@ -3369,6 +3369,152 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(fresh.sharedReviews.isEmpty)
     }
 
+    private func alertFixture(_ replica: ProfileReplica) async throws -> (ReplicaSnapshot, AccountRecord) {
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-Inbox") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["schedule"] = .object(["mode": .string("floating"), "start": .string("2027-03-08T08:30:00"),
+                                          "due": .string("2027-03-08T08:45:00"), "timeZone": .null])
+            fields["reminders"] = .array([
+                .object(["id": .string("older"), "anchor": .string("start"), "offsetMinutes": .integer(-60)]),
+                .object(["id": .string("a"), "anchor": .string("start"), "offsetMinutes": .integer(0)]),
+                .object(["id": .string("b"), "anchor": .string("due"), "offsetMinutes": .integer(-15)]),
+                .object(["id": .string("next"), "anchor": .string("due"), "offsetMinutes": .integer(0)])
+            ])
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let state = try await replica.snapshot()
+        return (state, try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" }))
+    }
+
+    func testTaskAlertPlanExcludesClosedTrashedArchivedPausedAndDeletedTasks() async throws {
+        let replica = try open()
+        let (state, task) = try await alertFixture(replica)
+        func active(_ snapshot: ReplicaSnapshot) -> Bool {
+            PersonalTaskAlert.plan(snapshot, zone: .gmt).contains { $0.key == task.key }
+        }
+        XCTAssertTrue(active(state))
+        var absent = state.records
+        absent.removeValue(forKey: task.key)
+        func copy(_ records: [RecordKey: AccountRecord], paused: Bool = false) -> ReplicaSnapshot {
+            ReplicaSnapshot(generation: state.generation, sequence: state.sequence, schema: 3, paused: paused,
+                            records: records, pending: [], drafts: 0)
+        }
+        XCTAssertFalse(active(copy(absent)))
+        XCTAssertFalse(active(copy(state.records, paused: true)))
+        var archived = state.records
+        let list = try XCTUnwrap(archived.values.first { $0.key.kind == "project" && $0.payload["archived"] == .bool(true) })
+        var fields = try XCTUnwrap(task.payload.object)
+        fields["projectId"] = .string(list.key.id)
+        let image = WireValue.object(["kind": .string("task"), "entityId": .string(task.key.id),
+                                      "version": .string("1"), "payload": .object(fields),
+                                      "schemaVersion": .integer(3), "deleted": .bool(false)])
+        archived[task.key] = try AccountRecord(image: image, profile: task.key.profile, contract: Contract.load(3))
+        XCTAssertFalse(active(copy(archived)))
+        let completed = try await replica.toggleCompletion(task, generation: state.generation)
+        let closed = try await replica.snapshot()
+        XCTAssertFalse(active(closed))
+        try await replica.undoCompletion(completed)
+        let restored = try await replica.snapshot()
+        XCTAssertTrue(active(restored))
+        let workspace = AccountWorkspace(session: UUID(), profile: replica.profile, email: "alerts@example.invalid",
+                                          inbox: replica.inbox, state: restored, profileDirectory: replica.directory)
+        let trash = try PersonalTaskLifecycle(XCTUnwrap(restored.records[task.key]), action: .trash, in: workspace)
+        try await replica.changeLifecycle(trash)
+        let trashed = try await replica.snapshot()
+        XCTAssertFalse(active(trashed))
+    }
+
+    func testTaskAlertMigrationAtomicReceiptAndReopen() async throws {
+        let original = try open()
+        let (before, task) = try await alertFixture(original)
+        try await original.changeTask(task, generation: before.generation, change: .priority(.high))
+        let frozen = try await original.prepare()
+        try await original.convertToSeventhFormat()
+        let replica = try open()
+        let replay = try await replica.prepare()
+        XCTAssertEqual(frozen.body, replay.body)
+        let files = try FileManager.default.contentsOfDirectory(atPath: replica.directory.path)
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-08T08:30:00Z"))
+        let plan = PersonalTaskAlert.plan(before, zone: .gmt).filter { $0.key == task.key }
+        XCTAssertEqual(plan.map(\.rule.id), ["older", "a", "b", "next"])
+        XCTAssertTrue(plan.allSatisfy { $0.id.count == 64 })
+        try await replica.breakAlertReceipt(true)
+        do {
+            _ = try await replica.claimTaskAlerts(generation: before.generation, now: now, zone: .gmt)
+            XCTFail("Receipt fault must roll back")
+        } catch ReplicaError.database {}
+        let failed = try await replica.alertReceipts()
+        XCTAssertTrue(failed.isEmpty)
+        try await replica.breakAlertReceipt(false)
+        let first = try await replica.claimTaskAlerts(generation: before.generation, now: now, zone: .gmt)
+        let visible = try XCTUnwrap(first.deliveries.first { $0.key == task.key })
+        XCTAssertEqual(first.deliveries.filter { $0.key == task.key }.count, 1)
+        XCTAssertEqual(visible.rule.id, "b")
+        let receipts = try await replica.alertReceipts()
+        XCTAssertEqual(receipts[plan[0].id], "missed")
+        XCTAssertEqual(receipts[plan[1].id], "missed")
+        XCTAssertEqual(receipts[visible.id], "fired")
+        XCTAssertNil(receipts[plan[3].id])
+        try await replica.dismissTaskAlert(visible, generation: before.generation)
+        let reopened = try open()
+        let replayed = try await reopened.claimTaskAlerts(generation: before.generation, now: now, zone: .gmt)
+        XCTAssertTrue(replayed.deliveries.isEmpty)
+        let persisted = try await reopened.alertReceipts()
+        XCTAssertEqual(persisted[visible.id], "dismissed")
+        let tomorrow = now.addingTimeInterval(86400 + 900)
+        let boundary = try await reopened.claimTaskAlerts(generation: before.generation, now: tomorrow, zone: .gmt)
+        XCTAssertEqual(boundary.deliveries.first(where: { $0.key == task.key })?.rule.id, "next")
+        let stable = try await reopened.prepare()
+        XCTAssertEqual(frozen.body, stable.body)
+    }
+
+    func testTaskAlertOldMissesConcurrentReadersZoneChangeAndStaleActions() async throws {
+        let replica = try open()
+        let (state, task) = try await alertFixture(replica)
+        let time = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-08T08:30:00Z"))
+        let peer = try open()
+        let generation = state.generation
+        async let a = replica.claimTaskAlerts(generation: generation, now: time, zone: .gmt)
+        async let b = peer.claimTaskAlerts(generation: generation, now: time, zone: .gmt)
+        let results = try await [a, b]
+        let all = results.flatMap(\.deliveries).filter { $0.key == task.key }
+        XCTAssertEqual(all.count, 1)
+        let alert = try XCTUnwrap(all.first)
+        let choices = alert.later(at: time, zone: .gmt)
+        XCTAssertEqual(choices.slot, time.addingTimeInterval(1800))
+        XCTAssertEqual(choices.tomorrow, time.addingTimeInterval(86400))
+        let owner = AccountWorkspace(session: UUID(), profile: replica.profile, email: "alerts@example.invalid",
+                                     inbox: replica.inbox, state: state, profileDirectory: replica.directory)
+        XCTAssertThrowsError(try alert.change(.snoozed(time), in: owner, zone: .gmt, now: time))
+        let shifted = try XCTUnwrap(TimeZone(identifier: "Asia/Kathmandu"))
+        XCTAssertThrowsError(try alert.change(.skipped, in: owner, zone: shifted, now: time))
+        let draft = try alert.change(.skipped, in: owner, zone: .gmt, now: time)
+        try await replica.changeTask(task, generation: generation, change: .date(draft))
+        let skipped = try await replica.snapshot()
+        let changed = AccountWorkspace(session: owner.session, profile: replica.profile, email: owner.email,
+                                       inbox: replica.inbox, state: skipped, profileDirectory: replica.directory)
+        XCTAssertThrowsError(try alert.change(.skipped, in: changed, zone: .gmt, now: time))
+        let expired = try await peer.claimTaskAlerts(generation: generation, now: time.addingTimeInterval(86400 + 901), zone: .gmt)
+        XCTAssertFalse(expired.deliveries.contains { $0.key == task.key })
+        let rewound = try await peer.claimTaskAlerts(generation: generation, now: time.addingTimeInterval(901), zone: .gmt)
+        XCTAssertFalse(rewound.deliveries.contains { $0.key == task.key })
+        let current = try XCTUnwrap(skipped.records[task.key])
+        try await replica.changeTask(current, generation: generation, change: .clearDate)
+        let cleared = try await replica.snapshot()
+        XCTAssertFalse(PersonalTaskAlert.plan(cleared, zone: .gmt).contains { $0.key == task.key })
+        do {
+            _ = try await replica.claimTaskAlerts(generation: "replaced", now: time, zone: .gmt)
+            XCTFail("Stale generation")
+        } catch ReplicaError.staleRecord {}
+    }
+
     func testSharedReviewMigrationPreservesFrozenPersonalEdit() async throws {
         let replica = try open()
         let (state, task) = try await checklistFixture(replica)
@@ -3960,7 +4106,33 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func breakAlertReceipt(_ enabled: Bool) throws {
+        if enabled {
+            try db.run("""
+                CREATE TEMP TRIGGER fail_alarm BEFORE INSERT ON task_alerts
+                WHEN (SELECT count(*) FROM task_alerts) >= 1
+                BEGIN SELECT RAISE(ABORT,'simulated receipt failure'); END
+                """)
+        } else { try db.run("DROP TRIGGER fail_alarm") }
+    }
+
+    func alertReceipts() throws -> [String: String] {
+        var result: [String: String] = [:]
+        for pair in try db.rows("SELECT identity,state FROM task_alerts") {
+            result[try XCTUnwrap(pair[0].text)] = pair[1].text
+        }
+        return result
+    }
+
+    func convertToSeventhFormat() throws {
+        try db.transaction {
+            try db.run("DROP TABLE task_alerts")
+            try db.run("PRAGMA user_version=7")
+        }
+    }
+
     func convertToSixthFormat() throws {
+        try convertToSeventhFormat()
         try db.transaction {
             try db.run("DROP TABLE shared_reviews")
             try db.run("PRAGMA user_version=6")
