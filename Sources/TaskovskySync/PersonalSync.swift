@@ -428,6 +428,27 @@ extension ProfileReplica {
                         proposed: proposed.payload, parkChanged: parkChanged)
     }
 
+    func moveTask(_ move: PersonalTaskMove, generation: String) throws -> Bool {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            guard move.original.key.profile == profile else { throw ReplicaError.staleRecord }
+            try verifyInbox(Contract.load(3))
+            guard let plan = try move.plan(in: readSnapshot()) else { return false }
+            func write(_ change: (AccountRecord, WireValue), after dependency: UUID?) throws -> Mutation {
+                let (task, value) = change
+                let mutation = try Mutation(key: task.key, schema: 3, base: task.version, operation: .put, payload: value)
+                try enqueue(mutation, base: task.version, position: p, predecessor: predecessor(of: task.key),
+                            dependency: dependency)
+                return mutation
+            }
+            let root = try write(plan.root, after: predecessor(of: plan.owner).flatMap(UUID.init(uuidString:)))
+            try predict(plan.effects, for: root, position: p)
+            for child in plan.edits { _ = try write(child, after: root.id) }
+            return true
+        }
+    }
+
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
     }
@@ -519,7 +540,7 @@ extension ProfileReplica {
 
     private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
                                    dependency: UUID?, source: String?, id: UUID) throws -> Mutation {
-        // Only projectId is a wire dependency. A view or file still follows
+        // Writes with projectId can depend on a list or parent task. A view or file follows
         // its owner locally if the owner is rejected before publication.
         let dependencies = payload["projectId"] == nil ? [] : dependency.map { [$0] } ?? []
         let command = source.map { WireValue.object(["sourceId": .string($0), "series": payload]) }

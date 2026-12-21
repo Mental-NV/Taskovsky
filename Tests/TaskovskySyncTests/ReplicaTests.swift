@@ -1544,6 +1544,118 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testTaskMovePredictsTheBranchAndParksEditsOnRejectedMove() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let row = try XCTUnwrap(before.records.values.first { $0.key.id == "A-level1" })
+        let move = PersonalTaskMove(row, project: "A-empty", section: nil)
+        let changed = try await replica.moveTask(move, generation: before.generation)
+        XCTAssertTrue(changed)
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.pending, [row.key])
+        for (key, old) in before.records {
+            var expected = old.payload
+            if key.id.hasPrefix("A-level"), var fields = expected.object {
+                fields["projectId"] = .string("A-empty")
+                fields["columnId"] = .null
+                if key == row.key { fields["parentId"] = .null }
+                expected = .object(fields)
+            }
+            XCTAssertEqual(try local.records[key]?.payload.encoded(), try expected.encoded(), key.id)
+        }
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 1)
+        let child = try XCTUnwrap(local.records.values.first { $0.key.id == "A-level3" })
+        try await replica.changeTask(child, generation: before.generation, change: .pin(true))
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let conflict = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let data = try response(batch, results: [conflict], groups: [], through: before.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        XCTAssertEqual(after.drafts, 2)
+        for (key, old) in before.records {
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+    }
+
+    func testSectionMoveKeepsParentWhenUnchangedAndQueuesDependentDescendantsOtherwise() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let task = try XCTUnwrap(before.records.values.first { $0.key.id == "A-level1" })
+        let unchanged = PersonalTaskMove(task, project: "A-board", section: "A-column")
+        let same = try await replica.moveTask(unchanged, generation: before.generation)
+        XCTAssertFalse(same)
+        let step = try await replica.snapshot()
+        XCTAssertTrue(step.pending.isEmpty)
+        XCTAssertEqual(step.records[task.key]?.payload["parentId"], .string("A-root"))
+        let move = PersonalTaskMove(task, project: "A-board", section: nil)
+        let changed = try await replica.moveTask(move, generation: before.generation)
+        XCTAssertTrue(changed)
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.pending.count, 4)
+        XCTAssertEqual(local.records[task.key]?.payload["parentId"], .null)
+        let batch = try await replica.prepare()
+        let changes = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(changes.map { $0["entityId"]?.string }, (1...4).map { "A-level" + String($0) })
+        for (i, request) in changes.enumerated() {
+            XCTAssertEqual(request["payload"]?["columnId"], .null)
+            XCTAssertEqual(request["payload"]?["parentId"], i == 0 ? .null : .string("A-level" + String(i)))
+            XCTAssertEqual(request["dependsOn"], .array(i == 0 ? [] : [.string(batch.ids[0])]))
+        }
+        do { _ = try await replica.moveTask(unchanged, generation: before.generation); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let failed = batch.ids.enumerated().map { index, id in
+            index == 0 ? WireValue.object(["status": .string("conflict"), "mutationId": .string(id), "current": .null])
+                : .object(["status": .string("rejected"), "mutationId": .string(id), "error": .object([
+                    "code": .string("dependency_failed"), "message": .string("dependency failed.")])])
+        }
+        let data = try response(batch, results: failed, groups: [], through: before.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let restored = try await open().snapshot()
+        XCTAssertEqual(restored.drafts, 4)
+        XCTAssertTrue(restored.pending.isEmpty)
+        for (key, old) in before.records { XCTAssertEqual(restored.records[key]?.payload, old.payload) }
+    }
+
+    func testTaskMoveRejectsStaleAndForeignSectionsAndOversizedBranch() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var child = try XCTUnwrap(images.first { $0["entityId"] == .string("A-level1") }?.object)
+            for i in 1...60 {
+                child["entityId"] = .string("more-\(i)")
+                images.append(.object(child))
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        let move = PersonalTaskMove(root, project: "A-empty", section: nil)
+        do { _ = try await replica.moveTask(move, generation: "stale"); XCTFail() }
+        catch ReplicaError.staleRequest {}
+        for (project, section, issue) in [("A-archive", nil, PersonalTaskMove.Issue.missingList),
+                                          ("missing", nil, .missingList), ("A-empty", "A-column", .missingSection),
+                                          ("A-board", "missing", .missingSection), ("A-empty", nil, .tooManyRelated)] {
+            let action = PersonalTaskMove(root, project: project, section: section)
+            do { _ = try await replica.moveTask(action, generation: state.generation); XCTFail() }
+            catch let error as PersonalTaskMove.Issue { XCTAssertEqual(error, issue) }
+        }
+        for id in ["A-journal", "A-trash", "A-column", "A-board"] {
+            let item = try XCTUnwrap(state.records.values.first { $0.key.id == id })
+            let action = PersonalTaskMove(item, project: "A-empty", section: nil)
+            do { _ = try await replica.moveTask(action, generation: state.generation); XCTFail(id) }
+            catch ReplicaError.staleRecord {}
+        }
+        let stable = try await replica.snapshot()
+        XCTAssertTrue(stable.pending.isEmpty)
+        XCTAssertEqual(stable.drafts, 0)
+    }
+
     func testProgressAndPriorityPreserveChecklistSourceAndOpenStatusAcrossReplay() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

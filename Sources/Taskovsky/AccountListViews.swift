@@ -419,6 +419,7 @@ struct AccountTaskList: View {
             }
             .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier("task-" + row.id)
             .contextMenu {
+                AccountTaskRowActions(model: model, item: item)
                 if let address = workspace.taskAddress(item) {
                     Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
                         Self.copyLink(address, to: .general)

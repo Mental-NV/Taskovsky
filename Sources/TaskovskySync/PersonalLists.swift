@@ -50,6 +50,7 @@ public struct PersonalLists: Sendable {
     public let defaultCandidates: [ListEntry]
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
+    public let taskDestinations: [PersonalTaskDestination]
     public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
@@ -59,6 +60,7 @@ public struct PersonalLists: Sendable {
         let records = workspace.state.records.values.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
+        taskDestinations = workspace.state.schema == 3 ? PersonalTaskDestination.choices(records) : []
         let tagNames = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "tag" }.compactMap { record in
             record.payload["name"]?.string.map { (record.key.id, $0) }
         })

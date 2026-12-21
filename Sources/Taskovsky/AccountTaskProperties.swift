@@ -116,7 +116,7 @@ struct AccountTaskPriority: View {
     }
 }
 
-private extension CapturePriority {
+extension CapturePriority {
     func detailLabel(_ ru: Bool) -> String {
         switch self {
         case .high: ru ? "Высокий" : "High"
@@ -189,14 +189,16 @@ struct AccountProgressRing: View {
 
 /// The footer has to be a native key view. A focusable SwiftUI Menu
 /// receives a focus ring but can ignore both Space and Return on macOS.
-struct AccountTaskMore: NSViewRepresentable {
+struct AccountTaskMenu: NSViewRepresentable {
     @ObservedObject var model: MacAccount
     let task: AccountRecord
+    var destination: String? = nil
     @Environment(\.locale) private var locale
 
     final class Control: NSButton {
         var pin: (() -> Void)?
         var properties: (() -> Void)?
+        var move: ((String?) -> Void)?
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { isEnabled }
 
@@ -208,6 +210,7 @@ struct AccountTaskMore: NSViewRepresentable {
 
         @objc func togglePin() { pin?() }
         @objc func showProperties() { properties?() }
+        @objc func chooseDestination(_ sender: NSMenuItem) { move?(sender.representedObject as? String) }
 
         override func keyDown(with event: NSEvent) {
             if [36, 49, 76, 125, 126].contains(event.keyCode),
@@ -222,17 +225,42 @@ struct AccountTaskMore: NSViewRepresentable {
         control.target = control
         control.action = #selector(Control.openMenu)
         control.isBordered = false
-        control.imagePosition = .imageOnly
-        control.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        control.imagePosition = destination == nil ? .imageOnly : .imageLeading
+        control.image = NSImage(systemSymbolName: destination == nil ? "ellipsis" : "list.bullet", accessibilityDescription: nil)
+        control.alignment = .left
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        control.cell?.lineBreakMode = .byTruncatingTail
         control.setAccessibilityRole(.menuButton)
-        control.setAccessibilityIdentifier("TaskMore")
+        control.setAccessibilityIdentifier(destination == nil ? "TaskMore" : "DetailMove")
         return control
     }
 
     func updateNSView(_ control: Control, context: Context) {
         let ru = locale.language.languageCode?.identifier == "ru"
-        control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.isEnabled = model.canChangeLists && !model.savingDetail
+        if let destination {
+            control.title = destination
+            control.setAccessibilityLabel(ru ? "Переместить в" : "Move to")
+            control.setAccessibilityValue(destination)
+            control.toolTip = destination
+            control.move = { project in
+                if let project { model.moveTask(task, directlyTo: project) }
+                else { model.chooseTaskDestination(task) }
+            }
+            let menu = NSMenu()
+            for list in model.lists?.taskDestinations ?? [] {
+                let entry = menu.addItem(withTitle: list.name, action: #selector(Control.chooseDestination(_:)), keyEquivalent: "")
+                entry.target = control
+                entry.representedObject = list.id
+                entry.state = task.projectID == list.id ? .on : .off
+            }
+            menu.addItem(.separator())
+            menu.addItem(withTitle: ru ? "Выбрать раздел…" : "Choose a section…",
+                         action: #selector(Control.chooseDestination(_:)), keyEquivalent: "").target = control
+            control.menu = menu
+            return
+        }
+        control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
         control.properties = { model.showTaskProperties(task) }
         let menu = NSMenu()

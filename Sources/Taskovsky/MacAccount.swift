@@ -66,8 +66,9 @@ final class MacAccount: ObservableObject {
         didSet {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
-                offerUndo(nil)
+                showTaskNotice()
                 propertiesEditor = nil
+                taskMoveEditor = nil
                 defaultsEditor = nil
             }
             guard let workspace else {
@@ -225,7 +226,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil || propertiesEditor != nil
+        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil || propertiesEditor != nil || taskMoveEditor != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -920,21 +921,90 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    struct MoveNotice: Identifiable {
+        let id = UUID()
+        let project: String
+        let name: String
+    }
+
+    @Published private(set) var moveNotice: MoveNotice?
+    @Published private(set) var taskMoveEditor: AccountTaskMoveEditor?
+
+    func openMoveDestination(_ notice: MoveNotice) {
+        guard moveNotice?.id == notice.id, canChangeLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.moveNotice?.id == notice.id else { return }
+            self.showTaskNotice()
+            guard self.lists?.taskDestinations.contains(where: { $0.id == notice.project }) == true else { return }
+            self.navigate(to: notice.project)
+        }
+    }
+
+    func chooseTaskDestination(_ task: AccountRecord, preferred: String? = nil) {
+        afterTaskText(task) { [weak self] item, current in
+            guard let self, let choices = self.lists?.taskDestinations, item.schema == 3 else { return }
+            self.taskMoveEditor = AccountTaskMoveEditor(task: item, owner: current, choices: choices, preferred: preferred)
+        }
+    }
+
+    func cancelTaskMove(_ editor: AccountTaskMoveEditor) {
+        if taskMoveEditor === editor, operation == nil { taskMoveEditor = nil }
+    }
+
+    func confirmTaskMove(_ editor: AccountTaskMoveEditor) {
+        guard taskMoveEditor === editor, let owner = workspace, owner.session == editor.session,
+              owner.state.generation == editor.generation, operation == nil, !owner.state.paused else { return }
+        performMove(editor.move, in: owner, editor: editor)
+    }
+
+    func moveTask(_ task: AccountRecord, directlyTo project: String) {
+        guard task.projectID != project, task.key == selection else { return }
+        afterTaskText(task) { [weak self] item, current in
+            self?.performMove(PersonalTaskMove(item, project: project, section: nil), in: current)
+        }
+    }
+
+    private func performMove(_ move: PersonalTaskMove, in owner: AccountWorkspace, editor: AccountTaskMoveEditor? = nil) {
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let result = try await client.moveTask(session: owner.session, generation: owner.state.generation, move: move)
+                guard workspace?.session == result.workspace.session else { return }
+                if let editor, taskMoveEditor === editor { taskMoveEditor = nil }
+                workspace = result.workspace
+                guard result.changed else { return }
+                if move.original.projectID != move.project, navigation?.project != move.project,
+                   let destination = lists?.taskDestinations.first(where: { $0.id == move.project }) {
+                    showTaskNotice(destination: MoveNotice(project: destination.id, name: destination.name))
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                let message = Self.describe(error)
+                if let editor { editor.error = message } else { status = message }
+            }
+        }
+    }
+
     struct CompletionNotice: Identifiable {
         let id = UUID()
         let change: PersonalTaskCompletion
     }
 
     @Published private(set) var completionNotice: CompletionNotice?
-    private var completionTimer: Task<Void, Never>?
+    private var noticeTimer: Task<Void, Never>?
 
-    private func offerUndo(_ change: PersonalTaskCompletion?) {
-        completionTimer?.cancel()
-        completionNotice = change.map(CompletionNotice.init)
-        guard let id = completionNotice?.id else { return }
-        completionTimer = Task { [weak self] in
+    private func showTaskNotice(undo: PersonalTaskCompletion? = nil, destination: MoveNotice? = nil) {
+        noticeTimer?.cancel()
+        moveNotice = destination
+        completionNotice = undo.map(CompletionNotice.init)
+        guard let id = completionNotice?.id ?? moveNotice?.id else { return }
+        noticeTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             if self?.completionNotice?.id == id { self?.completionNotice = nil }
+            if self?.moveNotice?.id == id { self?.moveNotice = nil }
         }
     }
 
@@ -976,7 +1046,7 @@ final class MacAccount: ObservableObject {
     }
 
     func changeTask(_ task: AccountRecord, _ change: PersonalTaskChange) {
-        guard task.schema == 3, task.key == selection else { return }
+        guard task.schema == 3 else { return }
         afterTaskText(task) { [weak self] item, current in
             self?.writeTask(item, in: current, change: change)
         }
@@ -1013,7 +1083,7 @@ final class MacAccount: ObservableObject {
         saveDetail { [weak self] saved in
             guard saved, let self, self.completionNotice?.id == notice.id, self.canChangeLists,
                   let current = self.workspace else { return }
-            self.offerUndo(nil)
+            self.showTaskNotice()
             guard let task = current.state.records[notice.change.key], notice.change.matches(task) else {
                 self.status = "The task changed. Undo is no longer available."
                 return
@@ -1034,7 +1104,7 @@ final class MacAccount: ObservableObject {
                 } else {
                     let result = try await client.toggleCompletion(session: owner.session, generation: owner.state.generation, task: task)
                     next = result.workspace
-                    offerUndo(result.undo)
+                    showTaskNotice(undo: result.undo)
                 }
                 guard workspace?.session == next.session else { return }
                 if var nextView = navigation, nextView.project == task.projectID, !task.isClosed {
@@ -1310,6 +1380,9 @@ final class MacAccount: ObservableObject {
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."
         case CaptureIssue.missingDate: return "Choose a date for this reminder."
         case CaptureIssue.tooManyTags: return "Choose at most 64 tags."
+        case PersonalTaskMove.Issue.missingList: return "Choose an active destination list."
+        case PersonalTaskMove.Issue.missingSection: return "The destination section is unavailable."
+        case PersonalTaskMove.Issue.tooManyRelated: return "This move affects more than 63 related records. Move some tasks separately."
         case PersonalListChange.Issue.defaultList:
             return "This is now the default list. Reopen its menu and choose a replacement."
         case PersonalListChange.Issue.tooManySnoozes:

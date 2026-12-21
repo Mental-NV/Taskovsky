@@ -38,7 +38,7 @@ struct AccountPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskMore, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskMore, taskMove, check, dismiss, retry, drafts, sidebar }
 
     private func confirmRemoval(_ folder: AccountRecord) {
         if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
@@ -96,7 +96,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
+            if let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
+            else if let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
             else if let editor = model.archiveEditor { model.cancelArchive(editor) }
             else if let editor = model.copyEditor { model.cancelCopy(editor) }
             else if let editor = model.listEditor { model.cancelList(editor) }
@@ -258,6 +259,11 @@ struct AccountPanel: View {
                     presentation.show()
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
+            }
+            .sheet(item: Binding(get: { model.taskMoveEditor }, set: { showing in
+                if showing == nil, let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
+            }), onDismiss: { if model.selection != nil { focus = .taskMove } }) { editor in
+                AccountTaskMoveSheet(model: model, editor: editor)
             }
             .sheet(item: Binding(get: { model.propertiesEditor }, set: { showing in
                 if showing == nil, let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
@@ -467,7 +473,7 @@ struct AccountPanel: View {
                     .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if model.selection == nil || (!layout.docked && presentation.hidden) {
-                AccountCompletionUndo(model: model)
+                AccountTaskNotice(model: model)
             }
             if model.navigationError {
                 Text("Could not save this view on your Mac.").font(.callout)
@@ -593,17 +599,20 @@ struct AccountPanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                AccountCompletionUndo(model: model)
+                AccountTaskNotice(model: model)
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
                     HStack {
-                        Label(list.name, systemImage: "list.bullet").lineLimit(1).foregroundStyle(.secondary)
-                            .accessibilityElement(children: .ignore).accessibilityLabel(list.name)
-                            .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailProject")
-                        Spacer(minLength: 4)
                         if model.workspace?.canEditTitle(item) == true {
-                            AccountTaskMore(model: model, task: item).frame(width: 26, height: 24)
+                            AccountTaskMenu(model: model, task: item, destination: list.name)
+                                .frame(height: 24).focused($focus, equals: .taskMove)
+                            Spacer(minLength: 4)
+                            AccountTaskMenu(model: model, task: item).frame(width: 26, height: 24)
                                 .focused($focus, equals: .taskMore)
+                        } else {
+                            Label(list.name, systemImage: "list.bullet").lineLimit(1).foregroundStyle(.secondary)
+                                .accessibilityElement(children: .ignore).accessibilityLabel(list.name)
+                                .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailProject")
                         }
                     }
                     .accessibilityElement(children: .contain)

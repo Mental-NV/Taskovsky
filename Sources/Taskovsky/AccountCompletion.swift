@@ -38,12 +38,26 @@ struct AccountCompletionButton: View {
     }
 }
 
-struct AccountCompletionUndo: View {
+struct AccountTaskNotice: View {
     @ObservedObject var model: MacAccount
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if let notice = model.completionNotice {
+        if let notice = model.moveNotice {
+            let ru = locale.language.languageCode?.identifier == "ru"
+            HStack(spacing: 10) {
+                Text(ru ? "Перемещено в список «\(notice.name)»" : "Moved to “\(notice.name)”")
+                    .lineLimit(2).accessibilityIdentifier("TaskMoved")
+                Spacer(minLength: 0)
+                Button(ru ? "Открыть список" : "Open list") { model.openMoveDestination(notice) }
+                    .buttonStyle(.link).accessibilityIdentifier("OpenMoveDestination")
+                    .focusable(true, interactions: .edit).layoutPriority(1)
+                    .onKeyPress(keys: [.space, .return]) { _ in model.openMoveDestination(notice); return .handled }
+                    .disabled(!model.canChangeLists || model.savingDetail)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        } else if let notice = model.completionNotice {
             let ru = locale.language.languageCode?.identifier == "ru"
             HStack(spacing: 10) {
                 Image(systemName: notice.change.completed ? "checkmark.circle" : "arrow.uturn.backward.circle")

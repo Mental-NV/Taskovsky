@@ -1439,6 +1439,96 @@ final class MacAccountTests: XCTestCase {
                         options: .withoutOverwriting)
     }
 
+    func testTaskMoveCancelSectionMemoryBoardReturnAndPendingDescendant() async throws {
+        let (directory, model, session) = try await populatedAccount(board: true)
+        model.navigate(to: "A-board")
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "A-root" }?.record)
+        let child = try XCTUnwrap(model.visibleRows.first { $0.id == "A-level4" }?.record)
+        model.selection = root.key
+        model.changeTitle(" ", of: root)
+        model.chooseTaskDestination(root)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertNil(model.taskMoveEditor)
+        model.cancelDetail()
+        model.chooseTaskDestination(root, preferred: session.inbox)
+        let cancel = try XCTUnwrap(model.taskMoveEditor)
+        XCTAssertEqual(cancel.project, session.inbox)
+        XCTAssertTrue(cancel.sections.isEmpty)
+        XCTAssertFalse(cancel.choices.contains { $0.id == "A-archive" })
+        cancel.project = "A-board"
+        XCTAssertEqual(cancel.section, "A-column")
+        cancel.section = "B-column"
+        cancel.project = session.inbox
+        XCTAssertEqual(cancel.section, "")
+        cancel.project = "A-board"
+        XCTAssertEqual(cancel.section, "B-column")
+        try await render(AccountTaskMoveSheet(model: model, editor: cancel), name: "move-task", widths: [330])
+        model.cancelTaskMove(cancel)
+        model.confirmTaskMove(cancel)
+        XCTAssertEqual(model.workspace?.state.records[root.key]?.taskSectionID, "A-column")
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.chooseTaskDestination(root)
+        let first = try XCTUnwrap(model.taskMoveEditor)
+        first.section = "B-column"
+        model.confirmTaskMove(first)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskMoveEditor)
+        XCTAssertNil(model.moveNotice)
+        XCTAssertEqual(model.selection, root.key)
+        XCTAssertEqual(model.workspace?.state.records[child.key]?.taskSectionID, "B-column")
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let moved = try XCTUnwrap(model.workspace?.state.records[root.key])
+        model.moveTask(moved, directlyTo: session.inbox)
+        try await waitForIdle(model)
+        let notice = try XCTUnwrap(model.moveNotice)
+        XCTAssertEqual(notice.project, session.inbox)
+        XCTAssertFalse(model.visibleRows.contains { $0.id == child.key.id })
+        let projected = try XCTUnwrap(model.workspace?.state.records[child.key])
+        XCTAssertNil(projected.taskSectionID)
+        XCTAssertEqual(projected.projectID, session.inbox)
+        model.openMoveDestination(notice)
+        XCTAssertNil(model.moveNotice)
+        XCTAssertEqual(model.navigation?.project, session.inbox)
+        XCTAssertEqual(model.visibleRows.first { $0.id == child.key.id }?.depth, 4)
+        model.changeTask(projected, .pin(true))
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        let transfer = try XCTUnwrap(model.workspace?.state.records[root.key])
+        model.chooseTaskDestination(transfer, preferred: "A-board")
+        let back = try XCTUnwrap(model.taskMoveEditor)
+        back.section = "A-column"
+        model.confirmTaskMove(back)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.moveNotice?.project, "A-board")
+        let presentation = AccountDetailPresentation()
+        try await render(AccountPanel(model: model, presentation: presentation, openLocal: {}),
+                         name: "move-task-notice", widths: [1140, 581, 400])
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertNil(reopened.moveNotice)
+        let destination = try XCTUnwrap(reopened.workspace?.state.records[root.key])
+        let nested = try XCTUnwrap(reopened.workspace?.state.records[child.key])
+        XCTAssertEqual(destination.projectID, "A-board")
+        XCTAssertEqual(destination.taskSectionID, "A-column")
+        XCTAssertEqual(destination.content.map { Data($0.utf8) }, root.content.map { Data($0.utf8) })
+        XCTAssertEqual(nested.projectID, "A-board")
+        XCTAssertEqual(nested.taskSectionID, "A-column")
+        XCTAssertTrue(nested.taskPinned)
+        XCTAssertEqual(reopened.workspace?.state.drafts, 0)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testBoardCaptureKeepsFocusTargetAndRejectsDuplicateSubmit() async throws {
         let (_, model, session) = try await populatedAccount(board: true)
         model.title = "An independent Inbox draft"
@@ -2161,6 +2251,9 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
+            case is AccountTaskMoveSheet:
+                height = Int(view.fittingSize.height.rounded(.up))
+                XCTAssertTrue((180...240).contains(height))
             case is AccountTaskPropertiesSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((160...220).contains(height))

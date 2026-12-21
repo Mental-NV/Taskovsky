@@ -156,6 +156,7 @@ struct AccountBoard: View {
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))
         .contextMenu {
+            AccountTaskRowActions(model: model, item: item)
             if let address = workspace.taskAddress(item) {
                 Button(russian ? "Скопировать ссылку" : "Copy link") {
                     AccountTaskList.copyLink(address, to: .general)
