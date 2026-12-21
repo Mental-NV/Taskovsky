@@ -138,6 +138,7 @@ final class MacAccount: ObservableObject {
         var text: PersonalTaskText
         var error: String?
         var descriptionError = false
+        var checklistError: String?
         var introducesStructure: Bool { original.supportsDescriptionEdit && text.needsSpanEditor }
     }
     @Published private(set) var detailDraft: DetailDraft?
@@ -1373,7 +1374,27 @@ final class MacAccount: ObservableObject {
         changeText(of: item) { $0.content = content }
     }
 
-    private func changeText(of item: AccountRecord, _ edit: (inout PersonalTaskText) -> Void) {
+    func moveChecklistItem(_ id: String, to index: Int, in list: PersonalChecklist, of item: AccountRecord) {
+        // A failed title commit must leave the saved order alone. Recheck
+        // the dragged IDs and the row payloads after flushing the editor.
+        afterTaskText(item) { [weak self] task, _ in
+            guard let self, self.selection == task.key, var next = PersonalChecklist(task), next == list else { return }
+            do {
+                try next.move(id, to: index)
+                self.changeChecklist(next, of: task, commit: true)
+            } catch { self.status = Self.describe(error) }
+        }
+    }
+
+    func changeChecklist(_ list: PersonalChecklist, of item: AccountRecord, commit: Bool) {
+        guard selection == item.key, let current = workspace?.state.records[item.key],
+              let original = PersonalChecklist(item), original.isVisible,
+              detailDraft != nil || PersonalChecklist(current) == original else { return }
+        changeText(of: item, delaySave: false) { $0.checklist = list }
+        if commit { saveDetail() }
+    }
+
+    private func changeText(of item: AccountRecord, delaySave: Bool = true, _ edit: (inout PersonalTaskText) -> Void) {
         guard let workspace, selection == item.key, workspace.canEditTitle(item),
               detailDraft == nil || detailDraft?.original.key == item.key else { return }
         let source = detailDraft?.text ?? PersonalTaskText(item)
@@ -1391,12 +1412,14 @@ final class MacAccount: ObservableObject {
         } else {
             detailDraft?.text = next
             detailDraft?.error = nil
+            detailDraft?.checklistError = nil
         }
         if savingDetail { return }
         if next == PersonalTaskText(item) { cancelDetail(); return }
         // Do not turn a partially typed link into a read-only field during
         // a pause. Explicit Save and navigation still commit the source.
-        if detailDraft?.introducesStructure == true { return }
+        // An active checklist title is committed on blur or an explicit action.
+        if !delaySave || detailDraft?.introducesStructure == true { return }
         detailDelay = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
             self?.saveDetail()
@@ -1447,6 +1470,11 @@ final class MacAccount: ObservableObject {
                     status = matched ? "Waiting to sync" : "The task changed. Your edit is in Parked drafts."
                 }
             } catch {
+                switch error {
+                case PersonalChecklist.Issue.emptyTitle(let id), PersonalChecklist.Issue.tooLong(let id):
+                    detailDraft?.checklistError = id
+                default: break
+                }
                 detailDraft?.descriptionError = error is PersonalTaskText.Issue
                 detailDraft?.error = Self.describe(error)
             }
@@ -1596,6 +1624,10 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case PersonalChecklist.Issue.emptyTitle: return "Enter a checklist item title."
+        case PersonalChecklist.Issue.tooLong: return "A checklist item can contain up to 1,024 characters."
+        case PersonalChecklist.Issue.tooMany: return "The checklist can hold up to 200 entries."
+        case PersonalChecklist.Issue.invalidCaret: return "Place the cursor between characters."
         case PersonalTaskText.Issue.tooLong: return "Enter a description of up to 32,768 characters."
         case PersonalTaskText.Issue.recordTooLarge: return "This task exceeds 65,536 bytes. Shorten its title or description."
         case PersonalTaskText.Issue.protectedSource: return "This description contains protected Markdown."

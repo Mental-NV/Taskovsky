@@ -211,7 +211,12 @@ if (board) {
         put('column', 'B-empty', {...named('Night shift', 7), projectId: 'A-board'}),
         task('B-first', 'Earlier handover', 0, {...tree, cardOrder: low, siblingOrder: low}),
         task('B-null', 'Unassigned report', 0, {projectId: 'A-board'}),
-        task('B-next', 'Next watch report', 0, {projectId: 'A-board', columnId: 'B-column'})
+        task('B-next', 'Next watch report', 0, {projectId: 'A-board', columnId: 'B-column', progress: 40,
+            content: 'Keep **Markdown** intact.', checklistMode: true, checklist: [
+                {id: 'dated', title: 'Launch the survey', completed: false, sortOrder: '-7',
+                    schedule: {mode: 'floating', start: '2027-03-17T15:00:00', due: null, timeZone: null}},
+                {id: 'checked', title: 'Check the air pressure', completed: true, sortOrder: '9007199254740993'}
+            ]})
     ]);
 }
 

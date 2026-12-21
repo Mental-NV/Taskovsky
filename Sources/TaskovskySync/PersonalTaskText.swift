@@ -1,18 +1,23 @@
 import Foundation
 
-/// The two text controls share one image and one commit. String equality in
+/// Title, description and checklist share one image and one commit. String equality in
 /// Swift folds canonically equivalent scalars, which would lose source edits.
 public struct PersonalTaskText: Equatable, Sendable {
+    private let owner: RecordKey
     public var title: String
     public var content: String
+    public var checklist: PersonalChecklist?
 
     public init(_ item: AccountRecord) {
+        owner = item.key
+        checklist = PersonalChecklist(item)
         title = item.title ?? ""
         content = item.content ?? ""
     }
 
     public static func == (left: Self, right: Self) -> Bool {
-        left.title.utf8.elementsEqual(right.title.utf8) && left.content.utf8.elementsEqual(right.content.utf8)
+        left.owner == right.owner && left.title.utf8.elementsEqual(right.title.utf8) && left.content.utf8.elementsEqual(right.content.utf8) &&
+            left.checklist == right.checklist
     }
 
     public var needsSpanEditor: Bool { Self.needsSpanEditor(content) }
@@ -34,12 +39,15 @@ public struct PersonalTaskText: Equatable, Sendable {
     public enum Issue: Error, Equatable, Sendable { case protectedSource, tooLong, recordTooLarge }
 
     func mutation(for item: AccountRecord) throws -> Mutation {
-        guard item.key.kind == "task", !item.deleted, item.payload["lifecycle"] == .string("active"),
+        guard item.key == owner, item.key.kind == "task", !item.deleted, item.payload["lifecycle"] == .string("active"),
               var fields = item.payload.object else { throw ReplicaError.staleRecord }
         if item.content?.utf8.elementsEqual(content.utf8) != true {
             guard item.supportsDescriptionEdit else { throw Issue.protectedSource }
             guard content.unicodeScalars.count <= 32_768 else { throw Issue.tooLong }
             fields["content"] = .string(content)
+        }
+        if let checklist, checklist != PersonalChecklist(item) {
+            fields["checklist"] = try checklist.payload(for: item)
         }
         fields["title"] = .string(title)
         guard try WireValue.object(fields).encoded().count <= 65_536 else { throw Issue.recordTooLarge }

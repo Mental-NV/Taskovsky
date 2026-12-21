@@ -2356,6 +2356,161 @@ final class ReplicaTests: XCTestCase {
         XCTAssertFalse(selected.rows.contains { $0.id == "A-abandoned" || $0.id == "A-trash" })
     }
 
+    private func checklistFixture(_ replica: ProfileReplica) async throws -> (ReplicaSnapshot, AccountRecord) {
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-root") })
+            var image = try XCTUnwrap(images[i].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["checklistMode"] = .bool(true)
+            fields["progress"] = .integer(40)
+            fields["checklist"] = .array([
+                .object(["id": .string("dated"), "title": .string("🌿Log e\u{301}"), "sortOrder": .string("-7"),
+                         "completed": .bool(false), "schedule": .object(["mode": .string("floating"),
+                            "start": .string("2027-03-17T15:00:00"), "due": .null, "timeZone": .null])]),
+                .object(["id": .string("checked"), "title": .string("Signal"), "completed": .bool(true),
+                         "sortOrder": .string("9007199254740993")])
+            ])
+            image["payload"] = .object(fields)
+            images[i] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let state = try await replica.snapshot()
+        return (state, try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" }))
+    }
+
+    func testChecklistEditsPreserveDatesRanksAndProtectedFieldsAcrossReplay() async throws {
+        let replica = try open()
+        let (state, task) = try await checklistFixture(replica)
+        var edit = PersonalTaskText(task)
+        var list = try XCTUnwrap(edit.checklist)
+        XCTAssertEqual(list.checkedCount, 1)
+        XCTAssertFalse(task.supportsDescriptionEdit)
+        for zone in ["America/New_York", "Europe/Moscow"] {
+            let schedule = try XCTUnwrap(list.entries[0].schedule(clock: AccountClock(zone: XCTUnwrap(TimeZone(identifier: zone)))))
+            XCTAssertEqual(schedule.start.day.value, "2027-03-17")
+            XCTAssertEqual(schedule.start.second, 15 * 3600)
+        }
+        let first = "🌿Log é"
+        let second = "Проверить сигнал"
+        try list.rename("dated", to: first)
+        XCTAssertNotEqual(list, edit.checklist)
+        try list.rename("checked", to: second)
+        try list.toggle("dated")
+        XCTAssertEqual(list.checkedCount, 2)
+        try list.toggle("checked")
+        edit.checklist = list
+        try await replica.saveTaskText(task, generation: state.generation, text: edit)
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 1)
+        let saved = try await open().snapshot()
+        let row = try XCTUnwrap(saved.records[task.key])
+        var fields = try XCTUnwrap(task.payload.object)
+        let entries = try XCTUnwrap(fields["checklist"]?.array)
+        var a = try XCTUnwrap(entries[0].object)
+        var b = try XCTUnwrap(entries[1].object)
+        a["title"] = .string(first)
+        a["completed"] = .bool(true)
+        b["title"] = .string(second)
+        b["completed"] = .bool(false)
+        fields["checklist"] = .array([.object(a), .object(b)])
+        XCTAssertEqual(try row.payload.encoded(), try WireValue.object(fields).encoded())
+        try list.move("checked", to: 0)
+        edit.checklist = list
+        try await replica.saveTaskText(row, generation: state.generation, text: edit)
+        let local = try await open().snapshot()
+        a["sortOrder"] = .string("1")
+        b["sortOrder"] = .string("0")
+        fields["checklist"] = .array([.object(b), .object(a)])
+        XCTAssertEqual(try local.records[task.key]?.payload.encoded(), try WireValue.object(fields).encoded())
+        XCTAssertEqual(local.records[task.key]?.visibleProgress, 40)
+        XCTAssertEqual(local.pending, [task.key])
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, batch.body)
+        try await replica.saveTaskText(task, generation: state.generation, text: PersonalTaskText(task))
+        let parked = try await replica.parkedDrafts()
+        XCTAssertEqual(parked.map(\.reason), ["editor_base_changed"])
+        let unchanged = try await replica.snapshot()
+        XCTAssertEqual(try unchanged.records[task.key]?.payload.encoded(), try WireValue.object(fields).encoded())
+    }
+
+    func testChecklistSplitMergeAndTransientRowsRetainIdentity() async throws {
+        let replica = try open()
+        let (_, task) = try await checklistFixture(replica)
+        var list = try XCTUnwrap(PersonalChecklist(task))
+        let original = list
+        let checked = try XCTUnwrap(list.split("checked", at: 2))
+        XCTAssertEqual(checked.index, 1)
+        XCTAssertEqual(try list.split("dated", at: 0)?.index, 0)
+        XCTAssertEqual(try list.split("dated", at: list.entries[0].title.utf16.count)?.index, 1)
+        XCTAssertEqual(list, original)
+        XCTAssertThrowsError(try list.split("dated", at: 1)) { XCTAssertEqual($0 as? PersonalChecklist.Issue, .invalidCaret) }
+        XCTAssertThrowsError(try list.split("dated", at: 7))
+        XCTAssertThrowsError(try list.split("dated", at: -1))
+        XCTAssertThrowsError(try list.split("dated", at: 9))
+        XCTAssertEqual(list, original)
+        let line = try XCTUnwrap(list.split("dated", at: 2))
+        XCTAssertEqual(list.entries.map(\.title), ["🌿", "Log e\u{301}", "Signal"])
+        XCTAssertEqual(list.entries.map(\.id), ["dated", line.entry.id, "checked"])
+        XCTAssertNil(list.entries[1].schedule(clock: AccountClock(zone: .gmt)))
+        XCTAssertNotNil(list.entries[0].schedule(clock: AccountClock(zone: .gmt)))
+        XCTAssertFalse(list.entries[1].completed)
+        XCTAssertEqual(try list.mergeIntoPrevious(line.entry.id), original.entries.first)
+        XCTAssertEqual(list, original)
+        XCTAssertNil(try list.mergeIntoPrevious("dated"))
+        try list.insert(checked, title: "Third step")
+        XCTAssertThrowsError(try list.insert(checked, title: "Duplicate"))
+        try list.remove(checked.entry.id)
+        XCTAssertEqual(list, original)
+        try list.remove("checked")
+        try list.remove("dated")
+        XCTAssertTrue(list.isVisible)
+        XCTAssertEqual(try list.payload(for: task), .array([]))
+    }
+
+    func testChecklistLimitsStaleIDsAndInvalidRowsNeverChangeReplica() async throws {
+        let replica = try open()
+        let (state, task) = try await checklistFixture(replica)
+        var edit = PersonalTaskText(task)
+        var list = try XCTUnwrap(edit.checklist)
+        XCTAssertThrowsError(try list.toggle("unknown"))
+        XCTAssertThrowsError(try list.move("checked", to: -1))
+        XCTAssertThrowsError(try list.move("dated", to: 2))
+        XCTAssertThrowsError(try list.remove("other"))
+        let note = try XCTUnwrap(state.records.values.first { $0.key.id == "A-note" })
+        XCTAssertNil(PersonalChecklist(note))
+        XCTAssertThrowsError(try list.payload(for: note))
+        for value in [" \r\n\t", String(repeating: "🌿", count: 1025)] {
+            try list.rename("dated", to: value)
+            edit.checklist = list
+            do { try await replica.saveTaskText(task, generation: state.generation, text: edit); XCTFail() }
+            catch let issue as PersonalChecklist.Issue {
+                XCTAssertEqual(issue, value.hasPrefix(" ") ? .emptyTitle("dated") : .tooLong("dated"))
+            }
+        }
+        try list.rename("dated", to: String(repeating: "🌿", count: 1024))
+        edit.checklist = list
+        XCTAssertNoThrow(try edit.mutation(for: task))
+        XCTAssertThrowsError(try list.mergeIntoPrevious("checked"))
+        XCTAssertEqual(list, edit.checklist)
+        while list.entries.count < 200 {
+            let line = try list.blank(at: list.entries.count)
+            try list.insert(line, title: "New entry")
+        }
+        XCTAssertThrowsError(try list.blank(at: 0))
+        XCTAssertThrowsError(try list.split("checked", at: 1))
+        for row in list.entries { try list.rename(row.id, to: String(repeating: "a", count: 512)) }
+        edit.checklist = list
+        XCTAssertThrowsError(try edit.mutation(for: task)) {
+            XCTAssertEqual($0 as? PersonalTaskText.Issue, .recordTooLarge)
+        }
+        let final = try await open().snapshot()
+        XCTAssertTrue(final.pending.isEmpty)
+        XCTAssertEqual(final.drafts, 0)
+        XCTAssertEqual(try final.records[task.key]?.payload.encoded(), try task.payload.encoded())
+    }
+
     func testCombinedTextEditPreservesFieldsAndParksTheCompleteStaleDescription() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -2401,6 +2556,12 @@ final class ReplicaTests: XCTestCase {
         do { try await replica.saveTaskText(root, generation: state.generation, text: attempt); XCTFail() }
         catch PersonalTaskText.Issue.protectedSource {}
         let plain = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        // The draft also owns the root checklist. A text-only save into a
+        // different task must not be able to transfer those entries.
+        do { try await replica.saveTaskText(plain, generation: state.generation, text: attempt); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        attempt = PersonalTaskText(plain)
+        attempt.title = "Do not save"
         let maximum = String(repeating: "t", count: 32_768)
         attempt.content = maximum + "x"
         do { try await replica.saveTaskText(plain, generation: state.generation, text: attempt); XCTFail() }

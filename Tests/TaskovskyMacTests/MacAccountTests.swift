@@ -363,6 +363,108 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testChecklistInsertionUsesVariableRowBoundsAndRejectsCancelledOrStaleDrop() {
+        let ids = ["first", "second", "third"]
+        let frames = ["first": CGRect(x: 0, y: 0, width: 250, height: 85),
+                      "second": CGRect(x: 0, y: 85, width: 250, height: 42),
+                      "third": CGRect(x: 0, y: 127, width: 250, height: 42)]
+        var drag = ChecklistReorder(source: "second", ids: ids)
+        for point in [CGPoint(x: 249, y: 44), CGPoint(x: 250, y: 20), CGPoint(x: -1, y: 0),
+                      CGPoint(x: 8, y: 171), CGPoint(x: 12, y: 90), CGPoint(x: 10, y: 138)] {
+            drag.update(point, frames: frames)
+            XCTAssertNil(drag.destination(in: ids))
+        }
+        drag.update(CGPoint(x: 10, y: 153), frames: frames)
+        XCTAssertEqual(drag.destination(in: ids), 2)
+        XCTAssertEqual(drag.line, 169)
+        drag.update(CGPoint(x: 10, y: 30), frames: frames)
+        XCTAssertEqual(drag.destination(in: ids), 0)
+        XCTAssertEqual(drag.line, 0)
+        XCTAssertNil(drag.destination(in: Array(ids.reversed())))
+        drag.cancel()
+        drag.update(CGPoint(x: 10, y: 30), frames: frames)
+        XCTAssertNil(drag.destination(in: ids))
+        XCTAssertNil(drag.slot)
+    }
+
+    func testChecklistTitleFocusCancellationValidationAndBoardRestart() async throws {
+        let (directory, model, session) = try await populatedAccount(board: true)
+        model.navigate(to: "A-board")
+        let task = try XCTUnwrap(model.visibleRows.first { $0.id == "B-next" }?.record)
+        model.selection = task.key
+        let original = try XCTUnwrap(PersonalChecklist(task))
+        XCTAssertEqual(original.entries.map(\.id), ["dated", "checked"])
+        try await render(AccountChecklistView(model: model, task: task).padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading),
+                         name: "checklist-keyboard", widths: [340]) { panel, _ in
+            let window = try XCTUnwrap(panel.window)
+            let field = try XCTUnwrap(self.editableFields(in: panel).first { $0.accessibilityIdentifier() == "ChecklistTitle-checked" })
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            let editor = try XCTUnwrap(field.delegate as? AccountChecklistField.Editor)
+            input.setSelectedRange(NSRange(location: 1, length: 0))
+            XCTAssertTrue(editor.control(field, textView: input, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+            try await Task.sleep(for: .milliseconds(90))
+            let blank = try XCTUnwrap(self.editableFields(in: panel).first { $0.stringValue.isEmpty })
+            let inserted = try XCTUnwrap(blank.currentEditor() as? NSTextView)
+            let transient = try XCTUnwrap(blank.delegate as? AccountChecklistField.Editor)
+            XCTAssertTrue(transient.control(blank, textView: inserted, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+            try await Task.sleep(for: .milliseconds(90))
+            XCTAssertNotNil(field.currentEditor())
+            XCTAssertEqual(self.editableFields(in: panel).count, 2)
+            XCTAssertNil(model.detailDraft)
+        }
+        var invalid = original
+        try invalid.rename("checked", to: "   ")
+        model.changeChecklist(invalid, of: task, commit: false)
+        model.moveChecklistItem("checked", to: 0, in: invalid, of: task)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.detailDraft?.checklistError, "checked")
+        XCTAssertEqual(model.detailDraft?.text.checklist, invalid)
+        model.navigate(to: session.inbox)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, task.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.cancelDetail()
+        var edited = original
+        try edited.rename("dated", to: "Inspect 🌿 the antenna and check the test signal at the backup station")
+        try edited.rename("checked", to: "Проверить давление")
+        try edited.toggle("dated")
+        model.changeDescription("Keep **Markdown** intact.\nExtra line", of: task)
+        model.changeChecklist(edited, of: task, commit: true)
+        try await waitForIdle(model)
+        XCTAssertNil(model.detailDraft)
+        XCTAssertEqual(edited.checkedCount, 2)
+        let saved = try XCTUnwrap(model.workspace?.state.records[task.key])
+        XCTAssertEqual(PersonalChecklist(saved), edited)
+        model.moveChecklistItem("checked", to: 0, in: edited, of: saved)
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.selection, task.key)
+        let item = try XCTUnwrap(reopened.workspace?.state.records[task.key])
+        try edited.move("checked", to: 0)
+        XCTAssertEqual(PersonalChecklist(item), edited)
+        XCTAssertEqual(item.visibleProgress, 40)
+        XCTAssertEqual(item.content, "Keep **Markdown** intact.\nExtra line")
+        XCTAssertEqual(reopened.workspace?.state.drafts, session.state.drafts)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "checklist-board", widths: [1140, 945, 400])
+        try await render(AccountChecklistView(model: reopened, task: item).padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading),
+                         name: "checklist-wrapped", widths: [400, 340]) { panel, _ in
+            let fields = self.editableFields(in: panel)
+            XCTAssertEqual(fields.count, 2)
+            let dated = try XCTUnwrap(fields.first { $0.accessibilityIdentifier() == "ChecklistTitle-dated" })
+            XCTAssertGreaterThan(dated.bounds.height, 25)
+        }
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testClosedHistorySwitchFoldGuardRegroupAndRestore() async throws {
         let (directory, model, session) = try await populatedAccount(board: true)
         model.navigate(to: "A-board")

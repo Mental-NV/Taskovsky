@@ -219,7 +219,9 @@ struct AccountPanel: View {
                 .onChange(of: model.savingDetail) { _, saving in
                     if !saving && model.detailDraft?.error != nil {
                         presentation.show()
-                        focus = model.detailDraft?.descriptionError == true ? .taskBody : .taskTitle
+                        if model.detailDraft?.checklistError == nil {
+                            focus = model.detailDraft?.descriptionError == true ? .taskBody : .taskTitle
+                        }
                     }
                 }
                 .onChange(of: nav.inCalendar) { _, _ in
@@ -588,6 +590,7 @@ struct AccountPanel: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {
                             TextField("Task title", text: Binding(get: {
                                 model.detailDraft?.text.title ?? item.title ?? ""
@@ -606,6 +609,9 @@ struct AccountPanel: View {
                         } else {
                             Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
                         }
+                        if showsChecklist {
+                            AccountChecklistView(model: model, task: item).id(item.key.id + "-checklist")
+                        }
                         if model.workspace?.canEditTitle(item) == true && item.supportsDescriptionEdit {
                             if model.detailDraft?.introducesStructure == true {
                                 Text("This Markdown will be read-only after saving.").font(.callout).foregroundStyle(.secondary)
@@ -613,7 +619,7 @@ struct AccountPanel: View {
                             let description = model.detailDraft?.text.content ?? item.content ?? ""
                             AccountDescriptionField(model: model, item: item, text: description)
                                 .id(item.key).focused($focus, equals: .taskBody)
-                                .frame(minHeight: 140, idealHeight: 260)
+                                .frame(minHeight: showsChecklist ? 60 : 140, idealHeight: showsChecklist ? 100 : 260)
                                 .overlay(alignment: .topLeading) {
                                     if description.isEmpty {
                                         Text(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
