@@ -22,6 +22,129 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testRepeatRejectsNotesAndOldSchemasAndUsesTodayEvenWithoutDefaultDate() async throws {
+        let rule = try PersonalTaskRepeat(.weekly, interval: 3, count: nil)
+        let old = try open(account: UUID())
+        try await old.stage(fixture("v1"), schema: 1)
+        do {
+            _ = try await old.createInboxTask(title: "Invalid", repetition: rule)
+            XCTFail("No v1 series")
+        } catch PersonalTaskRepeat.Issue.unsupported {}
+        let earlier = try await old.snapshot()
+        XCTAssertTrue(earlier.pending.isEmpty)
+        let replica = try open()
+        let notes = try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string("A-empty") })
+            var entity = try XCTUnwrap(rows[i].object)
+            var fields = try XCTUnwrap(entity["payload"]?.object)
+            fields["listType"] = .string("note")
+            entity["payload"] = .object(fields)
+            rows[i] = .object(entity)
+            page["entities"] = .array(rows)
+        }
+        try await replica.stage(notes, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let note = try XCTUnwrap(owner.captureLists(russian: false).first { $0.key.id == "A-empty" })
+        do {
+            _ = try await replica.createInboxTask(title: "Not a note", references: [note], repetition: rule)
+            XCTFail("Notes cannot repeat")
+        } catch PersonalTaskRepeat.Issue.unsupported {}
+        let moment = CaptureMoment(now: Date(timeIntervalSince1970: 1_767_225_600), zone: .gmt)
+        let key = try await replica.createInboxTask(title: "Water", moment: moment, ignoresDefaultDay: true, repetition: rule)
+        let saved = try await open().snapshot()
+        XCTAssertEqual(saved.pending, [key])
+        XCTAssertEqual(saved.records[key]?.payload["originStart"], .string(moment.today.value))
+        let head = try XCTUnwrap(saved.planningRecords.first { $0.occurrence?.series == key })
+        XCTAssertNil(head.occurrence?.remaining)
+        XCTAssertThrowsError(try head.retitled("Must not become a real task"))
+        let stale = try XCTUnwrap(owner.inboxTasks.first { $0.occurrence?.series.id == "A-daily" })
+        let reset = try page { page in page["generation"] = .string(UUID().uuidString.lowercased()) }
+        try await replica.stage(reset, schema: 3)
+        do {
+            try await replica.completeOccurrence(stale, generation: owner.state.generation, now: Date())
+            XCTFail("Changed account generation")
+        } catch ReplicaError.staleRequest {}
+    }
+
+    func testRepeatCaptureQueuesTwoAdvancesInOrderAndParksAfterConflict() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await replica.snapshot()
+        let raw = "Keep **Markdown**\r\n\n[link](route) 🌲"
+        let rule = try PersonalTaskRepeat(.daily, interval: 3, count: 2)
+        let series = try await replica.createInboxTask(title: "Measure", content: raw, priority: .high,
+                                                       day: AccountDay("2028-02-28"), alarm: true, repetition: rule)
+        let saved = try await replica.snapshot()
+        XCTAssertEqual(series.kind, "series")
+        XCTAssertEqual(saved.records.count, initial.records.count + 1)
+        XCTAssertEqual(saved.pending, [series])
+        let original = try XCTUnwrap(saved.records[series])
+        let first = try XCTUnwrap(saved.planningRecords.first { $0.occurrence?.series == series })
+        XCTAssertNil(saved.records[first.key])
+        XCTAssertEqual(first.content, raw)
+        XCTAssertEqual(first.occurrence?.remaining, 2)
+        XCTAssertEqual(first.priority, .high)
+        XCTAssertEqual(first.payload["reminders"]?.array?.count, 1)
+        let capture = try await replica.prepare()
+        let wire = try XCTUnwrap(WireValue.parse(capture.body)["mutations"]?.array?.first)
+        XCTAssertEqual(wire["operation"], .string("put"))
+        XCTAssertEqual(wire["kind"], .string("series"))
+        XCTAssertEqual(wire["payload"], original.payload)
+        try await replica.convertToEighthFormat()
+        let reopened = try open()
+        let retry = try await reopened.prepare()
+        XCTAssertEqual(capture.body, retry.body)
+        let now = Date(timeIntervalSince1970: 1_767_225_600)
+        do {
+            try await reopened.completeOccurrence(first, generation: "old", now: now)
+            XCTFail("Stale generation")
+        } catch ReplicaError.staleRequest {}
+        try await reopened.completeOccurrence(first, generation: saved.generation, now: now)
+        do {
+            try await reopened.completeOccurrence(first, generation: saved.generation, now: now)
+            XCTFail("Duplicate completion")
+        } catch ReplicaError.staleRecord {}
+        let after = try await open().snapshot()
+        let second = try XCTUnwrap(after.planningRecords.first { $0.occurrence?.series == series })
+        XCTAssertEqual(second.occurrence?.remaining, 1)
+        XCTAssertEqual(second.payload["schedule"]?["start"], .string("2028-03-02"))
+        XCTAssertNotEqual(second.key, first.key)
+        XCTAssertTrue(after.records[first.key]?.isCompleted == true)
+        XCTAssertEqual(after.records[first.key]?.content, raw)
+        try await reopened.completeOccurrence(second, generation: saved.generation, now: now)
+        let last = try await open().snapshot()
+        XCTAssertFalse(last.planningRecords.contains { $0.occurrence?.series == series })
+        XCTAssertEqual(last.records[series]?.payload["finished"], .bool(true))
+        XCTAssertTrue(last.records[second.key]?.isCompleted == true)
+        let held = try await reopened.prepare()
+        XCTAssertEqual(held.body, capture.body)
+        let sequence = initial.sequence + 1
+        let accepted: WireValue = .object(["status": .string("accepted"), "mutationId": .string(capture.ids[0]),
+                                           "sequence": .string(String(sequence)), "version": .string("1")])
+        let echo: WireValue = .object(["kind": .string("series"), "entityId": .string(series.id),
+                                      "version": .string("1"), "schemaVersion": .integer(3),
+                                      "deleted": .bool(false), "payload": original.payload])
+        let group: WireValue = .object(["sequence": .string(String(sequence)), "entities": .array([echo])])
+        _ = try await reopened.apply(response(held, results: [accepted], groups: [group], through: sequence, more: false), to: held)
+        let queued = try await open().prepare()
+        let commands = try XCTUnwrap(WireValue.parse(queued.body)["mutations"]?.array)
+        XCTAssertEqual(commands.count, 1)
+        XCTAssertEqual(commands[0]["operation"], .string("completeOccurrence"))
+        XCTAssertEqual(commands[0]["payload"]?["occurrenceKey"], .string("0"))
+        XCTAssertEqual(commands[0]["baseVersion"], .string("1"))
+        let conflict = WireValue.object(["mutationId": .string(queued.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await reopened.apply(response(queued, results: [conflict], groups: [], through: sequence, more: false), to: queued)
+        let restored = try await open().snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.records[series]?.payload, original.payload)
+        XCTAssertNil(restored.records[first.key])
+        XCTAssertNil(restored.records[second.key])
+        let drafts = try await reopened.parkedDrafts()
+        XCTAssertEqual(drafts.count, 2)
+        XCTAssertTrue(drafts.allSatisfy { $0.savedFields.contains("repeatCommand") && $0.savedFields.contains("occurrenceKey") })
+    }
+
     func testListCopyRejectsStaleAndProtectedSourcesAndRetainsPendingHierarchy() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -4124,7 +4247,17 @@ private extension ProfileReplica {
         return result
     }
 
+    func convertToEighthFormat() throws {
+        try db.transaction {
+            for table in ["outbox", "drafts"] {
+                try db.run("ALTER TABLE \(table) DROP COLUMN repeat_command")
+            }
+            try db.run("PRAGMA user_version=8")
+        }
+    }
+
     func convertToSeventhFormat() throws {
+        try convertToEighthFormat()
         try db.transaction {
             try db.run("DROP TABLE task_alerts")
             try db.run("PRAGMA user_version=7")

@@ -11,7 +11,7 @@ public struct ParkedDraft: Identifiable, Sendable {
     public let savedFields: String
 
     init(row: [ProfileDatabase.Value]) throws {
-        guard row.count == 16, let uid = row[0].text, let generation = row[1].text,
+        guard row.count == 17, let uid = row[0].text, let generation = row[1].text,
               let kind = row[2].text, let record = row[3].text, let bytes = row[5].data,
               let reason = row[7].text else { throw ReplicaError.incompatibleDatabase }
         let image = try WireValue.parse(bytes)
@@ -38,6 +38,8 @@ public struct ParkedDraft: Identifiable, Sendable {
         if let source = row[14].text { fields["seriesSource"] = .string(source) }
         if let command = row[15].data { fields["checklistMove"] = try WireValue.parse(command) }
 
+        if let command = row[16].data { fields["repeatCommand"] = try WireValue.parse(command) }
+
         // Format a separate display copy. The original frozen bytes, optional
         // fields and raw Markdown in SQLite remain untouched.
         let raw = try WireValue.object(fields).encoded()
@@ -50,7 +52,7 @@ public struct ParkedDraft: Identifiable, Sendable {
 extension ProfileReplica {
     func parkedDrafts() throws -> [ParkedDraft] {
         try db.rows("""
-            SELECT uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source,checklist_move
+            SELECT uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source,checklist_move,repeat_command
             FROM drafts ORDER BY rowid
             """).map(ParkedDraft.init)
     }

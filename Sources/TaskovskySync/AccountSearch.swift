@@ -26,7 +26,7 @@ public struct AccountSearch: Sendable {
     var hits: [Hit] { tasks.map(\.hit) }
 
     public init(_ workspace: AccountWorkspace, personalOnly: Bool = false) {
-        let rows = workspace.state.records.values.filter {
+        let rows = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
         firstWeekday = workspace.firstWeekday
@@ -60,7 +60,7 @@ public struct AccountSearch: Sendable {
             var lines = [row.title ?? "", row.content ?? ""]
             lines += row.payload["checklist"]?.array?.compactMap { $0["title"]?.string } ?? []
             lines += taskText[row.key.id] ?? []
-            if let series = linked[row.key.id] { lines += seriesText[series] ?? [] }
+            if let series = row.occurrence?.series.id ?? linked[row.key.id] { lines += seriesText[series] ?? [] }
             return Indexed(hit: hit, text: lines.filter { !$0.isEmpty }.joined(separator: "\n"), projectOrder: list.rank ?? 0)
         }
         var people = [String: String]()

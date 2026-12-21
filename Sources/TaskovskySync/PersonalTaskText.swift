@@ -39,7 +39,7 @@ public struct PersonalTaskText: Equatable, Sendable {
     public enum Issue: Error, Equatable, Sendable { case protectedSource, tooLong, recordTooLarge }
 
     func mutation(for item: AccountRecord) throws -> Mutation {
-        guard item.key == owner, item.key.kind == "task", !item.deleted, item.payload["lifecycle"] == .string("active"),
+        guard item.key == owner, item.key.kind == "task", item.occurrence == nil, !item.deleted, item.payload["lifecycle"] == .string("active"),
               var fields = item.payload.object else { throw ReplicaError.staleRecord }
         if item.content?.utf8.elementsEqual(content.utf8) != true {
             guard item.supportsDescriptionEdit else { throw Issue.protectedSource }

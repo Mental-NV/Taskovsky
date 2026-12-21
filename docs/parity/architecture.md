@@ -35,6 +35,8 @@ An installation keeps a stable random device UUID per canonical server origin. A
 
 Enable foreign keys on each connection, WAL and FULL synchronous writes on the outbox database, bounded busy time and transactional migrations. Back up the closed consistent database using the SQLite backup API before upgrade. On failure retain the original and drafts. A newer store is read-only. Never fall back to starting an empty writable profile after a decode or migration error.
 
+[Personal series](../../Sources/TaskovskySync/PersonalTaskRepeat.swift) derive the current generated task from the series image for planning. Keep physical records separate so opening a list cannot create a task. Profile format 9 keeps the completion request in the outbox and parked drafts. Its predicted series and completed history row share a transaction and a single mutation ID. A later completion waits for the previous receipt and feed.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

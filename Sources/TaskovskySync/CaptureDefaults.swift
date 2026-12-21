@@ -127,6 +127,6 @@ extension AccountWorkspace {
     }
 
     public func captureDay(_ draft: CaptureDraft, today: AccountDay) -> AccountDay? {
-        draft.day ?? (draft.ignoresDefaultDay ? nil : CaptureDefaults.day(preferencePayload("captureDefaults")?["value"], today: today))
+        draft.day ?? (draft.repetition != nil ? today : draft.ignoresDefaultDay ? nil : CaptureDefaults.day(preferencePayload("captureDefaults")?["value"], today: today))
     }
 }

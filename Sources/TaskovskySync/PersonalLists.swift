@@ -59,7 +59,7 @@ public struct PersonalLists: Sendable {
     private let completed: [String: [AccountRecord]]
 
     public init(_ workspace: AccountWorkspace, clock: AccountClock = AccountClock(zone: .current)) {
-        let records = workspace.state.records.values.filter {
+        let records = workspace.state.planningRecords.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
         taskDestinations = workspace.state.schema == 3 ? PersonalTaskDestination.choices(records) : []

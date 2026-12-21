@@ -525,6 +525,12 @@ struct AccountTaskList: View {
                         }
                     }
                     Spacer(minLength: 4)
+                    if let occurrence = item.occurrence {
+                        let ru = locale.language.languageCode?.identifier == "ru"
+                        let label = occurrence.rule.label(ru: ru, remaining: occurrence.remaining)
+                        Image(systemName: "repeat").font(.caption).foregroundStyle(.secondary)
+                            .accessibilityLabel(label).help(label).padding(.trailing, 4)
+                    }
                     if !item.isTrashed, navigation.showsDetails, let schedule = item.schedule(clock: AccountClock(zone: zone)) {
                         let today = AccountClock(zone: zone).local(Date()).day
                         let ru = locale.language.languageCode?.identifier == "ru"
@@ -534,7 +540,7 @@ struct AccountTaskList: View {
                             .frame(maxWidth: 88, alignment: .trailing).padding(.trailing, 6)
                             .accessibilityIdentifier("task-date-" + row.id)
                     }
-                    if workspace.state.pending.contains(item.key) {
+                    if workspace.state.pending.contains(item.occurrence?.series ?? item.key) {
                         Image(systemName: "clock").accessibilityLabel("Waiting to sync")
                     }
                 }

@@ -5,7 +5,7 @@ import TaskovskyCore
 import XCTest
 @testable import Taskovsky
 
-/// Only used with the isolated search fixture. A successful response is
+/// Only used with isolated disposable fixtures. A successful response is
 /// discarded after the server commits, before the replica can apply it.
 private actor SearchReplayTransport: ServerTransport {
     private let http: DirectTransport
@@ -1307,14 +1307,14 @@ final class MacAccountTests: XCTestCase {
 
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
                                   sections: Bool = false, groups: Bool = false,
-                                  search: Bool = false, dates: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  search: Bool = false, dates: Bool = false, repeating: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -3884,6 +3884,202 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(final.workspace)
     }
 
+    func testRepeatQuickAddDailyWeeklyOfflineAdvanceAndLostReply() async throws {
+        let (root, initial, session) = try await populatedAccount(repeating: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let day = try XCTUnwrap(AccountDay("2028-02-28"))
+        let daily = try PersonalTaskRepeat(.daily, interval: 2, count: 3)
+        let weekly = try PersonalTaskRepeat(.weekly, interval: 3, count: nil)
+        let title = "Inspect the tide gauge"
+        let text = "**Stage** the sensor"
+        initial.showCapture(.global)
+        let composer = try XCTUnwrap(initial.globalCapture)
+        let window = try XCTUnwrap(composer.window)
+        let input = try XCTUnwrap(window.firstResponder as? NSTextView)
+        input.insertText(title, replacementRange: NSRange(location: 0, length: 0))
+        composer.choosePriority(.high)
+        composer.editor.applyToolbar(composer.draft.settingDay(day))
+        composer.focusBody()
+        composer.bodyInput?.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+        composer.editor.focusTitle()
+        func sheet() async throws -> NSWindow {
+            for _ in 0..<70 where window.attachedSheet == nil { try await Task.sleep(for: .milliseconds(15)) }
+            try await Task.sleep(for: .milliseconds(210))
+            return try XCTUnwrap(window.attachedSheet)
+        }
+        func send(_ panel: NSWindow, text: String = "\r", key: UInt16 = 36) async throws {
+            let press = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: panel.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: key))
+            panel.sendEvent(press)
+            try await Task.sleep(for: .milliseconds(270))
+        }
+        func capture(_ form: AccountRepeatEditor, _ name: String, ru: Bool = false) async throws {
+            try await render(AccountRepeatPanel(editor: form, ru: ru, cancel: {}, accept: { _ in }),
+                             name: "repeat-" + name, widths: [314], fittingHeight: 100...340, dark: ru)
+        }
+        composer.editor.openRepeat()
+        let cancel = try XCTUnwrap(composer.editor.repeatEditor)
+        cancel.frequency = .weekly
+        cancel.interval = "3"
+        let first = try await sheet()
+        try await capture(cancel, "weekly", ru: true)
+        try await send(first, text: "\u{1b}", key: 53)
+        XCTAssertNil(composer.editor.repeatEditor)
+        XCTAssertNil(composer.draft.repetition)
+        XCTAssertEqual(composer.draft.title, title)
+        XCTAssertEqual(composer.descriptionText, text)
+        XCTAssertTrue(window.firstResponder === input)
+        XCTAssertTrue(initial.workspace?.state.pending.isEmpty == true)
+        composer.editor.openRepeat()
+        let form = try XCTUnwrap(composer.editor.repeatEditor)
+        form.frequency = .daily
+        form.interval = "366"
+        form.counted = true
+        form.count = "0"
+        let panel = try await sheet()
+        try await send(panel)
+        XCTAssertEqual(form.invalid, .interval)
+        XCTAssertTrue(panel.firstResponder is NSTextView)
+        form.interval = "2"
+        try await send(panel)
+        XCTAssertEqual(form.invalid, .count)
+        XCTAssertTrue(composer.editor.repeatEditor === form)
+        try await capture(form, "invalid")
+        form.count = "3"
+        try await capture(form, "daily")
+        try await send(panel)
+        XCTAssertEqual(composer.draft.repetition, daily)
+        XCTAssertTrue(window.firstResponder === input)
+        XCTAssertNil(composer.draft.settingDay(nil).repetition)
+        XCTAssertTrue(composer.editor.openDate())
+        let datePanel = try await sheet()
+        try await render(CaptureDatePanel(day: day, today: day, firstWeekday: session.firstWeekday, russian: false,
+                                          cancel: {}, commit: { _ in }, repeatOwner: composer.editor),
+                         name: "repeat-picker", widths: [340], fittingHeight: 250...490)
+        try await send(datePanel, text: "\u{1b}", key: 53)
+        XCTAssertFalse(composer.editor.showingDate)
+        XCTAssertEqual(composer.draft.repetition, daily)
+        try await capturePanel(composer, "repeat-window")
+        composer.submit()
+        try await waitForIdle(initial)
+        XCTAssertNil(initial.globalCapture, composer.error ?? initial.status)
+        initial.capture = CaptureDraft("Weekly radio check").settingDay(day)
+        initial.capture.repetition = weekly
+        initial.add()
+        try await waitForIdle(initial)
+        initial.syncNow()
+        try await waitForIdle(initial)
+        let prepared = try XCTUnwrap(initial.workspace)
+        XCTAssertTrue(prepared.state.pending.isEmpty, initial.status)
+        XCTAssertEqual(prepared.state.drafts, 0)
+        XCTAssertEqual(prepared.state.records.count, session.state.records.count + 2)
+        let second = try XCTUnwrap(prepared.inboxTasks.first { $0.title == "Weekly radio check" })
+        XCTAssertEqual(second.occurrence?.rule, weekly)
+        XCTAssertNil(second.occurrence?.remaining)
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service })
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let offline = try await launch()
+        let task = try XCTUnwrap(offline.visibleRows.first { $0.record.title == title }?.record)
+        let occurrence = try XCTUnwrap(task.occurrence)
+        XCTAssertEqual(occurrence.rule, daily)
+        XCTAssertEqual(occurrence.remaining, 3)
+        XCTAssertEqual(task.content, text)
+        XCTAssertNil(offline.workspace?.state.records[task.key])
+        XCTAssertFalse(prepared.canEditTitle(task))
+        offline.selection = task.key
+        offline.toggleCompletion(task, action: .abandon)
+        XCTAssertNil(offline.operation)
+        XCTAssertTrue(offline.workspace?.state.pending.isEmpty == true)
+        let presentation = AccountDetailPresentation()
+        try await render(AccountPanel(model: offline, presentation: presentation, openLocal: {}),
+                         name: "repeat-head", widths: [1140, 400]) { view, _ in
+            presentation.show()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertFalse(presentation.hidden)
+            XCTAssertEqual(offline.selection, task.key)
+        }
+        let control = NSHostingView(rootView: AccountCompletionButton(model: offline, item: task, identifier: "advance-head"))
+        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 44, height: 44), styleMask: [.titled],
+                            backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = control
+        host.makeKeyAndOrderFront(nil)
+        defer { host.close() }
+        func button(_ view: NSView) -> NSButton? {
+            if let b = view as? NSButton, b.accessibilityIdentifier() == "advance-head" { return b }
+            for child in view.subviews { if let b = button(child) { return b } }
+            return nil
+        }
+        try await Task.sleep(for: .milliseconds(90))
+        let completion = try XCTUnwrap(button(control))
+        XCTAssertTrue(host.makeFirstResponder(completion))
+        let space = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: host.windowNumber, context: nil,
+                                                    characters: " ", charactersIgnoringModifiers: " ",
+                                                    isARepeat: false, keyCode: 49))
+        host.sendEvent(space)
+        XCTAssertNotNil(offline.operation)
+        offline.toggleCompletion(task)
+        try await waitForIdle(offline)
+        host.orderOut(nil)
+        let pending = try XCTUnwrap(offline.workspace)
+        XCTAssertEqual(pending.state.pending, [occurrence.series])
+        let history = try XCTUnwrap(pending.state.records[task.key])
+        XCTAssertTrue(history.isCompleted)
+        XCTAssertNil(history.occurrence)
+        let successor = try XCTUnwrap(pending.inboxTasks.first { $0.title == title })
+        XCTAssertEqual(successor.occurrence?.index, 1)
+        XCTAssertEqual(successor.occurrence?.remaining, 2)
+        XCTAssertEqual(successor.payload["schedule"]?["start"], .string("2028-03-01"))
+        XCTAssertEqual(offline.selection, successor.key)
+        let restart = try await launch()
+        XCTAssertEqual(restart.workspace?.state.records[task.key]?.payload, history.payload)
+        XCTAssertEqual(restart.workspace?.state.pending, [occurrence.series])
+        await service.connect(dropping: true)
+        restart.syncNow()
+        try await waitForIdle(restart)
+        XCTAssertEqual(restart.workspace?.state.pending, [occurrence.series])
+        await service.connect(dropping: false)
+        let final = try await launch()
+        final.syncNow()
+        try await waitForIdle(final)
+        let requests = await service.changes
+        let replies = await service.replies
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(Set(requests).count, 1)
+        XCTAssertEqual(replies.count, 2)
+        XCTAssertEqual(replies.first?["results"], replies.last?["results"])
+        let changes = try XCTUnwrap(WireValue.parse(XCTUnwrap(requests.first))["mutations"]?.array)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes.first?["operation"], .string("completeOccurrence"))
+        XCTAssertEqual(changes.first?["payload"]?["occurrenceKey"], .string("0"))
+        let synced = try XCTUnwrap(final.workspace)
+        XCTAssertTrue(synced.state.pending.isEmpty, final.status)
+        XCTAssertEqual(synced.state.drafts, 0)
+        XCTAssertEqual(synced.state.records.count, session.state.records.count + 3)
+        XCTAssertEqual(synced.state.records[occurrence.series]?.version, 2)
+        XCTAssertEqual(synced.state.records[task.key]?.payload, history.payload)
+        XCTAssertEqual(synced.state.records.values.filter { $0.title == title }.map(\.key), [task.key])
+        XCTAssertEqual(synced.inboxTasks.first { $0.title == title }?.payload, successor.payload)
+        XCTAssertNil(synced.state.records[successor.key])
+        final.selection = successor.key
+        try await render(AccountPanel(model: final, openLocal: {}), name: "repeat-next", widths: [1140, 510])
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
+    }
+
     func testTaskZoneShiftSearchDurationAndOfflineRelaunch() async throws {
         let (root, initial, session) = try await populatedAccount(dates: true)
         let ny = "America/New_York"
@@ -4749,7 +4945,7 @@ final class MacAccountTests: XCTestCase {
         ])])
         let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
                                          .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
-                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null, .null])
+                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null, .null, .null])
         XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
         XCTAssertTrue(draft.savedFields.contains("Preserve me"))
         XCTAssertNil(draft.createdAt)

@@ -350,6 +350,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});

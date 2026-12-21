@@ -944,7 +944,8 @@ final class MacAccount: ObservableObject {
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: draft.title,
                     content: description, priority: priority, day: draft.day, references: references,
-                    ignoresDefaultDay: draft.ignoresDefaultDay, excludedTags: draft.excludedTags, alarm: draft.alarm)
+                    ignoresDefaultDay: draft.ignoresDefaultDay, excludedTags: draft.excludedTags, alarm: draft.alarm,
+                    repetition: draft.repetition)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 status = "Waiting to sync"
@@ -1045,7 +1046,8 @@ final class MacAccount: ObservableObject {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
                                                             priority: input.effectivePriority, day: input.day,
                                                             references: input.destinations, ignoresDefaultDay: input.ignoresDefaultDay,
-                                                            excludedTags: input.excludedTags, alarm: input.alarm)
+                                                            excludedTags: input.excludedTags, alarm: input.alarm,
+                                                            repetition: input.repetition)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
                 if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }
@@ -1399,8 +1401,42 @@ final class MacAccount: ObservableObject {
         changeCompletion(editor.task, in: owner, action: .correct(editor.day), editor: editor)
     }
 
+    func canComplete(_ task: AccountRecord) -> Bool {
+        guard let workspace else { return false }
+        if task.occurrence == nil { return workspace.canToggleCompletion(task) }
+        return !workspace.state.paused && lists?.entries.contains { $0.id == task.projectID && !$0.archived } == true
+    }
+
     func toggleCompletion(_ task: AccountRecord, action: PersonalTaskCompletion.Action = .toggle) {
-        guard workspace?.canToggleCompletion(task) == true else { return }
+        guard canComplete(task) else { return }
+        if let occurrence = task.occurrence {
+            guard action == .toggle || action == .complete, canChangeLists, !savingDetail, let owner = workspace else { return }
+            if hasTaskDraft {
+                saveDetail { [weak self] saved in if saved { self?.toggleCompletion(task, action: action) } }
+                return
+            }
+            let selected = selection == task.key
+            operation = .changingTask
+            revision += 1
+            Task {
+                defer { operation = nil }
+                do {
+                    let next = try await client.completeOccurrence(session: owner.session, generation: owner.state.generation,
+                                                                   task: task)
+                    guard workspace?.session == next.session else { return }
+                    let follow = selected && selection == task.key
+                    workspace = next
+                    if follow {
+                        selection = visibleRows.first { $0.record.occurrence?.series == occurrence.series }?.record.key
+                    }
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                } catch {
+                    if workspace?.session == owner.session { status = Self.describe(error) }
+                }
+            }
+            return
+        }
         afterTaskText(task) { [weak self] item, current in
             self?.changeCompletion(item, in: current, action: action)
         }
@@ -2197,6 +2233,8 @@ final class MacAccount: ObservableObject {
         case PersonalTaskText.Issue.tooLong: return "Enter a description of up to 32,768 characters."
         case PersonalTaskText.Issue.recordTooLarge: return "This task exceeds 65,536 bytes. Shorten its title or description."
         case PersonalTaskText.Issue.protectedSource: return "This description contains protected Markdown."
+        case PersonalTaskRepeat.Issue.unsupported: return "Choose a task list and a supported start date or remove the repeat rule."
+        case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."

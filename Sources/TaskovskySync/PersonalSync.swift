@@ -337,7 +337,7 @@ extension ProfileReplica {
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          references: [CaptureReference] = [], placement: Placement? = nil,
                          ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
-                         board: PersonalBoard.Target? = nil) throws -> RecordKey {
+                         board: PersonalBoard.Target? = nil, repetition: PersonalTaskRepeat? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
@@ -351,7 +351,9 @@ extension ProfileReplica {
             let destination = try captureDestination(targets, generation: p.generation, contract: contract)
             let project = destination?.key.id ?? inbox
             let note = destination?.payload["listType"] == .string("note")
-            let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
+            if repetition != nil && (p.schema != 3 || note || board != nil) { throw PersonalTaskRepeat.Issue.unsupported }
+            let key = try RecordKey(profile: profile, scope: .personal, kind: repetition == nil ? "task" : "series",
+                                    id: UUID().uuidString.lowercased())
             var fields: [String: WireValue] = [
                 "projectId": .string(project), "title": .string(title), "content": .string(content),
                 "priority": .integer(priority?.rawValue ?? 0), "status": .string("open"), "lifecycle": .string("active"),
@@ -359,7 +361,8 @@ extension ProfileReplica {
                 "checklist": .array([]), "reminders": .array([])
             ]
             let defaults = p.schema == 3 ? try preference("captureDefaults", contract: contract) : nil
-            if let day = day ?? (ignoresDefaultDay ? nil : CaptureDefaults.day(defaults, today: moment.today)) {
+            let fallback = repetition != nil ? moment.today : (ignoresDefaultDay ? nil : CaptureDefaults.day(defaults, today: moment.today))
+            if let day = day ?? fallback {
                 let schedule = try moment.schedule(day, defaults: defaults)
                 fields["schedule"] = schedule.value
                 fields["reminders"] = schedule.reminders
@@ -404,7 +407,8 @@ extension ProfileReplica {
                     try place(&fields, bottom: bottom, siblings: placement != nil, columns: columns, position: p, contract: contract)
                 }
             }
-            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: .object(fields))
+            let payload = try repetition?.create(.object(fields)) ?? .object(fields)
+            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)
             let dependency = try destination.flatMap { try predecessor(of: $0.key) }.flatMap(UUID.init(uuidString:))
             try enqueue(mutation, base: nil, position: p, dependency: dependency)
             return key
@@ -423,7 +427,8 @@ extension ProfileReplica {
 
     private func place(_ fields: inout [String: WireValue], bottom: Bool, siblings: Bool,
                        columns: PersonalBoard.Columns?, position: Position, contract: Contract) throws {
-        let active = try visibleRecords(contract, kinds: "('task')").filter {
+        let rows = try visibleRecords(contract, kinds: "('task','series')")
+        let active = (rows.filter { $0.key.kind == "task" } + rows.compactMap(PersonalTaskRepeat.head)).filter {
             !$0.deleted && $0.projectID == fields["projectId"]?.string && $0.payload["lifecycle"] == .string("active")
         }
         let stored = active.filter { $0.payload["columnId"] == fields["columnId"] }
@@ -442,7 +447,7 @@ extension ProfileReplica {
         let linked = Set(try visibleRecords(contract, kinds: "('series')").compactMap { $0.payload["linkedTaskId"]?.string })
         for item in active {
             guard let edits = ranks.changes[item.key] else { continue }
-            guard !linked.contains(item.key.id), var payload = item.payload.object else { throw ReplicaError.staleRecord }
+            guard item.occurrence == nil, !linked.contains(item.key.id), var payload = item.payload.object else { throw ReplicaError.staleRecord }
             payload.merge(edits) { _, rank in rank }
             let mutation = try Mutation(key: item.key, schema: position.schema, base: item.version,
                                         operation: .put, payload: .object(payload))
@@ -585,6 +590,33 @@ extension ProfileReplica {
         try replaceTask(change.task, generation: change.generation, expected: change.task.payload, proposed: change.after)
     }
 
+    func completeOccurrence(_ task: AccountRecord, generation: String, now: Date) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, generation == p.generation, task.key.profile == profile,
+                  let occurrence = task.occurrence else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            guard task.payload["lifecycle"] == .string("active"), task.payload["status"] == .string("open"),
+                  let list = task.projectID, state.records[try RecordKey(profile: profile, scope: .personal,
+                      kind: "project", id: list)]?.payload["archived"] == .bool(false),
+                  let series = state.records[occurrence.series], try series.payload.encoded() == occurrence.original.encoded(),
+                  let current = PersonalTaskRepeat.head(of: series), current.key == task.key,
+                  current.occurrence == occurrence, state.records[task.key] == nil,
+                  try current.payload.encoded() == task.payload.encoded(), var history = current.payload.object else { throw ReplicaError.staleRecord }
+            let stamp = try WireValue.string(PersonalTaskReminder.stamp(now))
+            history["completedAt"] = stamp
+            history["status"] = .string("completed")
+            let next = try PersonalTaskRepeat.advance(series.payload)
+            let body = WireValue.object(["occurrenceKey": .string(String(occurrence.index)), "completedAt": stamp])
+            let command = try Mutation(key: series.key, schema: 3, base: series.version,
+                                       operation: .completeOccurrence, payload: body)
+            try enqueue(command, base: series.version, position: p, predecessor: predecessor(of: series.key),
+                        desired: next, repeatCommand: body.encoded())
+            try predict([(current, .object(history))], for: command, position: p)
+        }
+    }
+
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
     }
@@ -606,7 +638,7 @@ extension ProfileReplica {
             let p = try writablePosition()
             let key = original.key
             guard key.profile == profile, key.scope == .personal, generation == p.generation,
-                  key.kind == "task", original.schema == p.schema, let project = original.projectID else {
+                  key.kind == "task", original.occurrence == nil, original.schema == p.schema, let project = original.projectID else {
                 throw ReplicaError.staleRecord
             }
             let contract = try Contract.load(p.schema)
@@ -665,20 +697,28 @@ extension ProfileReplica {
 
     private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil,
                          desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil,
-                         checklistMove: Data? = nil) throws {
+                         checklistMove: Data? = nil, repeatCommand: Data? = nil) throws {
         let key = mutation.key
         let image = try desiredImage(key: key, payload: desired ?? mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move)
-            VALUES(?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move,repeat_command)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
                   base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null,
                   dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null,
-                  checklistMove.map(Value.blob) ?? .null])
+                  checklistMove.map(Value.blob) ?? .null, repeatCommand.map(Value.blob) ?? .null])
     }
 
     private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
-                                   dependency: UUID?, source: String?, checklistMove: Data? = nil, id: UUID) throws -> Mutation {
+                                   dependency: UUID?, source: String?, checklistMove: Data? = nil,
+                                   repeatCommand: Data? = nil, id: UUID) throws -> Mutation {
+        if let repeatCommand {
+            guard source == nil, dependency == nil, checklistMove == nil, key.kind == "series" else {
+                throw ReplicaError.incompatibleDatabase
+            }
+            return try Mutation(key: key, schema: schema, base: base, operation: .completeOccurrence,
+                                payload: WireValue.parse(repeatCommand), id: id)
+        }
         if let checklistMove {
             guard source == nil, dependency == nil, key.kind == "task" else { throw ReplicaError.incompatibleDatabase }
             return try Mutation(key: key, schema: schema, base: base, operation: .moveTaskBranchToChecklist,
@@ -720,7 +760,7 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move,repeat_command FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
@@ -758,7 +798,7 @@ extension ProfileReplica {
                     }
                     let mutation = try Self.submission(record.key, base: row[2].number, payload: record.payload,
                                                        schema: p.schema, dependency: dependency, source: row[7].text,
-                                                       checklistMove: row[8].data, id: id)
+                                                       checklistMove: row[8].data, repeatCommand: row[9].data, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)

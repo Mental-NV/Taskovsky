@@ -192,7 +192,7 @@ public struct AccountWeek: Sendable {
     public let hasRecurringEvents: Bool
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock) {
-        let records = workspace.state.records.values.filter {
+        let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
         func preference(_ id: String) -> WireValue? {

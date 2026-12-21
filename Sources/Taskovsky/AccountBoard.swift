@@ -139,7 +139,7 @@ struct AccountBoard: View {
                         Text(item.title ?? "").lineLimit(4).multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        if workspace.state.pending.contains(item.key) {
+                        if workspace.state.pending.contains(item.occurrence?.series ?? item.key) {
                             Image(systemName: "clock").accessibilityLabel("Waiting to sync")
                         }
                     }

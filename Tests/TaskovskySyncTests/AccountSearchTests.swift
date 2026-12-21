@@ -76,14 +76,20 @@ final class AccountSearchTests: XCTestCase {
         XCTAssertTrue(ids().isEmpty)
         filters.through = "2026-03-02"
         XCTAssertNil(filters.issue)
-        XCTAssertEqual(ids(), ["A-slot0", "A-slot1", "A-range", "A-due", "A-journal"])
-        XCTAssertEqual(try ids(XCTUnwrap(TimeZone(identifier: "Pacific/Auckland"))), ["A-range", "A-due", "A-journal"])
+        let daily = try XCTUnwrap(index.results("Daily journal").first?.record)
+        XCTAssertEqual(daily.occurrence?.series.id, "A-daily")
+        XCTAssertEqual(daily.occurrence?.remaining, 2)
+        XCTAssertEqual(ids(), ["A-slot0", "A-slot1", "A-range", "A-due", "A-journal", daily.key.id])
+        XCTAssertEqual(try ids(XCTUnwrap(TimeZone(identifier: "Pacific/Auckland"))),
+                       ["A-range", "A-due", "A-journal", daily.key.id])
         filters.from = "2026-03-04"
         filters.through = "2026-03-04"
         XCTAssertEqual(ids(), ["A-range"])
         filters.through = "2026-03-05"
         filters.from = "2026-03-05"
-        XCTAssertTrue(ids().isEmpty)
+        let weekly = try XCTUnwrap(index.results("Weekly journal").first?.record)
+        XCTAssertEqual(weekly.occurrence?.series.id, "fd847120-5300-4c16-90fa-ac3d42c98d63")
+        XCTAssertEqual(ids(), [weekly.key.id])
         filters.period = .undated
         XCTAssertTrue(ids().contains("A-note"))
         XCTAssertFalse(ids().contains("A-due"))

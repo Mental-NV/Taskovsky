@@ -4,22 +4,24 @@ import TaskovskySync
 struct AccountCompletionButton: View {
     @ObservedObject var model: MacAccount
     let key: RecordKey
+    private let generated: AccountRecord?
     let identifier: String
     @Environment(\.locale) private var locale
 
     init(model: MacAccount, item: AccountRecord, identifier: String) {
         self.model = model
         key = item.key
+        generated = item.occurrence == nil ? nil : item
         self.identifier = identifier
     }
 
     var body: some View {
-        if let item = model.workspace?.state.records[key] {
+        if let item = generated ?? model.workspace?.state.records[key] {
             CompletionControl(item: item, identifier: identifier, ru: locale.language.languageCode?.identifier == "ru") {
                 model.toggleCompletion(item, action: $0)
             }
             .frame(width: 26, height: 26)
-            .disabled(!model.canChangeLists || model.savingDetail || model.workspace?.canToggleCompletion(item) != true)
+            .disabled(!model.canChangeLists || model.savingDetail || !model.canComplete(item))
         }
     }
 }
@@ -71,7 +73,9 @@ private struct CompletionControl: NSViewRepresentable {
                 menu.addItem(item)
             }
             choice(owner.ru ? "Выполнено" : "Completed", "completed", owner.item.isCompleted, .complete)
-            choice(owner.ru ? "Не буду делать" : "Won’t Do", "abandoned", owner.item.isAbandoned, .abandon)
+            if owner.item.occurrence == nil {
+                choice(owner.ru ? "Не буду делать" : "Won’t Do", "abandoned", owner.item.isAbandoned, .abandon)
+            }
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
         }
 

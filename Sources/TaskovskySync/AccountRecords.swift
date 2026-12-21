@@ -82,6 +82,7 @@ public struct AccountRecord: Sendable {
     public let schema: Int64
     let payload: WireValue
 
+    public internal(set) var occurrence: PersonalTaskOccurrence?
     public var deleted: Bool { payload == .null }
     public var title: String? { payload["title"]?.string }
     public var priority: CapturePriority? { payload["priority"]?.integer.flatMap(CapturePriority.init(rawValue:)) }

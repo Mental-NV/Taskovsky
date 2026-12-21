@@ -619,7 +619,7 @@ struct AccountPanel: View {
             if let item {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 HStack(spacing: 8) {
-                    if model.workspace?.canToggleCompletion(item) == true {
+                    if model.canComplete(item) {
                         AccountCompletionButton(model: model, item: item, identifier: "DetailComplete")
                     }
                     if model.detailDraft != nil {
@@ -676,6 +676,10 @@ struct AccountPanel: View {
                                     }
                                 }
                             }
+                        }
+                        if let occurrence = item.occurrence {
+                            Label(occurrence.rule.label(ru: ru, remaining: occurrence.remaining), systemImage: "repeat")
+                                .font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("RepeatSummary")
                         }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {

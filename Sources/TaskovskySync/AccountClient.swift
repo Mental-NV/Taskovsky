@@ -20,7 +20,7 @@ public struct AccountWorkspace: Sendable {
     }
 
     public func canEditTitle(_ item: AccountRecord) -> Bool {
-        guard !state.paused, item.key.profile == profile, item.key.scope == .personal,
+        guard !state.paused, item.occurrence == nil, item.key.profile == profile, item.key.scope == .personal,
               item.key.kind == "task", let current = state.records[item.key],
               current.payload["lifecycle"] == .string("active"),
               current.payload["status"] == .string("open") || current.schema == 3 && current.isClosed,
@@ -37,7 +37,7 @@ public struct AccountWorkspace: Sendable {
     }
 
     public var inboxTasks: [AccountRecord] {
-        state.records.values.filter { item in
+        state.planningRecords.filter { item in
             item.key.kind == "task" && item.projectID == inbox && item.payload["lifecycle"] == .string("active")
                 && item.payload["status"] == .string("open") && item.payload["parentId"]?.string == nil
         }.sorted {
@@ -501,13 +501,14 @@ public actor AccountClient {
                                 priority: CapturePriority? = nil, day: AccountDay? = nil,
                                 references: [CaptureReference] = [], ignoresDefaultDay: Bool = false,
                                 excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
-                                board: PersonalBoard.Target? = nil) async throws -> AccountWorkspace {
+                                board: PersonalBoard.Target? = nil, repetition: PersonalTaskRepeat? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority, day: day,
                                                      references: references, placement: session.supportsPlacement ? .top : nil,
-                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm, board: board)
+                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm,
+                                                     board: board, repetition: repetition)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }
@@ -617,6 +618,14 @@ public actor AccountClient {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         try await session.replica.changeTask(task, generation: generation, change: change)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func completeOccurrence(session id: UUID, generation: String, task: AccountRecord) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.completeOccurrence(task, generation: generation, now: Date())
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

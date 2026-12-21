@@ -305,6 +305,10 @@ struct AccountQuickOptions: View {
                 }
             }
             Button(ru ? "Дата" : "Date") { _ = editor.openDate() }
+            if editor.allowsRepeat {
+                Button(draft.repetition?.label(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"), action: editor.openRepeat)
+                    .accessibilityIdentifier("QuickRepeat")
+            }
             if destination?.isNoteList != true {
                 Menu(ru ? "Приоритет" : "Priority") {
                     ForEach(CapturePriority.allCases, id: \.self) { value in

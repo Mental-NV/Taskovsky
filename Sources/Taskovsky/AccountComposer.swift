@@ -298,6 +298,15 @@ struct AccountCaptureForm: View {
         return HStack(spacing: 8) {
             CaptureDateButton(editor: editor, day: workspace.captureDay(composer.draft, today: editor.today()),
                               firstWeekday: workspace.firstWeekday)
+            if editor.allowsRepeat {
+                Button(action: editor.openRepeat) {
+                    Image(systemName: "repeat").frame(width: 20, height: 24)
+                        .foregroundStyle(editor.repetition == nil ? Color.secondary : Color.accentColor)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("GlobalRepeat")
+                .accessibilityLabel(ru ? "Повтор" : "Repeat")
+                .help(editor.repetition?.label(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"))
+            }
             if !destination.isNoteList {
                 Menu {
                     ForEach(CapturePriority.allCases, id: \.self) { value in

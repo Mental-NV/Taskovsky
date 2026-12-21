@@ -1,0 +1,98 @@
+import Foundation
+@testable import TaskovskySync
+import XCTest
+
+final class PersonalTaskRepeatTests: XCTestCase {
+    // RecurringSeries.Create, Schedule, Advance and OccurrenceId on the pinned Core library.
+    private func series(_ mode: String, _ zone: String?, _ start: String, _ due: String?, weekly: Bool = false,
+                        interval: Int = 1, count: Int? = nil) throws -> WireValue {
+        let schedule: WireValue = .object(["mode": .string(mode), "timeZone": zone.map(WireValue.string) ?? .null,
+                                           "start": .string(start), "due": due.map(WireValue.string) ?? .null])
+        let task: WireValue = .object([
+            "title": .string("Daily journal"), "content": .string("Unchanged **text**"), "projectId": .string("inbox"),
+            "itemType": .string("task"), "status": .string("open"), "completedAt": .null, "lifecycle": .string("active"),
+            "priority": .integer(0), "pinned": .bool(false), "progress": .integer(0),
+            "columnId": .null, "parentId": .null, "cardOrder": .string("6"), "sortOrder": .string("6"),
+            "siblingOrder": .string("6"), "reminders": .array([]), "tagIds": .array([]), "checklist": .array([]),
+            "schedule": schedule
+        ])
+        return try PersonalTaskRepeat(weekly ? .weekly : .daily, interval: interval, count: count).create(task)
+    }
+
+    private func check(_ input: WireValue, _ index: Int, _ start: String? = nil, _ due: String? = nil,
+                       file: StaticString = #filePath, line: UInt = #line) throws -> WireValue {
+        let next = try PersonalTaskRepeat.advance(input)
+        XCTAssertEqual(next["template"], input["template"], file: file, line: line)
+        XCTAssertEqual(next["nextIndex"], .integer(Int64(index)), file: file, line: line)
+        XCTAssertEqual(next["finished"], .bool(start == nil), file: file, line: line)
+        let current = PersonalTaskRepeat.schedule(next, index: index)
+        if let start {
+            XCTAssertEqual(current?["start"], .string(start), file: file, line: line)
+            XCTAssertEqual(current?["due"], due.map(WireValue.string) ?? .null, file: file, line: line)
+        } else { XCTAssertNil(current, file: file, line: line) }
+        return next
+    }
+
+    func testCountsWeeklyRuleAndGregorianBounds() throws {
+        let value = try series("allDay", nil, "2026-12-31", "2027-01-03", interval: 2, count: 2)
+        XCTAssertEqual(value["span"], .integer(3))
+        _ = try check(check(value, 1, "2027-01-02", "2027-01-05"), 2)
+        let weekly = try series("allDay", "Europe/London", "2028-02-29", nil, weekly: true, interval: 3)
+        _ = try check(weekly, 1, "2028-03-21")
+        _ = try check(series("allDay", nil, "9999-12-31", nil), 1)
+        _ = try check(series("floating", nil, "2026-10-31T23:30:00", "2026-11-01T01:15:00", weekly: true),
+                      1, "2026-11-07T23:30:00", "2026-11-08T01:15:00")
+    }
+
+    func testGapFoldAndReturnToNominalWallTime() throws {
+        let ny = "America/New_York"
+        let spring = try series("instant", ny, "2026-03-07T07:30:00Z", "2026-03-07T08:15:00Z")
+        XCTAssertEqual(spring["originStart"], .string("2026-03-07T02:30:00"))
+        XCTAssertEqual(spring["span"], .integer(2700))
+        let gap = try check(spring, 1, "2026-03-08T07:30:00Z", "2026-03-08T07:30:00Z")
+        _ = try check(gap, 2, "2026-03-09T06:30:00Z", "2026-03-09T07:15:00Z")
+        let autumn = try series("instant", ny, "2026-10-31T05:30:00Z", "2026-10-31T06:15:00Z")
+        let fold = try check(autumn, 1, "2026-11-01T05:30:00Z", "2026-11-01T07:15:00Z")
+        _ = try check(fold, 2, "2026-11-02T06:30:00Z", "2026-11-02T07:15:00Z")
+    }
+
+    func testSkipExcludedIndexesWithinSplitAndStableId() throws {
+        var fields = try XCTUnwrap(series("allDay", nil, "2026-03-01", nil, count: 5).object)
+        fields["excludedIndexes"] = .array([.integer(1), .integer(2)])
+        fields["endBeforeIndex"] = .integer(4)
+        let next = try check(.object(fields), 3, "2026-03-04")
+        XCTAssertNil(next["excludedIndexes"])
+        _ = try check(next, 4)
+        let account = try XCTUnwrap(UUID(uuidString: "00000000-0000-4000-8000-000000000001"))
+        XCTAssertEqual(PersonalTaskRepeat.id(account, "test-daily", 0),
+                       "occ_2624440dc81d2d7762dc5858b8cb1830cd8cd158c4bb91f719521983b693b732")
+        fields["anchorIndex"] = .integer(8)
+        fields["nextIndex"] = .integer(8)
+        fields["endBeforeIndex"] = nil
+        fields["excludedIndexes"] = nil
+        fields["count"] = .integer(2)
+        _ = try check(check(.object(fields), 9, "2026-03-02"), 10)
+    }
+
+    func testRejectInvalidRangesAndUnsupportedRuleWithoutConvertingIt() throws {
+        for interval in [0, -1, 366, Int.max] {
+            XCTAssertThrowsError(try PersonalTaskRepeat(.weekly, interval: interval, count: nil))
+        }
+        for count in [0, -1, 10001, Int.max] {
+            XCTAssertThrowsError(try PersonalTaskRepeat(.daily, interval: 1, count: count))
+        }
+        XCTAssertNoThrow(try PersonalTaskRepeat(.weekly, interval: 365, count: 10000))
+        var fields = try XCTUnwrap(series("allDay", nil, "2026-03-01", nil, count: 1).object)
+        let finished = try check(.object(fields), 1)
+        XCTAssertThrowsError(try PersonalTaskRepeat.advance(finished))
+        fields["pattern"] = .object(["anchor": .string("completion")])
+        XCTAssertThrowsError(try PersonalTaskRepeat.advance(.object(fields)))
+        var task = try XCTUnwrap(fields["template"]?.object)
+        let daily = try PersonalTaskRepeat(.daily, interval: 1, count: nil)
+        task["schedule"] = .null
+        XCTAssertThrowsError(try daily.create(.object(task)))
+        task["itemType"] = .string("note")
+        task["schedule"] = fields["template"]?["schedule"]
+        XCTAssertThrowsError(try daily.create(.object(task)))
+    }
+}

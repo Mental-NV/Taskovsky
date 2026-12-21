@@ -133,6 +133,29 @@ struct AccountCaptureField: NSViewRepresentable {
     @Published private(set) var selected = 0
     @Published private(set) var anchor: CGFloat = 0
     @Published var showingDate = false
+    @Published var repeatEditor: AccountRepeatEditor?
+    var repetition: PersonalTaskRepeat? { draft.repetition }
+    var allowsRepeat: Bool {
+        guard board == nil, model?.workspace?.state.schema == 3 else { return false }
+        let target = composer?.selectedList ?? draft.destinations.first { !$0.isTag }
+        return target?.isNoteList != true || repetition != nil
+    }
+
+    func openRepeat() {
+        guard allowsRepeat, !showingDate, input?.hasMarkedText() != true else { return }
+        menu = nil
+        repeatEditor = AccountRepeatEditor(repetition)
+        if let field, field.currentEditor() === input { field.window?.makeFirstResponder(nil) }
+    }
+
+    func commitRepeat(_ rule: PersonalTaskRepeat?, from editor: AccountRepeatEditor) {
+        guard repeatEditor === editor, allowsRepeat, input?.hasMarkedText() != true else { return }
+        var value = draft
+        value.repetition = rule
+        repeatEditor = nil
+        if value != draft { replace(with: value, selection: selection) }
+    }
+
     var today: () -> AccountDay = { CaptureMoment().today }
     var russian = false
     weak var composer: AccountComposer?
@@ -191,9 +214,15 @@ struct AccountCaptureField: NSViewRepresentable {
 
     @discardableResult
     func commitDay(_ day: AccountDay?) -> Bool {
+        commitDate(day, repetition: day == nil ? nil : repetition)
+    }
+
+    @discardableResult
+    func commitDate(_ day: AccountDay?, repetition: PersonalTaskRepeat?) -> Bool {
         guard let model, model.workspace?.state.schema == 3, input?.hasMarkedText() != true else { return false }
         let current = self.draft
-        let draft = current.settingDay(day)
+        var draft = current.settingDay(day)
+        draft.repetition = day == nil ? nil : repetition
         showingDate = false
         if current != draft {
             var caret = selection.location
@@ -207,7 +236,7 @@ struct AccountCaptureField: NSViewRepresentable {
     }
 
     func restoreFocus() {
-        guard let field, let input, field.isEnabled, !showingDate else { return }
+        guard let field, let input, field.isEnabled, !showingDate, repeatEditor == nil else { return }
         let caret = selection
         field.window?.makeFirstResponder(field)
         if field.currentEditor() === input, NSMaxRange(caret) <= input.string.utf16.count {
@@ -218,6 +247,7 @@ struct AccountCaptureField: NSViewRepresentable {
     }
 
     func reset() {
+        repeatEditor = nil
         showingDate = false
         menu = nil
         input?.history.removeAllActions()
@@ -505,7 +535,7 @@ struct CaptureDateButton: View {
         let name = russian ? "Дата" : "Date"
         Button { editor.openDate() } label: {
             HStack(spacing: 4) {
-                Image(systemName: "calendar")
+                Image(systemName: editor.repetition == nil || editor.composer != nil ? "calendar" : "repeat")
                 if let day {
                     Text(day.captureCaption(today: editor.today(), russian: russian))
                         .font(.callout).lineLimit(1)
@@ -515,13 +545,20 @@ struct CaptureDateButton: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(day == nil ? Color.secondary : Color.accentColor)
-        .accessibilityLabel(name).accessibilityValue(day?.value ?? "")
+        .accessibilityLabel(name).accessibilityValue([day?.value, editor.repetition?.label(ru: russian)]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier(identifier).help(name + " (⌘D)")
         // The title field's AppKit editor can keep Return and Escape in a
         // SwiftUI popover. A sheet gives the calendar its own key window.
         .sheet(isPresented: $editor.showingDate, onDismiss: editor.restoreFocus) {
             CaptureDatePanel(day: day, today: editor.today(), firstWeekday: firstWeekday, russian: russian,
-                             cancel: { editor.showingDate = false }, commit: { editor.commitDay($0) })
+                              cancel: { editor.showingDate = false }, commit: { editor.commitDay($0) },
+                              repeatOwner: editor.allowsRepeat ? editor : nil)
+        }
+        .sheet(item: $editor.repeatEditor, onDismiss: editor.restoreFocus) { form in
+            AccountRepeatPanel(editor: form, ru: russian, cancel: { editor.repeatEditor = nil }) {
+                editor.commitRepeat($0, from: form)
+            }
         }
     }
 }
@@ -533,13 +570,42 @@ struct CaptureDatePanel: View {
     let russian: Bool
     let cancel: () -> Void
     let commit: (AccountDay?) -> Void
+    let repeatOwner: AccountCaptureEditor?
     @State private var picked: AccountDay?
+    @State private var rule: PersonalTaskRepeat?
+    @State private var form: AccountRepeatEditor?
+
+    init(day: AccountDay?, today: AccountDay, firstWeekday: Int, russian: Bool, cancel: @escaping () -> Void,
+         commit: @escaping (AccountDay?) -> Void, repeatOwner: AccountCaptureEditor? = nil) {
+        self.day = day
+        self.today = today
+        self.firstWeekday = firstWeekday
+        self.russian = russian
+        self.cancel = cancel
+        self.commit = commit
+        self.repeatOwner = repeatOwner
+        _rule = State(initialValue: repeatOwner?.repetition)
+    }
 
     var body: some View {
         let value = picked ?? day ?? today
         VStack(spacing: 4) {
             Text(value.value).font(.headline).monospacedDigit().accessibilityIdentifier("QuickDate")
             AccountDatePicker(initial: value, firstWeekday: firstWeekday, label: russian ? "Дата" : "Date") { picked = $0 }
+            if repeatOwner != nil {
+                Button { form = AccountRepeatEditor(rule) } label: {
+                    Label(rule?.label(ru: russian) ?? (russian ? "Повтор…" : "Repeat…"), systemImage: "repeat")
+                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain).foregroundStyle(rule == nil ? Color.secondary : Color.accentColor)
+                .accessibilityIdentifier("PickerRepeat").padding(.horizontal, 8).padding(.bottom, 6)
+                .sheet(item: $form) { edit in
+                    AccountRepeatPanel(editor: edit, ru: russian, cancel: { form = nil }) {
+                        rule = $0
+                        form = nil
+                    }
+                }
+            }
             HStack {
                 Button(russian ? "Очистить" : "Clear") { commit(nil) }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
@@ -548,9 +614,13 @@ struct CaptureDatePanel: View {
                 Button(russian ? "Отмена" : "Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 // SwiftUI can retain the original default-action closure.
                 // Read the live selection when Return activates that closure.
-                Button(russian ? "Готово" : "Apply") { commit(picked ?? day ?? today) }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("DateApply")
+                Button(russian ? "Готово" : "Apply") {
+                    let chosen = picked ?? day ?? today
+                    if let repeatOwner { repeatOwner.commitDate(chosen, repetition: rule) }
+                    else { commit(chosen) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("DateApply")
             }
         }
         .padding(14).frame(minWidth: 294)

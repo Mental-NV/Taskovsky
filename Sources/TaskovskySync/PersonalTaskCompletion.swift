@@ -28,7 +28,7 @@ public struct PersonalTaskCompletion: Sendable {
     public var completed: Bool { after["status"] == .string("completed") }
 
     init(_ task: AccountRecord, generation: String, now: Date, action: Action = .toggle, zone: TimeZone = .current) throws {
-        guard task.schema == 3, task.key.kind == "task", task.key.scope == .personal,
+        guard task.schema == 3, task.key.kind == "task", task.key.scope == .personal, task.occurrence == nil,
               task.payload["itemType"] == .string("task"), task.payload["lifecycle"] == .string("active"),
               var fields = task.payload.object else { throw ReplicaError.staleRecord }
         before = task

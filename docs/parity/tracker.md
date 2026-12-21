@@ -133,7 +133,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | · | · | · | · | · | — |
+| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) |
 | [REPEAT1-02](groups/REPEAT1.md#repeat1-02) Attach a repeat rule to an existing task | · | · | · | · | · | — |
 | [REPEAT1-03](groups/REPEAT1.md#repeat1-03) Preview future occurrences while only the current alarm fires | · | · | · | · | · | — |
 

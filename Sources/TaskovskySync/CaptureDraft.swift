@@ -71,6 +71,7 @@ public struct CaptureDraft: Equatable, Sendable {
     public private(set) var chosenPriority: CapturePriority?
     public private(set) var chosenList: CaptureReference?
     public var alarm: Bool?
+    public var repetition: PersonalTaskRepeat?
     private var toolbarTags = [CaptureReference]()
     private var pickedDay: AccountDay?
     private var retainedDay: AccountDay?
@@ -156,7 +157,10 @@ public struct CaptureDraft: Equatable, Sendable {
         next.retainedDay = nil
         next.pickedDay = day
         next.ignoresDefaultDay = day == nil
-        if day == nil { next.alarm = false }
+        if day == nil {
+            next.alarm = false
+            next.repetition = nil
+        }
         return next
     }
 
