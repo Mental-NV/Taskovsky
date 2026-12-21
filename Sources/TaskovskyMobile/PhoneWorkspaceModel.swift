@@ -103,6 +103,12 @@ final class PhoneFeedbackLifetime {
         tasks.removeValue(forKey: channel)?.cancel()
     }
 
+    #if DEBUG
+    // Capture the exact emission before it is cancelled or replaced. Tests
+    // can await its completion without relying on an executor's yield order.
+    func pendingExpiry(in channel: Channel) -> Task<Void, Never>? { tasks[channel] }
+    #endif
+
     deinit { for task in tasks.values { task.cancel() } }
 }
 

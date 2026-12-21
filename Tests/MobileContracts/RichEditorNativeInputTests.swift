@@ -7,14 +7,16 @@ import TaskovskyWorkspace
 @testable import TaskovskyMobile
 
 final class RichEditorNativeInputTests: XCTestCase {
-    @MainActor func testUIKitKeepsMarkedTextLocalAndCommitsAtItsOriginalStyleBoundary() throws {
+    @MainActor func testUIKitKeepsMarkedTextLocalAndCommitsAtItsOriginalStyleBoundary() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previousWindow = scene.keyWindow
         let harness = RichInputHarness()
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: RichInputHarnessView(harness: harness))
+        let host = RichInputController(rootView: RichInputHarnessView(harness: harness))
+        window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true; previousWindow?.makeKey() }
+        await fulfillment(of: [host.appeared], timeout: 5)
         window.layoutIfNeeded()
         let editor = try XCTUnwrap(input(in: window))
         XCTAssertTrue(editor.isFirstResponder || editor.becomeFirstResponder())
@@ -39,6 +41,15 @@ final class RichEditorNativeInputTests: XCTestCase {
     @MainActor private func input(in view: UIView) -> UITextView? {
         if let editor = view as? UITextView, editor.accessibilityIdentifier == "richFieldEditor" { return editor }
         return view.subviews.lazy.compactMap { self.input(in: $0) }.first
+    }
+}
+
+private final class RichInputController: UIHostingController<RichInputHarnessView> {
+    let appeared = XCTestExpectation(description: "Rich input became visible")
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        appeared.fulfill()
     }
 }
 
@@ -68,140 +79,153 @@ private struct RichInputHarnessView: View {
 
 /// Deterministic clock deliberately ignores cancellation to exercise stale timers.
 @MainActor private final class FeedbackTestClock {
-    var waits: [CheckedContinuation<Void, Error>] = []
-    var durations: [Duration] = []
-    func sleep(_ duration: Duration) async throws {
-        durations.append(duration)
-        try await withCheckedThrowingContinuation { waits.append($0) }
+    lazy var lifetime = PhoneFeedbackLifetime { [weak self] _ in
+        guard let self else { throw CancellationError() }
+        await self.sleep()
     }
-    func advance(_ index: Int) {
-        guard waits.indices.contains(index) else { return XCTFail("Missing timer continuation") }
-        waits[index].resume()
+
+    private var registered = XCTestExpectation(description: "Feedback timer registered")
+    private var pending: CheckedContinuation<Void, Never>?
+
+    private func sleep() async {
+        await withCheckedContinuation { wait in
+            guard pending == nil else {
+                XCTFail("Received a second timer before capturing the first")
+                wait.resume()
+                return
+            }
+            pending = wait
+            registered.fulfill()
+        }
     }
-    func waitForCount(_ count: Int) async {
-        for _ in 0..<200 where waits.count < count { await Task.yield() }
-        XCTAssertEqual(waits.count, count)
+
+    struct Timer {
+        let wait: CheckedContinuation<Void, Never>
+        let expiry: Task<Void, Never>
+        func advance() async {
+            wait.resume()
+            await expiry.value
+        }
+    }
+
+    func next(_ channel: PhoneFeedbackLifetime.Channel) async throws -> Timer {
+        let expiry = try XCTUnwrap(lifetime.pendingExpiry(in: channel))
+        let result = await XCTWaiter.fulfillment(of: [registered], timeout: 5)
+        XCTAssertEqual(result, .completed)
+        let wait = try XCTUnwrap(pending)
+        pending = nil
+        registered = XCTestExpectation(description: "Feedback timer registered")
+        return Timer(wait: wait, expiry: expiry)
     }
 }
 
 final class PhoneFeedbackLifetimeTests: XCTestCase {
-    @MainActor func testIdenticalSuccessRestartsWindowAndOldTimerCannotClearNewMessage() async {
+    @MainActor func testIdenticalSuccessRestartsWindowAndOldTimerCannotClearNewMessage() async throws {
         let clock = FeedbackTestClock()
-        let lifetime = PhoneFeedbackLifetime(sleep: clock.sleep)
+        let lifetime = clock.lifetime
         let model = PhoneWorkspaceModel(arguments: ["--qa-session", UUID().uuidString], feedbackLifetime: lifetime)
         model.showCreationNotice("Task added")
-        await clock.waitForCount(1)
+        let first = try await clock.next(.creation)
         model.showCreationNotice("Task added")
-        await clock.waitForCount(2)
-        XCTAssertEqual(clock.waits.count, 2)
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        let replacement = try await clock.next(.creation)
+        await first.advance()
         XCTAssertEqual(model.creationNotice, "Task added")
-        clock.advance(1)
-        for _ in 0..<20 { await Task.yield() }
+        await replacement.advance()
         XCTAssertNil(model.creationNotice)
     }
 
-    @MainActor func testCancelledSuccessCannotDismissPersistentReplacement() async {
+    @MainActor func testCancelledSuccessCannotDismissPersistentReplacement() async throws {
         let clock = FeedbackTestClock()
-        let lifetime = PhoneFeedbackLifetime(sleep: clock.sleep)
+        let lifetime = clock.lifetime
         var message = "Schedule updated"
         lifetime.replace(.schedule(.calendar)) { message = "" }
-        await clock.waitForCount(1)
+        let cancelled = try await clock.next(.schedule(.calendar))
         lifetime.cancel(.schedule(.calendar))
         message = "Could not save. Retry."
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        await cancelled.advance()
         XCTAssertEqual(message, "Could not save. Retry.")
     }
 
-    @MainActor func testIndependentSurfaceAndLifecycleLifetimes() async {
+    @MainActor func testIndependentSurfaceAndLifecycleLifetimes() async throws {
         let clock = FeedbackTestClock()
-        let lifetime = PhoneFeedbackLifetime(sleep: clock.sleep)
+        let lifetime = clock.lifetime
         var expired: Set<String> = []
         lifetime.replace(.schedule(.calendar)) { expired.insert("calendar") }
-        await clock.waitForCount(1)
+        let calendar = try await clock.next(.schedule(.calendar))
         lifetime.replace(.schedule(.tasks)) { expired.insert("tasks") }
-        await clock.waitForCount(2)
+        let tasks = try await clock.next(.schedule(.tasks))
         lifetime.replace(.lifecycle) { expired.insert("lifecycle") }
-        await clock.waitForCount(3)
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        let lifecycle = try await clock.next(.lifecycle)
+        await calendar.advance()
         XCTAssertEqual(expired, ["calendar"])
-        clock.advance(1); clock.advance(2)
-        for _ in 0..<20 { await Task.yield() }
+        await tasks.advance()
+        await lifecycle.advance()
         XCTAssertEqual(expired, ["calendar", "tasks", "lifecycle"])
     }
 
-    @MainActor func testBatchDismissAndNewEmissionAreIndependentOfOldExpiry() async {
+    @MainActor func testBatchDismissAndNewEmissionAreIndependentOfOldExpiry() async throws {
         let clock = FeedbackTestClock()
-        let lifetime = PhoneFeedbackLifetime(sleep: clock.sleep)
+        let lifetime = clock.lifetime
         let model = PhoneWorkspaceModel(arguments: ["--qa-session", UUID().uuidString], feedbackLifetime: lifetime)
         model.showBatchNotice("Tasks updated")
-        await clock.waitForCount(1)
+        let first = try await clock.next(.batch)
         model.clearBatchNotice()
         model.showBatchNotice("Tasks updated")
-        await clock.waitForCount(2)
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        let replacement = try await clock.next(.batch)
+        await first.advance()
         XCTAssertEqual(model.batchNotice, "Tasks updated")
-        clock.advance(1)
-        for _ in 0..<20 { await Task.yield() }
+        await replacement.advance()
         XCTAssertNil(model.batchNotice)
     }
     @MainActor func testActualScheduleAndLifecycleExpireUndoAndPreserveNewErrors() async throws {
         let clock = FeedbackTestClock()
         let model = PhoneWorkspaceModel(arguments: ["--qa-session", UUID().uuidString],
-                                        feedbackLifetime: PhoneFeedbackLifetime(sleep: clock.sleep))
+                                        feedbackLifetime: clock.lifetime)
         await model.open()
         var document = try XCTUnwrap(model.document)
         let task = try XCTUnwrap(document.snapshot.workspace.tasks.first { $0.kind == .task && $0.dueDate != nil && $0.completedAt == nil })
         let error = await model.saveCalendarSchedule(.unschedule, taskID: task.id, expected: document.revision)
         XCTAssertNil(error)
-        await clock.waitForCount(1)
+        let schedule = try await clock.next(.schedule(.calendar))
         XCTAssertTrue(model.canUndoSchedule(in: .calendar))
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        await schedule.advance()
         XCTAssertNil(model.scheduleNotice(in: .calendar))
         XCTAssertFalse(model.canUndoSchedule(in: .calendar))
 
         document = try XCTUnwrap(model.document)
         let saved = await model.performLifecycle(.complete, taskID: task.id, expected: document.revision)
         XCTAssertTrue(saved)
-        await clock.waitForCount(2)
+        let lifecycle = try await clock.next(.lifecycle)
         XCTAssertEqual(model.lifecycleNotice, "Task completed")
         XCTAssertTrue(model.canUndoLifecycle)
         document = try XCTUnwrap(model.document)
         _ = await model.performLifecycle(.complete, taskID: UUID(), expected: document.revision)
         let persistentError = try XCTUnwrap(model.lifecycleNotice)
         XCTAssertNotEqual(persistentError, "Task completed")
-        clock.advance(1)
-        for _ in 0..<20 { await Task.yield() }
+        await lifecycle.advance()
         XCTAssertEqual(model.lifecycleNotice, persistentError)
     }
 
     @MainActor func testActualLifecycleExpiryClearsUndoAndScheduleErrorCancelsOldTimer() async throws {
         let clock = FeedbackTestClock()
         let model = PhoneWorkspaceModel(arguments: ["--qa-session", UUID().uuidString],
-                                        feedbackLifetime: PhoneFeedbackLifetime(sleep: clock.sleep))
+                                        feedbackLifetime: clock.lifetime)
         await model.open()
         var document = try XCTUnwrap(model.document)
         let task = try XCTUnwrap(document.snapshot.workspace.tasks.first { $0.kind == .task && $0.dueDate != nil && $0.completedAt == nil })
         _ = await model.performLifecycle(.complete, taskID: task.id, expected: document.revision)
-        await clock.waitForCount(1)
-        clock.advance(0)
-        for _ in 0..<20 { await Task.yield() }
+        let lifecycle = try await clock.next(.lifecycle)
+        await lifecycle.advance()
         XCTAssertNil(model.lifecycleNotice)
         XCTAssertFalse(model.canUndoLifecycle)
         document = try XCTUnwrap(model.document)
         _ = await model.saveCalendarSchedule(.unschedule, taskID: task.id, expected: document.revision)
-        await clock.waitForCount(2)
+        let schedule = try await clock.next(.schedule(.calendar))
         document = try XCTUnwrap(model.document)
         await model.dropCalendarTask(.unschedule, taskID: UUID(), expected: document.revision)
         let persistentError = try XCTUnwrap(model.scheduleNotice(in: .calendar))
         XCTAssertNotEqual(persistentError, "Schedule updated")
-        clock.advance(1)
-        for _ in 0..<20 { await Task.yield() }
+        await schedule.advance()
         XCTAssertEqual(model.scheduleNotice(in: .calendar), persistentError)
     }
 
