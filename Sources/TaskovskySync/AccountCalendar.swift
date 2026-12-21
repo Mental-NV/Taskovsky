@@ -49,14 +49,18 @@ public struct AccountDay: Hashable, Comparable, Sendable {
 
     var utcMidnight: Date { Date(timeIntervalSince1970: Double(ordinal - Self.unixEpoch) * 86400) }
 
-    var nextMonth: Self {
+    public func moving(months: Int) -> Self {
         let (year, month, day) = components
-        if year == 9999 && month == 12 { return Self(ordinal: Self.last) }
-        let y = month == 12 ? year + 1 : year
-        let m = month == 12 ? 1 : month + 1
-        let end = m == 12 ? Self.first(y + 1) : Self.first(y, m + 1)
-        return Self(ordinal: min(Self.first(y, m) + day, end) - 1)
+        let index = (year - 1) * 12 + month - 1
+        guard months >= -index else { return Self(ordinal: 0) }
+        guard months < 9999 * 12 - index else { return Self(ordinal: Self.last) }
+        let target = index + months
+        let y = target / 12 + 1, m = target % 12 + 1
+        let limit = m == 12 ? Self.first(y + 1) : Self.first(y, m + 1)
+        return Self(ordinal: min(Self.first(y, m) + day, limit) - 1)
     }
+
+    var nextMonth: Self { moving(months: 1) }
 
     public var value: String {
         let (y, m, d) = components

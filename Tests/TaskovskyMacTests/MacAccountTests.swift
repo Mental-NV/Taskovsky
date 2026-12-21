@@ -1283,14 +1283,14 @@ final class MacAccountTests: XCTestCase {
 
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
                                   sections: Bool = false, groups: Bool = false,
-                                  search: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  search: Bool = false, dates: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -3359,6 +3359,252 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testTaskDatePopoverFitsDisplayEdgeAndCancelsWithoutSaving() async throws {
+        let (_, model, _) = try await populatedAccount(dates: true)
+        let item = try XCTUnwrap(model.visibleRows.first { $0.id == "D-range" }?.record)
+        model.selection = item.key
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-30T09:32:00Z"))
+        let frame = try XCTUnwrap(NSScreen.main).visibleFrame
+        let parent = NSWindow(contentRect: NSRect(x: frame.maxX - 250, y: frame.minY + 8, width: 244, height: 66),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.contentView = NSHostingView(rootView: AccountTaskDateButton(model: model, item: item).padding(10))
+        parent.makeKeyAndOrderFront(nil)
+        defer {
+            parent.close()
+            if model.workspace != nil { model.signOut() }
+        }
+        try await Task.sleep(for: .milliseconds(90))
+        let visible = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
+        model.chooseTaskDate(item, now: date, zone: .gmt)
+        let editor = try XCTUnwrap(model.taskDateEditor)
+        func popup() -> NSWindow? {
+            NSApp.windows.first { $0.isVisible && !visible.contains(ObjectIdentifier($0)) &&
+                $0.frame.width >= 330 && $0.frame.height >= 340 }
+        }
+        for _ in 0..<70 where popup() == nil { try await Task.sleep(for: .milliseconds(15)) }
+        let window = try XCTUnwrap(popup())
+        try await Task.sleep(for: .milliseconds(260))
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(window.frame), "\(frame) vs \(window.frame)")
+        XCTAssertLessThan(abs(window.frame.minY - parent.frame.maxY), 70)
+        XCTAssertEqual(editor.pivot.value, "2026-12-31")
+        // Deliver events to this test's hosted window only.
+        func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(45))
+        }
+        try await key("\u{f703}", 124, .function)
+        XCTAssertEqual(editor.pivot.value, "2027-01-01")
+        try await key("\t", 48)
+        try await key("\u{f703}", 124, .function)
+        XCTAssertEqual(editor.pivot.value, "2027-01-01")
+        try await key("\t", 48, .shift)
+        try await key("\u{f702}", 123, .function)
+        XCTAssertEqual(editor.pivot.value, "2026-12-31")
+        try await key("\u{f703}", 124, .function)
+        try await key(" ", 49)
+        XCTAssertEqual(editor.draft.current.day.value, "2027-01-01")
+        try await key("\u{1b}", 53)
+        for _ in 0..<50 where window.isVisible { try await Task.sleep(for: .milliseconds(15)) }
+        XCTAssertFalse(window.isVisible)
+        XCTAssertNil(model.taskDateEditor)
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertEqual(model.workspace?.state.records[item.key]?.payload, item.payload)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        // Escape should restore focus to the anchor, so Space opens a
+        // new picker without a pointer event or a programmatic focus change.
+        try await Task.sleep(for: .milliseconds(150))
+        let space = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: parent.windowNumber, context: nil,
+                                                   characters: " ", charactersIgnoringModifiers: " ",
+                                                   isARepeat: false, keyCode: 49))
+        parent.sendEvent(space)
+        for _ in 0..<40 where model.taskDateEditor == nil { try await Task.sleep(for: .milliseconds(15)) }
+        let reopened = try XCTUnwrap(model.taskDateEditor)
+        XCTAssertFalse(reopened === editor)
+        XCTAssertEqual(reopened.draft.current.day.value, "2026-12-31")
+        model.cancelTaskDate(reopened)
+        model.signOut()
+        try await waitForIdle(model)
+    }
+
+    func testTaskDateYearBoundaryStagingLostReplyAndClear() async throws {
+        let (directory, initial, session) = try await populatedAccount(dates: true)
+        let item = try XCTUnwrap(initial.visibleRows.first { $0.id == "D-range" }?.record)
+        let probe = try XCTUnwrap(initial.visibleRows.first { $0.id == "D-probe" }?.record)
+        let note = try XCTUnwrap(initial.visibleRows.first { $0.id == "D-note" }?.record)
+        let end = try XCTUnwrap(AccountDay("2027-01-01"))
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-30T09:32:00Z"))
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        func launch() -> MacAccount {
+            MacAccount(client: AccountClient(root: directory, vault: DeviceKeychain(root: directory)) { _ in http })
+        }
+        let model = launch()
+        model.restore()
+        try await waitForIdle(model)
+        model.selection = note.key
+        model.chooseTaskDate(note, now: date, zone: .gmt)
+        let noteDate = try XCTUnwrap(model.taskDateEditor)
+        XCTAssertTrue(noteDate.draft.note)
+        noteDate.beginDuration(now: date)
+        XCTAssertFalse(noteDate.draft.duration)
+        try await render(AccountTaskDatePanel(model: model, editor: noteDate), name: "task-date-note",
+                         widths: [336], fittingHeight: 340...540)
+        model.cancelTaskDate(noteDate)
+        model.selection = probe.key
+        model.chooseTaskDate(probe, now: date, zone: .gmt)
+        let defaults = try XCTUnwrap(model.taskDateEditor)
+        defaults.beginDuration(now: date)
+        XCTAssertEqual(defaults.draft.start?.second, 36000)
+        XCTAssertEqual(defaults.draft.due?.second, 41400)
+        XCTAssertEqual(defaults.draft.offsets, [-5])
+        defaults.draft.clearTime()
+        XCTAssertTrue(defaults.draft.allDay)
+        XCTAssertEqual(defaults.draft.reminderCount, 0)
+        model.cancelTaskDate(defaults)
+
+        model.selection = item.key
+        model.chooseTaskDate(item, now: date, zone: .gmt)
+        let cancel = try XCTUnwrap(model.taskDateEditor)
+        XCTAssertEqual(cancel.pivot.value, "2026-12-31")
+        XCTAssertEqual(cancel.days.first??.weekday, 1)
+        XCTAssertTrue(cancel.days.contains(end))
+        try await render(AccountTaskDatePanel(model: model, editor: cancel), name: "task-date-december",
+                         widths: [336], fittingHeight: 340...540)
+        cancel.step(1)
+        XCTAssertEqual(cancel.pivot, end)
+        XCTAssertEqual(cancel.draft.current.day.value, "2026-12-31")
+        XCTAssertEqual(cancel.next(.day, backwards: false), .time)
+        XCTAssertEqual(cancel.next(.time, backwards: true), .day)
+        XCTAssertEqual(cancel.next(.clear, backwards: false), .date)
+        XCTAssertEqual(cancel.next(.date, backwards: true), .clear)
+        try await render(AccountTaskDatePanel(model: model, editor: cancel),
+                         name: "task-date-january", widths: [336], fittingHeight: 340...540, dark: true)
+        cancel.select(end)
+        XCTAssertEqual(cancel.draft.current.day, end)
+        model.cancelTaskDate(cancel)
+        model.saveTaskDate(cancel, clear: true)
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.workspace?.state.records[item.key]?.payload, item.payload)
+        model.chooseTaskDate(item, now: date, zone: .gmt)
+        let edit = try XCTUnwrap(model.taskDateEditor)
+        edit.beginDuration(now: date)
+        edit.draft.selectEnd(true)
+        edit.select(end)
+        try edit.draft.setTime(minute: 15 * 60)
+        edit.draft.selectEnd(false)
+        try edit.draft.setTime(minute: 9 * 60)
+        edit.draft.removeReminders()
+        edit.draft.toggleReminder(-15)
+        try await render(AccountTaskDatePanel(model: model, editor: edit), name: "task-date-overnight",
+                         widths: [336], fittingHeight: 340...540)
+        try await render(AccountTaskDatePanel(model: model, editor: edit).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "task-date-ru", widths: [336], fittingHeight: 340...540, dark: true)
+        model.saveTaskDate(edit)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskDateEditor)
+        let saved = try XCTUnwrap(model.workspace?.state.records[item.key])
+        let range = WireValue.object(["mode": .string("floating"), "timeZone": .null,
+                                      "start": .string("2026-12-31T09:00:00"), "due": .string("2027-01-01T15:00:00")])
+        XCTAssertEqual(saved.payload["schedule"], range)
+        let rules = try XCTUnwrap(saved.payload["reminders"]?.array)
+        XCTAssertEqual(rules.count, 1)
+        XCTAssertEqual(rules.first?["offsetMinutes"], .integer(-15))
+        XCTAssertEqual(rules.first?["anchor"], .string("start"))
+        XCTAssertNotNil(rules.first?["id"]?.string)
+        XCTAssertEqual(model.workspace?.state.pending, [item.key])
+        model.chooseTaskDate(item, now: date, zone: .gmt)
+        XCTAssertNil(model.taskDateEditor)
+        model.syncNow()
+        try await waitForIdle(model)
+        let restarted = launch()
+        restarted.restore()
+        try await waitForIdle(restarted)
+        XCTAssertEqual(restarted.selection, item.key)
+        let cached = try XCTUnwrap(restarted.workspace)
+        XCTAssertEqual(cached.state.records[item.key]?.payload, saved.payload)
+        let calendar = AccountWeek(cached, containing: end, clock: AccountClock(zone: .gmt))
+        let span = try XCTUnwrap(calendar.spans.first { $0.id == item.key })
+        XCTAssertEqual(span.columns, 3...4)
+        XCTAssertEqual(span.entry.schedule.lastDay, end)
+        let presentation = AccountDetailPresentation()
+        try await render(AccountPanel(model: restarted, presentation: presentation, openLocal: {}),
+                         name: "task-date-detail", widths: [1140, 510, 400]) { view, _ in
+            presentation.show()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertFalse(presentation.hidden)
+            XCTAssertEqual(restarted.selection, item.key)
+        }
+        restarted.showCalendar(on: end)
+        try await render(AccountPanel(model: restarted, openLocal: {}), name: "task-date-calendar", widths: [1140, 510])
+        restarted.navigate(to: session.inbox)
+        restarted.selection = item.key
+        restarted.chooseTaskDate(saved, now: date, zone: .gmt)
+        let unchanged = try XCTUnwrap(restarted.taskDateEditor)
+        XCTAssertTrue(unchanged.draft.duration)
+        unchanged.page(1)
+        restarted.cancelTaskDate(unchanged)
+        XCTAssertEqual(restarted.selection, item.key)
+        await http.connect(dropping: true)
+        restarted.syncNow()
+        try await waitForIdle(restarted)
+        XCTAssertEqual(restarted.workspace?.state.pending, [item.key])
+        let final = launch()
+        await http.connect(dropping: false)
+        final.restore()
+        try await waitForIdle(final)
+        final.syncNow()
+        try await waitForIdle(final)
+        let changes = await http.changes
+        let replies = await http.replies
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(Set(changes).count, 1)
+        XCTAssertEqual(replies.count, 2)
+        XCTAssertEqual(replies.first?["results"], replies.last?["results"])
+        let confirmed = try XCTUnwrap(final.workspace?.state.records[item.key])
+        XCTAssertEqual(confirmed.version, item.version + 1)
+        XCTAssertEqual(try confirmed.payload.encoded(), try saved.payload.encoded())
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true)
+        final.selection = item.key
+        final.chooseTaskDate(confirmed, now: date, zone: .gmt)
+        let clear = try XCTUnwrap(final.taskDateEditor)
+        final.saveTaskDate(clear, clear: true)
+        try await waitForIdle(final)
+        final.syncNow()
+        try await waitForIdle(final)
+        let empty = try XCTUnwrap(final.workspace?.state.records[item.key])
+        XCTAssertEqual(empty.version, item.version + 2)
+        XCTAssertEqual(empty.payload["schedule"], .null)
+        XCTAssertEqual(empty.payload["reminders"], .array([]))
+        final.chooseTaskDate(empty, now: date, zone: .gmt)
+        let quick = try XCTUnwrap(final.taskDateEditor)
+        XCTAssertTrue(quick.quick(try XCTUnwrap(quick.today.adding(days: 1))))
+        final.saveTaskDate(quick)
+        try await waitForIdle(final)
+        final.syncNow()
+        try await waitForIdle(final)
+        XCTAssertNil(final.taskDateEditor)
+        let changed = try XCTUnwrap(final.workspace?.state.records[item.key])
+        XCTAssertEqual(changed.version, item.version + 3)
+        XCTAssertEqual(try changed.payload.encoded(), try item.payload.encoded())
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        for (key, source) in session.state.records where key != item.key {
+            XCTAssertEqual(try final.workspace?.state.records[key]?.payload.encoded(), try source.payload.encoded())
+        }
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+    }
+
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {
         let owner = try await SharedSearchDevice.register()
         addTeardownBlock { try await owner.logout() }
@@ -3873,7 +4119,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400],
-                                 fittingHeight: ClosedRange<Int>? = nil,
+                                 fittingHeight: ClosedRange<Int>? = nil, dark: Bool = false,
                                  check: (NSView, Int) async throws -> Void = { _, _ in }) async throws {
         _ = NSApplication.shared
         let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
@@ -3930,7 +4176,7 @@ final class MacAccountTests: XCTestCase {
             default: height = [340: 280, 385: 330, 400: 400, 460: 370, 540: 420][width] ?? 780
             }
             let size = CGSize(width: width, height: height)
-            window.appearance = NSAppearance(named: [581, 340, 364, 385].contains(width) ? .darkAqua : .aqua)
+            window.appearance = NSAppearance(named: dark || [581, 340, 364, 385].contains(width) ? .darkAqua : .aqua)
             window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(45))
             view.layoutSubtreeIfNeeded()

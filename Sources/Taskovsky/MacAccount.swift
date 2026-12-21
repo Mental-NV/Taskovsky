@@ -73,6 +73,7 @@ final class MacAccount: ObservableObject {
                 relativeDraft = nil
                 rowFocus = nil
                 showTaskNotice()
+                taskDateEditor = nil
                 propertiesEditor = nil
                 completionDateEditor = nil
                 clearChecklistConversion()
@@ -172,6 +173,7 @@ final class MacAccount: ObservableObject {
     @Published private(set) var picker: AccountPicker?
     @Published private(set) var searchEditor: AccountSearchEditor?
     @Published private(set) var propertiesEditor: AccountPropertiesEditor?
+    @Published private(set) var taskDateEditor: AccountTaskDateEditor?
     @Published private(set) var defaultsEditor: AccountDefaultsEditor?
     @Published private(set) var archiveEditor: AccountArchiveEditor?
     @Published private(set) var copyEditor: AccountCopyEditor?
@@ -253,7 +255,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1399,6 +1401,32 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func chooseTaskDate(_ task: AccountRecord, now: Date = Date(), zone: TimeZone = .current) {
+        guard selection == task.key, task.schema == 3 else { return }
+        afterTaskText(task) { [weak self] item, current in
+            guard let self, self.selection == item.key else { return }
+            do {
+                self.taskDateEditor = try AccountTaskDateEditor(task: item, owner: current, clock: AccountClock(zone: zone), now: now)
+            } catch { self.status = Self.describe(error) }
+        }
+    }
+
+    func cancelTaskDate(_ editor: AccountTaskDateEditor) {
+        if taskDateEditor === editor && operation == nil { taskDateEditor = nil }
+    }
+
+    func saveTaskDate(_ editor: AccountTaskDateEditor, clear: Bool = false) {
+        guard taskDateEditor === editor, operation == nil else { return }
+        guard let owner = workspace, owner.session == editor.session,
+              owner.state.generation == editor.generation, selection == editor.task.key,
+              owner.canEditTitle(editor.task) else {
+            editor.error = Self.describe(ReplicaError.staleRecord)
+            return
+        }
+        editor.error = nil
+        writeTask(editor.task, in: owner, change: clear ? .clearDate : .date(editor.draft), date: editor)
+    }
+
     func showTaskProperties(_ task: AccountRecord) {
         guard selection == task.key else { return }
         afterTaskText(task) { [weak self] item, current in
@@ -1425,7 +1453,7 @@ final class MacAccount: ObservableObject {
     }
 
     private func writeTask(_ task: AccountRecord, in owner: AccountWorkspace, change: PersonalTaskChange,
-                           editor: AccountPropertiesEditor? = nil) {
+                           editor: AccountPropertiesEditor? = nil, date: AccountTaskDateEditor? = nil) {
         operation = .changingTask
         revision += 1
         Task {
@@ -1435,6 +1463,7 @@ final class MacAccount: ObservableObject {
                                                        task: task, change: change)
                 guard workspace?.session == next.session else { return }
                 if let editor, propertiesEditor === editor { propertiesEditor = nil }
+                if let date, taskDateEditor === date { taskDateEditor = nil }
                 workspace = next
                 if !next.state.pending.isEmpty {
                     status = "Waiting to sync"
@@ -1445,7 +1474,9 @@ final class MacAccount: ObservableObject {
             } catch {
                 let message = error as? ReplicaError == .staleRecord
                     ? "The task changed. Reopen it before trying again." : Self.describe(error)
-                if let editor { editor.issue = .other(message) } else { status = message }
+                if let editor { editor.issue = .other(message) }
+                else if let date { date.error = message }
+                else { status = message }
             }
         }
     }
@@ -2149,6 +2180,8 @@ final class MacAccount: ObservableObject {
             return "More than 63 tasks have snoozed reminders. Clear some snoozes before archiving."
         case FolderRemovalError.tooManyRelatedRecords:
             return "This change affects more than 63 related records. Move some lists separately."
+        case PersonalTaskDate.Issue.invalidRange: return "Check the dates, times and reminder settings."
+        case PersonalTaskDate.Issue.outsideRange: return "The selected time is outside the supported dates."
         case ReplicaError.staleRecord: return "This task changed. Cancel the draft to reload the task."
         case ServerError.inProgress: return "Wait for the current operation, then save again."
         case WireError.unsupported, ReplicaError.paused: return "Update required. Your saved data is unchanged."

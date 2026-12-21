@@ -17,6 +17,8 @@ extension AccountRecord {
 }
 
 public enum PersonalTaskChange: Sendable {
+    case date(PersonalTaskDate)
+    case clearDate
     case priority(CapturePriority)
     case pin(Bool)
     case properties(pinned: Bool, progress: String?)
@@ -37,6 +39,11 @@ public enum PersonalTaskChange: Sendable {
             throw ReplicaError.staleRecord
         }
         switch self {
+        case .date(let value):
+            try value.apply(to: task, fields: &fields)
+        case .clearDate:
+            fields["schedule"] = .null
+            fields["reminders"] = .array([])
         case .priority(let value):
             guard task.taskProgress != nil else { throw ReplicaError.staleRecord }
             fields["priority"] = .integer(value.rawValue)

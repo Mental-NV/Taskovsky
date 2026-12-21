@@ -1,0 +1,460 @@
+import SwiftUI
+import TaskovskySync
+
+@MainActor @Observable final class AccountTaskDateEditor: Identifiable {
+    enum Field: Hashable {
+        case date, duration, today, tomorrow, week, month, start, end, day, time, reminder, apply, clear
+    }
+    let task: AccountRecord
+    let session: UUID
+    let generation: String
+    let today: AccountDay
+    let firstWeekday: Int
+    let clock: AccountClock
+    var draft: PersonalTaskDate
+    var pivot: AccountDay
+    var months = false
+    var error: String?
+    var rangeError = false
+
+    init(task: AccountRecord, owner: AccountWorkspace, clock: AccountClock, now: Date) throws {
+        self.task = task
+        session = owner.session
+        generation = owner.state.generation
+        self.clock = clock
+        today = clock.local(now).day
+        firstWeekday = owner.firstWeekday
+        let initial = try PersonalTaskDate(task, in: owner, today: today)
+        draft = initial
+        pivot = initial.current.day
+    }
+
+    var days: [AccountDay?] {
+        let start = pivot.adding(days: 1 - pivot.components.day) ?? pivot
+        let offset = (start.weekday + 8 - firstWeekday) % 7
+        return (0..<42).map { start.adding(days: $0 - offset) }
+    }
+
+    func next(_ field: Field?, backwards: Bool) -> Field {
+        var order: [Field] = draft.note ? [] : [.date, .duration]
+        order += [.today, .tomorrow, .week, .month]
+        if draft.duration { order += [.start, .end] }
+        order += [.day, .time]
+        if !draft.allDay || draft.reminderCount > 0 { order.append(.reminder) }
+        order += [.apply, .clear]
+        let index = field.flatMap(order.firstIndex) ?? (backwards ? 0 : -1)
+        return order[(index + (backwards ? order.count - 1 : 1)) % order.count]
+    }
+
+    func step(_ delta: Int) {
+        pivot = months ? pivot.moving(months: delta) : pivot.adding(days: delta) ?? pivot
+    }
+
+    func page(_ delta: Int) {
+        pivot = pivot.moving(months: months ? delta * 12 : delta)
+    }
+
+    func select(_ day: AccountDay) {
+        pivot = day
+        if months { months = false; return }
+        draft.pick(day)
+    }
+
+    func beginDuration(now: Date = Date()) {
+        do {
+            try draft.beginDuration(now: clock.local(now))
+            pivot = draft.current.day
+            rangeError = false
+        } catch { rangeError = true }
+    }
+
+    func quick(_ target: AccountDay) -> Bool {
+        do {
+            try draft.move(to: target)
+            pivot = draft.current.day
+            rangeError = false
+            return true
+        } catch { rangeError = true; return false }
+    }
+}
+
+private enum TaskDateText {
+    static func time(_ seconds: Int, ru: Bool) -> String {
+        if ru { return String(format: "%02d:%02d", seconds / 3600, seconds / 60 % 60) }
+        let hour = seconds / 3600
+        return String(format: "%d:%02d ", (hour + 11) % 12 + 1, seconds / 60 % 60) + (hour < 12 ? "AM" : "PM")
+    }
+
+    static func day(_ day: AccountDay, ru: Bool, year: Bool) -> String {
+        let p = day.components
+        if year {
+            return ru ? String(format: "%02d.%02d.%04d", p.day, p.month, p.year) : "\(p.month)/\(p.day)/\(p.year)"
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
+        let name = formatter.shortMonthSymbols[p.month - 1]
+        return ru ? "\(p.day) \(name)" : "\(name) \(p.day)"
+    }
+
+    static func caption(_ task: AccountRecord, ru: Bool, today: AccountDay) -> String {
+        guard let value = task.scheduleForEditing else {
+            if task.isNote { return ru ? "Добавить напоминание" : "Set Reminder" }
+            if task.isClosed { return ru ? "Дата не задана" : "No date set" }
+            return ru ? "Дата и напоминание" : "Date and Reminder"
+        }
+        let first = value.start
+        guard let last = value.due, !value.dueOnly, first != last else {
+            if value.allDay, first.day == today.adding(days: 1) {
+                return (ru ? "Завтра · " : "Tomorrow · ") + day(first.day, ru: ru, year: false)
+            }
+            return day(first.day, ru: ru, year: true) + (value.allDay ? "" : ", " + time(first.second, ru: ru))
+        }
+        let year = first.day.components.year != last.day.components.year
+        let from = day(first.day, ru: ru, year: year)
+        let to = day(last.day, ru: ru, year: year)
+        if value.allDay { return from + " – " + to }
+        let end = (first.day == last.day ? "" : to + ", ") + time(last.second, ru: ru)
+        return from + ", " + time(first.second, ru: ru) + " – " + end
+    }
+}
+
+struct AccountTaskDateButton: View {
+    @ObservedObject var model: MacAccount
+    let item: AccountRecord
+    @Environment(\.locale) private var locale
+    @FocusState private var focused: Bool
+    private var editor: AccountTaskDateEditor? {
+        guard let value = model.taskDateEditor, value.task.key == item.key else { return nil }
+        return value
+    }
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let title = TaskDateText.caption(item, ru: ru, today: AccountClock(zone: .current).local(Date()).day)
+        let shown = editor
+        Button { model.chooseTaskDate(item) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                Text(verbatim: title.components(separatedBy: " – ").map {
+                    $0.replacingOccurrences(of: " ", with: "\u{00a0}")
+                }.joined(separator: " – "))
+                .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.callout).frame(minHeight: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(item.scheduleForEditing == nil ? Color.secondary : Color.accentColor)
+        .focusable(true, interactions: .edit).focused($focused)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            // Opening publishes the popover binding. Let SwiftUI finish
+            // handling the key before it builds that presentation.
+            Task { @MainActor in model.chooseTaskDate(item) }
+            return .handled
+        }
+        .accessibilityLabel(title).accessibilityIdentifier("DetailDate").help(title)
+        .disabled(shown == nil && (!model.canChangeLists || model.savingDetail))
+        .popover(item: Binding(get: { editor }, set: { value in
+            if value == nil, let shown { model.cancelTaskDate(shown) }
+        }), arrowEdge: .bottom) { value in
+            AccountTaskDatePanel(model: model, editor: value)
+        }
+        .onChange(of: shown?.id) { old, next in
+            if old != nil && next == nil { focused = true }
+        }
+        .onDisappear { if let shown { Task { @MainActor in model.cancelTaskDate(shown) } } }
+    }
+}
+
+struct AccountTaskDatePanel: View {
+    @ObservedObject var model: MacAccount
+    @Bindable var editor: AccountTaskDateEditor
+    @Environment(\.locale) private var locale
+    @FocusState private var focus: AccountTaskDateEditor.Field?
+    @State private var customTime = false
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    private var draft: PersonalTaskDate { editor.draft }
+    private var pivot: AccountDay { editor.pivot }
+    private var symbols: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
+        return f
+    }
+    private typealias Field = AccountTaskDateEditor.Field
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if draft.note {
+                Text(ru ? "Дата и напоминание" : "Date and Reminder").font(.headline)
+            } else {
+                HStack(spacing: 2) {
+                    tab(ru ? "Дата" : "Date", id: "DateTab", field: .date, active: !draft.duration) {
+                        editor.draft.singleDay()
+                        editor.pivot = draft.current.day
+                    }
+                    tab(ru ? "Длительность" : "Duration", id: "DurationTab", field: .duration, active: draft.duration) {
+                        editor.beginDuration()
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                quick(.today, editor.today, "PickerToday", "calendar", ru ? "Сегодня" : "Today")
+                quick(.tomorrow, editor.today.adding(days: 1), "PickerTomorrow", "sunrise", ru ? "Завтра" : "Tomorrow")
+                quick(.week, editor.today.adding(days: 7), "PickerNextWeek", "calendar.badge.plus", ru ? "Через неделю" : "Next Week")
+                quick(.month, editor.today.moving(months: 1), "PickerNextMonth", "calendar.badge.clock", ru ? "Через месяц" : "Next Month")
+            }
+            if draft.duration, let start = draft.start, let end = draft.due {
+                HStack(spacing: 2) {
+                    endpoint(start, end: false)
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                    endpoint(end, end: true)
+                }
+            }
+            calendar
+            Divider()
+            timeMenu
+            reminders
+            if let error = editor.error {
+                Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            } else if editor.rangeError {
+                Text(ru ? "Дата вне допустимого диапазона." : "The duration exceeds the last supported date.")
+                    .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            HStack {
+                Button(ru ? "Очистить" : "Clear") { model.saveTaskDate(editor, clear: true) }
+                    .focused($focus, equals: .clear).accessibilityIdentifier("DateClear")
+                Spacer()
+                Button(ru ? "Отмена" : "Cancel") { model.cancelTaskDate(editor) }.keyboardShortcut(.cancelAction)
+                Button("OK") { model.saveTaskDate(editor) }
+                    .keyboardShortcut(.defaultAction).focused($focus, equals: .apply)
+                    .accessibilityIdentifier("DateApply")
+            }
+        }
+        .padding(14).frame(width: 336)
+        .disabled(model.operation != nil)
+        .onExitCommand { model.cancelTaskDate(editor) }
+        .onKeyPress(keys: [.tab, .leftArrow, .rightArrow, .upArrow, .downArrow, .pageUp, .pageDown],
+                    phases: [.down, .repeat]) { key in
+            if key.key == .tab {
+                focus = editor.next(focus, backwards: key.modifiers.contains(.shift))
+            } else if key.key == .pageUp || key.key == .pageDown {
+                editor.page(key.key == .pageUp ? -1 : 1)
+                focus = .day
+            } else if focus == .day {
+                let step = editor.months ? 3 : 7
+                editor.step(key.key == .leftArrow ? -1 : key.key == .rightArrow ? 1 : key.key == .upArrow ? -step : step)
+            } else { return .ignored }
+            return .handled
+        }
+        .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+            if focus == .time { editor.draft.clearTime() }
+            else if focus == .reminder { editor.draft.removeReminders() }
+            else { return .ignored }
+            return .handled
+        }
+        .task { await Task.yield(); focus = .day }
+    }
+
+    private func tab(_ label: String, id: String, field: Field, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: label).font(.callout.weight(.medium)).frame(maxWidth: .infinity, minHeight: 26)
+                .foregroundStyle(active ? Color.accentColor : Color.primary)
+                .background(active ? Color.accentColor.opacity(0.13) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(true, interactions: .edit).focused($focus, equals: field)
+        .onKeyPress(keys: [.space, .return]) { _ in action(); return .handled }
+        .accessibilityIdentifier(id).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func quick(_ field: Field, _ date: AccountDay?, _ id: String, _ symbol: String, _ label: String) -> some View {
+        func apply() {
+            if let date, editor.quick(date) { model.saveTaskDate(editor) }
+        }
+        return Button(action: apply) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).foregroundStyle(Color.accentColor).frame(height: 17)
+                Text(verbatim: label).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+            }.frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(true, interactions: .edit).focused($focus, equals: field)
+        .onKeyPress(keys: [.space, .return]) { _ in apply(); return .handled }
+        .disabled(date == nil).accessibilityIdentifier(id)
+    }
+
+    private func endpoint(_ value: PersonalTaskDate.Position, end: Bool) -> some View {
+        let label = TaskDateText.day(value.day, ru: ru, year: false) + (draft.allDay ? "" : " " + TaskDateText.time(value.second, ru: ru))
+        return tab(label, id: end ? "RangeEnd" : "RangeStart", field: end ? .end : .start, active: draft.editingEnd == end) {
+            editor.draft.selectEnd(end)
+            editor.pivot = value.day
+            editor.months = false
+        }
+        .accessibilityLabel(end ? (ru ? "Конец" : "End") : (ru ? "Начало" : "Start"))
+        .accessibilityValue(label)
+    }
+
+    private var calendar: some View {
+        let p = pivot.components
+        let month = symbols.standaloneMonthSymbols[p.month - 1]
+        return VStack(spacing: 4) {
+            HStack(spacing: 15) {
+                Button { editor.months.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Text(verbatim: editor.months ? String(p.year) : month.capitalized + " " + String(p.year)).font(.headline)
+                        Image(systemName: editor.months ? "chevron.up" : "chevron.down").font(.caption)
+                    }
+                }.accessibilityIdentifier("DateMonth")
+                Spacer()
+                Button { editor.page(-1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(ru ? "Назад" : "Previous").accessibilityIdentifier("DatePrevious")
+                Button { editor.pivot = editor.today; editor.months = false } label: { Image(systemName: "circle") }
+                    .accessibilityLabel(ru ? "Текущий месяц" : "Current month").accessibilityIdentifier("DateNow")
+                Button { editor.page(1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(ru ? "Вперёд" : "Next").accessibilityIdentifier("DateNext")
+            }.buttonStyle(.plain).padding(.horizontal, 6).frame(height: 26)
+            if editor.months {
+                let names = symbols.shortStandaloneMonthSymbols ?? []
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 5) {
+                    ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                        cell(pivot.moving(months: index + 1 - p.month), label: name, month: true)
+                    }
+                }.frame(height: 187)
+            } else {
+                let names = symbols.shortStandaloneWeekdaySymbols ?? []
+                let days = editor.days
+                Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { i in
+                            Text(verbatim: names[(editor.firstWeekday - 1 + i) % 7])
+                                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 19)
+                        }
+                    }
+                    ForEach(0..<6, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<7, id: \.self) { col in
+                                if let date = days[row * 7 + col] {
+                                    cell(date, label: String(date.components.day), month: false)
+                                } else { Color.clear.frame(height: 28) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .focusable(true, interactions: .edit).focused($focus, equals: .day).focusEffectDisabled()
+        .onKeyPress(keys: [.space, .return]) { _ in editor.select(pivot); return .handled }
+    }
+
+    private func cell(_ date: AccountDay, label: String, month: Bool) -> some View {
+        let selected = !month && (date == draft.start?.day || date == draft.due?.day)
+        let inside = !month && draft.duration && date >= (draft.start?.day ?? date) && date <= (draft.due?.day ?? date)
+        let border = date == pivot && focus == .day
+        return Button { editor.select(date); focus = .day } label: {
+            Text(verbatim: label)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(selected ? Color.white : date == editor.today ? Color.accentColor :
+                                    month || date.components.month == pivot.components.month ? Color.primary : Color.secondary)
+                .frame(maxWidth: .infinity, minHeight: month ? 42 : 28)
+                .background(selected ? Color.accentColor : Color.clear, in: Capsule())
+                .background(inside ? Color.accentColor.opacity(0.1) : Color.clear)
+                .overlay { if border { Capsule().strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusable(false)
+        .accessibilityLabel(date.value).accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier((month ? "PickerMonth-" : "PickerDay-") + date.value)
+    }
+
+    private var timeMenu: some View {
+        let title = ru ? "Время" : "Time"
+        let value = draft.allDay ? (ru ? "Весь день" : "All day") : TaskDateText.time(draft.current.second, ru: ru)
+        return Menu {
+            Button(ru ? "Весь день" : "All day") { editor.draft.clearTime() }
+                .accessibilityIdentifier("PickerNoTime")
+            ForEach([9, 12, 15, 18, 21], id: \.self) { hour in
+                Button(TaskDateText.time(hour * 3600, ru: ru)) { try? editor.draft.setTime(minute: hour * 60) }
+                    .accessibilityIdentifier("PickerTime-\(hour)")
+            }
+            Button(ru ? "Другое время…" : "Custom time…") { customTime = true }
+                .accessibilityIdentifier("PickerCustomTime")
+        } label: {
+            HStack {
+                Image(systemName: "clock").frame(width: 18)
+                Text(verbatim: title)
+                Spacer()
+                Text(verbatim: value).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .focusable(true, interactions: .edit).focused($focus, equals: .time)
+        .accessibilityIdentifier("PickerTime").accessibilityValue(value)
+        .popover(isPresented: $customTime) {
+            AccountTaskTimePicker(minute: draft.current.second / 60, russian: ru) { minute in
+                if let minute { try? editor.draft.setTime(minute: minute) }
+                customTime = false
+                focus = .time
+            }
+        }
+    }
+
+    private var reminderSummary: String {
+        if draft.reminderCount == 0 { return ru ? "Нет" : "None" }
+        if draft.reminderCount == 1, !draft.allDay, let offset = draft.offsets.first {
+            if offset == 0 { return ru ? "В указанное время" : "On time" }
+            if offset < 0 { return ru ? "За \(-offset) мин." : "\(-offset) minutes before" }
+        }
+        return String(draft.reminderCount)
+    }
+
+    private var reminders: some View {
+        let none = ru ? "Нет" : "None"
+        let count = draft.reminderCount
+        return Menu {
+            Button(none) { editor.draft.removeReminders() }.accessibilityIdentifier("PickerNoReminder")
+            if !draft.allDay {
+                ForEach([0, -5, -15, -30, -60], id: \.self) { minutes in
+                    let label = minutes == 0 ? (ru ? "В указанное время" : "On time") :
+                        (ru ? "За \(-minutes) мин." : "\(-minutes) minutes before")
+                    Toggle(label, isOn: Binding(get: { draft.offsets.contains(minutes) }, set: { chosen in
+                        if chosen != draft.offsets.contains(minutes) { editor.draft.toggleReminder(minutes) }
+                    })).accessibilityIdentifier("PickerReminder-\(minutes)")
+                }
+            }
+        } label: {
+            HStack {
+                Image(systemName: "bell").frame(width: 18)
+                Text(ru ? "Напоминание" : "Reminder")
+                Spacer()
+                Text(verbatim: reminderSummary).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .focusable(true, interactions: .edit).focused($focus, equals: .reminder)
+        .disabled(draft.allDay && count == 0)
+        .accessibilityIdentifier("PickerReminder")
+    }
+}
+
+private struct AccountTaskTimePicker: View {
+    @State var minute: Int
+    let russian: Bool
+    let done: (Int?) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DatePicker(russian ? "Время" : "Time", selection: Binding(get: {
+                Date(timeIntervalSinceReferenceDate: Double(minute * 60))
+            }, set: { value in
+                let seconds = Int(value.timeIntervalSinceReferenceDate)
+                minute = ((seconds % 86400 + 86400) % 86400) / 60
+            }), displayedComponents: .hourAndMinute)
+                .environment(\.timeZone, .gmt)
+            HStack {
+                Button(russian ? "Отмена" : "Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
+                Button("OK") { done(minute) }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(16)
+    }
+}

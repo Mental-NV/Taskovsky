@@ -115,7 +115,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let picker = model.parentPicker { model.cancelParent(picker) }
+            if let date = model.taskDateEditor { model.cancelTaskDate(date) }
+            else if let picker = model.parentPicker { model.cancelParent(picker) }
             else if let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
             else if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
             else if let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
@@ -622,6 +623,8 @@ struct AccountPanel: View {
                         Button("Save") { model.saveDetail() }
                             .keyboardShortcut(.return, modifiers: .command)
                             .disabled(model.savingDetail)
+                    } else if item.schema == 3 && model.workspace?.canEditTitle(item) == true {
+                        AccountTaskDateButton(model: model, item: item).id(item.key)
                     } else if item.schema == 3 {
                         let clock = AccountClock(zone: .current)
                         let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(Date()).day, russian: ru)
@@ -640,12 +643,13 @@ struct AccountPanel: View {
                         .buttonStyle(.plain).accessibilityLabel("Close detail")
                 }
                 .accessibilityElement(children: .contain)
+                .padding(.bottom, item.visibleProgress == nil ? 0 : 6)
                 .overlay(alignment: .bottomLeading) {
                     if let progress = item.visibleProgress {
                         ProgressView(value: Double(progress), total: 100).progressViewStyle(.linear)
                             .accessibilityLabel(ru ? "Прогресс" : "Progress")
                             .accessibilityValue(String(progress) + "%").accessibilityIdentifier("SavedTaskProgress")
-                            .offset(y: 8)
+                            .controlSize(.small).frame(height: 4).offset(y: 4)
                     }
                 }
                 ScrollView {

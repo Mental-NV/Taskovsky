@@ -12,8 +12,9 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const dates = process.argv[3] === '--dates';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -269,6 +270,20 @@ if (sections) {
     ]);
 }
 
+if (dates) {
+    const schedule = {...allDay, start: '2026-12-31'};
+    await submit([
+        put('preference', 'captureDefaults', {key: 'captureDefaults', value: {
+            projectId: null, date: 'none', durationMinutes: 90, timedReminder: -5, allDayReminder: null,
+            tagIds: [], recognizeDate: true
+        }}),
+        task('D-range', 'Calibrate the tide gauge', -8, {schedule, content: '> Keep **all** [details](./log)\r\n',
+            progress: 35, priority: 3, tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 3}}),
+        task('D-probe', 'Thermometer calibration', -7, {schedule}),
+        task('D-note', 'Tide table', -6, {itemType: 'note', content: 'Preserve this note.'})
+    ]);
+}
+
 if (search) {
     const projectId = 'F-log';
     const common = {projectId, priority: 3, tagIds: ['A-childTag']};
@@ -314,6 +329,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
     // Capturing in a populated lane renumbers the copied project's original

@@ -18,7 +18,7 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 
 ## Where data lives
 
-**Mac accounts.** [MacAccount](../Sources/Taskovsky/MacAccount.swift) opens a saved account or offers sign-in on first launch. The [account client](../Sources/TaskovskySync/AccountClient.swift) stores a device ID per server, a refresh token in Keychain, and each account’s records and queued edits under its own Application Support profile. The account view supports Inbox capture with [date, priority, list and tag suggestions](../Sources/Taskovsky/AccountCaptureField.swift), [personal list navigation](../Sources/Taskovsky/AccountListViews.swift) and read-only task detail.
+**Mac accounts.** [MacAccount](../Sources/Taskovsky/MacAccount.swift) opens a saved account or offers sign-in on first launch. The [account client](../Sources/TaskovskySync/AccountClient.swift) stores a device ID per server, a refresh token in Keychain, and each account’s records and queued edits under its own Application Support profile. The account view supports Inbox capture with [date, priority, list and tag suggestions](../Sources/Taskovsky/AccountCaptureField.swift), [personal list navigation](../Sources/Taskovsky/AccountListViews.swift) and personal task edits including [dates, times and durations](../Sources/Taskovsky/AccountTaskDate.swift). Protected Markdown stays read-only. Joined list results open in read-only search detail.
 
 **Mac local workspace.** [TaskStore](../Sources/TaskovskyCore/TaskStore.swift) normally keeps `workspace.json` and `settings.json` in `~/Library/Application Support/Taskovsky/`. A new standard workspace includes starter data. If the workspace cannot be decoded, the store blocks writes to protect the original file.
 
