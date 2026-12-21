@@ -79,7 +79,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | · | · | · | · | [Wide](phase-0.md#personal-list-navigation) and [compact](phase-0.md#compact-navigation-and-window-restore) restarts. Verify all 17 reference cases. |
+| [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | · | · | · | · | [Wide](phase-0.md#personal-list-navigation), [compact](phase-0.md#compact-navigation-and-window-restore) and [narrow focus](phase-0.md#restored-row-focus) checks. Verify all 17 reference cases. |
 | [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). [Live ⌘K and pointer](phase-0.md#account-window-activation). Check compact widths, Russian and Windows cases. |
 | [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the Windows pair. |
 | [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Compare four cases on the reference desktop and verify reduced motion. |

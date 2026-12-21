@@ -1097,6 +1097,29 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testRestoreSelectionKeepsNarrowListVisibleBeforeReopeningDetail() async throws {
+        let (directory, initial, owner) = try await populatedAccount()
+        let row = try XCTUnwrap(owner.inboxTasks.first { $0.key.id == "A-due" })
+        initial.selection = row.key
+        initial.recordScroll(session: owner.session, project: owner.inbox, closedView: nil, id: row.key.id, offset: 0)
+        let reopened = MacAccount(client: AccountClient(root: directory), openingSavedAccount: true)
+        let presentation = AccountDetailPresentation()
+        let panel = AccountPanel(model: reopened, presentation: presentation, openLocal: {})
+        try await render(panel, name: "selection-restored", widths: [400, 946]) { view, width in
+            try await self.waitForIdle(reopened)
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(reopened.selection, row.key)
+            let fields = self.editableFields(in: view)
+            let hasTitle = fields.contains { $0.stringValue == row.title && !$0.isHiddenOrHasHiddenAncestor }
+            XCTAssertEqual(hasTitle, width == 946)
+            XCTAssertEqual(presentation.hidden, width == 400)
+        }
+        reopened.signOut()
+        try await waitForIdle(reopened)
+        XCTAssertNil(reopened.workspace)
+    }
+
     func testTitleFoldingValidationAndSessionOwnership() async throws {
         guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
@@ -3093,6 +3116,14 @@ final class MacAccountTests: XCTestCase {
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((180...240).contains(height))
             case is AccountTaskPropertiesSheet:
+                // The progress field takes focus after the sheet appears.
+                // Measure the same focused state that the bitmap captures.
+                window.appearance = NSAppearance(named: .aqua)
+                for _ in 0..<50 where !editableFields(in: view).contains(where: { $0.currentEditor() != nil }) {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertTrue(editableFields(in: view).contains { $0.currentEditor() != nil })
+                view.layoutSubtreeIfNeeded()
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((160...220).contains(height))
             case is AccountPriorityChoices: height = 148

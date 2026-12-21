@@ -13,9 +13,10 @@ final class AccountDetailPresentation {
         hidden = false
     }
 
-    func focusList(docked: Bool) {
+    // Only the overlay observes this flag. A docked detail stays visible.
+    func hideOverlay() {
         revision += 1
-        hidden = !docked
+        hidden = true
     }
 
     func resize(docked: Bool, model: MacAccount) {
@@ -80,7 +81,14 @@ struct AccountPanel: View {
             captureEditor.reset()
             showDrafts = false
             sidebarOpen = false
-            presentation.show()
+            // ListViewport restores keyboard focus after applying the saved
+            // scroll offset. Keep that row visible even if we started narrow.
+            if let nav = model.navigation, model.selection != nil, !nav.inCalendar, nav.searchQuery == nil,
+               nav.closedView != nil || model.lists?.boards[nav.project] == nil {
+                presentation.hideOverlay()
+            } else {
+                presentation.show()
+            }
         }
         .onChange(of: model.adding) { _, adding in
             if !adding, model.navigation?.closedView == nil, model.lists?.boards[model.navigation?.project ?? ""] == nil,
@@ -237,7 +245,7 @@ struct AccountPanel: View {
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
                 .onChange(of: model.rowFocus) { _, request in
                     guard let request, request.key == model.selection else { return }
-                    presentation.focusList(docked: layout.docked)
+                    presentation.hideOverlay()
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { AccountChecklistBanner(delivery: model.checklistAlarms) }
