@@ -1874,6 +1874,111 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(after.drafts, 0)
     }
 
+    func testAbandonSwitchCompleteAndUndoUseExactImages() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        let generation = state.generation
+        let now = Date(timeIntervalSince1970: 1_767_225_600)
+        let abandoned = try await replica.toggleCompletion(root, generation: generation, action: .abandon)
+        XCTAssertEqual(abandoned.outcome, .abandoned)
+        XCTAssertFalse(abandoned.completed)
+        var expected = try XCTUnwrap(root.payload.object)
+        expected["status"] = .string("abandoned")
+        XCTAssertEqual(try abandoned.after.encoded(), try WireValue.object(expected).encoded())
+        let restored = try await open().snapshot()
+        let current = try XCTUnwrap(restored.records[root.key])
+        XCTAssertTrue(current.isAbandoned)
+        let unchanged = try await replica.toggleCompletion(current, generation: generation, action: .abandon)
+        XCTAssertEqual(unchanged.outcome, .unchanged)
+        let switched = try await replica.toggleCompletion(current, generation: generation, now: now, action: .complete)
+        XCTAssertEqual(switched.outcome, .completed)
+        expected["status"] = .string("completed")
+        expected["completedAt"] = .string("2026-01-01T00:00:00Z")
+        XCTAssertEqual(try switched.after.encoded(), try WireValue.object(expected).encoded())
+        let closed = try await open().snapshot()
+        let completed = try XCTUnwrap(closed.records[root.key])
+        let repeated = try await replica.toggleCompletion(completed, generation: generation, action: .complete)
+        XCTAssertEqual(repeated.outcome, .unchanged)
+        XCTAssertTrue(repeated.matches(completed))
+        let reverse = try await replica.toggleCompletion(completed, generation: generation, action: .abandon)
+        XCTAssertTrue(reverse.matches(current))
+        try await replica.undoCompletion(reverse)
+        try await replica.undoCompletion(switched)
+        try await replica.undoCompletion(abandoned)
+        let after = try await open().snapshot()
+        XCTAssertEqual(try after.records[root.key]?.payload.encoded(), try root.payload.encoded())
+        let offline = try await replica.prepare()
+        let frozen = try await open().prepare()
+        XCTAssertEqual(offline.body, frozen.body)
+        XCTAssertEqual(offline.ids.count, 1)
+    }
+
+    func testCompletionDayReplacesOnlyLocalDateAndRejectsFutureStaleAndOpen() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let original = try XCTUnwrap(state.records.values.first { $0.key.id == "A-completed" })
+        let active = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let generation = state.generation
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-10T00:10:00Z"))
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let originalDay = try XCTUnwrap(AccountDay("2026-03-02"))
+        let target = try XCTUnwrap(AccountDay("2026-03-09"))
+        let tomorrow = try XCTUnwrap(AccountDay("2026-03-10"))
+        func correct(_ task: AccountRecord, day: AccountDay) async throws -> PersonalTaskCompletion {
+            try await replica.toggleCompletion(task, generation: generation, now: now, action: .correct(day), zone: zone)
+        }
+        let same = try await correct(original, day: originalDay)
+        XCTAssertEqual(same.outcome, .unchanged)
+        do { _ = try await correct(original, day: tomorrow); XCTFail() }
+        catch PersonalTaskCompletion.Issue.futureDay {}
+        do { _ = try await correct(active, day: target); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let stable = try await replica.snapshot()
+        XCTAssertTrue(stable.pending.isEmpty)
+        let change = try await correct(original, day: target)
+        XCTAssertEqual(change.outcome, .corrected)
+        var expected = try XCTUnwrap(original.payload.object)
+        expected["completedAt"] = .string("2026-03-09T13:00:00Z")
+        XCTAssertEqual(try change.after.encoded(), try WireValue.object(expected).encoded())
+        let restored = try await open().snapshot()
+        XCTAssertTrue(change.matches(try XCTUnwrap(restored.records[original.key])))
+        do { _ = try await correct(original, day: target); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        try await replica.undoCompletion(change)
+        let final = try await open().snapshot()
+        XCTAssertEqual(try final.records[original.key]?.payload.encoded(), try original.payload.encoded())
+    }
+
+    func testCompletionDayResolvesGapOverlapMidnightAndSkippedDay() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        func shift(_ timestamp: String, _ date: String, in name: String) async throws -> WireValue? {
+            let time = try XCTUnwrap(ISO8601DateFormatter().date(from: timestamp))
+            let zone = try XCTUnwrap(TimeZone(identifier: name))
+            let completed = try await replica.toggleCompletion(root, generation: state.generation, now: time)
+            let updated = try await replica.snapshot()
+            let item = try XCTUnwrap(updated.records[root.key])
+            try await replica.undoCompletion(completed)
+            let target = try XCTUnwrap(AccountDay(date))
+            let change = try PersonalTaskCompletion(item, generation: state.generation, now: .distantFuture,
+                                                    action: .correct(target), zone: zone)
+            return change.after["completedAt"]
+        }
+        let gap = try await shift("2026-03-07T07:30:12Z", "2026-03-08", in: "America/New_York")
+        XCTAssertEqual(gap, .string("2026-03-08T07:30:12Z"))
+        let overlap = try await shift("2026-11-02T06:35:29Z", "2026-11-01", in: "America/New_York")
+        XCTAssertEqual(overlap, .string("2026-11-01T05:35:29Z"))
+        let crossing = try await shift("2026-02-28T22:15:21Z", "2024-02-29", in: "Europe/Moscow")
+        XCTAssertEqual(crossing, .string("2024-02-28T22:15:21Z"))
+        do { _ = try await shift("2011-12-29T20:30:17Z", "2011-12-30", in: "Pacific/Apia"); XCTFail() }
+        catch PersonalTaskCompletion.Issue.missingDay {}
+    }
+
     func testCompletionAndUndoQueueInOrderAndRestoreTheOriginalSource() async throws {
         let replica = try open()
         let input = try page { page in

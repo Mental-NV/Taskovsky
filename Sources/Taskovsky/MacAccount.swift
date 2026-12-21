@@ -68,6 +68,7 @@ final class MacAccount: ObservableObject {
                 closeCaptures()
                 showTaskNotice()
                 propertiesEditor = nil
+                completionDateEditor = nil
                 taskMoveEditor = nil
                 taskCopyPrompt = nil
                 defaultsEditor = nil
@@ -228,7 +229,7 @@ final class MacAccount: ObservableObject {
 
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
-            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil
+            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -1073,10 +1074,29 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    func toggleCompletion(_ task: AccountRecord) {
+    @Published private(set) var completionDateEditor: AccountCompletionDateEditor?
+
+    func chooseCompletionDate(_ task: AccountRecord, zone: TimeZone) {
+        guard task.isCompleted, workspace?.canToggleCompletion(task) == true else { return }
+        afterTaskText(task) { [weak self] item, current in
+            self?.completionDateEditor = AccountCompletionDateEditor(task: item, owner: current, zone: zone)
+        }
+    }
+
+    func cancelCompletionDate(_ editor: AccountCompletionDateEditor) {
+        if completionDateEditor === editor, operation == nil { completionDateEditor = nil }
+    }
+
+    func applyCompletionDate(_ editor: AccountCompletionDateEditor) {
+        guard completionDateEditor === editor, editor.canApply, operation == nil, let owner = workspace,
+              owner.session == editor.session, owner.state.generation == editor.generation, !owner.state.paused else { return }
+        changeCompletion(editor.task, in: owner, action: .correct(editor.day), editor: editor)
+    }
+
+    func toggleCompletion(_ task: AccountRecord, action: PersonalTaskCompletion.Action = .toggle) {
         guard workspace?.canToggleCompletion(task) == true else { return }
         afterTaskText(task) { [weak self] item, current in
-            self?.changeCompletion(item, in: current)
+            self?.changeCompletion(item, in: current, action: action)
         }
     }
 
@@ -1145,7 +1165,9 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    private func changeCompletion(_ task: AccountRecord, in owner: AccountWorkspace, undo: PersonalTaskCompletion? = nil) {
+    private func changeCompletion(_ task: AccountRecord, in owner: AccountWorkspace,
+                                  action: PersonalTaskCompletion.Action = .toggle,
+                                  editor: AccountCompletionDateEditor? = nil, undo: PersonalTaskCompletion? = nil) {
         operation = .changingTask
         revision += 1
         Task {
@@ -1155,8 +1177,12 @@ final class MacAccount: ObservableObject {
                 if let undo {
                     next = try await client.undoCompletion(session: owner.session, change: undo)
                 } else {
-                    let result = try await client.toggleCompletion(session: owner.session, generation: owner.state.generation, task: task)
+                    let result = try await client.toggleCompletion(session: owner.session, generation: owner.state.generation,
+                                                                   task: task, action: action, zone: editor?.zone ?? .current)
                     next = result.workspace
+                    guard workspace?.session == next.session else { return }
+                    if let editor, completionDateEditor === editor { completionDateEditor = nil }
+                    guard result.undo.outcome != .unchanged else { return }
                     showTaskNotice(undo: result.undo)
                 }
                 guard workspace?.session == next.session else { return }
@@ -1169,10 +1195,13 @@ final class MacAccount: ObservableObject {
                    navigation?.searchQuery == nil { selection = task.key }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
-            } catch ReplicaError.staleRecord {
-                status = "The task changed. Reopen it before trying again."
-                scheduleSync(after: .milliseconds(350))
-            } catch { status = Self.describe(error) }
+            } catch {
+                let message = error as? ReplicaError == .staleRecord
+                    ? "The task changed. Reopen it before trying again." : Self.describe(error)
+                if let editor { editor.error = message }
+                else { status = message }
+                if error as? ReplicaError == .staleRecord { scheduleSync(after: .milliseconds(350)) }
+            }
         }
     }
 
@@ -1433,6 +1462,8 @@ final class MacAccount: ObservableObject {
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."
         case CaptureIssue.missingDate: return "Choose a date for this reminder."
         case CaptureIssue.tooManyTags: return "Choose at most 64 tags."
+        case PersonalTaskCompletion.Issue.missingDay: return "This date does not exist in your time zone."
+        case PersonalTaskCompletion.Issue.futureDay: return "Choose today or an earlier date."
         case PersonalTaskMove.Issue.missingList: return "Choose an active destination list."
         case PersonalTaskMove.Issue.missingSection: return "The destination section is unavailable."
         case PersonalTaskMove.Issue.tooManyRelated: return "This move affects more than 63 related records. Move some tasks separately."

@@ -254,6 +254,7 @@ struct AccountDatePicker: View {
     let initial: AccountDay
     let firstWeekday: Int
     var label = "Jump to date"
+    var latest: AccountDay?
     let select: (AccountDay) -> Void
     private let clock = AccountClock(zone: .gmt)
     private var calendar: Calendar {
@@ -265,8 +266,15 @@ struct AccountDatePicker: View {
     var body: some View {
         let parts = initial.components
         let date = calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
-        DatePicker(label, selection: Binding(get: { date ?? Date() },
-                    set: { select(clock.local($0).day) }), displayedComponents: .date)
+        let binding = Binding(get: { date ?? Date() }, set: { select(clock.local($0).day) })
+        Group {
+            if let end = latest?.components, let limit = calendar.date(from: DateComponents(
+                year: end.year, month: end.month, day: end.day, hour: 23, minute: 59, second: 59)) {
+                DatePicker(label, selection: binding, in: ...limit, displayedComponents: .date)
+            } else {
+                DatePicker(label, selection: binding, displayedComponents: .date)
+            }
+        }
             .datePickerStyle(.graphical).labelsHidden()
             .environment(\.calendar, calendar).environment(\.timeZone, clock.zone)
             .padding(10)

@@ -103,7 +103,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [TASK1-01](groups/TASK1.md#task1-01) Edit a selected task and preserve its detail after completion and Undo | ~ | · | · | · | · | [Detail text](phase-0.md#account-detail-text) and [completion](phase-0.md#account-task-completion) |
 | [TASK1-02](groups/TASK1.md#task1-02) Set priority and reject invalid progress | ~ | · | · | · | · | [Task properties](phase-0.md#account-task-properties) |
 | [TASK1-03](groups/TASK1.md#task1-03) Move, copy and pin a task from its action menus | ~ | · | · | · | · | [Pin](phase-0.md#account-task-properties), [move](phase-0.md#account-task-moves) and [duplicate](phase-0.md#account-task-copies) |
-| [TASK1-04](groups/TASK1.md#task1-04) Complete, abandon, restore and purge a task | ~ | · | · | · | · | [Complete and reopen](phase-0.md#account-task-completion) |
+| [TASK1-04](groups/TASK1.md#task1-04) Complete, abandon, restore and purge a task | ~ | · | · | · | · | [Complete and reopen](phase-0.md#account-task-completion), [status and date](phase-0.md#account-closure-choices-and-completion-dates) |
 | [TASK1-05](groups/TASK1.md#task1-05) Edit, check and reorder checklist entries | · | · | · | · | · | — |
 | [TASK1-06](groups/TASK1.md#task1-06) Switch between description and checklist in detail | · | · | · | · | · | — |
 | [TASK1-07](groups/TASK1.md#task1-07) Drop a task onto a checklist row | · | · | · | · | · | — |

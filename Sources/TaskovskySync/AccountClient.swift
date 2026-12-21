@@ -513,11 +513,12 @@ public actor AccountClient {
         return try await session.view()
     }
 
-    public func toggleCompletion(session id: UUID, generation: String, task: AccountRecord) async throws
+    public func toggleCompletion(session id: UUID, generation: String, task: AccountRecord,
+                                 action: PersonalTaskCompletion.Action = .toggle, zone: TimeZone = .current) async throws
         -> (workspace: AccountWorkspace, undo: PersonalTaskCompletion) {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
-        let change = try await session.replica.toggleCompletion(task, generation: generation)
+        let change = try await session.replica.toggleCompletion(task, generation: generation, action: action, zone: zone)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await (session.view(), change)
     }

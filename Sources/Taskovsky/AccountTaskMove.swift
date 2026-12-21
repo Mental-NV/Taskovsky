@@ -137,6 +137,7 @@ private struct DestinationField: NSViewRepresentable {
 struct AccountTaskRowActions: View {
     @ObservedObject var model: MacAccount
     let item: AccountRecord
+    @Environment(\.timeZone) private var zone
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -154,6 +155,17 @@ struct AccountTaskRowActions: View {
                 }
                 Button(item.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")) {
                     model.changeTask(item, .pin(!item.taskPinned))
+                }
+                if model.workspace?.canToggleCompletion(item) == true {
+                    if !item.isClosed {
+                        Button(ru ? "Не буду делать" : "Won’t Do") { model.toggleCompletion(item, action: .abandon) }
+                            .accessibilityIdentifier("RowAbandonTask")
+                    } else if item.completionTime(in: AccountClock(zone: zone)) != nil {
+                        Button(ru ? "Изменить дату выполнения" : "Change completion date") {
+                            model.chooseCompletionDate(item, zone: zone)
+                        }
+                        .accessibilityIdentifier("RowChangeCompletionDate")
+                    }
                 }
                 Button(ru ? "Дублировать" : "Duplicate") { model.duplicateTask(item, russian: ru) }
                     .accessibilityIdentifier("RowDuplicateTask")

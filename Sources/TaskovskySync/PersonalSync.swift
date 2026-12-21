@@ -477,8 +477,9 @@ extension ProfileReplica {
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
     }
 
-    func toggleCompletion(_ task: AccountRecord, generation: String, now: Date = Date()) throws -> PersonalTaskCompletion {
-        let change = try PersonalTaskCompletion(task, generation: generation, now: now)
+    func toggleCompletion(_ task: AccountRecord, generation: String, now: Date = Date(),
+                          action: PersonalTaskCompletion.Action = .toggle, zone: TimeZone = .current) throws -> PersonalTaskCompletion {
+        let change = try PersonalTaskCompletion(task, generation: generation, now: now, action: action, zone: zone)
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.after)
         return change
     }

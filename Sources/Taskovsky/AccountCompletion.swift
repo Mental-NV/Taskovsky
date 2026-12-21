@@ -15,26 +15,152 @@ struct AccountCompletionButton: View {
 
     var body: some View {
         if let item = model.workspace?.state.records[key] {
-            control(for: item)
+            CompletionControl(item: item, identifier: identifier, ru: locale.language.languageCode?.identifier == "ru") {
+                model.toggleCompletion(item, action: $0)
+            }
+            .frame(width: 26, height: 26)
+            .disabled(!model.canChangeLists || model.savingDetail || model.workspace?.canToggleCompletion(item) != true)
         }
     }
+}
 
-    private func control(for item: AccountRecord) -> some View {
-        let ru = locale.language.languageCode?.identifier == "ru"
-        let label = item.isClosed ? (ru ? "Открыть снова" : "Reopen") : (ru ? "Выполнить" : "Complete")
-        return Button { model.toggleCompletion(item) } label: {
-            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : item.isClosed ? "xmark.circle" : "circle")
-                .font(.system(size: 16))
-                .foregroundStyle(item.isClosed ? Color.secondary : (item.priority ?? .none).flagColor)
-                .frame(width: 26, height: 26).contentShape(Rectangle())
+private struct CompletionControl: NSViewRepresentable {
+    let item: AccountRecord
+    let identifier: String
+    let ru: Bool
+    let perform: (PersonalTaskCompletion.Action) -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    final class Control: NSButton {
+        var owner: CompletionControl?
+        override var acceptsFirstResponder: Bool { isEnabled }
+        override var canBecomeKeyView: Bool { isEnabled }
+        @objc func toggle() { owner?.perform(.toggle) }
+
+        override func keyDown(with event: NSEvent) {
+            let mods = event.modifierFlags.intersection([.command, .option, .shift, .control])
+            if event.keyCode == 109 && mods == .shift { showChoices() }
+            else if mods.isEmpty && [36, 49, 76].contains(event.keyCode) { performClick(nil) }
+            else { super.keyDown(with: event) }
         }
-        .buttonStyle(.plain)
-        .focusable(true, interactions: .edit)
-        .onKeyPress(keys: [.space, .return]) { _ in model.toggleCompletion(item); return .handled }
-        .accessibilityRemoveTraits(.isSelected)
-        .accessibilityLabel(label).accessibilityIdentifier(identifier)
-        .help(label + " · " + (item.title ?? ""))
-        .disabled(!model.canChangeLists || model.savingDetail || model.workspace?.canToggleCompletion(item) != true)
+
+        override func rightMouseDown(with event: NSEvent) { showChoices() }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) { showChoices() }
+            else { super.mouseDown(with: event) }
+        }
+
+        override func accessibilityPerformShowMenu() -> Bool {
+            guard isEnabled else { return false }
+            showChoices()
+            return true
+        }
+
+        private func showChoices() {
+            guard let owner, isEnabled else { return }
+            window?.makeFirstResponder(self)
+            let menu = NSMenu()
+            menu.minimumWidth = 145
+            func choice(_ name: String, _ id: String, _ selected: Bool, _ action: PersonalTaskCompletion.Action) {
+                let item = NSMenuItem(title: name, action: #selector(choose(_:)), keyEquivalent: "")
+                item.setAccessibilityIdentifier("ClosedStatus-" + id)
+                item.state = selected ? .on : .off
+                item.representedObject = { if !selected { owner.perform(action) } }
+                item.target = self
+                menu.addItem(item)
+            }
+            choice(owner.ru ? "Выполнено" : "Completed", "completed", owner.item.isCompleted, .complete)
+            choice(owner.ru ? "Не буду делать" : "Won’t Do", "abandoned", owner.item.isAbandoned, .abandon)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
+        }
+
+        @objc private func choose(_ sender: NSMenuItem) { (sender.representedObject as? () -> Void)?() }
+    }
+
+    func makeNSView(context: Context) -> Control {
+        let control = Control()
+        control.target = control
+        control.action = #selector(Control.toggle)
+        control.isBordered = false
+        control.imagePosition = .imageOnly
+        control.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+        return control
+    }
+
+    func updateNSView(_ control: Control, context: Context) {
+        let label = item.isClosed ? (ru ? "Открыть снова" : "Reopen") : (ru ? "Выполнить" : "Complete")
+        let icon = item.isCompleted ? "checkmark.circle.fill" : item.isAbandoned ? "xmark.circle" : "circle"
+        control.owner = self
+        control.isEnabled = enabled
+        control.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        control.contentTintColor = item.isClosed ? .secondaryLabelColor : NSColor((item.priority ?? .none).flagColor)
+        control.setAccessibilityIdentifier(identifier)
+        control.setAccessibilityLabel(label)
+        control.toolTip = label + " · " + (item.title ?? "")
+    }
+}
+
+@MainActor
+final class AccountCompletionDateEditor: ObservableObject, Identifiable {
+    let task: AccountRecord
+    let zone: TimeZone
+    let session: UUID
+    let generation: String
+    let firstWeekday: Int
+    let original: AccountDay
+    let today: AccountDay
+    @Published var error: String?
+    @Published var day: AccountDay { didSet { if day != oldValue { error = nil } } }
+
+    init?(task: AccountRecord, owner: AccountWorkspace, zone: TimeZone, now: Date = Date()) {
+        let clock = AccountClock(zone: zone)
+        guard owner.canToggleCompletion(task), let time = task.completionTime(in: clock) else { return nil }
+        self.task = task
+        self.zone = zone
+        session = owner.session
+        generation = owner.state.generation
+        firstWeekday = owner.firstWeekday
+        original = time.day
+        today = clock.local(now).day
+        day = min(today, original)
+    }
+
+    var canApply: Bool { day != original && day <= today }
+}
+
+struct AccountCompletionDateSheet: View {
+    @ObservedObject var model: MacAccount
+    @ObservedObject var editor: AccountCompletionDateEditor
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let name = ru ? "Дата выполнения" : "Completion date"
+        VStack(spacing: 6) {
+            Text(name).font(.headline)
+            Text(editor.day.value).monospacedDigit().foregroundStyle(.secondary)
+                .accessibilityIdentifier("SelectedCompletionDate")
+            AccountDatePicker(initial: editor.day, firstWeekday: editor.firstWeekday, label: name, latest: editor.today) {
+                editor.day = $0
+            }
+            .accessibilityIdentifier("CompletionDatePicker")
+            if let error = editor.error {
+                Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("CompletionDateError")
+            }
+            HStack {
+                Spacer()
+                Button(ru ? "Отмена" : "Cancel") { model.cancelCompletionDate(editor) }
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("CancelCompletionDate")
+                Button(ru ? "Применить" : "Apply") { model.applyCompletionDate(editor) }
+                    .keyboardShortcut(.defaultAction).accessibilityIdentifier("ApplyCompletionDate")
+                    .disabled(!editor.canApply || model.workspace?.state.paused != false)
+            }
+        }
+        .padding(16).frame(width: 314)
+        .disabled(model.operation != nil)
+        .interactiveDismissDisabled(model.operation != nil)
     }
 }
 
@@ -60,10 +186,9 @@ struct AccountTaskNotice: View {
         } else if let notice = model.completionNotice {
             let ru = locale.language.languageCode?.identifier == "ru"
             HStack(spacing: 10) {
-                Image(systemName: notice.change.completed ? "checkmark.circle" : "arrow.uturn.backward.circle")
-                Text(notice.change.completed ? (ru ? "Задача выполнена" : "Task completed")
-                                             : (ru ? "Задача возобновлена" : "Task reopened"))
-                    .lineLimit(2)
+                let status = message(notice.change.outcome, russian: ru)
+                Image(systemName: status.icon)
+                Text(status.title).lineLimit(2)
                 Spacer(minLength: 0)
                 Button(ru ? "Отменить" : "Undo") { model.undoCompletion(notice) }
                     .buttonStyle(.link).accessibilityIdentifier("UndoTaskChange")
@@ -73,6 +198,16 @@ struct AccountTaskNotice: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func message(_ outcome: PersonalTaskCompletion.Outcome, russian ru: Bool) -> (icon: String, title: String) {
+        switch outcome {
+        case .completed: ("checkmark.circle", ru ? "Задача выполнена" : "Task completed")
+        case .abandoned: ("xmark.circle", ru ? "Задача отменена" : "Task abandoned")
+        case .corrected: ("calendar", ru ? "Дата выполнения изменена" : "Completion date changed")
+        case .reopened: ("arrow.uturn.backward.circle", ru ? "Задача возобновлена" : "Task reopened")
+        case .unchanged: ("", "")
         }
     }
 }

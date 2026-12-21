@@ -198,6 +198,7 @@ struct AccountTaskMenu: NSViewRepresentable {
     final class Control: NSButton {
         var pin: (() -> Void)?
         var duplicate: (() -> Void)?
+        var abandon: (() -> Void)?
         var properties: (() -> Void)?
         var move: ((String?) -> Void)?
         override var acceptsFirstResponder: Bool { true }
@@ -209,6 +210,7 @@ struct AccountTaskMenu: NSViewRepresentable {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
         }
 
+        @objc func abandonTask() { abandon?() }
         @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
         @objc func showProperties() { properties?() }
@@ -269,6 +271,13 @@ struct AccountTaskMenu: NSViewRepresentable {
         let menu = NSMenu()
         let pin = task.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
         menu.addItem(withTitle: pin, action: #selector(Control.togglePin), keyEquivalent: "").target = control
+        if !task.isClosed, model.workspace?.canToggleCompletion(task) == true {
+            control.abandon = { model.toggleCompletion(task, action: .abandon) }
+            let abandon = menu.addItem(withTitle: ru ? "Не буду делать" : "Won’t Do",
+                                       action: #selector(Control.abandonTask), keyEquivalent: "")
+            abandon.setAccessibilityIdentifier("DetailAbandon")
+            abandon.target = control
+        }
         let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
                                      action: #selector(Control.copyTask), keyEquivalent: "")
         duplicate.setAccessibilityIdentifier("ReadingDuplicate")

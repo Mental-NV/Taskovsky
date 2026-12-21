@@ -96,7 +96,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
+            if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
+            else if let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
             else if let editor = model.taskMoveEditor { model.cancelTaskMove(editor) }
             else if let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
             else if let editor = model.archiveEditor { model.cancelArchive(editor) }
@@ -260,6 +261,11 @@ struct AccountPanel: View {
                     presentation.show()
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
+            }
+            .sheet(item: Binding(get: { model.completionDateEditor }, set: { showing in
+                if showing == nil, let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
+            })) { editor in
+                AccountCompletionDateSheet(model: model, editor: editor)
             }
             .sheet(item: Binding(get: { model.taskCopyPrompt }, set: { showing in
                 if showing == nil, let prompt = model.taskCopyPrompt { model.cancelTaskCopy(prompt) }
