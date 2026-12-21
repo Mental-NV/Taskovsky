@@ -62,8 +62,10 @@ struct AccountFolderRemoval: Identifiable {
 @MainActor
 final class MacAccount: ObservableObject {
     let client: AccountClient
+    let checklistAlarms = AccountChecklistAlarms()
     @Published private(set) var workspace: AccountWorkspace? {
         didSet {
+            checklistAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
                 showTaskNotice()
@@ -239,7 +241,7 @@ final class MacAccount: ObservableObject {
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
-            taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
+            checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -1437,6 +1439,7 @@ final class MacAccount: ObservableObject {
 
     private func clearChecklistConversion() {
         checklistDrop.cancel()
+        checklistDate = nil
         checklistTransferPrompt = nil
         checklistWarning = nil
         checklistFailure = nil
@@ -1513,6 +1516,44 @@ final class MacAccount: ObservableObject {
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
             } catch { checklistFailure = Self.describe(error) }
+        }
+    }
+
+    @Published private(set) var checklistDate: AccountChecklistDate?
+
+    func chooseChecklistDate(_ id: String, in item: AccountRecord, zone: TimeZone, now: Date = Date()) {
+        afterTaskText(item) { [weak self] task, owner in
+            guard let self, self.selection == task.key,
+                  let entry = PersonalChecklist(task)?.entries.first(where: { $0.id == id }) else { return }
+            self.checklistDate = AccountChecklistDate(entry: entry, task: task, owner: owner,
+                                                      today: AccountClock(zone: zone).local(now).day)
+        }
+    }
+
+    func cancelChecklistDate(_ editor: AccountChecklistDate) {
+        if operation == nil, checklistDate === editor { checklistDate = nil }
+    }
+
+    func saveChecklistDate(_ editor: AccountChecklistDate, clear: Bool = false) {
+        guard checklistDate === editor, operation == nil, let owner = workspace, owner.session == editor.session,
+              owner.state.generation == editor.generation, selection == editor.task.key else { return }
+        guard owner.canEditTitle(editor.task) else { editor.error = Self.describe(ReplicaError.staleRecord); return }
+        let date = clear ? editor.draft.cleared() : editor.draft
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.saveChecklistDate(session: editor.session, generation: editor.generation,
+                                                              original: editor.task, date: date)
+                guard workspace?.session == next.session else { return }
+                workspace = next
+                checklistDate = nil
+                if next.state.pending.contains(editor.task.key) {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch { editor.error = Self.describe(error) }
         }
     }
 

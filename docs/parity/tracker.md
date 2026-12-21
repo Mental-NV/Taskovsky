@@ -107,7 +107,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [TASK1-05](groups/TASK1.md#task1-05) Edit, check and reorder checklist entries | ~ | · | · | · | · | [Personal checklist rows](phase-0.md#account-checklist-entries) |
 | [TASK1-06](groups/TASK1.md#task1-06) Switch between description and checklist in detail | ~ | · | · | · | · | [Personal checklist conversion](phase-0.md#account-checklist-conversion) |
 | [TASK1-07](groups/TASK1.md#task1-07) Drop a task onto a checklist row | ~ | · | · | · | · | [Personal branch drops](phase-0.md#account-checklist-branch-drops) |
-| [TASK1-08](groups/TASK1.md#task1-08) Set and clear the date of a checklist entry | · | · | · | · | · | — |
+| [TASK1-08](groups/TASK1.md#task1-08) Set and clear the date of a checklist entry | ~ | · | · | · | · | [Personal entry dates](phase-0.md#account-checklist-dates) |
 
 ## TASK2
 

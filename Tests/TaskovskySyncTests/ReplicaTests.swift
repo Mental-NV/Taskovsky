@@ -2677,6 +2677,102 @@ final class ReplicaTests: XCTestCase {
         XCTAssertNil(unlisted.records[task.key]?.payload["checklistMode"])
     }
 
+    func testChecklistDateStagingClearAndDurableEligibleAlarms() async throws {
+        let replica = try open()
+        let (initial, task) = try await checklistFixture(replica)
+        let day = try XCTUnwrap(AccountDay("2027-03-14"))
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let iso = ISO8601DateFormatter()
+        func alarms(_ state: ReplicaSnapshot) -> [ChecklistAlarm] {
+            ChecklistAlarm.plan(state, zone: zone).filter { $0.id.task == task.key.id }
+        }
+        let prior = try XCTUnwrap(alarms(initial).first)
+        XCTAssertEqual(iso.string(from: prior.id.instant), "2027-03-17T19:00:00Z")
+        XCTAssertFalse(prior.due(at: prior.id.instant.addingTimeInterval(-1)))
+        XCTAssertTrue(prior.due(at: prior.id.instant))
+        XCTAssertTrue(prior.due(at: prior.id.instant.addingTimeInterval(86400)))
+        XCTAssertFalse(prior.due(at: prior.id.instant.addingTimeInterval(86401)))
+        var edit = PersonalTaskText(task)
+        let checked = try XCTUnwrap(edit.checklist?.entries.last)
+        let empty = ChecklistDate(checked)
+        XCTAssertThrowsError(try empty.at(minute: 0))
+        let allDay = empty.replacingDay(day)
+        XCTAssertThrowsError(try allDay.at(minute: -1))
+        XCTAssertThrowsError(try allDay.at(minute: 1440))
+        try edit.checklist?.schedule(allDay)
+        XCTAssertThrowsError(try edit.checklist?.schedule(empty.cleared()))
+        try await replica.saveTaskText(task, generation: initial.generation, text: edit)
+        let staged = try await open().snapshot()
+        let dated = try XCTUnwrap(staged.records[task.key])
+        XCTAssertEqual(alarms(staged), [prior])
+        let rows = try XCTUnwrap(dated.payload["checklist"]?.array)
+        XCTAssertEqual(rows[1]["schedule"], .object(["mode": .string("allDay"), "start": .string(day.value),
+                                                     "due": .null, "timeZone": .null]))
+        XCTAssertEqual(rows[0], task.payload["checklist"]?.array?.first)
+        edit = PersonalTaskText(dated)
+        let timed = try ChecklistDate(XCTUnwrap(edit.checklist?.entries.last)).at(minute: 150)
+        try edit.checklist?.schedule(timed)
+        try await replica.saveTaskText(dated, generation: initial.generation, text: edit)
+        let silent = try await open().snapshot()
+        XCTAssertEqual(alarms(silent), [prior])
+        let timedTask = try XCTUnwrap(silent.records[task.key])
+        edit = PersonalTaskText(timedTask)
+        try edit.checklist?.toggle("checked")
+        try await replica.saveTaskText(timedTask, generation: initial.generation, text: edit)
+        let reopened = try await open().snapshot()
+        XCTAssertEqual(alarms(reopened).map(\.id.entry), ["checked", "dated"])
+        let gap = try XCTUnwrap(alarms(reopened).first)
+        XCTAssertEqual(iso.string(from: gap.id.instant), "2027-03-14T07:30:00Z")
+        let unshifted = try XCTUnwrap(ChecklistAlarm.plan(reopened, zone: .gmt).first { $0.id.entry == "checked" })
+        XCTAssertEqual(iso.string(from: unshifted.id.instant), "2027-03-14T02:30:00Z")
+        let active = try XCTUnwrap(reopened.records[task.key])
+        edit = PersonalTaskText(active)
+        let clear = ChecklistDate(try XCTUnwrap(edit.checklist?.entries.last)).cleared()
+        try edit.checklist?.schedule(clear)
+        try edit.checklist?.toggle("checked")
+        try await replica.saveTaskText(active, generation: initial.generation, text: edit)
+        let cleared = try await open().snapshot()
+        XCTAssertEqual(alarms(cleared), [prior])
+        XCTAssertEqual(try cleared.records[task.key]?.payload.encoded(), try task.payload.encoded())
+        do {
+            try await replica.saveTaskText(active, generation: initial.generation, text: edit, parkChanged: false)
+            XCTFail("Accepted stale entry")
+        } catch { XCTAssertEqual(error as? ReplicaError, .staleRecord) }
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.drafts, 0)
+        XCTAssertEqual(alarms(after), [prior])
+    }
+
+    func testChecklistDateKeepsZoneSecondsAndSecondFoldUntilTheUserChangesIt() async throws {
+        let replica = try open()
+        let (_, task) = try await checklistFixture(replica)
+        let contract = try Contract.load(3)
+        var fields = try XCTUnwrap(task.payload.object)
+        var row = try XCTUnwrap(fields["checklist"]?.array?.first?.object)
+        var schedule: [String: WireValue] = ["mode": .string("instant"), "start": .string("2027-11-07T06:30:17Z"),
+                                              "timeZone": .string("America/New_York"), "due": .null]
+        row["schedule"] = .object(schedule)
+        fields["checklist"] = .array([.object(row)])
+        let image: WireValue = .object(["kind": .string("task"), "entityId": .string(task.key.id),
+            "version": .string("2"), "schemaVersion": .integer(3), "deleted": .bool(false), "payload": .object(fields)])
+        let record = try AccountRecord(image: image, profile: task.key.profile, contract: contract)
+        let appointment = ChecklistDate(try XCTUnwrap(PersonalChecklist(record)?.entries.first))
+        XCTAssertEqual(appointment.second, 5417)
+        XCTAssertEqual(try appointment.schedule(), .object(schedule))
+        let moved = appointment.replacingDay(try XCTUnwrap(AccountDay("2027-03-14")))
+        XCTAssertEqual(try moved.schedule()?["start"], .string("2027-03-14T06:30:17Z"))
+        XCTAssertEqual(try moved.at(minute: 150).schedule()?["start"], .string("2027-03-14T07:30:00Z"))
+        XCTAssertEqual(try appointment.at(minute: 91).schedule()?["start"], .string("2027-11-07T05:31:00Z"))
+        XCTAssertEqual(try appointment.allDay().schedule()?["timeZone"], .null)
+        XCTAssertEqual(try appointment.allDay().at(minute: 0).schedule()?["mode"], .string("floating"))
+        schedule["due"] = schedule["start"]
+        row["schedule"] = .object(schedule)
+        XCTAssertFalse(contract.accepts("DatedChecklistItem", .object(row)))
+        schedule["start"] = .null
+        row["schedule"] = .object(schedule)
+        XCTAssertFalse(contract.accepts("DatedChecklistItem", .object(row)))
+    }
+
     func testChecklistEditsPreserveDatesRanksAndProtectedFieldsAcrossReplay() async throws {
         let replica = try open()
         let (state, task) = try await checklistFixture(replica)

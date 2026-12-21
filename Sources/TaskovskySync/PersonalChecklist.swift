@@ -11,7 +11,16 @@ public struct PersonalChecklist: Equatable, Sendable {
         public let id: String
         public fileprivate(set) var title: String
         public fileprivate(set) var completed: Bool
-        fileprivate let date: WireValue?
+        fileprivate let originalDate: WireValue?
+        fileprivate(set) var date: WireValue?
+
+        fileprivate init(id: String, title: String, completed: Bool, date: WireValue?) {
+            self.id = id
+            self.title = title
+            self.completed = completed
+            self.date = date
+            originalDate = date
+        }
 
         public func schedule(clock: AccountClock) -> AccountSchedule? {
             date.flatMap { AccountSchedule($0, clock: clock) }
@@ -58,6 +67,12 @@ public struct PersonalChecklist: Equatable, Sendable {
 
     public mutating func toggle(_ id: String) throws {
         entries[try index(id)].completed.toggle()
+    }
+
+    public mutating func schedule(_ draft: ChecklistDate) throws {
+        let i = try index(draft.entry.id)
+        guard entries[i] == draft.entry else { throw ReplicaError.staleRecord }
+        entries[i].date = try draft.schedule()
     }
 
     public mutating func remove(_ id: String) throws {
@@ -135,7 +150,8 @@ public struct PersonalChecklist: Equatable, Sendable {
             }
             guard entry.title.unicodeScalars.count <= 1024 else { throw Issue.tooLong(entry.id) }
             var fields = byID[entry.id]?.object ?? ["id": .string(entry.id)]
-            guard fields["schedule"] == entry.date else { throw ReplicaError.staleRecord }
+            guard fields["schedule"] == entry.originalDate else { throw ReplicaError.staleRecord }
+            fields["schedule"] = entry.date
             fields["title"] = .string(entry.title)
             fields["completed"] = .bool(entry.completed)
             if !sameOrder { fields["sortOrder"] = .string(String(index)) }

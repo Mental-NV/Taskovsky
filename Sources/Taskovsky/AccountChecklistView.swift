@@ -43,6 +43,8 @@ struct AccountChecklistView: View {
     let task: AccountRecord
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
+    @FocusState private var dateFocus: String?
+    @State private var dateOwner: String?
     @State private var returnTo: String?
     @FocusState private var addFocused: Bool
     @State private var blank: PersonalChecklist.Insertion?
@@ -125,6 +127,11 @@ struct AccountChecklistView: View {
             .onChange(of: model.detailDraft?.checklistError) { _, id in
                 if let id { focus(id) }
             }
+            .sheet(item: Binding(get: { model.checklistDate }, set: { showing in
+                if showing == nil, let editor = model.checklistDate { model.cancelChecklistDate(editor) }
+            }), onDismiss: { dateFocus = dateOwner }) { editor in
+                AccountChecklistDateSheet(model: model, editor: editor)
+            }
             .onChange(of: list.entries.map(\.id)) { _, ids in
                 if let drag, ids != drag.ids { self.drag?.cancel() }
             }
@@ -175,6 +182,7 @@ struct AccountChecklistView: View {
                 }
             }
             if editable {
+                if !temporary { dateButton(entry) }
                 Button { remove(id) } label: {
                     Image(systemName: "minus.circle").frame(width: 22, height: 34).contentShape(Rectangle())
                 }
@@ -205,6 +213,27 @@ struct AccountChecklistView: View {
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("ChecklistRow-" + id)
+    }
+
+    private func dateButton(_ entry: PersonalChecklist.Entry) -> some View {
+        let date = entry.schedule(clock: AccountClock(zone: zone))
+        let timed = date?.allDay == false && !entry.completed && !task.isClosed
+        let label = date.map(caption) ?? (ru ? "Задать дату" : "Set date")
+        let name = timed ? (ru ? "Напоминание · " : "Reminder · ") + label : label
+        func open() {
+            dateOwner = entry.id
+            model.chooseChecklistDate(entry.id, in: task, zone: zone)
+        }
+        return Button(action: open) {
+            Image(systemName: timed ? "bell.fill" : "calendar")
+                .foregroundStyle(date == nil ? Color.secondary : Color.accentColor)
+                .frame(width: 24, height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(true, interactions: .edit).focused($dateFocus, equals: entry.id)
+        .onKeyPress(keys: [.return, .space]) { _ in open(); return .handled }
+        .accessibilityLabel(name + " · " + entry.title)
+        .accessibilityIdentifier("SetCheckDate-" + entry.id).help(name)
     }
 
     private func caption(_ date: AccountSchedule) -> String {

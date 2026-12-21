@@ -495,6 +495,18 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func saveChecklistDate(session id: UUID, generation: String, original: AccountRecord,
+                                  date: ChecklistDate) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        var text = PersonalTaskText(original)
+        guard text.checklist != nil else { throw ReplicaError.staleRecord }
+        try text.checklist?.schedule(date)
+        try await session.replica.saveTaskText(original, generation: generation, text: text, parkChanged: false)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func duplicateTask(session id: UUID, copy: PersonalTaskCopy, keep: Bool, suffix: String) async throws
         -> (workspace: AccountWorkspace, key: RecordKey) {
         let session = try current(id)

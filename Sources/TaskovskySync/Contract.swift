@@ -86,6 +86,9 @@ struct Contract: Sendable {
         case "Date", "Wall", "Instant":
             guard let text = value.string else { return false }
             return Self.validDate(text)
+        case "DatedChecklistItem":
+            guard let schedule = value["schedule"] else { return true }
+            return schedule["start"]?.string != nil && schedule["due"] == .null
         case "Schedule":
             guard let start = value["start"]?.string, let due = value["due"]?.string else { return true }
             return start <= due

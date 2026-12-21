@@ -118,7 +118,7 @@ struct AccountTrashActions: View {
         VStack(alignment: .leading, spacing: 10) {
             let name = ru ? "Восстановить в список" : "Restore to list"
             Text(name).font(.callout).foregroundStyle(.secondary)
-            DestinationField(identifier: "Destination", label: name,
+            AccountChoiceField(identifier: "Destination", label: name,
                              values: (valid ? [] : [(destination, unavailable)]) + choices.map { ($0.id, $0.name) },
                              selection: $destination)
                 .frame(maxWidth: .infinity)

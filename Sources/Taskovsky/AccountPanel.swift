@@ -230,6 +230,7 @@ struct AccountPanel: View {
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { AccountChecklistBanner(delivery: model.checklistAlarms) }
             .sheet(item: Binding(get: { model.checklistTransferPrompt }, set: { showing in
                 if showing == nil, let prompt = model.checklistTransferPrompt { model.cancelChecklistTransfer(prompt) }
             })) { prompt in

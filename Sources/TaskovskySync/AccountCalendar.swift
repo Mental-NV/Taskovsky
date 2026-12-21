@@ -252,3 +252,24 @@ public struct AccountWeek: Sendable {
         self.timed = timed
     }
 }
+
+extension AccountClock {
+    /// Resolve a civil time using the earlier interval at a fold and the
+    /// pre-transition offset at a gap. Work on the proleptic wire calendar.
+    func resolve(_ day: AccountDay, second: Int) -> Date? {
+        guard (0..<86400).contains(second) else { return nil }
+        let wall = (day.ordinal - AccountDay.unixEpoch) * 86400 + second
+        func instant(_ seconds: Int) -> Date { Date(timeIntervalSince1970: Double(seconds)) }
+        let before = zone.secondsFromGMT(for: instant(wall - 86400))
+        let after = zone.secondsFromGMT(for: instant(wall + 86400))
+        let first = wall - before
+        let last = wall - after
+        let utc: Int
+        if zone.secondsFromGMT(for: instant(first)) == before { utc = first }
+        else if zone.secondsFromGMT(for: instant(last)) == after { utc = last }
+        else { utc = first }
+        guard utc >= -AccountDay.unixEpoch * 86400,
+              utc < (AccountDay.last + 1 - AccountDay.unixEpoch) * 86400 else { return nil }
+        return instant(utc)
+    }
+}
