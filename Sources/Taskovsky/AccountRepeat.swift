@@ -1,6 +1,13 @@
 import SwiftUI
 import TaskovskySync
 
+extension PersonalTaskOccurrence {
+    func summary(ru: Bool) -> String {
+        guard linked else { return rule.label(ru: ru, remaining: remaining) }
+        return rule.label(ru: ru) + (ru ? " · Повтор \(number)" : " · Occurrence \(number)")
+    }
+}
+
 extension PersonalTaskRepeat {
     func label(ru: Bool, remaining: Int? = nil) -> String {
         let weekly = frequency == .weekly

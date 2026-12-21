@@ -13,8 +13,9 @@ const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
+const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -270,6 +271,21 @@ if (sections) {
     ]);
 }
 
+if (linkedTasks) {
+    const schedule = {mode: 'allDay', timeZone: null, start: '2026-11-26', due: null};
+    const pump = task('L-pump', 'Inspect the pump', -9, {
+        schedule, priority: 3, tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 3},
+        content: '**Inspection** · 🌲 e\u0301\r\n> [Pump instructions](https://example.invalid/pump)\r\n',
+        checklist: [{id: 'bearing', title: 'Oil the bearings', completed: false, sortOrder: '0'}]
+    });
+    const child = task('L-check', 'Listen for vibration', 1, {parentId: pump.entityId});
+    const note = put('comment', 'L-note', {taskId: pump.entityId, body: 'Read the port gauge', sortOrder: '0',
+        createdAt: stamp, editedAt: stamp});
+    const file = put('attachment', 'L-doc', {taskId: pump.entityId, commentId: null, fileName: 'Pump sheet.bin',
+        sha256, byteLength: bytes.length, previewSize: 'medium', sortOrder: '0'});
+    await submit([pump, child, note, file]);
+}
+
 if (dates) {
     const schedule = {...allDay, start: '2026-12-31'};
     const timeZone = 'America/New_York';
@@ -350,6 +366,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});

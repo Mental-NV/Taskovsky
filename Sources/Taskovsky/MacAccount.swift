@@ -1425,9 +1425,15 @@ final class MacAccount: ObservableObject {
                                                                    task: task)
                     guard workspace?.session == next.session else { return }
                     let follow = selected && selection == task.key
+                    if occurrence.linked, next.state.records[task.key]?.isCompleted == true,
+                       var view = navigation, view.closedView == nil, view.project == task.projectID {
+                        view.revealCompleted()
+                        updateNavigation(view)
+                    }
                     workspace = next
                     if follow {
-                        selection = visibleRows.first { $0.record.occurrence?.series == occurrence.series }?.record.key
+                        let head = visibleRows.first { $0.record.occurrence?.series == occurrence.series }?.record.key
+                        selection = head ?? (occurrence.linked ? task.key : nil)
                     }
                     status = "Waiting to sync"
                     scheduleSync(after: .milliseconds(350))
@@ -1530,8 +1536,14 @@ final class MacAccount: ObservableObject {
         Task {
             defer { operation = nil }
             do {
-                let next = try await client.changeTask(session: owner.session, generation: owner.state.generation,
+                let next: AccountWorkspace
+                if case .date(let value) = change, let rule = date?.repetition {
+                    next = try await client.startTaskRepeat(session: owner.session, generation: owner.state.generation,
+                                                            task: task, date: value, rule: rule)
+                } else {
+                    next = try await client.changeTask(session: owner.session, generation: owner.state.generation,
                                                        task: task, change: change)
+                }
                 guard workspace?.session == next.session else { return }
                 if let editor, propertiesEditor === editor { propertiesEditor = nil }
                 if let date, taskDateEditor === date { taskDateEditor = nil }

@@ -527,7 +527,7 @@ struct AccountTaskList: View {
                     Spacer(minLength: 4)
                     if let occurrence = item.occurrence {
                         let ru = locale.language.languageCode?.identifier == "ru"
-                        let label = occurrence.rule.label(ru: ru, remaining: occurrence.remaining)
+                        let label = occurrence.summary(ru: ru)
                         Image(systemName: "repeat").font(.caption).foregroundStyle(.secondary)
                             .accessibilityLabel(label).help(label).padding(.trailing, 4)
                     }

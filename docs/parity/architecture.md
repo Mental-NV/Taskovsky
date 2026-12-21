@@ -37,6 +37,8 @@ Enable foreign keys on each connection, WAL and FULL synchronous writes on the o
 
 [Personal series](../../Sources/TaskovskySync/PersonalTaskRepeat.swift) derive the current generated task from the series image for planning. Keep physical records separate so opening a list cannot create a task. Profile format 9 keeps the completion request in the outbox and parked drafts. Its predicted series and completed history row share a transaction and a single mutation ID. A later completion waits for the previous receipt and feed.
 
+For an existing task, `startTaskRepeat` targets the task and predicts the linked series. Keep the start request and its series identifier in the same format 9 command field. A completion targets the series and depends on that prediction until acknowledged. Require the physical task to match the schedule and template before offering completion. Advance its schedule in place, keeping its identity. Only nonfinal dates of linked series produce a separate history task.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

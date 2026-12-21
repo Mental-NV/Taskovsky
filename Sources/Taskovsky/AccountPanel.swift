@@ -678,7 +678,7 @@ struct AccountPanel: View {
                             }
                         }
                         if let occurrence = item.occurrence {
-                            Label(occurrence.rule.label(ru: ru, remaining: occurrence.remaining), systemImage: "repeat")
+                            Label(occurrence.summary(ru: ru), systemImage: "repeat")
                                 .font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("RepeatSummary")
                         }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true

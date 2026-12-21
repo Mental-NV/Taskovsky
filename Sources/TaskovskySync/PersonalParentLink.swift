@@ -88,10 +88,19 @@ public struct PersonalParentLink: Sendable {
         guard snapshot.generation == state.generation, target != nil || current != nil else {
             throw ReplicaError.staleRecord
         }
-        let live = try PersonalTaskBranch(root, in: state, linking: true)
+        // A pending title save can be acknowledged while the picker
+        // is open. Accept only the next version of that identical image.
+        guard let source = state.records[root.key], try source.payload.encoded() == root.payload.encoded() else {
+            throw ReplicaError.staleRecord
+        }
+        let acknowledged = snapshot.pending.contains(root.key) && !state.pending.contains(root.key)
+            && source.version > root.version && source.version - root.version == 1
+            && state.drafts == snapshot.drafts
+        let live = try PersonalTaskBranch(source, in: state, linking: true)
         guard tree.members == live.members else { throw ReplicaError.staleRecord }
         for row in live.branch {
-            guard let before = snapshot.records[row.key], before.version == row.version,
+            guard let before = snapshot.records[row.key],
+                  before.version == row.version || (row.key == root.key && acknowledged),
                   try before.payload.encoded() == row.payload.encoded() else { throw ReplicaError.staleRecord }
         }
         let chain = try target.map { try lineage($0, in: state) } ?? []
@@ -102,7 +111,7 @@ public struct PersonalParentLink: Sendable {
         let destination = attachment?.projectID ?? tree.project
         let section = attachment?.taskSectionID
         let cross = destination != tree.project
-        let move = PersonalTaskMove(root, project: destination, section: section)
+        let move = PersonalTaskMove(source, project: destination, section: section)
         let effects = cross ? try move.plan(in: state)?.effects ?? [] : []
         if let section {
             let key = try RecordKey(profile: root.key.profile, scope: .personal, kind: "column", id: section)

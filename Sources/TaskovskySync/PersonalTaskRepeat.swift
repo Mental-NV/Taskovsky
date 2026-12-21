@@ -123,32 +123,36 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     }
 }
 
-/// Only planning views have a generated head. Its identifier becomes a
-/// physical task identifier when the current date is resolved.
+/// A generated head is virtual until resolved. A linked one keeps the
+/// original task identifier, even on its terminal completion.
 public struct PersonalTaskOccurrence: Sendable, Equatable {
     public let series: RecordKey
     public let index: Int
     public let rule: PersonalTaskRepeat
     public let remaining: Int?
     let original: WireValue
+    public var linked: Bool { original["linkedTaskId"] != nil }
+    public var number: Int { index - Int(original["anchorIndex"]?.integer ?? 0) + 1 }
 }
 
 extension PersonalTaskRepeat {
-    static func head(of record: AccountRecord) -> AccountRecord? {
+    static func head(of record: AccountRecord, linked: AccountRecord? = nil) -> AccountRecord? {
         let series = record.payload
         guard record.key.kind == "series", record.key.scope == .personal, record.schema == 3,
-              series["finished"] == .bool(false), series["linkedTaskId"] == nil,
+              series["finished"] == .bool(false), series["linkedTaskId"]?.string == linked?.key.id,
               let rule = Self(series), let key = series["nextIndex"]?.integer,
               var task = series["template"]?.object, let schedule = schedule(series, index: Int(key)) else { return nil }
         task["schedule"] = schedule
         let index = Int(key)
-        let id = id(record.key.profile.account, record.key.id, index)
-        let image: WireValue = .object([
-            "kind": .string("task"), "entityId": .string(id), "version": .string("1"),
-            "schemaVersion": .integer(3), "deleted": .bool(false), "payload": .object(task)
-        ])
-        guard var head = try? AccountRecord(image: image, profile: record.key.profile, contract: Contract.load(3))
-        else { return nil }
+        var head: AccountRecord
+        if let linked {
+            guard linked.key.profile == record.key.profile, linked.key.kind == "task", linked.key.scope == .personal,
+                  linked.payload == .object(task) else { return nil }
+            head = linked
+        } else {
+            guard let item = try? occurrenceTask(record.key, index, payload: .object(task)) else { return nil }
+            head = item
+        }
         let end = limit(series)
         let excluded = series["excludedIndexes"]?.array?.filter { ($0.integer ?? .max) < end }.count ?? 0
         let remaining = rule.count == nil && series["endBeforeIndex"] == nil ? nil : end - index - excluded
@@ -156,15 +160,27 @@ extension PersonalTaskRepeat {
                                                 remaining: remaining, original: series)
         return head
     }
+
+    static func occurrenceTask(_ key: RecordKey, _ index: Int, payload: WireValue) throws -> AccountRecord {
+        try AccountRecord(image: .object([
+            "kind": .string("task"), "entityId": .string(id(key.profile.account, key.id, index)),
+            "version": .string("1"), "schemaVersion": .integer(3), "deleted": .bool(false), "payload": payload
+        ]), profile: key.profile, contract: Contract.load(3))
+    }
 }
 
 extension ReplicaSnapshot {
     var planningRecords: [AccountRecord] {
-        let rows = Array(records.values)
-        guard schema == 3 else { return rows }
-        return rows + rows.compactMap { record in
-            guard let task = PersonalTaskRepeat.head(of: record), records[task.key] == nil else { return nil }
-            return task
+        guard schema == 3 else { return Array(records.values) }
+        var result = records
+        for record in records.values where record.key.kind == "series" && record.key.scope == .personal {
+            let linked = record.payload["linkedTaskId"]?.string.flatMap { id in
+                try? RecordKey(profile: record.key.profile, scope: .personal, kind: "task", id: id)
+            }.flatMap { records[$0] }
+            guard let task = PersonalTaskRepeat.head(of: record, linked: linked),
+                  linked != nil || records[task.key] == nil else { continue }
+            result[task.key] = task
         }
+        return Array(result.values)
     }
 }

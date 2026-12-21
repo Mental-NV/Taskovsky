@@ -428,7 +428,7 @@ extension ProfileReplica {
     private func place(_ fields: inout [String: WireValue], bottom: Bool, siblings: Bool,
                        columns: PersonalBoard.Columns?, position: Position, contract: Contract) throws {
         let rows = try visibleRecords(contract, kinds: "('task','series')")
-        let active = (rows.filter { $0.key.kind == "task" } + rows.compactMap(PersonalTaskRepeat.head)).filter {
+        let active = (rows.filter { $0.key.kind == "task" } + rows.compactMap { PersonalTaskRepeat.head(of: $0) }).filter {
             !$0.deleted && $0.projectID == fields["projectId"]?.string && $0.payload["lifecycle"] == .string("active")
         }
         let stored = active.filter { $0.payload["columnId"] == fields["columnId"] }
@@ -590,6 +590,43 @@ extension ProfileReplica {
         try replaceTask(change.task, generation: change.generation, expected: change.task.payload, proposed: change.after)
     }
 
+    func startTaskRepeat(_ task: AccountRecord, generation: String, date: PersonalTaskDate,
+                         rule: PersonalTaskRepeat) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, generation == p.generation, task.key.profile == profile else {
+                throw ReplicaError.staleRequest
+            }
+            let contract = try Contract.load(3)
+            try verifyInbox(contract)
+            let state = try readSnapshot()
+            guard task.key.kind == "task", task.key.scope == .personal, task.occurrence == nil,
+                  let current = state.records[task.key], try current.payload.encoded() == task.payload.encoded(),
+                  let project = current.projectID, state.records[try RecordKey(profile: profile, scope: .personal,
+                      kind: "project", id: project)]?.payload["archived"] == .bool(false),
+                  !state.records.values.contains(where: {
+                      $0.key.kind == "series" && $0.payload["linkedTaskId"]?.string == task.key.id
+                  }) else { throw ReplicaError.staleRecord }
+            let proposed = try PersonalTaskChange.date(date).applying(to: current)
+            guard var fields = try rule.create(proposed).object, let template = fields["template"] else {
+                throw PersonalTaskRepeat.Issue.unsupported
+            }
+            let id = UUID().uuidString.lowercased()
+            fields["linkedTaskId"] = .string(task.key.id)
+            let series = WireValue.object(fields)
+            let request = WireValue.object(["seriesId": .string(id), "series": series])
+            let command = try Mutation(key: task.key, schema: 3, base: current.version,
+                                       operation: .startTaskRepeat, payload: request)
+            let linked = try AccountRecord(image: .object([
+                "kind": .string("series"), "entityId": .string(id), "schemaVersion": .integer(3),
+                "version": .string("1"), "deleted": .bool(false), "payload": series
+            ]), profile: profile, contract: contract)
+            try enqueue(command, base: current.version, position: p, predecessor: predecessor(of: current.key),
+                        desired: template, repeatCommand: request.encoded())
+            try predict([(linked, series)], for: command, position: p)
+        }
+    }
+
     func completeOccurrence(_ task: AccountRecord, generation: String, now: Date) throws {
         try db.transaction {
             let p = try writablePosition()
@@ -597,12 +634,13 @@ extension ProfileReplica {
                   let occurrence = task.occurrence else { throw ReplicaError.staleRequest }
             try verifyInbox(Contract.load(3))
             let state = try readSnapshot()
+            let linked = state.records[task.key]
             guard task.payload["lifecycle"] == .string("active"), task.payload["status"] == .string("open"),
                   let list = task.projectID, state.records[try RecordKey(profile: profile, scope: .personal,
                       kind: "project", id: list)]?.payload["archived"] == .bool(false),
                   let series = state.records[occurrence.series], try series.payload.encoded() == occurrence.original.encoded(),
-                  let current = PersonalTaskRepeat.head(of: series), current.key == task.key,
-                  current.occurrence == occurrence, state.records[task.key] == nil,
+                  let current = PersonalTaskRepeat.head(of: series, linked: linked), current.key == task.key,
+                  current.occurrence == occurrence,
                   try current.payload.encoded() == task.payload.encoded(), var history = current.payload.object else { throw ReplicaError.staleRecord }
             let stamp = try WireValue.string(PersonalTaskReminder.stamp(now))
             history["completedAt"] = stamp
@@ -613,7 +651,26 @@ extension ProfileReplica {
                                        operation: .completeOccurrence, payload: body)
             try enqueue(command, base: series.version, position: p, predecessor: predecessor(of: series.key),
                         desired: next, repeatCommand: body.encoded())
-            try predict([(current, .object(history))], for: command, position: p)
+            let completed = WireValue.object(history)
+            var effects = [(AccountRecord, WireValue)]()
+            if let linked {
+                if next["finished"] == .bool(true) {
+                    effects.append((linked, completed))
+                } else {
+                    guard var template = next["template"]?.object, let future = next["nextIndex"]?.integer,
+                          let schedule = PersonalTaskRepeat.schedule(next, index: Int(future)) else {
+                        throw ReplicaError.staleRecord
+                    }
+                    template["schedule"] = schedule
+                    effects.append((linked, .object(template)))
+                }
+            }
+            if linked == nil || next["finished"] != .bool(true) {
+                let item = try PersonalTaskRepeat.occurrenceTask(series.key, occurrence.index, payload: completed)
+                guard state.records[item.key] == nil else { throw ReplicaError.staleRecord }
+                effects.append((item, completed))
+            }
+            try predict(effects, for: command, position: p)
         }
     }
 
@@ -713,10 +770,11 @@ extension ProfileReplica {
                                    dependency: UUID?, source: String?, checklistMove: Data? = nil,
                                    repeatCommand: Data? = nil, id: UUID) throws -> Mutation {
         if let repeatCommand {
-            guard source == nil, dependency == nil, checklistMove == nil, key.kind == "series" else {
+            guard source == nil, dependency == nil, checklistMove == nil, ["series", "task"].contains(key.kind) else {
                 throw ReplicaError.incompatibleDatabase
             }
-            return try Mutation(key: key, schema: schema, base: base, operation: .completeOccurrence,
+            return try Mutation(key: key, schema: schema, base: base,
+                                operation: key.kind == "task" ? .startTaskRepeat : .completeOccurrence,
                                 payload: WireValue.parse(repeatCommand), id: id)
         }
         if let checklistMove {

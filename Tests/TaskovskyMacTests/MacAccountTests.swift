@@ -1307,14 +1307,15 @@ final class MacAccountTests: XCTestCase {
 
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
                                   sections: Bool = false, groups: Bool = false,
-                                  search: Bool = false, dates: Bool = false, repeating: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  search: Bool = false, dates: Bool = false, repeating: Bool = false,
+                                  linked: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2256,6 +2257,13 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(model)
         let confirmed = try XCTUnwrap(model.parentPicker)
         XCTAssertEqual(confirmed.link.root.title, "Read the tide table")
+        // The delayed title save can sync while the picker is still open.
+        model.syncNow()
+        try await waitForIdle(model)
+        let acknowledged = try XCTUnwrap(model.workspace?.state.records[root.key])
+        XCTAssertEqual(try acknowledged.payload.encoded(), try confirmed.link.root.payload.encoded())
+        XCTAssertEqual(acknowledged.version, confirmed.link.root.version + 1)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         confirmed.change("Inspection 2")
         model.selectParent(confirmed, target: target)
         XCTAssertEqual(confirmed.warning?.id, target)
@@ -3433,6 +3441,25 @@ final class MacAccountTests: XCTestCase {
         try await key("\u{f703}", 124, .function)
         try await key(" ", 49)
         XCTAssertEqual(editor.draft.current.day.value, "2027-01-01")
+        for _ in 0..<3 { try await key("\t", 48) }
+        try await key(" ", 49)
+        let repeatForm = try XCTUnwrap(editor.repeatEditor)
+        repeatForm.frequency = .daily
+        repeatForm.counted = true
+        try await Task.sleep(for: .milliseconds(260))
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(window.frame))
+        try await key("\r", 36)
+        XCTAssertNil(editor.repeatEditor)
+        XCTAssertEqual(editor.repetition, try PersonalTaskRepeat(.daily, interval: 1, count: 2))
+        try await Task.sleep(for: .milliseconds(260))
+        try await key(" ", 49)
+        let changed = try XCTUnwrap(editor.repeatEditor)
+        changed.frequency = .weekly
+        try await key("\u{1b}", 53)
+        XCTAssertNil(editor.repeatEditor)
+        XCTAssertTrue(model.taskDateEditor === editor)
+        XCTAssertEqual(editor.repetition?.frequency, .daily)
+        try await Task.sleep(for: .milliseconds(260))
         try await key("\u{1b}", 53)
         for _ in 0..<50 where window.isVisible { try await Task.sleep(for: .milliseconds(15)) }
         XCTAssertFalse(window.isVisible)
@@ -3882,6 +3909,159 @@ final class MacAccountTests: XCTestCase {
         final.signOut()
         try await waitForIdle(final)
         XCTAssertNil(final.workspace)
+    }
+
+    func testLinkedRepeatStartsOfflineReplaysAndClosesOriginalTask() async throws {
+        let (root, initial, session) = try await populatedAccount(linked: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-25T13:00:00Z"))
+        let daily = try PersonalTaskRepeat(.daily, interval: 1, count: 2)
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service })
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let pump = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "L-pump" })
+        let model = try await launch()
+        model.selection = pump.key
+        func open() throws -> AccountTaskDateEditor {
+            model.chooseTaskDate(pump, now: now, zone: .gmt)
+            return try XCTUnwrap(model.taskDateEditor, model.status)
+        }
+        func stage(_ edit: AccountTaskDateEditor) throws {
+            edit.chooseRepeat()
+            let form = try XCTUnwrap(edit.repeatEditor)
+            form.frequency = .daily
+            form.counted = true
+            form.count = "2"
+            form.apply { edit.applyRepeat($0, from: form) }
+            XCTAssertNil(edit.repeatEditor)
+            XCTAssertEqual(edit.repetition, daily)
+            XCTAssertTrue(edit.returnToRepeat)
+        }
+        func verify(_ owner: AccountWorkspace, _ day: String, completed: Bool = false,
+                    file: StaticString = #filePath, line: UInt = #line) throws {
+            for item in session.state.records.values where item.key != pump.key {
+                let current = try XCTUnwrap(owner.state.records[item.key], file: file, line: line)
+                XCTAssertEqual(current.version, item.version, file: file, line: line)
+                XCTAssertEqual(try current.payload.encoded(), try item.payload.encoded(), item.key.id, file: file, line: line)
+            }
+            let original = try XCTUnwrap(owner.state.records[pump.key])
+            var expected = try XCTUnwrap(pump.payload.object)
+            var schedule = try XCTUnwrap(expected["schedule"]?.object)
+            schedule["start"] = .string(day)
+            expected["schedule"] = .object(schedule)
+            if completed {
+                XCTAssertNotNil(original.payload["completedAt"]?.string, file: file, line: line)
+                expected["status"] = .string("completed")
+                expected["completedAt"] = original.payload["completedAt"]
+            }
+            XCTAssertEqual(try original.payload.encoded(), try WireValue.object(expected).encoded(), file: file, line: line)
+        }
+        let discarded = try open()
+        try stage(discarded)
+        model.cancelTaskDate(discarded)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let edit = try open()
+        XCTAssertNil(edit.repetition)
+        try stage(edit)
+        try await render(AccountTaskDatePanel(model: model, editor: edit), name: "linked-dates",
+                         widths: [336], fittingHeight: 340...540)
+        model.saveTaskDate(edit)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskDateEditor, edit.error ?? model.status)
+        let saved = try XCTUnwrap(model.workspace)
+        let first = try XCTUnwrap(saved.inboxTasks.first { $0.key == pump.key })
+        let occurrence = try XCTUnwrap(first.occurrence)
+        XCTAssertTrue(occurrence.linked)
+        XCTAssertEqual(occurrence.number, 1)
+        XCTAssertEqual(occurrence.rule, daily)
+        XCTAssertEqual(saved.state.pending, [pump.key])
+        XCTAssertFalse(saved.canEditTitle(first))
+        XCTAssertEqual(saved.state.records.count, session.state.records.count + 1)
+        try verify(saved, "2026-11-26")
+        model.chooseTaskDate(pump, now: now, zone: .gmt)
+        XCTAssertNil(model.taskDateEditor)
+        func detail(_ model: MacAccount, _ name: String) async throws {
+            model.selection = pump.key
+            let presentation = AccountDetailPresentation()
+            try await render(AccountPanel(model: model, presentation: presentation, openLocal: {}),
+                             name: "linked-" + name, widths: [1140, 400]) { view, _ in
+                presentation.show()
+                try await Task.sleep(for: .milliseconds(90))
+                view.layoutSubtreeIfNeeded()
+                XCTAssertFalse(presentation.hidden)
+                XCTAssertEqual(model.selection, pump.key)
+            }
+        }
+        try await detail(model, "first")
+        model.toggleCompletion(first)
+        try await waitForIdle(model)
+        let after = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(after.state.pending, [pump.key, occurrence.series])
+        let second = try XCTUnwrap(after.inboxTasks.first { $0.key == pump.key })
+        XCTAssertEqual(second.occurrence?.number, 2)
+        XCTAssertEqual(second.occurrence?.remaining, 1)
+        XCTAssertEqual(model.selection, pump.key)
+        let id = PersonalTaskRepeat.id(session.profile.account, occurrence.series.id, 0)
+        let history = try XCTUnwrap(after.state.records.values.first { $0.key.id == id })
+        XCTAssertTrue(history.isCompleted)
+        XCTAssertEqual(history.payload["schedule"], pump.payload["schedule"])
+        XCTAssertEqual(history.content, pump.content)
+        try verify(after, "2026-11-27")
+        let restored = try await launch()
+        try verify(XCTUnwrap(restored.workspace), "2026-11-27")
+        await service.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        XCTAssertEqual(restored.workspace?.state.pending, [pump.key, occurrence.series])
+        await service.connect(dropping: false)
+        let online = try await launch()
+        online.syncNow()
+        try await waitForIdle(online)
+        let synced = try XCTUnwrap(online.workspace)
+        XCTAssertTrue(synced.state.pending.isEmpty, online.status)
+        XCTAssertEqual(synced.state.drafts, 0)
+        XCTAssertEqual(synced.state.records[pump.key]?.version, 3)
+        XCTAssertEqual(synced.state.records[occurrence.series]?.version, 2)
+        let writes = await service.changes
+        let replies = await service.replies
+        XCTAssertEqual(writes.count, 3)
+        XCTAssertEqual(writes.first, writes.dropFirst().first)
+        XCTAssertEqual(replies.first?["results"], replies.dropFirst().first?["results"])
+        let changes = try writes.map { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array?.first) }
+        XCTAssertEqual(changes.map { $0["operation"]?.string }, ["startTaskRepeat", "startTaskRepeat", "completeOccurrence"])
+        XCTAssertEqual(changes.last?["baseVersion"], .string("1"))
+        try verify(synced, "2026-11-27")
+        try await detail(online, "second")
+        let last = try XCTUnwrap(synced.inboxTasks.first { $0.key == pump.key })
+        online.toggleCompletion(last)
+        try await waitForIdle(online)
+        let pending = try XCTUnwrap(online.workspace)
+        XCTAssertTrue(pending.state.records[pump.key]?.isCompleted == true)
+        XCTAssertEqual(pending.state.pending, [occurrence.series])
+        XCTAssertEqual(pending.state.records.count, session.state.records.count + 2)
+        online.syncNow()
+        try await waitForIdle(online)
+        let final = try await launch()
+        let ended = try XCTUnwrap(final.workspace)
+        XCTAssertTrue(ended.state.pending.isEmpty, final.status)
+        XCTAssertEqual(ended.state.drafts, 0)
+        XCTAssertEqual(ended.state.records[pump.key]?.version, 4)
+        XCTAssertEqual(ended.state.records[occurrence.series]?.version, 3)
+        XCTAssertEqual(ended.state.records[occurrence.series]?.payload["finished"], .bool(true))
+        XCTAssertNil(ended.state.records[occurrence.series]?.payload["linkedTaskId"])
+        XCTAssertEqual(ended.state.records[history.key]?.payload, history.payload)
+        XCTAssertEqual(ended.state.records.count, session.state.records.count + 2)
+        XCTAssertFalse(ended.inboxTasks.contains { $0.key == pump.key })
+        try verify(ended, "2026-11-27", completed: true)
+        try await render(AccountPanel(model: final, openLocal: {}), name: "linked-terminal", widths: [1140, 510])
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
     }
 
     func testRepeatQuickAddDailyWeeklyOfflineAdvanceAndLostReply() async throws {

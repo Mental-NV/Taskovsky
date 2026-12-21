@@ -622,6 +622,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func startTaskRepeat(session id: UUID, generation: String, task: AccountRecord, date: PersonalTaskDate,
+                                rule: PersonalTaskRepeat) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.startTaskRepeat(task, generation: generation, date: date, rule: rule)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func completeOccurrence(session id: UUID, generation: String, task: AccountRecord) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }

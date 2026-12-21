@@ -3,7 +3,7 @@ import TaskovskySync
 
 @MainActor @Observable final class AccountTaskDateEditor: Identifiable {
     enum Field: Hashable {
-        case date, duration, today, tomorrow, week, month, start, end, day, time, reminder, apply, clear
+        case date, duration, today, tomorrow, week, month, start, end, day, time, reminder, repetition, apply, clear
     }
     let task: AccountRecord
     let session: UUID
@@ -18,6 +18,29 @@ import TaskovskySync
     var rangeError = false
     enum Option { case zone, shift, duration, reminders }
     var reminderPage = false
+    var repeatEditor: AccountRepeatEditor?
+    var repetition: PersonalTaskRepeat?
+    var canRepeat: Bool { !draft.note && !task.isClosed && draft.start != nil }
+    var returnToRepeat = false
+
+    func chooseRepeat() {
+        guard canRepeat else { return }
+        error = nil
+        repeatEditor = AccountRepeatEditor(repetition)
+    }
+
+    func closeRepeat(_ form: AccountRepeatEditor) {
+        guard repeatEditor === form else { return }
+        returnToRepeat = true
+        repeatEditor = nil
+    }
+
+    func applyRepeat(_ rule: PersonalTaskRepeat?, from form: AccountRepeatEditor) {
+        guard repeatEditor === form, canRepeat else { return }
+        repetition = rule
+        closeRepeat(form)
+    }
+
     var reminderEditor: AccountReminderEditor?
     var snooze: AccountSnoozeEditor?
     var selectedRule: String?
@@ -80,6 +103,7 @@ import TaskovskySync
         if draft.duration { order += [.start, .end] }
         order += [.day, .time]
         order.append(.reminder)
+        if canRepeat { order.append(.repetition) }
         order += [.apply, .clear]
         let index = field.flatMap(order.firstIndex) ?? (backwards ? 0 : -1)
         return order[(index + (backwards ? order.count - 1 : 1)) % order.count]
@@ -222,7 +246,11 @@ struct AccountTaskDatePanel: View {
 
     var body: some View {
         Group {
-            if let form = editor.reminderEditor {
+            if let form = editor.repeatEditor {
+                AccountRepeatPanel(editor: form, ru: ru, cancel: { editor.closeRepeat(form) }) {
+                    editor.applyRepeat($0, from: form)
+                }
+            } else if let form = editor.reminderEditor {
                 AccountReminderPanel(editor: editor, form: form, ru: ru)
             } else if let snooze = editor.snooze {
                 AccountSnoozePanel(editor: editor, snooze: snooze, ru: ru)
@@ -279,6 +307,21 @@ struct AccountTaskDatePanel: View {
             Divider()
             timeMenu
             reminders
+            if !draft.note && !editor.task.isClosed {
+                Button(action: editor.chooseRepeat) {
+                    HStack {
+                        Image(systemName: "repeat").frame(width: 18)
+                        Text(ru ? "Повтор" : "Repeat")
+                        Spacer(minLength: 4)
+                        Text(editor.repetition?.label(ru: ru) ?? (ru ? "Нет" : "None"))
+                            .font(.callout).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).focusable(true, interactions: .edit).focused($focus, equals: .repetition)
+                .onKeyPress(keys: [.space, .return]) { _ in editor.chooseRepeat(); return .handled }
+                .disabled(!editor.canRepeat).accessibilityIdentifier("PickerRepeat")
+            }
             if let error = editor.error {
                 Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             } else if editor.rangeError {
@@ -318,7 +361,9 @@ struct AccountTaskDatePanel: View {
         }
         .task {
             await Task.yield()
-            focus = editor.returnToReminder ? .reminder : editor.returnToTime ? .time : .day
+            if editor.returnToRepeat && editor.canRepeat { focus = .repetition }
+            else { focus = editor.returnToReminder ? .reminder : editor.returnToTime ? .time : .day }
+            editor.returnToRepeat = false
             editor.returnToReminder = false
             editor.returnToTime = false
         }

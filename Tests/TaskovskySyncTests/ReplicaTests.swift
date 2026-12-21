@@ -22,6 +22,111 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testLinkedRepeatRejectsStaleAndDuplicateSetupAndRecoversBothCommands() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let day = try XCTUnwrap(AccountDay("2026-03-15"))
+        let now = day.utcMidnight
+        let rule = try PersonalTaskRepeat(.daily, interval: 1, count: 2)
+        let original = try XCTUnwrap(before.inboxTasks.first { $0.key.id == "A-Inbox" })
+        let date = try PersonalTaskDate(original, in: before, today: day)
+        let generation = before.state.generation
+        do {
+            try await replica.startTaskRepeat(original, generation: "old", date: date, rule: rule)
+            XCTFail("Generation changed")
+        } catch ReplicaError.staleRequest {}
+        let due = try XCTUnwrap(before.inboxTasks.first { $0.key.id == "A-due" })
+        let dueOnly = try PersonalTaskDate(due, in: before, today: day)
+        XCTAssertNil(dueOnly.start)
+        do {
+            try await replica.startTaskRepeat(due, generation: generation, date: dueOnly, rule: rule)
+            XCTFail("No start")
+        } catch PersonalTaskRepeat.Issue.missingStart {}
+        let unchanged = try await replica.snapshot()
+        XCTAssertTrue(unchanged.pending.isEmpty)
+        try await replica.startTaskRepeat(original, generation: generation, date: date, rule: rule)
+        let started = try await defaultsWorkspace(replica)
+        let linked = try XCTUnwrap(started.inboxTasks.first { $0.key == original.key })
+        let series = try XCTUnwrap(linked.occurrence?.series)
+        XCTAssertEqual(started.state.pending, [original.key])
+        XCTAssertEqual(started.state.records[series]?.payload["linkedTaskId"], .string(original.key.id))
+        XCTAssertEqual(linked.occurrence?.remaining, 2)
+        XCTAssertTrue(linked.occurrence?.linked == true)
+        XCTAssertFalse(started.canEditTitle(linked))
+        XCTAssertFalse(started.canToggleCompletion(linked))
+        do {
+            try await replica.startTaskRepeat(original, generation: generation, date: date, rule: rule)
+            XCTFail("Duplicate link")
+        } catch ReplicaError.staleRecord {}
+        do {
+            _ = try await replica.toggleCompletion(linked, generation: generation)
+            XCTFail("No physical task completion")
+        } catch ReplicaError.staleRecord {}
+        let write = try await replica.prepare()
+        let proposed = try XCTUnwrap(WireValue.parse(write.body)["mutations"]?.array?.first)
+        XCTAssertEqual(proposed["operation"], .string("startTaskRepeat"))
+        XCTAssertEqual(proposed["entityId"], .string(original.key.id))
+        XCTAssertEqual(proposed["payload"]?["seriesId"], .string(series.id))
+        try await replica.completeOccurrence(linked, generation: generation, now: now)
+        let next = try await defaultsWorkspace(open())
+        let last = try XCTUnwrap(next.inboxTasks.first { $0.key == original.key })
+        XCTAssertEqual(last.occurrence?.remaining, 1)
+        XCTAssertEqual(last.payload["schedule"]?["start"], .string("2026-03-16"))
+        do {
+            try await replica.completeOccurrence(linked, generation: generation, now: now)
+            XCTFail("Stale linked date")
+        } catch ReplicaError.staleRecord {}
+        try await replica.completeOccurrence(last, generation: generation, now: now)
+        let ended = try await open().snapshot()
+        XCTAssertEqual(ended.records.count, before.state.records.count + 2)
+        XCTAssertTrue(ended.records[original.key]?.isCompleted == true)
+        XCTAssertNil(ended.records[series]?.payload["linkedTaskId"])
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, write.body)
+        let conflict = WireValue.object(["mutationId": .string(write.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await replica.apply(response(retry, results: [conflict], groups: [], through: before.state.sequence, more: false), to: retry)
+        let restored = try await open().snapshot()
+        XCTAssertEqual(restored.records.count, before.state.records.count)
+        XCTAssertEqual(restored.records[original.key]?.payload, original.payload)
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 3)
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertTrue(drafts.allSatisfy { $0.savedFields.contains("repeatCommand") })
+        XCTAssertTrue(drafts[0].savedFields.contains("startTaskRepeat"))
+    }
+
+    func testLinkedRepeatRejectsChangedSourceAndStopsOnSingleDateWithoutExtraHistory() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let rule = try PersonalTaskRepeat(.weekly, interval: 2, count: 1)
+        let day = try XCTUnwrap(AccountDay("2026-05-01"))
+        let initial = try XCTUnwrap(before.inboxTasks.first { $0.key.id == "A-Inbox" })
+        let date = try PersonalTaskDate(initial, in: before, today: day)
+        let generation = before.state.generation
+        try await replica.retitle(initial, generation: generation, title: "Latest")
+        do {
+            try await replica.startTaskRepeat(initial, generation: generation, date: date, rule: rule)
+            XCTFail("Stale task")
+        } catch ReplicaError.staleRecord {}
+        let changed = try await defaultsWorkspace(replica)
+        let latest = try XCTUnwrap(changed.state.records[initial.key])
+        let updated = try PersonalTaskDate(latest, in: changed, today: day)
+        try await replica.startTaskRepeat(latest, generation: generation, date: updated, rule: rule)
+        let linked = try await defaultsWorkspace(replica)
+        let first = try XCTUnwrap(linked.inboxTasks.first { $0.key == initial.key })
+        let series = try XCTUnwrap(first.occurrence?.series)
+        try await replica.completeOccurrence(first, generation: generation, now: day.utcMidnight)
+        let final = try await open().snapshot()
+        XCTAssertEqual(final.records.count, before.state.records.count + 1)
+        XCTAssertEqual(final.records[initial.key]?.title, "Latest")
+        XCTAssertTrue(final.records[initial.key]?.isCompleted == true)
+        XCTAssertEqual(final.records[series]?.payload["finished"], .bool(true))
+        XCTAssertNil(final.records[series]?.payload["linkedTaskId"])
+    }
+
+
     func testRepeatRejectsNotesAndOldSchemasAndUsesTodayEvenWithoutDefaultDate() async throws {
         let rule = try PersonalTaskRepeat(.weekly, interval: 3, count: nil)
         let old = try open(account: UUID())
@@ -1826,6 +1931,35 @@ final class ReplicaTests: XCTestCase {
             XCTAssertEqual(fields["columnId"], .string("A-column"))
             XCTAssertEqual(fields["projectId"], .string("A-board"))
         }
+    }
+
+    func testParentLinkAcceptsOnlyMatchingAcknowledgmentOfPendingSource() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let root = try branchItem("A-range", state)
+        let target = try branchItem("A-due", state)
+        let initial = try parentLink("A-range", state, replica)
+        try await replica.saveTaskTitle(root, generation: state.generation, title: "Read the tide table")
+        let local = try await replica.snapshot()
+        let source = try branchItem("A-range", local)
+        let picker = try parentLink("A-range", local, replica)
+        func withSource(_ task: AccountRecord, increment: Int64 = 1, parked: Bool = false) throws -> ReplicaSnapshot {
+            var records = local.records
+            let image = WireValue.object(["kind": .string("task"), "entityId": .string(root.key.id),
+                                          "schemaVersion": .integer(3), "version": .string(String(root.version + increment)),
+                                          "deleted": .bool(false), "payload": task.payload])
+            records[root.key] = try AccountRecord(image: image, profile: root.key.profile, contract: Contract.load(3))
+            return ReplicaSnapshot(generation: local.generation, sequence: local.sequence + 1, schema: 3, paused: false,
+                                   records: records, pending: [], drafts: parked ? 1 : 0)
+        }
+        XCTAssertThrowsError(try initial.plan(target.key, flatten: true, in: withSource(root)))
+        XCTAssertThrowsError(try picker.plan(target.key, flatten: true, in: withSource(root)))
+        XCTAssertThrowsError(try picker.plan(target.key, flatten: true, in: withSource(source, increment: 2)))
+        XCTAssertThrowsError(try picker.plan(target.key, flatten: true, in: withSource(source, parked: true)))
+        let plan = try picker.plan(target.key, flatten: true, in: withSource(source))
+        XCTAssertEqual(plan.edits.first?.0.version, root.version + 1)
+        XCTAssertEqual(plan.edits.first?.1["title"], .string("Read the tide table"))
     }
 
     func testParentLinkRejectsStaleTargetAndNewDescendantsWithoutPartialMoves() async throws {
