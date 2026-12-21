@@ -653,6 +653,12 @@ final class MacAccount: ObservableObject {
         searchEditor = nil
     }
 
+    func showCalendarFuture(_ visible: Bool) {
+        guard workspace?.state.schema == 3, var next = navigation, next.inCalendar else { return }
+        next.setFuture(visible)
+        updateNavigation(next)
+    }
+
     func showCalendar(on day: AccountDay? = nil) {
         guard let workspace, operation == nil, !adding else { return }
         let session = workspace.session

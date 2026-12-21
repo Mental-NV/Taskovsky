@@ -173,9 +173,18 @@ extension AccountWorkspace {
 /// Repeating events must be expanded with their exclusions before display.
 /// Never substitute the template for an occurrence.
 public struct AccountWeek: Sendable {
+    /// Only a Calendar entry may reference a future date. Never
+    /// include it in planning records, alarm rules or the outbox.
+    public struct Preview: Sendable {
+        public let series: RecordKey
+        public let index: Int
+        public let rule: PersonalTaskRepeat
+    }
+
     public struct Entry: Identifiable, Sendable {
         public let record: AccountRecord
         public let schedule: AccountSchedule
+        public fileprivate(set) var preview: Preview? = nil
         public var id: RecordKey { record.key }
     }
 
@@ -191,7 +200,7 @@ public struct AccountWeek: Sendable {
     public let timed: [AccountDay: [Entry]]
     public let hasRecurringEvents: Bool
 
-    public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock) {
+    public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock, showFuture: Bool = false) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -215,6 +224,19 @@ public struct AccountWeek: Sendable {
             case "task":
                 guard payload["lifecycle"] == .string("active"), payload["status"] == .string("open"),
                       let project = record.projectID, projects.contains(project) else { continue }
+            case "series":
+                guard showFuture, workspace.state.schema == 3, let project = payload["projectId"]?.string,
+                      projects.contains(project), let rule = PersonalTaskRepeat(payload),
+                      var template = payload["template"]?.object else { continue }
+                for (index, value) in PersonalTaskRepeat.futureSchedules(payload, first: start, last: end, clock: clock) {
+                    template["schedule"] = value
+                    guard let task = try? PersonalTaskRepeat.occurrenceTask(record.key, index, payload: .object(template)),
+                          workspace.state.records[task.key] == nil,
+                          let schedule = AccountSchedule(value, clock: clock), schedule.lastDay >= start else { continue }
+                    entries.append(Entry(record: task, schedule: schedule, preview: Preview(
+                        series: record.key, index: index, rule: rule)))
+                }
+                continue
             case "event":
                 let details = payload["details"]
                 guard details?["archived"] != .bool(true),

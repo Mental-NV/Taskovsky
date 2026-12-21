@@ -390,15 +390,36 @@ final class MacAccountTests: XCTestCase {
         model.selection = second.key
         let remove = try XCTUnwrap(model.visibleRows.first?.record)
         XCTAssertEqual(remove.key, second.key)
+        model.syncNow()
+        try await waitForIdle(model)
+        let settled = try XCTUnwrap(model.visibleRows.first?.record)
+        XCTAssertEqual(settled.key, remove.key)
+        XCTAssertEqual(try settled.payload.encoded(), try remove.payload.encoded())
+        XCTAssertGreaterThan(settled.version, remove.version)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         try await render(AccountPanel(model: model, openLocal: {}), name: "trash-item", widths: [1140, 581, 400])
+        // A control retained from before sync cannot authorize deletion
+        // of a newer confirmed version, even with identical text.
         model.requestTaskPurge(remove)
+        let stale = try XCTUnwrap(model.taskRemovalPrompt)
+        model.confirmTaskRemoval(stale)
+        try await waitForIdle(model)
+        XCTAssertTrue(model.taskRemovalPrompt === stale)
+        XCTAssertEqual(stale.error, MacAccount.describe(ReplicaError.staleRecord))
+        XCTAssertEqual(model.selection, settled.key)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.workspace?.state.records[settled.key]?.version, settled.version)
+        model.cancelTaskRemoval(stale)
+        let displayed = try XCTUnwrap(model.visibleRows.first?.record)
+        XCTAssertEqual(displayed.version, settled.version)
+        model.requestTaskPurge(displayed)
         let purge = try XCTUnwrap(model.taskRemovalPrompt)
         XCTAssertEqual(purge.task.title, long)
         try await render(AccountTaskTrashSheet(model: model, prompt: purge), name: "trash-long", widths: [336, 340])
         model.confirmTaskRemoval(purge)
         model.confirmTaskRemoval(purge)
         try await waitForIdle(model)
-        XCTAssertNil(model.taskRemovalPrompt)
+        XCTAssertNil(model.taskRemovalPrompt, purge.error ?? model.status)
         XCTAssertNil(model.selection)
         XCTAssertTrue(model.visibleRows.isEmpty)
         model.syncNow()
@@ -1308,14 +1329,14 @@ final class MacAccountTests: XCTestCase {
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
                                   sections: Bool = false, groups: Bool = false,
                                   search: Bool = false, dates: Bool = false, repeating: Bool = false,
-                                  linked: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  linked: Bool = false, future: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -3909,6 +3930,182 @@ final class MacAccountTests: XCTestCase {
         final.signOut()
         try await waitForIdle(final)
         XCTAssertNil(final.workspace)
+    }
+
+    func testFuturePreviewPersistsFilterAndOnlyCurrentTaskRingsThroughDST() async throws {
+        let (root, initial, session) = try await populatedAccount(future: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let poster = TestTaskNotifications()
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let clock = AccountClock(zone: zone)
+        let day = try XCTUnwrap(AccountDay("2027-03-10"))
+        let saturday = try XCTUnwrap(AccountDay("2027-03-13"))
+        let sunday = try XCTUnwrap(AccountDay("2027-03-14"))
+        func date(_ stamp: String) throws -> Date { try XCTUnwrap(ISO8601DateFormatter().date(from: stamp)) }
+        let now = try date("2027-03-10T15:00:00Z")
+        let first = try date("2027-03-13T13:45:00Z"), second = try date("2027-03-14T12:45:00Z")
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client, notifications: poster)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        model.showCalendarFuture(true)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).showFuture)
+        model.showCalendar(on: day)
+        func week(_ model: MacAccount) throws -> AccountWeek {
+            let nav = try XCTUnwrap(model.navigation)
+            XCTAssertTrue(nav.inCalendar)
+            return AccountWeek(try XCTUnwrap(model.workspace), containing: try XCTUnwrap(nav.calendarDay),
+                               clock: clock, showFuture: nav.showFuture)
+        }
+        func show(_ model: MacAccount, _ name: String) async throws {
+            let nav = try XCTUnwrap(model.navigation)
+            try await render(AccountWeekView(workspace: XCTUnwrap(model.workspace),
+                                             date: XCTUnwrap(nav.calendarDay), clock: clock, now: now,
+                                             showFuture: nav.showFuture, setFuture: model.showCalendarFuture,
+                                             select: { model.showCalendar(on: $0) }),
+                             name: "future-" + name, widths: [1140, 510, 400])
+        }
+        let hidden = try week(model)
+        XCTAssertEqual(hidden.spans.map(\.entry.record.title), ["Inspect the pier"])
+        XCTAssertTrue(hidden.timed[sunday, default: []].isEmpty)
+        try await show(model, "hidden")
+        model.showCalendarFuture(true)
+        let shown = try week(model)
+        XCTAssertEqual(shown.spans.compactMap(\.entry.preview?.index), [1, 2])
+        let preview = try XCTUnwrap(shown.spans.dropFirst().first?.entry)
+        let info = try XCTUnwrap(preview.preview)
+        XCTAssertEqual(info.series.id, "P-pier")
+        XCTAssertEqual(preview.schedule.start.day.value, "2027-03-11")
+        XCTAssertEqual(TaskDateText.caption(preview.record, ru: false, today: day), "Tomorrow · Mar 11")
+        XCTAssertFalse(model.canComplete(preview.record))
+        XCTAssertFalse(session.canEditTitle(preview.record))
+        try await show(model, "shown")
+        try await render(AccountFutureDetail(entry: preview, preview: info, today: day, close: {}),
+                         name: "future-preview", widths: [322], fittingHeight: 180...370)
+        try await render(AccountFutureDetail(entry: preview, preview: info, today: day, close: {})
+            .environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "future-preview-ru", widths: [322], fittingHeight: 180...370, dark: true)
+        func exercisePreview() async throws {
+            let frame = try XCTUnwrap(NSScreen.main).visibleFrame
+            let parent = NSWindow(contentRect: NSRect(x: frame.maxX - 295, y: frame.minY + 10, width: 280, height: 66),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            parent.isReleasedWhenClosed = false
+            parent.contentView = NSHostingView(rootView:
+                AccountFutureBlock(entry: preview, preview: info, today: day,
+                                   content: Text("Inspect the pier").frame(width: 175, height: 24)).padding(12))
+            parent.makeKeyAndOrderFront(nil)
+            defer { parent.close() }
+            try await Task.sleep(for: .milliseconds(130))
+            let visible = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
+            func popover() -> NSWindow? {
+                NSApp.windows.first { $0.isVisible && !visible.contains(ObjectIdentifier($0)) &&
+                    $0.frame.width >= 320 && $0.frame.height >= 160 }
+            }
+            func send(_ window: NSWindow, _ text: String, _ code: UInt16) async throws {
+                let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+                window.sendEvent(key)
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            for _ in 0..<2 {
+                try await send(parent, " ", 49)
+                for _ in 0..<50 where popover() == nil { try await Task.sleep(for: .milliseconds(15)) }
+                let window = try XCTUnwrap(popover())
+                XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(window.frame))
+                try await send(window, "\u{1b}", 53)
+                for _ in 0..<50 where window.isVisible { try await Task.sleep(for: .milliseconds(15)) }
+                XCTAssertFalse(window.isVisible, "\(window.frame) \(type(of: window))")
+                try await Task.sleep(for: .milliseconds(120))
+                XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+            }
+        }
+        try await exercisePreview()
+        let current = try XCTUnwrap(shown.timed[saturday]?.first)
+        let next = try XCTUnwrap(shown.timed[sunday]?.first)
+        XCTAssertEqual(current.record.occurrence?.index, 0)
+        XCTAssertNil(current.preview)
+        XCTAssertEqual(next.preview?.index, 1)
+        XCTAssertEqual(next.preview?.series.id, "P-gate")
+        XCTAssertEqual(current.schedule.start.second, 32400)
+        XCTAssertEqual(next.schedule.start.second, 32400)
+        XCTAssertFalse(model.canComplete(next.record))
+        model.showCalendarFuture(false)
+        XCTAssertTrue(try week(model).timed[sunday, default: []].isEmpty)
+        model.showCalendarFuture(true)
+        let restored = try await launch()
+        XCTAssertTrue(try XCTUnwrap(restored.navigation).showFuture)
+        XCTAssertEqual(try week(restored).timed[sunday]?.first?.id, next.id)
+        let before = try XCTUnwrap(restored.workspace)
+        XCTAssertTrue(before.state.pending.isEmpty)
+        XCTAssertEqual(before.state.records.count, session.state.records.count)
+        XCTAssertNil(before.state.records[next.id])
+        XCTAssertNil(before.state.records[preview.id])
+        let plan = PersonalTaskAlert.plan(before.state, zone: zone).filter(\.repeats)
+        XCTAssertEqual(plan.map(\.key), [current.id])
+        XCTAssertEqual(plan.map(\.fire), [first])
+        let alerts = restored.taskAlarms
+        await alerts.checkPermission(request: true)
+        await alerts.tick(at: first.addingTimeInterval(-1), zone: zone, background: true)
+        XCTAssertNil(alerts.visible)
+        await alerts.tick(at: first, zone: zone, background: true)
+        let fired = try XCTUnwrap(alerts.visible)
+        XCTAssertEqual(fired.key, current.id)
+        XCTAssertTrue(fired.repeats)
+        XCTAssertEqual(poster.posts.count, 1)
+        XCTAssertThrowsError(try fired.change(.snoozed(second), in: before, zone: zone, now: first))
+        try await render(AccountTaskAlertBanner(model: restored, delivery: alerts).frame(width: 400),
+                         name: "future-alarm", widths: [400], fittingHeight: 38...120)
+        restored.navigate(to: before.inbox)
+        restored.toggleCompletion(current.record)
+        try await waitForIdle(restored)
+        let advanced = try XCTUnwrap(restored.workspace)
+        XCTAssertNil(alerts.visible)
+        XCTAssertTrue(advanced.state.records[current.id]?.isCompleted == true)
+        XCTAssertNil(advanced.state.records[next.id])
+        XCTAssertEqual(advanced.state.pending, [try XCTUnwrap(next.preview?.series)])
+        let newPlan = PersonalTaskAlert.plan(advanced.state, zone: zone).filter(\.repeats)
+        XCTAssertEqual(newPlan.map(\.key), [next.id])
+        XCTAssertEqual(newPlan.map(\.fire), [second])
+        XCTAssertEqual(second.timeIntervalSince(first), 23 * 3600)
+        restored.showCalendar(on: sunday)
+        let displayed = try week(restored)
+        XCTAssertTrue(displayed.timed[saturday, default: []].isEmpty)
+        XCTAssertEqual(displayed.timed[sunday]?.first?.id, next.id)
+        XCTAssertNil(displayed.timed[sunday]?.first?.preview)
+        XCTAssertEqual(displayed.timed[sunday]?.first?.record.occurrence?.index, 1)
+        try await show(restored, "advanced")
+        await service.connect(dropping: false)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let online = try await launch()
+        let saved = try XCTUnwrap(online.workspace)
+        XCTAssertTrue(saved.state.pending.isEmpty)
+        XCTAssertEqual(saved.state.drafts, 0)
+        XCTAssertEqual(saved.state.records.count, session.state.records.count + 1)
+        XCTAssertNil(saved.state.records[next.id])
+        XCTAssertNil(saved.state.records[preview.id])
+        XCTAssertEqual(try week(online).timed[sunday]?.first?.record.occurrence?.index, 1)
+        await online.taskAlarms.checkPermission()
+        await online.taskAlarms.tick(at: second, zone: zone, background: true)
+        XCTAssertEqual(online.taskAlarms.visible?.key, next.id)
+        await online.taskAlarms.tick(at: second, zone: zone, background: true)
+        XCTAssertEqual(poster.posts.count, 2)
+        online.showCalendarFuture(false)
+        let final = try await launch()
+        XCTAssertFalse(try XCTUnwrap(final.navigation).showFuture)
+        XCTAssertEqual(try week(final).timed[sunday]?.first?.id, next.id)
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
     }
 
     func testLinkedRepeatStartsOfflineReplaysAndClosesOriginalTask() async throws {

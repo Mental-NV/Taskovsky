@@ -313,7 +313,10 @@ struct AccountPanel: View {
         return HStack(spacing: 0) {
             rail(workspace)
             if nav.inCalendar, let day = nav.calendarDay {
-                AccountWeekView(workspace: workspace, date: day) { model.showCalendar(on: $0) }
+                AccountWeekView(workspace: workspace, date: day,
+                                showFuture: nav.showFuture, setFuture: model.showCalendarFuture) {
+                    model.showCalendar(on: $0)
+                }
             } else if nav.searchQuery != nil {
                 AccountResultsView(model: model, workspace: workspace, navigation: nav)
             } else {

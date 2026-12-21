@@ -251,30 +251,32 @@ struct AccountTaskAlertBanner: View {
 
     private func actions(_ alert: PersonalTaskAlert) -> some View {
         HStack(spacing: 7) {
-            Menu(ru ? "Отложить" : "Remind later") {
-                ForEach([15, 30, 60, 180], id: \.self) { minutes in
-                    Button(laterLabel(minutes)) {
-                        model.respond(to: alert, alarm: .snoozed(Date().addingTimeInterval(Double(minutes * 60))))
-                    }.accessibilityIdentifier("DeliveredLater\(minutes)")
+            if !alert.repeats {
+                Menu(ru ? "Отложить" : "Remind later") {
+                    ForEach([15, 30, 60, 180], id: \.self) { minutes in
+                        Button(laterLabel(minutes)) {
+                            model.respond(to: alert, alarm: .snoozed(Date().addingTimeInterval(Double(minutes * 60))))
+                        }.accessibilityIdentifier("DeliveredLater\(minutes)")
+                    }
+                    let later = alert.later(at: Date(), zone: .current)
+                    if let slot = later.slot {
+                        Button(TaskDateText.dateTime(slot, zone: .current, ru: ru)) {
+                            model.respond(to: alert, alarm: .snoozed(slot))
+                        }.accessibilityIdentifier("DeliveredLaterToday")
+                    }
+                    if later.tomorrow != nil {
+                        Button(ru ? "Завтра" : "Tomorrow") {
+                            if let tomorrow = alert.later(at: Date(), zone: .current).tomorrow {
+                                model.respond(to: alert, alarm: .snoozed(tomorrow))
+                            }
+                        }.accessibilityIdentifier("DeliveredTomorrow")
+                    }
                 }
-                let later = alert.later(at: Date(), zone: .current)
-                if let slot = later.slot {
-                    Button(TaskDateText.dateTime(slot, zone: .current, ru: ru)) {
-                        model.respond(to: alert, alarm: .snoozed(slot))
-                    }.accessibilityIdentifier("DeliveredLaterToday")
-                }
-                if later.tomorrow != nil {
-                    Button(ru ? "Завтра" : "Tomorrow") {
-                        if let tomorrow = alert.later(at: Date(), zone: .current).tomorrow {
-                            model.respond(to: alert, alarm: .snoozed(tomorrow))
-                        }
-                    }.accessibilityIdentifier("DeliveredTomorrow")
-                }
+                .fixedSize().accessibilityIdentifier("DeliveredSnooze")
+                .disabled(!model.canChangeLists || model.savingDetail)
+                Button(ru ? "Пропустить" : "Skip occurrence") { model.respond(to: alert, alarm: .skipped) }
+                    .disabled(!model.canChangeLists || model.savingDetail).accessibilityIdentifier("SkipDelivered")
             }
-            .fixedSize().accessibilityIdentifier("DeliveredSnooze")
-            .disabled(!model.canChangeLists || model.savingDetail)
-            Button(ru ? "Пропустить" : "Skip occurrence") { model.respond(to: alert, alarm: .skipped) }
-                .disabled(!model.canChangeLists || model.savingDetail).accessibilityIdentifier("SkipDelivered")
             Button(ru ? "Понятно" : "Got it") { Task { await delivery.dismiss(alert) } }
                 .focusable(true, interactions: .edit)
                 .onKeyPress(.space) { Task { await delivery.dismiss(alert) }; return .handled }

@@ -8,7 +8,11 @@ struct AccountWeekView: View {
     let date: AccountDay
     var clock = AccountClock(zone: .autoupdatingCurrent)
     var now: Date = Date()
+    let showFuture: Bool
+    let setFuture: (Bool) -> Void
     let select: (AccountDay) -> Void
+    @Environment(\.locale) private var locale
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     @State private var jumping = false
     private let gutter = 56.0
@@ -20,7 +24,7 @@ struct AccountWeekView: View {
     }
 
     var body: some View {
-        let week = AccountWeek(workspace, containing: date, clock: clock)
+        let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -57,7 +61,9 @@ struct AccountWeekView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14).padding(.vertical, 7)
-        }.accessibilityIdentifier("AccountCalendar")
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        .accessibilityIdentifier("AccountCalendar")
     }
 
     private func controls(_ week: AccountWeek, today: AccountDay) -> some View {
@@ -79,6 +85,20 @@ struct AccountWeekView: View {
                     }
                 }
             Spacer(minLength: 0)
+            if workspace.state.schema == 3 {
+                Menu {
+                    Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences",
+                           isOn: Binding(get: { showFuture }, set: setFuture))
+                        .accessibilityIdentifier("CalendarShowFuture")
+                } label: {
+                    Image(systemName: showFuture ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        .foregroundStyle(showFuture ? Color.accentColor : Color.primary)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityIdentifier("CalendarFilters")
+                .accessibilityLabel(ru ? "Фильтры" : "Calendar filters")
+                .help(ru ? "Фильтры" : "Calendar filters")
+            }
             weekButton(-7, label: "Previous week", icon: "chevron.left")
             Button("Today") { select(today) }
             weekButton(7, label: "Next week", icon: "chevron.right")
@@ -184,16 +204,110 @@ struct AccountWeekView: View {
         }
     }
 
+    @ViewBuilder
     private func block(_ item: AccountWeek.Entry, width: Double, height: Double) -> some View {
         let title = item.record.title ?? ""
         let color = item.id.kind == "event" ? Color.teal : Color.accentColor
-        return Text(verbatim: title).font(.system(size: 12, weight: .medium))
-            .lineLimit(height < 32 ? 1 : 2).padding(.horizontal, 5)
-            .frame(width: width, height: height, alignment: .leading)
-            .background(color.opacity(0.14))
-            .overlay(alignment: .leading) { color.frame(width: 2) }
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .help(title)
+        let future = item.preview != nil
+        let label = HStack(spacing: 3) {
+            if future && width >= 55 {
+                Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
+            }
+            Text(verbatim: title).font(.system(size: 12, weight: .medium))
+                .lineLimit(height < 32 ? 1 : 2)
+        }
+        .padding(.horizontal, min(5, width / 4))
+        .frame(width: width, height: height, alignment: .leading)
+        .background(color.opacity(future ? 0.06 : 0.14))
+        .overlay(alignment: .leading) {
+            if future {
+                RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [4, 2]))
+            } else { color.frame(width: 2) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        if let preview = item.preview {
+            AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
+        } else {
+            label.help(title)
+        }
+    }
+}
+
+struct AccountFutureBlock<Content: View>: View {
+    let entry: AccountWeek.Entry
+    let preview: AccountWeek.Preview
+    let today: AccountDay
+    let content: Content
+    @Environment(\.locale) private var locale
+    @State private var presenting = false
+    @FocusState private var focused: Bool
+    private var hint: String {
+        locale.language.languageCode?.identifier == "ru" ? "Будущее повторение" : "Future occurrence"
+    }
+
+    var body: some View {
+        Button { presenting = true } label: { content.contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .focusable(true, interactions: .edit).focused($focused)
+            .onKeyPress(keys: [.space, .return]) { _ in
+                Task { @MainActor in presenting = true }
+                return .handled
+            }
+            .accessibilityLabel(entry.record.title ?? "").accessibilityHint(hint).help(hint)
+            .accessibilityIdentifier("CalendarTask-" + entry.id.id)
+            .popover(isPresented: $presenting) {
+                AccountFutureDetail(entry: entry, preview: preview, today: today) { presenting = false }
+            }
+            .onChange(of: presenting) { _, visible in
+                if !visible { focused = true }
+            }
+    }
+}
+
+struct AccountFutureDetail: View {
+    let entry: AccountWeek.Entry
+    let preview: AccountWeek.Preview
+    let today: AccountDay
+    let close: () -> Void
+    @Environment(\.locale) private var locale
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    @FocusState private var closing: Bool
+    private var summary: String {
+        preview.rule.label(ru: ru) + (ru ? " · Повтор \(preview.index + 1) · Будущий повтор"
+                                         : " · Occurrence \(preview.index + 1) · Future occurrence")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(TaskDateText.caption(entry.record, ru: ru, today: today), systemImage: "calendar")
+                    .foregroundStyle(Color.accentColor).accessibilityIdentifier("DetailDateText")
+                Spacer(minLength: 0)
+                Button(action: close) { Image(systemName: "xmark").frame(width: 24, height: 24) }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction)
+                    .focusable(true, interactions: .edit).focused($closing)
+                    .onKeyPress(.escape) { close(); return .handled }
+                    .accessibilityLabel(ru ? "Закрыть" : "Close detail")
+            }
+            Label(summary, systemImage: "repeat").font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("RepeatSummary")
+            Text(verbatim: entry.record.title ?? "").font(.title3.bold()).lineLimit(4)
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            if let body = entry.record.content, !body.isEmpty {
+                Divider()
+                ScrollView {
+                    Text(verbatim: body).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(height: 110)
+            }
+        }
+        .task {
+            await Task.yield()
+            closing = true
+        }
+        .onExitCommand(perform: close)
+        .padding(16).frame(width: 322)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("FuturePreview")
     }
 }
 

@@ -17,7 +17,7 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         self.count = count
     }
 
-    private init?(_ series: WireValue) {
+    init?(_ series: WireValue) {
         guard series["pattern"] == nil, series["cursorStart"] == nil,
               let name = series["frequency"]?.string, let frequency = Frequency(rawValue: name),
               let every = series["interval"]?.integer,
@@ -104,6 +104,32 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         return .object(["mode": .string(mode), "timeZone": zone, "start": .string(start), "due": due])
     }
 
+    /// Match Core FutureSchedules. Seek on the end date to include
+    /// overlapping multi-day items without walking years of past dates.
+    static func futureSchedules(_ series: WireValue, first: AccountDay, last: AccountDay,
+                                clock: AccountClock) -> [(index: Int, schedule: WireValue)] {
+        guard first <= last, series["finished"] == .bool(false),
+              series["template"]?["lifecycle"] == .string("active"),
+              let current = series["nextIndex"]?.integer, Self(series) != nil else { return [] }
+        let excluded = Set(series["excludedIndexes"]?.array?.compactMap(\.integer) ?? [])
+        let stop = limit(series)
+        var low = Int(current) + 1, high = stop
+        while low < high {
+            let mid = low + (high - low) / 2
+            if let value = schedule(series, index: mid), let dates = AccountSchedule(value, clock: clock),
+               (dates.due ?? dates.start).day < first { low = mid + 1 }
+            else { high = mid }
+        }
+        var result: [(Int, WireValue)] = []
+        while low < stop {
+            guard let value = schedule(series, index: low), let dates = AccountSchedule(value, clock: clock),
+                  dates.start.day <= last else { break }
+            if !excluded.contains(Int64(low)) { result.append((low, value)) }
+            low += 1
+        }
+        return result
+    }
+
     static func advance(_ series: WireValue) throws -> WireValue {
         guard var fields = series.object, series["finished"] == .bool(false),
               let index = series["nextIndex"]?.integer, schedule(series, index: Int(index)) != nil
@@ -132,7 +158,7 @@ public struct PersonalTaskOccurrence: Sendable, Equatable {
     public let remaining: Int?
     let original: WireValue
     public var linked: Bool { original["linkedTaskId"] != nil }
-    public var number: Int { index - Int(original["anchorIndex"]?.integer ?? 0) + 1 }
+    public var number: Int { index + 1 }
 }
 
 extension PersonalTaskRepeat {

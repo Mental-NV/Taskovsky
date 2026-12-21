@@ -33,6 +33,28 @@ final class PersonalTaskRepeatTests: XCTestCase {
         return next
     }
 
+    func testFutureWeekSeeksPastExcludedDatesAndSpansAndStopsAtSplit() throws {
+        func dates(_ value: WireValue, _ from: String, _ to: String, zone: TimeZone = .gmt) throws -> [Int] {
+            PersonalTaskRepeat.futureSchedules(value, first: try XCTUnwrap(AccountDay(from)),
+                last: try XCTUnwrap(AccountDay(to)), clock: AccountClock(zone: zone)).map(\.index)
+        }
+        let value = try series("allDay", nil, "2026-03-01", "2026-03-04", count: 10)
+        XCTAssertEqual(try dates(value, "2026-03-01", "2026-03-03"), [1, 2])
+        var fields = try XCTUnwrap(value.object)
+        fields["excludedIndexes"] = .array([.integer(3)])
+        fields["endBeforeIndex"] = .integer(6)
+        XCTAssertEqual(try dates(.object(fields), "2026-03-06", "2026-03-10"), [2, 4, 5])
+        XCTAssertTrue(try dates(.object(fields), "2026-03-09", "2026-03-03").isEmpty)
+        fields["finished"] = .bool(true)
+        XCTAssertTrue(try dates(.object(fields), "2026-03-06", "2026-03-10").isEmpty)
+        let old = try series("allDay", nil, "0001-01-01", nil)
+        XCTAssertEqual(try dates(old, "9999-12-30", "9999-12-31"), [AccountDay.last - 1, AccountDay.last])
+        let timed = try series("instant", "America/New_York", "2026-03-08T04:30:00Z", nil)
+        let viewer = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        XCTAssertEqual(try dates(timed, "2026-03-09", "2026-03-09", zone: viewer), [1])
+        XCTAssertEqual(try dates(timed, "2026-03-09", "2026-03-09", zone: XCTUnwrap(TimeZone(identifier: "America/New_York"))), [2])
+    }
+
     func testCountsWeeklyRuleAndGregorianBounds() throws {
         let value = try series("allDay", nil, "2026-12-31", "2027-01-03", interval: 2, count: 2)
         XCTAssertEqual(value["span"], .integer(3))

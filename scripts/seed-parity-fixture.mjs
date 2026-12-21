@@ -13,9 +13,10 @@ const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
+const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks || futureTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -271,6 +272,19 @@ if (sections) {
     ]);
 }
 
+if (futureTasks) {
+    const morning = {mode: 'instant', timeZone: 'America/New_York', start: '2027-03-13T14:00:00Z', due: null};
+    const timed = task('template', 'Open the gate', -3, {schedule: morning,
+        reminders: [{id: 'gate', anchor: 'start', offsetMinutes: -15}]});
+    const note = task('template', 'Inspect the pier', -4, {
+        schedule: {...allDay, start: '2027-03-10'}, content: '**Inspection** · 🌲\r\n> [Map](./pier)\r\n'});
+    await submit([
+        put('series', 'P-gate', {...daily, template: timed.payload, mode: 'instant',
+            timeZone: morning.timeZone, originStart: '2027-03-13T09:00:00', count: 3}),
+        put('series', 'P-pier', {...daily, template: note.payload, originStart: '2027-03-10', count: 3})
+    ]);
+}
+
 if (linkedTasks) {
     const schedule = {mode: 'allDay', timeZone: null, start: '2026-11-26', due: null};
     const pump = task('L-pump', 'Inspect the pump', -9, {
@@ -366,6 +380,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

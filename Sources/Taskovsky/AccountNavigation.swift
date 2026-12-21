@@ -26,6 +26,9 @@ struct AccountNavigation: Equatable, Codable {
     // Optional keys preserve views saved before the account Calendar existed.
     private var calendarVisible: Bool?
     private var calendarDate: String?
+    private var futureDates: Bool?
+    var showFuture: Bool { futureDates == true }
+    mutating func setFuture(_ visible: Bool) { futureDates = visible }
     private(set) var searchQuery: String?
     private(set) var searchSelection: String?
     private var savedFilters: AccountSearch.Filters?

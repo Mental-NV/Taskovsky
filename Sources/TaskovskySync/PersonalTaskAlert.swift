@@ -8,11 +8,12 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
     public let rule: PersonalTaskReminder
     public let title: String
     public let fire: Date
+    public let repeats: Bool
     private let schedule: WireValue
     private let sortID: String
 
     public func sameOccurrence(as other: Self) -> Bool {
-        id == other.id && key == other.key && rule == other.rule && schedule == other.schedule
+        id == other.id && key == other.key && repeats == other.repeats && rule == other.rule && schedule == other.schedule
     }
 
     public func due(at now: Date) -> Bool { (0...86400).contains(now.timeIntervalSince(fire)) }
@@ -25,10 +26,10 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
             if item.key.kind == "series", let id = item.payload["linkedTaskId"]?.string { linked.insert(id) }
         }
         var alerts: [Self] = []
-        for task in state.records.values where task.key.scope == .personal && task.key.kind == "task" {
+        for task in state.planningRecords where task.key.scope == .personal && task.key.kind == "task" {
             let p = task.payload
             guard p["status"] == .string("open"), p["lifecycle"] == .string("active"),
-                  let list = task.projectID, active.contains(list), !linked.contains(task.key.id),
+                  let list = task.projectID, active.contains(list), task.occurrence != nil || !linked.contains(task.key.id),
                   let schedule = p["schedule"], schedule != .null else { continue }
             for raw in p["reminders"]?.array ?? [] {
                 guard let rule = PersonalTaskReminder(raw), schedule[rule.anchor.rawValue]?.string != nil,
@@ -52,7 +53,7 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
                 let id = digest([owner.origin.value, owner.account.uuidString.lowercased(), "personal", "task",
                                  task.key.id, identifier, instant].joined(separator: "\n"))
                 alerts.append(Self(id: id, key: task.key, rule: rule, title: task.title ?? "",
-                                   fire: fire, schedule: schedule, sortID: identifier))
+                                   fire: fire, repeats: task.occurrence != nil, schedule: schedule, sortID: identifier))
             }
         }
         return alerts.sorted {
@@ -64,7 +65,7 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
 
     public func change(_ alarm: PersonalTaskReminder.Alarm, in owner: AccountWorkspace, zone: TimeZone,
                        now: Date) throws -> PersonalTaskDate {
-        guard let current = Self.plan(owner.state, zone: zone).first(where: { sameOccurrence(as: $0) }),
+        guard !repeats, let current = Self.plan(owner.state, zone: zone).first(where: { sameOccurrence(as: $0) }),
               current.due(at: now), let task = owner.state.records[key] else { throw ReplicaError.staleRecord }
         if case .snoozed(let time) = alarm, time.timeIntervalSince1970.rounded(.down) <= now.timeIntervalSince1970 {
             throw PersonalTaskReminder.Issue.invalidTime
