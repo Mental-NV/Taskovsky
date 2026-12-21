@@ -112,42 +112,49 @@ struct AccountBoard: View {
         let selected = model.selection == item.key
         let details = model.navigation?.showsDetails == true
         let clock = AccountClock(zone: zone)
-        return Button {
-            model.selection = item.key
-            showDetail()
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if row.isNote { Image(systemName: "note.text").foregroundStyle(.secondary) }
-                    Text(item.title ?? "").lineLimit(4).multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    if workspace.state.pending.contains(item.key) {
-                        Image(systemName: "clock").accessibilityLabel("Waiting to sync")
-                    }
-                }
-                if details {
-                    if !row.preview.isEmpty {
-                        Text(row.preview).font(.callout).lineLimit(2).foregroundStyle(.secondary)
-                    }
-                    if !row.tagSummary.isEmpty {
-                        Text(row.tagSummary).font(.callout).lineLimit(1).foregroundStyle(.secondary)
-                    }
-                    if let schedule = item.schedule(clock: clock) {
-                        let today = clock.local(Date()).day
-                        Text(schedule.listCaption(today: today, russian: russian)).font(.callout)
-                            .foregroundStyle(schedule.listDate.day < today ? Color.red : Color.accentColor)
-                    }
-                }
+        return HStack(alignment: .top, spacing: 2) {
+            if !row.isNote {
+                AccountCompletionButton(model: model, item: item, identifier: "board-complete-" + row.id)
+                    .padding(.leading, 6).padding(.top, 5)
             }
-            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))
-            .contentShape(Rectangle())
+            Button {
+                model.selection = item.key
+                showDetail()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if row.isNote { Image(systemName: "note.text").foregroundStyle(.secondary) }
+                        Text(item.title ?? "").lineLimit(4).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if workspace.state.pending.contains(item.key) {
+                            Image(systemName: "clock").accessibilityLabel("Waiting to sync")
+                        }
+                    }
+                    if details {
+                        if !row.preview.isEmpty {
+                            Text(row.preview).font(.callout).lineLimit(2).foregroundStyle(.secondary)
+                        }
+                        if !row.tagSummary.isEmpty {
+                            Text(row.tagSummary).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                        }
+                        if let schedule = item.schedule(clock: clock) {
+                            let today = clock.local(Date()).day
+                            Text(schedule.listCaption(today: today, russian: russian)).font(.callout)
+                                .foregroundStyle(schedule.listDate.day < today ? Color.red : Color.accentColor)
+                        }
+                    }
+                }
+                .padding(.vertical, 10).padding(.leading, row.isNote ? 10 : 0).padding(.trailing, 10)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(item.title ?? "")
+            .foregroundStyle(item.isClosed ? .secondary : .primary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("board-card-" + row.id)
         }
-        .buttonStyle(.plain).help(item.title ?? "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("board-card-" + row.id)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))
         .contextMenu {
             if let address = workspace.taskAddress(item) {
                 Button(russian ? "Скопировать ссылку" : "Copy link") {

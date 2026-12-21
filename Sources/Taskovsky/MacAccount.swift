@@ -66,6 +66,7 @@ final class MacAccount: ObservableObject {
         didSet {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                offerUndo(nil)
                 defaultsEditor = nil
             }
             guard let workspace else {
@@ -174,7 +175,7 @@ final class MacAccount: ObservableObject {
         case failed = "The server could not complete the request."
     }
 
-    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder, changingLists }
+    enum Operation { case restoring, authenticating, checking, configuring, upgrading, signingOut, creatingList, creatingFolder, changingLists, changingTask }
     private var job: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
@@ -912,6 +913,98 @@ final class MacAccount: ObservableObject {
             } catch WireError.unsupported("task") {
                 captureError = Self.describe(WireError.unsupported("task"))
             } catch { status = Self.describe(error) }
+        }
+    }
+
+    struct CompletionNotice: Identifiable {
+        let id = UUID()
+        let change: PersonalTaskCompletion
+    }
+
+    @Published private(set) var completionNotice: CompletionNotice?
+    private var completionTimer: Task<Void, Never>?
+
+    private func offerUndo(_ change: PersonalTaskCompletion?) {
+        completionTimer?.cancel()
+        completionNotice = change.map(CompletionNotice.init)
+        guard let id = completionNotice?.id else { return }
+        completionTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            if self?.completionNotice?.id == id { self?.completionNotice = nil }
+        }
+    }
+
+    func toggleCompletion(_ task: AccountRecord) {
+        guard let owner = workspace, owner.canToggleCompletion(task), canChangeLists, !savingDetail else { return }
+        let edited = detailDraft.flatMap { $0.original.key == task.key ? $0.text : nil }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace,
+                  current.session == owner.session, current.state.generation == owner.state.generation,
+                  let item = current.state.records[task.key], current.canToggleCompletion(item) else { return }
+            if let edited, edited != PersonalTaskText(item) { return }
+            self.changeCompletion(edited == nil ? task : item, in: current)
+        }
+    }
+
+    func undoCompletion(_ notice: CompletionNotice) {
+        guard notice.id == completionNotice?.id, canChangeLists, !savingDetail else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.completionNotice?.id == notice.id, self.canChangeLists,
+                  let current = self.workspace else { return }
+            self.offerUndo(nil)
+            guard let task = current.state.records[notice.change.key], notice.change.matches(task) else {
+                self.status = "The task changed. Undo is no longer available."
+                return
+            }
+            self.changeCompletion(task, in: current, undo: notice.change)
+        }
+    }
+
+    private func changeCompletion(_ task: AccountRecord, in owner: AccountWorkspace, undo: PersonalTaskCompletion? = nil) {
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next: AccountWorkspace
+                if let undo {
+                    next = try await client.undoCompletion(session: owner.session, change: undo)
+                } else {
+                    let result = try await client.toggleCompletion(session: owner.session, generation: owner.state.generation, task: task)
+                    next = result.workspace
+                    offerUndo(result.undo)
+                }
+                guard workspace?.session == next.session else { return }
+                if var nextView = navigation, nextView.project == task.projectID, !task.isClosed {
+                    nextView.revealCompleted()
+                    updateNavigation(nextView)
+                }
+                workspace = next
+                if undo != nil, navigation?.project == task.projectID, navigation?.inCalendar == false,
+                   navigation?.searchQuery == nil { selection = task.key }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch ReplicaError.staleRecord {
+                status = "The task changed. Reopen it before trying again."
+                scheduleSync(after: .milliseconds(350))
+            } catch { status = Self.describe(error) }
+        }
+    }
+
+    enum CompletedAction { case toggleVisibility, fold, older }
+
+    func changeCompletedView(_ action: CompletedAction) {
+        guard canChangeLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let workspace = self.workspace, let lists = self.lists,
+                  var next = self.navigation else { return }
+            switch action {
+            case .toggleVisibility: next.toggleCompleted()
+            case .fold: next.foldHistory()
+            case .older: next.loadOlder()
+            }
+            self.visibleRows = next.reconcile(lists, inbox: workspace.inbox)
+            self.updateNavigation(next)
         }
     }
 

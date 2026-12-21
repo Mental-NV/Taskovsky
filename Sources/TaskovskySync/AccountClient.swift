@@ -19,13 +19,18 @@ public struct AccountWorkspace: Sendable {
     public func canEditTitle(_ item: AccountRecord) -> Bool {
         guard !state.paused, item.key.profile == profile, item.key.scope == .personal,
               item.key.kind == "task", let current = state.records[item.key],
-              current.payload["lifecycle"] == .string("active"), current.payload["status"] == .string("open"),
+              current.payload["lifecycle"] == .string("active"),
+              current.payload["status"] == .string("open") || current.schema == 3 && current.isClosed,
               let project = current.projectID,
               let list = try? RecordKey(profile: profile, scope: .personal, kind: "project", id: project),
               state.records[list]?.payload["archived"] == .bool(false) else { return false }
         return !state.records.values.contains { record in
             record.key.kind == "series" && record.payload["linkedTaskId"]?.string == item.key.id
         }
+    }
+
+    public func canToggleCompletion(_ item: AccountRecord) -> Bool {
+        state.schema == 3 && item.payload["itemType"] == .string("task") && canEditTitle(item)
     }
 
     public var inboxTasks: [AccountRecord] {
@@ -477,6 +482,23 @@ public actor AccountClient {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         try await session.replica.saveTaskText(original, generation: generation, text: text)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func toggleCompletion(session id: UUID, generation: String, task: AccountRecord) async throws
+        -> (workspace: AccountWorkspace, undo: PersonalTaskCompletion) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let change = try await session.replica.toggleCompletion(task, generation: generation)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await (session.view(), change)
+    }
+
+    public func undoCompletion(session id: UUID, change: PersonalTaskCompletion) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.undoCompletion(change)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

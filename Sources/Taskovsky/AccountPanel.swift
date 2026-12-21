@@ -407,6 +407,10 @@ struct AccountPanel: View {
                 if workspace.state.schema == 3 {
                     let ru = locale.language.languageCode?.identifier == "ru"
                     Menu {
+                        Button(nav.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
+                                                  : (ru ? "Показать выполненные" : "Show Completed")) {
+                            model.changeCompletedView(.toggleVisibility)
+                        }
                         Button(nav.showsDetails ? (ru ? "Скрыть детали" : "Hide Details")
                                                 : (ru ? "Показать детали" : "Show Details"),
                                action: model.toggleListDetails)
@@ -448,12 +452,15 @@ struct AccountPanel: View {
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
             if let board = model.lists?.boards[nav.project] {
-                AccountBoard(model: model, workspace: workspace, board: board) { presentation.show() }
+                AccountBoard(model: model, workspace: workspace, board: board.showingCompleted(nav.showsCompleted)) { presentation.show() }
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 AccountTaskList(model: model, workspace: workspace, navigation: nav) { presentation.show() }
                     .id(nav.project).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if model.selection == nil || (!layout.docked && presentation.hidden) {
+                AccountCompletionUndo(model: model)
             }
             if model.navigationError {
                 Text("Could not save this view on your Mac.").font(.callout)
@@ -498,15 +505,26 @@ struct AccountPanel: View {
     private func detail(_ item: AccountRecord?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let item {
-                HStack {
+                let ru = locale.language.languageCode?.identifier == "ru"
+                HStack(spacing: 8) {
+                    if model.workspace?.canToggleCompletion(item) == true {
+                        AccountCompletionButton(model: model, item: item, identifier: "DetailComplete")
+                    }
                     if model.detailDraft != nil {
                         Button("Cancel") { model.cancelDetail(); focus = .taskTitle }
                             .disabled(model.savingDetail)
                         Button("Save") { model.saveDetail() }
                             .keyboardShortcut(.return, modifiers: .command)
                             .disabled(model.savingDetail)
+                    } else if item.schema == 3 {
+                        let clock = AccountClock(zone: .current)
+                        let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(Date()).day, russian: ru)
+                        Text(caption ?? (ru ? "Дата не задана" : "No date set"))
+                            .foregroundStyle(.secondary).lineLimit(1).accessibilityElement(children: .ignore)
+                            .accessibilityLabel(caption ?? (ru ? "Дата не задана" : "No date set"))
+                            .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailDate")
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     Button { model.selection = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("Close detail")
                 }
@@ -555,6 +573,13 @@ struct AccountPanel: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                AccountCompletionUndo(model: model)
+                if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
+                    Divider()
+                    Label(list.name, systemImage: "list.bullet").lineLimit(1).foregroundStyle(.secondary)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(list.name)
+                        .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailProject")
                 }
             }
         }

@@ -423,6 +423,23 @@ extension ProfileReplica {
     }
 
     func saveTaskText(_ original: AccountRecord, generation: String, text: PersonalTaskText, parkChanged: Bool = true) throws {
+        let proposed = try text.mutation(for: original)
+        try replaceTask(original, generation: generation, expected: original.payload,
+                        proposed: proposed.payload, parkChanged: parkChanged)
+    }
+
+    func toggleCompletion(_ task: AccountRecord, generation: String, now: Date = Date()) throws -> PersonalTaskCompletion {
+        let change = try PersonalTaskCompletion(task, generation: generation, now: now)
+        try replaceTask(task, generation: generation, expected: task.payload, proposed: change.after)
+        return change
+    }
+
+    func undoCompletion(_ change: PersonalTaskCompletion) throws {
+        try replaceTask(change.before, generation: change.generation, expected: change.after, proposed: change.before.payload)
+    }
+
+    private func replaceTask(_ original: AccountRecord, generation: String, expected: WireValue,
+                             proposed: WireValue, parkChanged: Bool = false) throws {
         try db.transaction {
             let p = try writablePosition()
             let key = original.key
@@ -454,17 +471,18 @@ extension ProfileReplica {
             // Compare the exact visible payload. Its version can advance while
             // the editor is open as earlier local submissions are confirmed.
             guard latest.key == key, latest.schema == original.schema else { throw ReplicaError.staleRecord }
-            if try latest.payload.encoded() != original.payload.encoded() {
+            let visible = try latest.payload.encoded()
+            if try visible != expected.encoded() {
                 guard parkChanged else { throw ReplicaError.staleRecord }
-                let draft = try text.mutation(for: original)
+                let draft = try Mutation(key: key, schema: p.schema, base: original.version, operation: .put, payload: proposed)
                 try enqueue(draft, base: original.version, position: p, predecessor: pending?[1].text)
                 try park(id: draft.id.uuidString.lowercased(), reason: "editor_base_changed", receipt: .object([
                     "expected": original.payload, "current": latest.payload
                 ]))
                 return
             }
-            if PersonalTaskText(latest) == text { return }
-            let edit = try text.mutation(for: latest)
+            if try visible == proposed.encoded() { return }
+            let edit = try Mutation(key: key, schema: p.schema, base: latest.version, operation: .put, payload: proposed)
             try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text,
                         dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
         }

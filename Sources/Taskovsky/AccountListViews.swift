@@ -277,16 +277,67 @@ struct AccountTaskList: View {
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
 
+    // Keep a single identity for a task when it moves across the heading.
+    // Separate lazy collections can retain the old control after regrouping.
+    private enum Element: Identifiable {
+        enum ID: Hashable { case task(String), completed }
+        case task(PersonalLists.Row), completed
+
+        var id: ID {
+            switch self {
+            case .task(let row): .task(row.id)
+            case .completed: .completed
+            }
+        }
+    }
+
+    private func elements(_ rows: [PersonalLists.Row], heading: Int?) -> [Element] {
+        var items = rows.map(Element.task)
+        if let heading { items.insert(.completed, at: heading) }
+        return items
+    }
+
     var body: some View {
         let rows = model.visibleRows
+        let first = rows.firstIndex { $0.record.isCompleted } ?? rows.count
+        let count = model.lists?.completedCount(in: navigation.project) ?? 0
+        let grouped = navigation.showsCompleted && count > 0
+        let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        taskRow(row).id(row.id)
+                    ForEach(elements(rows, heading: grouped ? first : nil)) { element in
+                        switch element {
+                        case .task(let row):
+                            taskRow(row)
+                        case .completed:
+                            Button { model.changeCompletedView(.fold) } label: {
+                                HStack {
+                                    Image(systemName: navigation.completedFolded ? "chevron.right" : "chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(ru ? "Выполнено" : "Completed").fontWeight(.medium)
+                                    Text(String(count))
+                                    Spacer()
+                                }
+                                .padding(.leading, 10).frame(height: 40).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("fold-section-completed")
+                        }
+                    }
+                    if grouped {
+                        if let lists = model.lists, navigation.hasOlder(lists) {
+                            Button(ru ? "Показать ещё" : "Load more completed") {
+                                let previous = Set(rows.map(\.id))
+                                model.changeCompletedView(.older)
+                                reveal = model.visibleRows.first { !previous.contains($0.id) }?.id
+                            }
+                            .frame(height: 40).accessibilityIdentifier("LoadMoreCompleted")
+                        }
                     }
                 }
-                .background(ListViewport(rows: rows.map(\.id), anchor: navigation.anchor, offset: navigation.offset,
+                .background(ListViewport(rows: rows.map(\.id), header: grouped ? first : nil,
+                    anchor: navigation.anchor, offset: navigation.offset,
                     restoreFocus: { range in
                         guard focused == nil, let selected = navigation.selected,
                               let index = rows.firstIndex(where: { $0.id == selected }), range.contains(index),
@@ -298,7 +349,7 @@ struct AccountTaskList: View {
             }
             .onChange(of: reveal) { _, id in
                 if let id {
-                    reader.scrollTo(id)
+                    reader.scrollTo(Element.ID.task(id))
                     reveal = nil
                 }
             }
@@ -318,17 +369,23 @@ struct AccountTaskList: View {
                 .buttonStyle(.plain).accessibilityIdentifier("branch-" + row.id)
                 .accessibilityLabel((expanded ? "Collapse " : "Expand ") + (item.title ?? ""))
             } else { Color.clear.frame(width: 20) }
+            if !row.isNote && item.schema == 3 {
+                AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id).frame(width: 32)
+            }
             Button {
                 model.selection = item.key
                 focused = item.key
                 showDetail()
             } label: {
                 HStack(spacing: 0) {
-                    Image(systemName: row.isNote ? "doc.text" : "circle")
-                        .frame(width: 32)
-                        .foregroundStyle(row.isNote ? Color.secondary : (item.priority ?? .none).flagColor)
+                    if row.isNote || item.schema != 3 {
+                        Image(systemName: row.isNote ? "doc.text" : "circle")
+                            .frame(width: 32)
+                            .foregroundStyle(row.isNote ? Color.secondary : (item.priority ?? .none).flagColor)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
+                            .foregroundStyle(item.isCompleted ? .secondary : .primary)
                         if navigation.showsDetails {
                             let preview = row.preview
                             if !preview.isEmpty || !row.tagSummary.isEmpty {
@@ -414,6 +471,7 @@ struct AccountTaskList: View {
 /// clipped fraction, so inserts above it do not move the reading position.
 private struct ListViewport: NSViewRepresentable {
     let rows: [String]
+    let header: Int?
     let anchor: String?
     let offset: Double
     let restoreFocus: (Range<Int>) -> Void
@@ -443,7 +501,7 @@ private struct ListViewport: NSViewRepresentable {
         }
 
         func configure(_ next: ListViewport) {
-            let changed = next.rows != value?.rows
+            let changed = next.rows != value?.rows || next.header != value?.header
             value = next
             guard window != nil, changed || clip == nil else { return }
             restoring = true
@@ -461,7 +519,9 @@ private struct ListViewport: NSViewRepresentable {
                 NotificationCenter.default.addObserver(self, selector: #selector(scrolled),
                     name: NSView.boundsDidChangeNotification, object: content)
             }
-            let index = value.anchor.flatMap { value.rows.firstIndex(of: $0) } ?? 0
+            let index = value.anchor.flatMap { value.rows.firstIndex(of: $0) }.map { row in
+                row + (row >= (value.header ?? .max) ? 1 : 0)
+            } ?? 0
             let y = Double(index * 40) + min(39.99, max(0, value.offset))
             content.scroll(to: NSPoint(x: 0, y: y))
             scroll.reflectScrolledClipView(content)
@@ -469,16 +529,18 @@ private struct ListViewport: NSViewRepresentable {
             restoredFocus = true
             let start = Int(ceil(content.bounds.minY / 40))
             let end = max(start, Int(floor(content.bounds.maxY / 40)))
-            value.restoreFocus(start..<end)
+            let header = value.header ?? .max
+            value.restoreFocus((start > header ? start - 1 : start)..<(end > header ? end - 1 : end))
         }
 
         @objc private func scrolled() {
             guard !restoring, let clip, let value, window != nil else { return }
             let y = max(0, clip.bounds.minY)
-            let index = Int(y / 40)
-            guard value.rows.indices.contains(index) else { return }
+            let position = Int(y / 40)
+            let index = position - (position > (value.header ?? .max) ? 1 : 0)
+            guard position != value.header, value.rows.indices.contains(index) else { return }
             let id = value.rows[index]
-            let offset = y - Double(index * 40)
+            let offset = y - Double(position * 40)
             DispatchQueue.main.async { [weak self] in
                 guard self?.clip === clip, self?.value?.rows == value.rows else { return }
                 value.save(id, offset)

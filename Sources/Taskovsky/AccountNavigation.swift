@@ -26,6 +26,15 @@ struct AccountNavigation: Equatable, Codable {
     private(set) var searchSelection: String?
     private var recentEmoji: [String]?
     var explainedNoteList: Bool?
+    private var hideCompleted: Bool?
+    private var foldCompleted: Bool?
+    private var completionLimit: Int?
+    var showsCompleted: Bool { hideCompleted != true }
+    var completedFolded: Bool { foldCompleted == true }
+    mutating func toggleCompleted() { hideCompleted = showsCompleted }
+    mutating func foldHistory() { foldCompleted = !completedFolded }
+    mutating func revealCompleted() { foldCompleted = nil }
+    mutating func loadOlder() { completionLimit = (completionLimit ?? 5) + 50 }
     private var listDetails: Bool?
     var showsDetails: Bool { listDetails == true }
     mutating func toggleDetails() { listDetails = !showsDetails }
@@ -97,6 +106,8 @@ struct AccountNavigation: Equatable, Codable {
         calendarVisible = false
         guard project != id else { return }
         project = id
+        foldCompleted = nil
+        completionLimit = nil
         select(nil, in: [])
         scroll(nil, by: 0)
     }
@@ -122,6 +133,11 @@ struct AccountNavigation: Equatable, Codable {
         folded.insert(id)
     }
 
+    func hasOlder(_ projection: PersonalLists) -> Bool {
+        guard showsCompleted, !completedFolded, projection.completedCount(in: project) > (completionLimit ?? 5) else { return false }
+        return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).hasMore
+    }
+
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
@@ -130,7 +146,16 @@ struct AccountNavigation: Equatable, Codable {
             if let retainedDay { showCalendar(retainedDay) }
             if let query { search(query) }
         }
-        let rows = projection.boards[project]?.lanes.flatMap(\.cards) ?? projection.rows(in: project, folded: folded)
+        let rows: [PersonalLists.Row]
+        if let board = projection.boards[project] {
+            rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
+        } else if showsCompleted && !completedFolded && projection.completedCount(in: project) > 0 {
+            let page = projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
+            completionLimit = page.limit
+            rows = page.rows
+        } else {
+            rows = projection.rows(in: project, folded: folded)
+        }
         let visible = Set(rows.map(\.id))
         if selected != nil {
             let neighbor = [selected, next, previous].compactMap { $0 }.first(where: visible.contains)

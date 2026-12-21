@@ -1544,6 +1544,117 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testCompletionAndUndoQueueInOrderAndRestoreTheOriginalSource() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-slot0") }?.object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["reminders"] = .array([.object([
+                "id": .string("alarm"), "anchor": .string("start"), "offsetMinutes": .integer(-5),
+                "snooze": .object(["occurrence": .string(digest("alarm")), "fireAt": .string("2026-03-02T14:00:00Z")])
+            ])])
+            image["payload"] = .object(fields)
+            image["entityId"] = .string("snoozed")
+            images.append(.object(image))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let original = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-root" })
+        let snoozed = try XCTUnwrap(before.state.records.values.first { $0.key.id == "snoozed" })
+        let now = Date(timeIntervalSince1970: 1_767_225_600)
+        let revoke = try await replica.toggleCompletion(original, generation: before.state.generation, now: now)
+        let clear = try await replica.toggleCompletion(snoozed, generation: before.state.generation, now: now)
+        let frozen = try await replica.prepare()
+        let middle = try await defaultsWorkspace(open())
+        let done = try XCTUnwrap(middle.state.records[original.key])
+        XCTAssertTrue(revoke.matches(done))
+        XCTAssertTrue(done.isCompleted)
+        var expected = try XCTUnwrap(original.payload.object)
+        expected["status"] = .string("completed")
+        expected["completedAt"] = .string("2026-01-01T00:00:00Z")
+        XCTAssertEqual(try done.payload.encoded(), try WireValue.object(expected).encoded())
+        let board = try XCTUnwrap(PersonalLists(middle).boards["A-board"])
+        XCTAssertTrue(board.lanes[0].cards.contains { $0.id == original.key.id })
+        XCTAssertFalse(board.showingCompleted(false).lanes[0].cards.contains { $0.id == original.key.id })
+        let reminder = try XCTUnwrap(middle.state.records[snoozed.key]?.payload["reminders"]?.array?.first)
+        XCTAssertNil(reminder["snooze"])
+        XCTAssertEqual(reminder["offsetMinutes"], .integer(-5))
+        try await replica.undoCompletion(revoke)
+        try await replica.undoCompletion(clear)
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, frozen.body)
+        let restored = try await open().snapshot()
+        for (key, initial) in before.state.records {
+            XCTAssertEqual(try restored.records[key]?.payload.encoded(), try initial.payload.encoded(), key.id)
+        }
+        do { try await replica.undoCompletion(revoke); XCTFail("Undo ran twice") }
+        catch ReplicaError.staleRecord {}
+    }
+
+    func testCompletionRejectsIneligibleAndStaleTargetsAndUndoAfterRetitle() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        for id in ["A-journal", "A-trash", "A-note", "A-board", "A-column"] {
+            let item = try XCTUnwrap(state.records.values.first { $0.key.id == id })
+            do { _ = try await replica.toggleCompletion(item, generation: state.generation); XCTFail(id) }
+            catch ReplicaError.staleRecord {}
+        }
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-completed" })
+        do { _ = try await replica.toggleCompletion(task, generation: "old"); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let undo = try await replica.toggleCompletion(task, generation: state.generation)
+        XCTAssertFalse(undo.completed)
+        do { _ = try await replica.toggleCompletion(task, generation: state.generation); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let reopened = try await replica.snapshot()
+        let current = try XCTUnwrap(reopened.records[task.key])
+        XCTAssertEqual(current.payload["completedAt"], .null)
+        XCTAssertFalse(current.isClosed)
+        try await replica.saveTaskTitle(current, generation: state.generation, title: "Later change")
+        do { try await replica.undoCompletion(undo); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        let kept = try await open().snapshot()
+        XCTAssertEqual(kept.records[task.key]?.title, "Later change")
+        XCTAssertEqual(kept.pending, [task.key])
+        XCTAssertEqual(kept.drafts, 0)
+    }
+
+    func testCompletedPagesRetainAnOlderSelectionAndKeepOpenRowsSeparate() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var sample = try XCTUnwrap(images.first { $0["entityId"] == .string("A-completed") }?.object)
+            var payload = try XCTUnwrap(sample["payload"]?.object)
+            for i in 0..<57 {
+                sample["entityId"] = .string("older-\(i)")
+                payload["completedAt"] = .string(String(format: "2025-03-04T18:24:%02dZ", i))
+                sample["payload"] = .object(payload)
+                images.append(.object(sample))
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let workspace = try await defaultsWorkspace(replica)
+        let projection = PersonalLists(workspace)
+        let open = projection.rows(in: workspace.inbox, folded: [])
+        XCTAssertEqual(projection.completedCount(in: workspace.inbox), 58)
+        let first = projection.page(in: workspace.inbox, folded: [])
+        XCTAssertTrue(first.hasMore)
+        XCTAssertEqual(first.rows.map(\.id).prefix(open.count), open.map(\.id)[...])
+        XCTAssertEqual(Set(first.rows.suffix(5).map(\.id)), ["A-completed", "older-56", "older-55", "older-54", "older-53"])
+        let second = projection.page(in: workspace.inbox, folded: [], limit: 55)
+        XCTAssertTrue(second.hasMore)
+        XCTAssertEqual(second.rows.count, open.count + 55)
+        let selected = projection.page(in: workspace.inbox, folded: [], selected: "older-0")
+        XCTAssertFalse(selected.hasMore)
+        XCTAssertEqual(selected.limit, 58)
+        XCTAssertTrue(selected.rows.contains { $0.id == "older-0" })
+        XCTAssertFalse(selected.rows.contains { $0.id == "A-abandoned" || $0.id == "A-trash" })
+    }
+
     func testCombinedTextEditPreservesFieldsAndParksTheCompleteStaleDescription() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

@@ -17,6 +17,15 @@ public struct PersonalBoard: Sendable {
 
     public let lanes: [Lane]
 
+    public func showingCompleted(_ show: Bool) -> Self {
+        guard !show else { return self }
+        return PersonalBoard(lanes: lanes.map { lane in
+            Lane(target: lane.target, name: lane.name, cards: lane.cards.filter { !$0.record.isClosed })
+        })
+    }
+
+    private init(lanes: [Lane]) { self.lanes = lanes }
+
     static func ordered(_ rows: [AccountRecord], by field: String) -> [AccountRecord] {
         rows.sorted { a, b in
             let left = a.payload[field]?.string.flatMap(Int64.init) ?? 0

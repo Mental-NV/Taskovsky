@@ -53,6 +53,7 @@ public struct PersonalLists: Sendable {
     public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
+    private let completed: [String: [AccountRecord]]
 
     public init(_ workspace: AccountWorkspace) {
         let records = workspace.state.records.values.filter {
@@ -62,10 +63,17 @@ public struct PersonalLists: Sendable {
             record.payload["name"]?.string.map { (record.key.id, $0) }
         })
         self.tagNames = tagNames
-        let open = records.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active")
-            && $0.payload["status"] == .string("open") && $0.projectID != nil }
-        let tasks = Dictionary(grouping: open, by: { $0.projectID! })
+        let active = records.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active") && $0.projectID != nil }
+        let tasks = Dictionary(grouping: active.filter { !$0.isClosed }, by: { $0.projectID! })
         self.tasks = tasks
+        let closed = Dictionary(grouping: active.filter(\.isClosed), by: { $0.projectID! })
+        completed = workspace.state.schema == 3 ? closed.mapValues { items in
+            items.filter(\.isCompleted).sorted { left, right in
+                let l = left.payload["completedAt"]?.string ?? ""
+                let r = right.payload["completedAt"]?.string ?? ""
+                return l == r ? left.key.id.utf16.lexicographicallyPrecedes(right.key.id.utf16) : l > r
+            }
+        } : [:]
 
         // Shell.Folders places pinned lists above loose lists and folders.
         func precedes(_ a: AccountRecord, _ b: AccountRecord) -> Bool {
@@ -106,7 +114,7 @@ public struct PersonalLists: Sendable {
         for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("board") {
             guard let target = CaptureReference(project, generation: workspace.state.generation, russian: false) else { continue }
             boards[project.key.id] = PersonalBoard(project: target, columns: columns,
-                                                    rows: tasks[project.key.id] ?? [], tags: tagNames)
+                                                    rows: (tasks[project.key.id] ?? []) + (closed[project.key.id] ?? []), tags: tagNames)
         }
         self.boards = boards
         ungrouped = top + loose
@@ -119,6 +127,39 @@ public struct PersonalLists: Sendable {
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {
         guard let tasks = tasks[project], entries.contains(where: { $0.id == project }) else { return [] }
+        return hierarchy(tasks, folded: folded)
+    }
+
+    public struct Page: Sendable {
+        public let rows: [Row]
+        public let limit: Int
+        public let hasMore: Bool
+    }
+
+    public func completedCount(in project: String) -> Int { completed[project]?.count ?? 0 }
+
+    /// The newest completions determine page membership. Actual display order
+    /// stays hierarchical. Keep a selected older completion and any ancestors
+    /// needed to reach open children when a newer completion arrives.
+    public func page(in project: String, folded: Set<String>, limit: Int = 5, selected: String? = nil) -> Page {
+        let open = tasks[project] ?? []
+        let finished = completed[project] ?? []
+        let index = selected.flatMap { id in finished.firstIndex { $0.key.id == id } }
+        let count = max(limit, (index ?? -1) + 1)
+        var included = open + Array(finished.prefix(count))
+        var hidden = Dictionary(uniqueKeysWithValues: finished.dropFirst(count).map { ($0.key.id, $0) })
+        var cursor = 0
+        while cursor < included.count && !hidden.isEmpty {
+            if let parent = included[cursor].payload["parentId"]?.string,
+               let ancestor = hidden.removeValue(forKey: parent) { included.append(ancestor) }
+            cursor += 1
+        }
+        let visible = hierarchy(included, folded: folded)
+        return Page(rows: visible.filter { !$0.record.isCompleted } + visible.filter { $0.record.isCompleted },
+                    limit: count, hasMore: !hidden.isEmpty)
+    }
+
+    private func hierarchy(_ tasks: [AccountRecord], folded: Set<String>) -> [Row] {
         let visible = Set(tasks.map(\.key.id))
         let ordered = tasks.sorted { a, b in
             let pinned = a.payload["pinned"] == .bool(true)
