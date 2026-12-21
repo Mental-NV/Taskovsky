@@ -1544,6 +1544,97 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testProgressAndPriorityPreserveChecklistSourceAndOpenStatusAcrossReplay() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        XCTAssertFalse(root.supportsDescriptionEdit)
+        XCTAssertEqual(root.payload["checklist"]?.array?.map { $0["completed"] }, [.bool(true), .bool(false)])
+        XCTAssertEqual(root.taskProgress, 0)
+        XCTAssertNil(root.visibleProgress)
+        try await replica.changeTask(root, generation: state.generation, change: .properties(pinned: true, progress: "040"))
+        let head = try await replica.prepare()
+        var expected = try XCTUnwrap(root.payload.object)
+        expected["progress"] = .integer(40)
+        expected["pinned"] = .bool(true)
+        for level in [CapturePriority.high, .low, .none, .medium] {
+            let previous = try await replica.snapshot()
+            let current = try XCTUnwrap(previous.records[root.key])
+            XCTAssertEqual(current.visibleProgress, 40)
+            XCTAssertTrue(current.taskPinned)
+            try await replica.changeTask(current, generation: state.generation, change: .priority(level))
+            let next = try await open().snapshot()
+            expected["priority"] = .integer(level.rawValue)
+            XCTAssertEqual(try next.records[root.key]?.payload.encoded(), try WireValue.object(expected).encoded())
+        }
+        let latest = try await replica.snapshot()
+        let current = try XCTUnwrap(latest.records[root.key])
+        try await replica.changeTask(current, generation: state.generation, change: .properties(pinned: false, progress: "100"))
+        let restarted = try open()
+        let replay = try await restarted.prepare()
+        XCTAssertEqual(replay.body, head.body)
+        let saved = try await restarted.snapshot()
+        let full = try XCTUnwrap(saved.records[root.key])
+        XCTAssertEqual(full.visibleProgress, 100)
+        XCTAssertFalse(full.isClosed)
+        XCTAssertFalse(full.taskPinned)
+        let undo = try await restarted.toggleCompletion(full, generation: state.generation)
+        let after = try await restarted.snapshot()
+        let closed = try XCTUnwrap(after.records[root.key])
+        XCTAssertNil(closed.visibleProgress)
+        XCTAssertEqual(closed.taskProgress, 100)
+        try await restarted.undoCompletion(undo)
+        let restored = try await restarted.snapshot()
+        XCTAssertEqual(try restored.records[root.key]?.payload.encoded(), try full.payload.encoded())
+        for (key, original) in state.records where key != root.key {
+            XCTAssertEqual(try restored.records[key]?.payload.encoded(), try original.payload.encoded())
+        }
+    }
+
+    func testProgressRejectionIsAtomicAndStalePropertiesNeverOverrideAnotherEdit() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        for text: String? in [nil, "", "-1", "+1", " 3", "5 ", "00.1", "1e2", "10%", "101", "999", "0000", "５０", "٥"] {
+            do {
+                try await replica.changeTask(task, generation: state.generation, change: .properties(pinned: true, progress: text))
+                XCTFail("Accepted invalid progress")
+            } catch PersonalTaskChange.Issue.invalidProgress {}
+        }
+        for id in ["A-journal", "A-trash", "A-note", "A-board", "A-column"] {
+            let other = try XCTUnwrap(state.records.values.first { $0.key.id == id })
+            for change in [PersonalTaskChange.priority(.high), .properties(pinned: true, progress: "40")] {
+                do { try await replica.changeTask(other, generation: state.generation, change: change); XCTFail(id) }
+                catch ReplicaError.staleRecord {}
+            }
+        }
+        do { try await replica.changeTask(task, generation: "old", change: .pin(true)); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        try await replica.changeTask(task, generation: state.generation, change: .properties(pinned: false, progress: "0"))
+        let untouched = try await replica.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+        XCTAssertEqual(try untouched.records[task.key]?.payload.encoded(), try task.payload.encoded())
+        try await replica.changeTask(task, generation: state.generation, change: .priority(.high))
+        do {
+            try await replica.changeTask(task, generation: state.generation, change: .properties(pinned: true, progress: "80"))
+            XCTFail("Stale properties overwrote priority")
+        } catch ReplicaError.staleRecord {}
+        let note = try XCTUnwrap(state.records.values.first { $0.key.id == "A-note" })
+        try await replica.changeTask(note, generation: state.generation, change: .properties(pinned: true, progress: nil))
+        let after = try await open().snapshot()
+        let latest = try XCTUnwrap(after.records[task.key])
+        XCTAssertEqual(latest.priority, .high)
+        XCTAssertFalse(latest.taskPinned)
+        XCTAssertNil(latest.visibleProgress)
+        XCTAssertNil(after.records[note.key]?.taskProgress)
+        var pinned = try XCTUnwrap(note.payload.object)
+        pinned["pinned"] = .bool(true)
+        XCTAssertEqual(try after.records[note.key]?.payload.encoded(), try WireValue.object(pinned).encoded())
+        XCTAssertEqual(after.drafts, 0)
+    }
+
     func testCompletionAndUndoQueueInOrderAndRestoreTheOriginalSource() async throws {
         let replica = try open()
         let input = try page { page in

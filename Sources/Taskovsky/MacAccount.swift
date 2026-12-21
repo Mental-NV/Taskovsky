@@ -67,6 +67,7 @@ final class MacAccount: ObservableObject {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
                 offerUndo(nil)
+                propertiesEditor = nil
                 defaultsEditor = nil
             }
             guard let workspace else {
@@ -143,6 +144,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var propertiesEditor: AccountPropertiesEditor?
     @Published private(set) var defaultsEditor: AccountDefaultsEditor?
     @Published private(set) var archiveEditor: AccountArchiveEditor?
     @Published private(set) var copyEditor: AccountCopyEditor?
@@ -222,7 +224,9 @@ final class MacAccount: ObservableObject {
         } catch { navigationError = true }
     }
 
-    var editingLists: Bool { defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil }
+    var editingLists: Bool {
+        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil || propertiesEditor != nil
+    }
 
     var canCreateList: Bool { canChangeLists }
 
@@ -934,15 +938,73 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    func toggleCompletion(_ task: AccountRecord) {
-        guard let owner = workspace, owner.canToggleCompletion(task), canChangeLists, !savingDetail else { return }
+    private func afterTaskText(_ task: AccountRecord, action: @escaping (AccountRecord, AccountWorkspace) -> Void) {
+        guard let owner = workspace, owner.canEditTitle(task), canChangeLists, !savingDetail else { return }
         let edited = detailDraft.flatMap { $0.original.key == task.key ? $0.text : nil }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation,
-                  let item = current.state.records[task.key], current.canToggleCompletion(item) else { return }
+                  let item = current.state.records[task.key], current.canEditTitle(item) else { return }
             if let edited, edited != PersonalTaskText(item) { return }
-            self.changeCompletion(edited == nil ? task : item, in: current)
+            action(edited == nil ? task : item, current)
+        }
+    }
+
+    func toggleCompletion(_ task: AccountRecord) {
+        guard workspace?.canToggleCompletion(task) == true else { return }
+        afterTaskText(task) { [weak self] item, current in
+            self?.changeCompletion(item, in: current)
+        }
+    }
+
+    func showTaskProperties(_ task: AccountRecord) {
+        guard selection == task.key else { return }
+        afterTaskText(task) { [weak self] item, current in
+            guard let self, self.selection == item.key, item.schema == 3 else { return }
+            self.propertiesEditor = AccountPropertiesEditor(task: item, owner: current)
+        }
+    }
+
+    func cancelTaskProperties(_ editor: AccountPropertiesEditor) {
+        if propertiesEditor === editor, operation == nil { propertiesEditor = nil }
+    }
+
+    func saveTaskProperties(_ editor: AccountPropertiesEditor) {
+        guard propertiesEditor === editor, let owner = workspace, owner.session == editor.session,
+              owner.state.generation == editor.generation, operation == nil, !owner.state.paused else { return }
+        writeTask(editor.task, in: owner, change: .properties(pinned: editor.pinned, progress: editor.progress), editor: editor)
+    }
+
+    func changeTask(_ task: AccountRecord, _ change: PersonalTaskChange) {
+        guard task.schema == 3, task.key == selection else { return }
+        afterTaskText(task) { [weak self] item, current in
+            self?.writeTask(item, in: current, change: change)
+        }
+    }
+
+    private func writeTask(_ task: AccountRecord, in owner: AccountWorkspace, change: PersonalTaskChange,
+                           editor: AccountPropertiesEditor? = nil) {
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.changeTask(session: owner.session, generation: owner.state.generation,
+                                                       task: task, change: change)
+                guard workspace?.session == next.session else { return }
+                if let editor, propertiesEditor === editor { propertiesEditor = nil }
+                workspace = next
+                if !next.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch PersonalTaskChange.Issue.invalidProgress {
+                editor?.issue = .invalidProgress
+            } catch {
+                let message = error as? ReplicaError == .staleRecord
+                    ? "The task changed. Reopen it before trying again." : Self.describe(error)
+                if let editor { editor.issue = .other(message) } else { status = message }
+            }
         }
     }
 

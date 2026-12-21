@@ -486,6 +486,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func changeTask(session id: UUID, generation: String, task: AccountRecord,
+                           change: PersonalTaskChange) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.changeTask(task, generation: generation, change: change)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func toggleCompletion(session id: UUID, generation: String, task: AccountRecord) async throws
         -> (workspace: AccountWorkspace, undo: PersonalTaskCompletion) {
         let session = try current(id)

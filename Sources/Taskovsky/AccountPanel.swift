@@ -38,7 +38,7 @@ struct AccountPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskMore, check, dismiss, retry, drafts, sidebar }
 
     private func confirmRemoval(_ folder: AccountRecord) {
         if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
@@ -96,7 +96,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.archiveEditor { model.cancelArchive(editor) }
+            if let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
+            else if let editor = model.archiveEditor { model.cancelArchive(editor) }
             else if let editor = model.copyEditor { model.cancelCopy(editor) }
             else if let editor = model.listEditor { model.cancelList(editor) }
             else if let picker = model.picker { model.dismissPicker(picker) }
@@ -258,6 +259,11 @@ struct AccountPanel: View {
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
             }
+            .sheet(item: Binding(get: { model.propertiesEditor }, set: { showing in
+                if showing == nil, let editor = model.propertiesEditor { model.cancelTaskProperties(editor) }
+            }), onDismiss: { focus = .taskMore }) { editor in
+                AccountTaskPropertiesSheet(model: model, editor: editor)
+            }
         }
     }
 
@@ -281,6 +287,7 @@ struct AccountPanel: View {
             .overlay(alignment: .trailing) {
                 if layout.docked || (!presentation.hidden && item != nil) {
                     detail(item).frame(width: layout.detail).background(.background)
+                        .accessibilityElement(children: .contain)
                         .overlay(alignment: .leading) {
                             if layout.docked {
                                 PanelDivider { x, ended in
@@ -525,8 +532,20 @@ struct AccountPanel: View {
                             .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailDate")
                     }
                     Spacer(minLength: 0)
+                    if model.workspace?.canToggleCompletion(item) == true {
+                        AccountTaskPriority(model: model, item: item).id(item.key)
+                    }
                     Button { model.selection = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("Close detail")
+                }
+                .accessibilityElement(children: .contain)
+                .overlay(alignment: .bottomLeading) {
+                    if let progress = item.visibleProgress {
+                        ProgressView(value: Double(progress), total: 100).progressViewStyle(.linear)
+                            .accessibilityLabel(ru ? "Прогресс" : "Progress")
+                            .accessibilityValue(String(progress) + "%").accessibilityIdentifier("SavedTaskProgress")
+                            .offset(y: 8)
+                    }
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -577,9 +596,17 @@ struct AccountPanel: View {
                 AccountCompletionUndo(model: model)
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
-                    Label(list.name, systemImage: "list.bullet").lineLimit(1).foregroundStyle(.secondary)
-                        .accessibilityElement(children: .ignore).accessibilityLabel(list.name)
-                        .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailProject")
+                    HStack {
+                        Label(list.name, systemImage: "list.bullet").lineLimit(1).foregroundStyle(.secondary)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(list.name)
+                            .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailProject")
+                        Spacer(minLength: 4)
+                        if model.workspace?.canEditTitle(item) == true {
+                            AccountTaskMore(model: model, task: item).frame(width: 26, height: 24)
+                                .focused($focus, equals: .taskMore)
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
                 }
             }
         }

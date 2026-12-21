@@ -432,6 +432,7 @@ struct AccountTaskList: View {
                 guard press.modifiers.intersection([.shift, .command, .option, .control]).isEmpty else { return .ignored }
                 return navigate(press.key, row: row)
             }
+            AccountProgressRing(task: item)
         }
         .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)

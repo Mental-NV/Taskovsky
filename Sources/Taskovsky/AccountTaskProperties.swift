@@ -1,0 +1,245 @@
+import SwiftUI
+import TaskovskySync
+
+@MainActor
+final class AccountPropertiesEditor: ObservableObject, Identifiable {
+    enum Issue: Equatable { case invalidProgress, other(String) }
+    let task: AccountRecord
+    let generation: String
+    let session: UUID
+    @Published var pinned: Bool
+    @Published var progress: String? {
+        didSet { if progress != oldValue && issue == .invalidProgress { issue = nil } }
+    }
+    @Published var issue: Issue?
+
+    init(task: AccountRecord, owner: AccountWorkspace) {
+        self.task = task
+        generation = owner.state.generation
+        session = owner.session
+        pinned = task.taskPinned
+        progress = task.taskProgress.map(String.init)
+    }
+}
+
+struct AccountTaskPropertiesSheet: View {
+    @ObservedObject var model: MacAccount
+    @ObservedObject var editor: AccountPropertiesEditor
+    @Environment(\.locale) private var locale
+    @FocusState private var focus: Field?
+    private enum Field { case progress, pin }
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        VStack(alignment: .leading, spacing: 14) {
+            Text(ru ? "Свойства задачи" : "Task properties").font(.headline)
+            if editor.progress != nil {
+                HStack {
+                    Text(ru ? "Прогресс (%)" : "Progress (%)")
+                    Spacer()
+                    TextField("", text: Binding(get: { editor.progress ?? "" }, set: { editor.progress = $0 }))
+                        .textFieldStyle(.roundedBorder).frame(width: 76)
+                        .accessibilityLabel(ru ? "Прогресс задачи" : "Task progress")
+                        .accessibilityIdentifier("TaskProgress").focused($focus, equals: .progress)
+                }
+            }
+            Toggle(ru ? "Закрепить" : "Pin", isOn: $editor.pinned)
+                .toggleStyle(.checkbox).accessibilityIdentifier("TaskPinned")
+                .focusable(true, interactions: .edit)
+                .onKeyPress(.space) { editor.pinned.toggle(); return .handled }
+                .focused($focus, equals: .pin)
+            if let issue = editor.issue {
+                let message = switch issue {
+                case .invalidProgress: ru ? "Введите процент от 0 до 100." : "Enter a percentage from 0 to 100."
+                case .other(let text): text
+                }
+                Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("SheetError")
+            }
+            HStack {
+                Spacer()
+                Button(ru ? "Отмена" : "Cancel") { model.cancelTaskProperties(editor) }
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("SheetBack")
+                Button(ru ? "Применить" : "Apply") { model.saveTaskProperties(editor) }
+                    .keyboardShortcut(.defaultAction).accessibilityIdentifier("ApplyDetailSheet")
+                    .disabled(model.workspace?.state.paused != false)
+            }
+        }
+        .padding(20).frame(width: 330)
+        .disabled(model.operation != nil)
+        .interactiveDismissDisabled(model.operation != nil)
+        .task {
+            await Task.yield()
+            focus = editor.progress == nil ? .pin : .progress
+        }
+        .onChange(of: editor.issue) { _, value in if value == .invalidProgress { focus = .progress } }
+    }
+}
+
+struct AccountTaskPriority: View {
+    @ObservedObject var model: MacAccount
+    let item: AccountRecord
+    @Environment(\.locale) private var locale
+    @State private var showing = false
+    @State private var restoreFocus = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let priority = item.priority ?? .none
+        Button { showing = true } label: {
+            Image(systemName: priority == .none ? "flag" : "flag.fill")
+                .foregroundStyle(priority.flagColor).frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(ru ? "Приоритет" : "Priority")
+        .accessibilityLabel(ru ? "Приоритет" : "Priority")
+        .accessibilityValue(priority.detailLabel(ru))
+        .accessibilityIdentifier("DetailPriority")
+        .focusable(true, interactions: .edit).focused($focused)
+        .onKeyPress(keys: [.space, .return]) { _ in showing = true; return .handled }
+        .disabled(!model.canChangeLists || model.savingDetail)
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            AccountPriorityChoices(selected: priority) { choice in
+                showing = false
+                if let choice {
+                    restoreFocus = true
+                    model.changeTask(item, .priority(choice))
+                } else { focused = true }
+            }
+        }
+        .onChange(of: model.canChangeLists && !model.savingDetail && restoreFocus) { _, available in
+            guard available else { return }
+            restoreFocus = false
+            if model.detailDraft?.error == nil { focused = true }
+        }
+    }
+}
+
+private extension CapturePriority {
+    func detailLabel(_ ru: Bool) -> String {
+        switch self {
+        case .high: ru ? "Высокий" : "High"
+        case .medium: ru ? "Средний" : "Medium"
+        case .low: ru ? "Низкий" : "Low"
+        case .none: ru ? "Нет" : "None"
+        }
+    }
+}
+
+struct AccountPriorityChoices: View {
+    let selected: CapturePriority
+    let choose: (CapturePriority?) -> Void
+    @Environment(\.locale) private var locale
+    @FocusState private var focused: CapturePriority?
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        VStack(spacing: 0) {
+            ForEach(CapturePriority.allCases, id: \.self) { priority in
+                Button { choose(priority) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: priority == .none ? "flag" : "flag.fill")
+                            .foregroundStyle(priority.flagColor).frame(width: 18)
+                        Text(priority.detailLabel(ru))
+                        Spacer()
+                        if priority == selected { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                    }
+                    .padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
+                    .background(focused == priority ? Color.accentColor.opacity(0.13) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain).focusable(true, interactions: .edit)
+                .focused($focused, equals: priority)
+                .accessibilityLabel(priority.detailLabel(ru))
+                .accessibilityAddTraits(priority == selected ? .isSelected : [])
+                .accessibilityIdentifier("DetailPriority-" + String(priority.rawValue))
+                .onKeyPress(keys: [.return, .space]) { _ in choose(priority); return .handled }
+            }
+        }
+        .padding(6).frame(width: 177)
+        .onKeyPress(keys: [.tab, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
+            let values = CapturePriority.allCases
+            let previous = key.key == .upArrow || key.key == .tab && key.modifiers.contains(.shift)
+            let current = values.firstIndex(of: focused ?? selected) ?? 0
+            focused = values[(current + (previous ? values.count - 1 : 1)) % values.count]
+            return .handled
+        }
+        .onExitCommand { choose(nil) }
+        .task { await Task.yield(); focused = selected }
+    }
+}
+
+struct AccountProgressRing: View {
+    let task: AccountRecord
+    var body: some View {
+        if let value = task.visibleProgress {
+            Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 1.5)
+                .overlay(Circle().trim(from: 0, to: Double(value) / 100)
+                    .stroke(Color.accentColor, lineWidth: 1.5).rotationEffect(.degrees(-90)))
+                .frame(width: 12, height: 12).padding(.horizontal, 8)
+                .help(String(value) + "%")
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(String(value) + "%")
+                .accessibilityIdentifier("task-progress-" + task.key.id)
+        }
+    }
+}
+
+/// The footer has to be a native key view. A focusable SwiftUI Menu
+/// receives a focus ring but can ignore both Space and Return on macOS.
+struct AccountTaskMore: NSViewRepresentable {
+    @ObservedObject var model: MacAccount
+    let task: AccountRecord
+    @Environment(\.locale) private var locale
+
+    final class Control: NSButton {
+        var pin: (() -> Void)?
+        var properties: (() -> Void)?
+        override var acceptsFirstResponder: Bool { true }
+        override var canBecomeKeyView: Bool { isEnabled }
+
+        @objc func openMenu() {
+            guard isEnabled, let menu else { return }
+            window?.makeFirstResponder(self)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
+        }
+
+        @objc func togglePin() { pin?() }
+        @objc func showProperties() { properties?() }
+
+        override func keyDown(with event: NSEvent) {
+            if [36, 49, 76, 125, 126].contains(event.keyCode),
+               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+                performClick(nil)
+            } else { super.keyDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Control {
+        let control = Control()
+        control.target = control
+        control.action = #selector(Control.openMenu)
+        control.isBordered = false
+        control.imagePosition = .imageOnly
+        control.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        control.setAccessibilityRole(.menuButton)
+        control.setAccessibilityIdentifier("TaskMore")
+        return control
+    }
+
+    func updateNSView(_ control: Control, context: Context) {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        control.setAccessibilityLabel(ru ? "Ещё" : "More")
+        control.isEnabled = model.canChangeLists && !model.savingDetail
+        control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
+        control.properties = { model.showTaskProperties(task) }
+        let menu = NSMenu()
+        let pin = task.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
+        menu.addItem(withTitle: pin, action: #selector(Control.togglePin), keyEquivalent: "").target = control
+        menu.addItem(withTitle: ru ? "Свойства задачи" : "Task properties",
+                     action: #selector(Control.showProperties), keyEquivalent: "").target = control
+        control.menu = menu
+    }
+}

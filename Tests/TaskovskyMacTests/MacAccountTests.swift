@@ -160,6 +160,101 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(after)
     }
 
+    func testAccountTaskPropertiesCancelValidateAndReopenAtOneHundred() async throws {
+        guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
+            throw XCTSkip("Only run with an isolated TaskovskyNet service")
+        }
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.restore()
+        try await waitForIdle(model)
+        model.server = "http://127.0.0.1:55433"
+        model.email = UUID().uuidString + "@example.invalid"
+        model.password = UUID().uuidString
+        model.authenticate(register: true)
+        try await waitForIdle(model)
+        model.title = "Reading"
+        model.add()
+        try await waitForIdle(model)
+        let item = try XCTUnwrap(model.workspace?.inboxTasks.first)
+        model.selection = item.key
+        func current() throws -> AccountRecord {
+            try XCTUnwrap(model.visibleRows.first { $0.id == item.key.id }?.record)
+        }
+        model.changeTitle(" ", of: item)
+        model.changeTask(item, .priority(.high))
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertEqual(try current().priority, CapturePriority.none)
+        model.changeTitle("Reading notes", of: item)
+        model.changeTask(item, .priority(.high))
+        try await waitForIdle(model)
+        XCTAssertEqual(try current().priority, .high)
+        XCTAssertEqual(try current().title, "Reading notes")
+        model.showTaskProperties(try current())
+        let editor = try XCTUnwrap(model.propertiesEditor)
+        XCTAssertFalse(model.canChangeLists)
+        editor.pinned = true
+        editor.progress = "101"
+        model.saveTaskProperties(editor)
+        try await waitForIdle(model)
+        XCTAssertEqual(editor.issue, .invalidProgress)
+        XCTAssertFalse(try current().taskPinned)
+        XCTAssertNil(try current().visibleProgress)
+        try await render(AccountTaskPropertiesSheet(model: model, editor: editor), name: "properties-invalid", widths: [330])
+        editor.progress = "40"
+        XCTAssertNil(editor.issue)
+        model.saveTaskProperties(editor)
+        try await waitForIdle(model)
+        XCTAssertNil(model.propertiesEditor)
+        XCTAssertTrue(try current().taskPinned)
+        XCTAssertEqual(try current().visibleProgress, 40)
+        let presentation = AccountDetailPresentation()
+        let panel = AccountPanel(model: model, presentation: presentation, openLocal: {})
+        try await render(panel, name: "progress", widths: [1140, 581, 400]) { view, _ in
+            presentation.show()
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(model.selection, item.key)
+        }
+        try await render(AccountPriorityChoices(selected: .high, choose: { _ in }), name: "priority", widths: [177])
+        model.showTaskProperties(try current())
+        let cancel = try XCTUnwrap(model.propertiesEditor)
+        cancel.pinned = false
+        cancel.progress = "100"
+        model.cancelTaskProperties(cancel)
+        model.saveTaskProperties(cancel)
+        XCTAssertNil(model.propertiesEditor)
+        model.showTaskProperties(try current())
+        let apply = try XCTUnwrap(model.propertiesEditor)
+        XCTAssertTrue(apply.pinned)
+        XCTAssertEqual(apply.progress, "40")
+        apply.progress = "100"
+        model.saveTaskProperties(apply)
+        try await waitForIdle(model)
+        model.changeTask(try current(), .pin(false))
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.selection, item.key)
+        let saved = try XCTUnwrap(reopened.workspace?.state.records[item.key])
+        XCTAssertEqual(saved.priority, .high)
+        XCTAssertEqual(saved.visibleProgress, 100)
+        XCTAssertFalse(saved.taskPinned)
+        XCTAssertFalse(saved.isClosed)
+        reopened.changeTask(saved, .properties(pinned: false, progress: "0"))
+        try await waitForIdle(reopened)
+        XCTAssertNil(reopened.workspace?.state.records[item.key]?.visibleProgress)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testAccountCompletionFlushesDetailBeforeUndoAndRejectsLateChanges() async throws {
         guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
@@ -2066,6 +2161,10 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
+            case is AccountTaskPropertiesSheet:
+                height = Int(view.fittingSize.height.rounded(.up))
+                XCTAssertTrue((160...220).contains(height))
+            case is AccountPriorityChoices: height = 148
             case let choices as AccountCaptureSuggestions: height = min(5, choices.menu.choices.count) * 34 + 10
             case let sheet as AccountDefaultsSheet: height = Int(sheet.height)
             case let sheet as AccountListSheet: height = Int(sheet.height)
