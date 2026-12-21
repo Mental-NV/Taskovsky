@@ -7,6 +7,7 @@ public struct AccountSearch: Sendable {
         public let record: AccountRecord
         public let project: String
         public let projectName: String
+        public internal(set) var assignee: String?
         public var id: RecordKey { record.key }
         public var isNote: Bool { record.payload["itemType"] == .string("note") }
     }
@@ -18,13 +19,18 @@ public struct AccountSearch: Sendable {
     }
 
     private let tasks: [Indexed]
+    private let firstWeekday: Int
+    public let projects: [Option]
+    public let tags: [Option]
     var hits: [Hit] { tasks.map(\.hit) }
 
     public init(_ workspace: AccountWorkspace) {
         let rows = workspace.state.records.values.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
+        firstWeekday = workspace.firstWeekday
         var lists = [String: AccountRecord]()
+        var labels = [Option]()
         var taskText = [String: [String]]()
         var seriesText = [String: [String]]()
         var linked = [String: String]()
@@ -32,6 +38,8 @@ public struct AccountSearch: Sendable {
             let fields = row.payload
             switch row.key.kind {
             case "project" where fields["archived"] == .bool(false): lists[row.key.id] = row
+            case "tag":
+                if let name = fields["name"]?.string { labels.append(Option(id: row.key.id, name: name)) }
             case "series":
                 if let task = fields["linkedTaskId"]?.string { linked[task] = row.key.id }
             case "comment", "attachment":
@@ -42,6 +50,8 @@ public struct AccountSearch: Sendable {
             default: break
             }
         }
+        projects = lists.values.map { Option(id: $0.key.id, name: $0.payload["name"]?.string ?? "") }.sorted(by: Option.precedes)
+        tags = labels.sorted(by: Option.precedes)
         tasks = rows.compactMap { row -> Indexed? in
             guard row.key.kind == "task", row.payload["lifecycle"] == .string("active"),
                   let project = row.projectID, let list = lists[project] else { return nil }
@@ -67,15 +77,26 @@ public struct AccountSearch: Sendable {
         return 1
     }
 
-    public func results(_ query: String, clock: AccountClock = AccountClock(zone: .current),
+    public func results(_ query: String, filters: Filters = Filters(), preview: Bool = false,
+                        clock: AccountClock = AccountClock(zone: .current),
                         now: Date = Date()) -> [Hit] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return [] }
+        guard (!words.isEmpty || !filters.isEmpty), filters.issue == nil else { return [] }
         let today = clock.local(now).day
-        return tasks.compactMap { item -> Ranked? in
-            guard let rank = Self.matchRank(item.text, words: words) else { return nil }
+        let range = filters.range(today: today, firstWeekday: firstWeekday)
+        let matches = tasks.compactMap { item -> Ranked? in
+            guard filters.matches(item.hit, range: range, clock: clock),
+                  let rank = words.isEmpty ? 0 : Self.matchRank(item.text, words: words) else { return nil }
             return Ranked(item, rank: rank, clock: clock, today: today)
-        }.sorted(by: Ranked.precedes).map { $0.item.hit }
+        }
+        if preview {
+            return matches.map { $0.item.hit }.sorted { a, b in
+                let order = (a.record.title ?? "").localizedCaseInsensitiveCompare(b.record.title ?? "")
+                if order != .orderedSame { return order == .orderedAscending }
+                return a.id.id.utf16.lexicographicallyPrecedes(b.id.id.utf16)
+            }
+        }
+        return matches.sorted(by: Ranked.precedes).map { $0.item.hit }
     }
 
     private struct Ranked {

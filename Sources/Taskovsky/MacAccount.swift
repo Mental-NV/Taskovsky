@@ -68,6 +68,7 @@ final class MacAccount: ObservableObject {
             checklistAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                searchEditor = nil
                 cancelTaskDrag()
                 relativeDraft = nil
                 rowFocus = nil
@@ -105,6 +106,11 @@ final class MacAccount: ObservableObject {
                 next = AccountNavigation.restore(workspace)
             }
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+            if next.searchQuery != nil {
+                let index = AccountSearch(workspace)
+                next.reconcileSearch(index)
+                searchEditor?.refresh(index, teamFilters: workspace.supportsTeamFilters)
+            }
             updateNavigation(next)
             if let picker {
                 if picker.belongs(to: workspace) {
@@ -164,6 +170,7 @@ final class MacAccount: ObservableObject {
         }
     }
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var searchEditor: AccountSearchEditor?
     @Published private(set) var propertiesEditor: AccountPropertiesEditor?
     @Published private(set) var defaultsEditor: AccountDefaultsEditor?
     @Published private(set) var archiveEditor: AccountArchiveEditor?
@@ -246,7 +253,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -593,10 +600,50 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    func showResults(_ query: String, selected: String? = nil) {
-        guard var next = navigation, workspace?.state.schema == 3, detailDraft == nil else { return }
-        next.search(query, task: selected)
+    func showResults(_ query: String, selected: String? = nil, filters: AccountSearch.Filters = .init()) {
+        guard let workspace, workspace.state.schema == 3, filters.issue == nil else { return }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in
+                guard saved, let self, self.workspace?.session == workspace.session else { return }
+                self.showResults(query, selected: selected, filters: filters)
+            }
+            return
+        }
+        guard var next = navigation else { return }
+        next.search(query, task: selected, filters: filters)
+        if selected != nil { next.reconcileSearch(AccountSearch(workspace)) }
         updateNavigation(next)
+    }
+
+    func openSearchFilters() {
+        guard let session = workspace?.session, operation == nil, !adding, !editingLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == session,
+                  let navigation = self.navigation, let query = navigation.searchQuery, !self.editingLists else { return }
+            self.searchEditor = AccountSearchEditor(query: query, filters: navigation.filters, owner: current)
+        }
+    }
+
+    func openFilterResult(_ hit: AccountSearch.Hit, from editor: AccountSearchEditor) {
+        guard searchEditor === editor, let workspace, var next = navigation,
+              editor.matches.contains(where: { $0.id == hit.id }) else { return }
+        // SearchDialog.OpenResult writes history. Shell.OnSearchFilters
+        // accepts AppliedQuery only, which is absent on a preview click.
+        if !workspace.state.paused {
+            next.remember(editor.query)
+            updateNavigation(next)
+        }
+        searchEditor = nil
+    }
+
+    func closeSearchFilters(_ editor: AccountSearchEditor, apply: Bool = false) {
+        guard searchEditor === editor else { return }
+        if apply {
+            guard editor.filters.issue == nil, let navigation, navigation.searchQuery != nil else { return }
+            showResults(editor.query.trimmingCharacters(in: .whitespacesAndNewlines),
+                        selected: navigation.searchSelection, filters: editor.filters)
+        }
+        searchEditor = nil
     }
 
     func showCalendar(on day: AccountDay? = nil) {
@@ -641,6 +688,11 @@ final class MacAccount: ObservableObject {
         objectWillChange.send()
         lists = projection
         visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+        if next.searchQuery != nil {
+            let index = AccountSearch(workspace)
+            next.reconcileSearch(index, clock: AccountClock(zone: zone))
+            searchEditor?.refresh(index, teamFilters: workspace.supportsTeamFilters)
+        }
         updateNavigation(next)
     }
 
@@ -1822,7 +1874,9 @@ final class MacAccount: ObservableObject {
     }
 
     private func changeText(of item: AccountRecord, delaySave: Bool = true, _ edit: (inout PersonalTaskText) -> Void) {
-        guard relativeDraft == nil, let workspace, selection == item.key, workspace.canEditTitle(item),
+        let selected = navigation?.searchQuery == nil ? selection == item.key :
+            navigation?.searchSelection == item.key.id && item.key.scope == .personal
+        guard relativeDraft == nil, let workspace, selected, workspace.canEditTitle(item),
               detailDraft == nil || detailDraft?.original.key == item.key else { return }
         let source = detailDraft?.text ?? PersonalTaskText(item)
         var next = source

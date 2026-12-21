@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CapturePriority: Int64, CaseIterable, Sendable {
+public enum CapturePriority: Int64, CaseIterable, Codable, Sendable {
     case high = 5, medium = 3, low = 1, none = 0
 }
 

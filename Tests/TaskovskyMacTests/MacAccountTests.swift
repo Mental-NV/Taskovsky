@@ -4,6 +4,38 @@ import SwiftUI
 import XCTest
 @testable import Taskovsky
 
+/// Only used with the isolated search fixture. A successful response is
+/// discarded after the server commits, before the replica can apply it.
+private actor SearchReplayTransport: ServerTransport {
+    private let http: DirectTransport
+    private var offline = true
+    private var loseReply = false
+    private(set) var changes: [Data] = []
+    private(set) var offlineRefreshes = 0
+    private(set) var replies: [WireValue] = []
+
+    init(origin: ServerOrigin) { http = DirectTransport(origin: origin) }
+
+    func connect(dropping: Bool) { offline = false; loseReply = dropping }
+
+    func send(_ method: String, path: String, body: Data?, access: String?, expected: Int) async throws -> Data {
+        var writing = false
+        if let body, path.hasSuffix("/sync"), try WireValue.parse(body)["mutations"]?.array?.isEmpty == false {
+            changes.append(body)
+            writing = true
+        }
+        if offline && path == "/v1/sessions/refresh" { offlineRefreshes += 1 }
+        guard !offline else { throw URLError(.notConnectedToInternet) }
+        let result = try await http.send(method, path: path, body: body, access: access, expected: expected)
+        if writing { replies.append(try WireValue.parse(result)) }
+        if writing && loseReply {
+            offline = true
+            throw URLError(.networkConnectionLost)
+        }
+        return result
+    }
+}
+
 @MainActor
 final class MacAccountTests: XCTestCase {
     private func directory() throws -> URL {
@@ -1250,14 +1282,15 @@ final class MacAccountTests: XCTestCase {
     }
 
     private func populatedAccount(board: Bool = false, transfer: Bool = false,
-                                  sections: Bool = false, groups: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  sections: Bool = false, groups: Bool = false,
+                                  search: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -3326,6 +3359,165 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testFullSearchFiltersSelectionAndDateRangeAcrossSyncAndReopen() async throws {
+        let (directory, model, session) = try await populatedAccount(search: true)
+        XCTAssertTrue(session.supportsTeamFilters)
+        let index = AccountSearch(session)
+        XCTAssertEqual(index.results("check the desk").map(\.id.id), ["F-a", "F-b", "F-other"])
+        let task = try XCTUnwrap(index.results("desk").first { $0.id.id == "F-a" }?.record)
+        model.showResults("desk", selected: "F-b")
+        let initial = try XCTUnwrap(model.navigation)
+        model.openSearchFilters()
+        let cancel = try XCTUnwrap(model.searchEditor)
+        XCTAssertEqual(cancel.matches.first?.id.id, "F-note")
+        cancel.move(-1)
+        XCTAssertEqual(cancel.selected?.id, "F-note")
+        cancel.move(1)
+        XCTAssertEqual(cancel.selected?.id, "F-a")
+        cancel.filters.type = .note
+        XCTAssertEqual(cancel.selected?.id, "F-note")
+        model.closeSearchFilters(cancel)
+        XCTAssertEqual(model.navigation, initial)
+        model.openSearchFilters()
+        let editor = try XCTUnwrap(model.searchEditor)
+        model.closeSearchFilters(cancel, apply: true)
+        XCTAssertTrue(model.searchEditor === editor)
+        editor.filters.project = "F-log"
+        editor.filters.tag = "A-childTag"
+        editor.filters.status = .open
+        editor.filters.priority = .medium
+        editor.filters.type = .task
+        editor.filters.assignee = "unassigned"
+        XCTAssertEqual(editor.matches.map(\.id.id), ["F-a", "F-b", "F-later", "F-span"])
+        try await render(AccountSearchSheet(model: model, editor: editor, width: 558, height: 458),
+                         name: "search-filters", widths: [558]) { view, _ in
+            func choices(_ view: NSView) -> [AccountChoiceField.Control] {
+                if let field = view as? AccountChoiceField.Control { return [field] }
+                return view.subviews.flatMap(choices)
+            }
+            let all = choices(view)
+            XCTAssertEqual(all.count, 7)
+            let status = try XCTUnwrap(all.first { $0.accessibilityIdentifier() == "StatusFacet" })
+            XCTAssertEqual(status.indexOfSelectedItem, 1)
+            status.selectItem(at: 2)
+            status.selectValue()
+            XCTAssertEqual(editor.filters.status, .completed)
+            XCTAssertTrue(editor.matches.isEmpty)
+            status.selectItem(at: 1)
+            status.selectValue()
+            XCTAssertEqual(editor.matches.count, 4)
+            let field = try XCTUnwrap(self.editableFields(in: view).first)
+            let textView = (field.currentEditor() as? NSTextView) ?? NSTextView()
+            let delegate = try XCTUnwrap(field.delegate)
+            XCTAssertTrue(delegate.control?(field, textView: textView, doCommandBy: #selector(NSResponder.moveDown(_:))) == true)
+            XCTAssertEqual(editor.selected?.id, "F-b")
+            XCTAssertFalse(delegate.control?(field, textView: textView, doCommandBy: #selector(NSResponder.insertTab(_:))) == true)
+            XCTAssertTrue(delegate.control?(field, textView: textView, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true)
+        }
+        XCTAssertNil(model.searchEditor)
+        XCTAssertEqual(model.navigation?.searchSelection, "F-b")
+        XCTAssertEqual(model.navigation?.filters, editor.filters)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "search-filtered", widths: [1140, 945, 400])
+        model.openSearchFilters()
+        let narrow = try XCTUnwrap(model.searchEditor)
+        narrow.filters.period = .custom
+        narrow.filters.from = "2026-03-04"
+        model.closeSearchFilters(narrow, apply: true)
+        XCTAssertTrue(model.searchEditor === narrow)
+        narrow.filters.through = "2026-03-02"
+        XCTAssertEqual(narrow.filters.issue, .reversed)
+        try await render(AccountSearchSheet(model: model, editor: narrow, width: 364, height: 335),
+                         name: "search-date-error", widths: [364])
+        narrow.filters.through = "2026-03-05"
+        XCTAssertEqual(narrow.matches.map(\.id.id), ["F-later", "F-span"])
+        try await render(AccountSearchSheet(model: model, editor: narrow, width: 364, height: 335),
+                         name: "search-date", widths: [364])
+        model.closeSearchFilters(narrow, apply: true)
+        XCTAssertNil(model.navigation?.searchSelection)
+        XCTAssertEqual(model.workspace?.state.pending, [])
+        XCTAssertEqual(model.navigation?.history, [])
+        model.openSearchFilters()
+        let preview = try XCTUnwrap(model.searchEditor)
+        preview.query = "range"
+        model.openFilterResult(try XCTUnwrap(preview.matches.first), from: preview)
+        XCTAssertNil(model.searchEditor)
+        XCTAssertEqual(model.navigation?.history, ["range"])
+        XCTAssertEqual(model.navigation?.searchQuery, "desk")
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        func launch() -> MacAccount {
+            MacAccount(client: AccountClient(root: directory, vault: DeviceKeychain(root: directory)) { _ in http })
+        }
+        let restarted = launch()
+        restarted.restore()
+        try await waitForIdle(restarted)
+        XCTAssertEqual(restarted.navigation?.filters, narrow.filters)
+        XCTAssertNil(restarted.navigation?.searchSelection)
+        restarted.present(.search)
+        let history = try XCTUnwrap(restarted.picker)
+        restarted.choose(.history("range"), from: history)
+        XCTAssertEqual(history.text, "range")
+        let spanKey = try RecordKey(profile: session.profile, scope: .personal, kind: "task", id: "F-span")
+        XCTAssertTrue(history.rows.contains { $0.id == .task(spanKey) })
+        history.change("")
+        restarted.clearSearchHistory(history)
+        restarted.dismissPicker(history)
+        XCTAssertEqual(restarted.navigation?.history, [])
+        restarted.openSearchFilters()
+        let clear = try XCTUnwrap(restarted.searchEditor)
+        clear.filters = .init()
+        restarted.closeSearchFilters(clear, apply: true)
+        XCTAssertNil(restarted.navigation?.searchSelection)
+        XCTAssertEqual(restarted.navigation?.filters, .init())
+        restarted.showResults("desk", selected: task.key.id)
+        restarted.changeTitle("  ", of: task)
+        restarted.openSearchFilters()
+        try await waitForIdle(restarted)
+        XCTAssertNil(restarted.searchEditor)
+        XCTAssertNotNil(restarted.detailDraft?.error)
+        restarted.cancelDetail()
+        restarted.changeTitle("Check the desk again", of: task)
+        restarted.navigate(to: session.inbox)
+        try await waitForIdle(restarted)
+        XCTAssertNil(restarted.navigation?.searchQuery)
+        restarted.syncNow()
+        try await waitForIdle(restarted)
+        XCTAssertEqual(restarted.workspace?.state.pending, [task.key])
+        await http.connect(dropping: true)
+        restarted.syncNow()
+        try await waitForIdle(restarted)
+        XCTAssertEqual(restarted.workspace?.state.pending, [task.key])
+        let final = launch()
+        await http.connect(dropping: false)
+        final.restore()
+        try await waitForIdle(final)
+        final.syncNow()
+        try await waitForIdle(final)
+        let changes = await http.changes
+        // A resumed session attempts refresh before it can send a frozen write.
+        let refreshes = await http.offlineRefreshes
+        let replies = await http.replies
+        XCTAssertGreaterThan(refreshes, 0)
+        XCTAssertEqual(replies.count, 2)
+        XCTAssertEqual(replies.first?["results"], replies.last?["results"])
+        XCTAssertEqual(replies.first?["changes"]?.array?.count, 1)
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(Set(changes).count, 1)
+        XCTAssertEqual(final.navigation?.history, [])
+        let current = try XCTUnwrap(final.workspace?.state.records[task.key])
+        var expected = try XCTUnwrap(task.payload.object)
+        expected["title"] = .string("Check the desk again")
+        XCTAssertEqual(try current.payload.encoded(), try WireValue.object(expected).encoded())
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(current.version, task.version + 1)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        for (key, initial) in session.state.records where key != task.key {
+            XCTAssertEqual(try final.workspace?.state.records[key]?.payload.encoded(), try initial.payload.encoded())
+        }
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+    }
+
     func testSearchSuggestionKeyboardSelectionWrapsThroughNoSelection() async throws {
         let (_, model, _) = try await populatedAccount()
         model.present(.search)
@@ -3565,6 +3757,7 @@ final class MacAccountTests: XCTestCase {
                 XCTAssertTrue((160...220).contains(height))
             case is AccountPriorityChoices: height = 148
             case let choices as AccountCaptureSuggestions: height = min(5, choices.menu.choices.count) * 34 + 10
+            case let sheet as AccountSearchSheet: height = Int(sheet.height)
             case let sheet as AccountDefaultsSheet: height = Int(sheet.height)
             case let sheet as AccountListSheet: height = Int(sheet.height)
             case let sheet as AccountArchiveSheet: height = Int(sheet.contentHeight)

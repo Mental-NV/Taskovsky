@@ -116,6 +116,23 @@ final class AccountNavigationTests: XCTestCase {
         restored.open(original.inbox)
         XCTAssertFalse(restored.inCalendar)
         XCTAssertEqual(restored.calendarDay, monday)
+        var filters = AccountSearch.Filters()
+        filters.project = "A-board"
+        filters.tag = "A-childTag"
+        nav.search("Field", task: "A-root", filters: filters)
+        try nav.persist(original)
+        restored = AccountNavigation.restore(view())
+        restored.reconcileSearch(AccountSearch(original))
+        XCTAssertEqual(restored.searchSelection, "A-root")
+        XCTAssertEqual(restored.filters, filters)
+        let removed = view(["A-board"])
+        _ = restored.reconcile(PersonalLists(removed), inbox: original.inbox)
+        restored.reconcileSearch(AccountSearch(removed))
+        XCTAssertNil(restored.searchSelection)
+        XCTAssertEqual(restored.filters, filters)
+        XCTAssertEqual(restored.searchQuery, "Field")
+        restored.reconcileSearch(AccountSearch(original))
+        XCTAssertNil(restored.searchSelection)
         let other = ProfileID(origin: owner.origin, account: UUID())
         let server = try ProfileID(origin: ServerOrigin("https://two.example.invalid"), account: owner.account)
         for unrelated in [view(profile: other), view(profile: server), view(generation: "after restore")] {

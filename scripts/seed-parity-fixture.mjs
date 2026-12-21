@@ -11,8 +11,9 @@ const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
+const search = process.argv[3] === '--search';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -268,6 +269,20 @@ if (sections) {
     ]);
 }
 
+if (search) {
+    const projectId = 'F-log';
+    const common = {projectId, priority: 3, tagIds: ['A-childTag']};
+    await submit([
+        list(projectId, 'Inspection log', 9),
+        task('F-other', 'Check the desk', 20),
+        task('F-b', 'Check the desk', 5, common),
+        task('F-a', 'Check the desk', 5, {...common, content: '> Keep **all** [details](./log)\r\n'}),
+        task('F-later', 'Desk check', 6, {...common, schedule: {...allDay, start: '2026-03-05'}}),
+        task('F-span', 'Desk range', 7, {...common, schedule: {...allDay, due: '2026-03-04'}}),
+        task('F-note', 'A desk note', 1, {projectId, itemType: 'note'})
+    ]);
+}
+
 const final = await snapshot(3);
 const examples = new Map(final.entities.map(e => [e.kind, e]));
 assert.equal(examples.size, 19);
@@ -299,6 +314,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
     // Capturing in a populated lane renumbers the copied project's original
     // cards. Use a separate account so test order cannot change that fixture.

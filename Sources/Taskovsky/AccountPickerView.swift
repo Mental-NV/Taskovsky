@@ -138,6 +138,7 @@ struct AccountQueryField: NSViewRepresentable {
     let move: (Int) -> Void
     let cancel: () -> Void
     let enter: () -> Void
+    var tabTraverses = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -183,113 +184,16 @@ struct AccountQueryField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): owner.move(1)
             case #selector(NSResponder.moveUp(_:)): owner.move(-1)
             case #selector(NSResponder.insertTab(_:)):
+                if owner.tabTraverses { return false }
                 if owner.tabMoves { owner.move(1) }
             case #selector(NSResponder.insertBacktab(_:)):
+                if owner.tabTraverses { return false }
                 if owner.tabMoves { owner.move(-1) }
             case #selector(NSResponder.cancelOperation(_:)): owner.cancel()
             case #selector(NSResponder.insertNewline(_:)): owner.enter()
             default: return false
             }
             return true
-        }
-    }
-}
-
-struct AccountResultsView: View {
-    @ObservedObject var model: MacAccount
-    let workspace: AccountWorkspace
-    let navigation: AccountNavigation
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let query = navigation.searchQuery ?? ""
-        let results = AccountSearch(workspace).results(query)
-        let active = results.first { $0.id.id == navigation.searchSelection }
-        VStack(spacing: 0) {
-            HStack {
-                Button { model.navigate(to: workspace.inbox) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Back to Inbox")
-                TextField("Search", text: Binding(get: { query }, set: { text in
-                    // Field activation can echo the original value. The
-                    // selected result belongs to that query until it changes.
-                    if !query.utf8.elementsEqual(text.utf8) { model.showResults(text) }
-                }))
-                    .focused($focused).accessibilityLabel("Search")
-                if !query.isEmpty {
-                    Button { model.showResults(""); focused = true } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("Clear")
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 27).padding(.bottom, 14)
-            Divider()
-            GeometryReader { proxy in
-                let docked = proxy.size.width >= 896
-                HStack(spacing: 0) {
-                    if docked || active == nil {
-                        if results.isEmpty {
-                            Text(query.isEmpty ? "Search" : "No tasks found.")
-                                .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            resultList(results)
-                        }
-                    }
-                    if docked || active != nil {
-                        Divider()
-                        detail(active, words: query)
-                            .frame(width: docked ? max(312, proxy.size.width * 0.4) : max(0, proxy.size.width - 1))
-                    }
-                }
-            }
-        }
-        .onAppear { focused = true }
-        .accessibilityIdentifier("AccountFullSearch")
-    }
-
-    private func resultList(_ hits: [AccountSearch.Hit]) -> some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(hits) { hit in
-                        Button {
-                            model.showResults(navigation.searchQuery ?? "", selected: hit.id.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Label(hit.record.title ?? "", systemImage: hit.isNote ? "note.text" : "checkmark.square")
-                                    .lineLimit(2)
-                                Text(verbatim: hit.projectName).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .background(navigation.searchSelection == hit.id.id ? Color.accentColor.opacity(0.14) : .clear)
-                        .id(hit.id.id)
-                    }
-                }
-            }
-            .onAppear { if let selected = navigation.searchSelection { reader.scrollTo(selected) } }
-        }
-    }
-
-    private func detail(_ hit: AccountSearch.Hit?, words: String) -> some View {
-        VStack {
-            if let hit {
-                HStack {
-                    Button(hit.projectName) { model.navigate(to: hit.project) }.buttonStyle(.link)
-                    Spacer()
-                    Button { model.showResults(words) } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).accessibilityLabel("Close detail")
-                }.padding(16)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(verbatim: hit.record.title ?? "").font(.title2.bold())
-                        Text(verbatim: hit.record.content ?? "")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16).textSelection(.enabled)
-                }
-            } else {
-                Spacer()
-            }
         }
     }
 }

@@ -124,6 +124,7 @@ struct AccountPanel: View {
             else if let editor = model.archiveEditor { model.cancelArchive(editor) }
             else if let editor = model.copyEditor { model.cancelCopy(editor) }
             else if let editor = model.listEditor { model.cancelList(editor) }
+            else if let editor = model.searchEditor { model.closeSearchFilters(editor) }
             else if let picker = model.picker { model.dismissPicker(picker) }
             else if sidebarOpen { sidebarOpen = false }
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
@@ -132,7 +133,7 @@ struct AccountPanel: View {
             else if model.relativeDraft != nil { model.cancelRelative() }
             else if model.detailDraft != nil { model.cancelDetail(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
-                model.showResults(query)
+                model.showResults(query, filters: model.navigation?.filters ?? .init())
             }
             else if model.selection != nil { model.selection = nil }
             else if focus == .title { model.title = ""; focus = nil }

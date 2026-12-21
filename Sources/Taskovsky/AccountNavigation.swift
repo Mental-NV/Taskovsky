@@ -28,6 +28,8 @@ struct AccountNavigation: Equatable, Codable {
     private var calendarDate: String?
     private(set) var searchQuery: String?
     private(set) var searchSelection: String?
+    private var savedFilters: AccountSearch.Filters?
+    var filters: AccountSearch.Filters { savedFilters ?? .init() }
     private var recentEmoji: [String]?
     var explainedNoteList: Bool?
     private var hideCompleted: Bool?
@@ -62,7 +64,15 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func clearHistory() { recentWords = nil }
 
-    mutating func search(_ query: String?, task: String? = nil) {
+    mutating func reconcileSearch(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) {
+        guard let query = searchQuery, let selected = searchSelection else { return }
+        if !index.results(query, filters: filters, clock: clock).contains(where: { $0.id.id == selected }) {
+            searchSelection = nil
+        }
+    }
+
+    mutating func search(_ query: String?, task: String? = nil, filters: AccountSearch.Filters = .init()) {
+        savedFilters = query == nil || filters.isEmpty ? nil : filters.applied
         searchQuery = query
         searchSelection = task
         if query != nil {
@@ -209,10 +219,10 @@ struct AccountNavigation: Equatable, Codable {
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
-            let query = searchQuery
+            let query = searchQuery, task = searchSelection, criteria = filters
             if closedView != nil { project = inbox } else { open(inbox) }
             if let retainedDay { showCalendar(retainedDay) }
-            if let query { search(query) }
+            if let query { search(query, task: task, filters: criteria) }
         }
         let rows: [PersonalLists.Row]
         if let closedView, let history = projection.history {

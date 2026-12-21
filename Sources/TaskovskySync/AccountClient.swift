@@ -7,6 +7,7 @@ public struct AccountWorkspace: Sendable {
     public let inbox: String
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
+    public internal(set) var supportsTeamFilters = false
     public internal(set) var supportsListPresentation = false
     public internal(set) var supportsPlacement = false
     public internal(set) var supportsChecklistTransfers = false
@@ -76,6 +77,7 @@ public actor AccountClient {
         let email: String
         var http: any ServerTransport
         var access: String?
+        var supportsTeamFilters = false
         var supportsListPresentation = false
         var supportsPlacement = false
         var supportsChecklistTransfers = false
@@ -96,6 +98,7 @@ public actor AccountClient {
         func view() async throws -> AccountWorkspace {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
+                                       supportsTeamFilters: supportsTeamFilters,
                                        supportsListPresentation: supportsListPresentation,
                                        supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
                                        supportsCaptureDateMode: supportsCaptureDateMode)
@@ -123,6 +126,7 @@ public actor AccountClient {
         let device = try installation.device(for: origin, create: false)
         let session = try open(account, origin: origin, device: device, http: transport(origin), resuming: true)
         session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
+        session.supportsTeamFilters = marker["teamFilters"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
@@ -206,6 +210,7 @@ public actor AccountClient {
         try WireValue.object(["origin": .string(owner.origin.value), "account": account,
                               "captureDateMode": .bool(session.supportsCaptureDateMode),
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
+                              "teamFilters": .bool(session.supportsTeamFilters),
                               "listPresentation": .bool(session.supportsListPresentation),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
             .write(to: installation.marker, options: .atomic)
@@ -217,6 +222,7 @@ public actor AccountClient {
         let flags = overview["capabilities"] ?? .array([])
         guard let values = flags.array, values.allSatisfy({ $0.string != nil }) else { throw ServerError.invalidResponse }
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
+        session.supportsTeamFilters = values.contains(.string("teamFilters"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
         session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
