@@ -280,6 +280,11 @@ if (dates) {
             projectId: null, date: 'none', durationMinutes: 90, timedReminder: -5, allDayReminder: null,
             tagIds: [], recognizeDate: true
         }}),
+        task('R-spring', 'Inspection reminder', -12, {schedule: {mode: 'allDay', timeZone, start: '2027-03-15', due: null},
+            reminders: [{id: 'unrelated-rule', anchor: 'start', offsetMinutes: 120}],
+            content: '> **Protected** [inspection](./dock)\r\n', priority: 3, tagIds: ['A-childTag']}),
+        task('R-night', 'Night watch', -11, {schedule: {mode: 'floating', timeZone: null,
+            start: '2026-11-29T23:30:00', due: '2026-11-30T00:45:00'}}),
         task('D-zone', 'Berth change', -4, {schedule: {mode: 'instant', timeZone, start, due},
             content: '> **Protected** [log](./berth)\r\n', tagIds: ['A-childTag'], focusEstimate: {unit: 'pomo', value: 4},
             reminders: [{id: 'ring', anchor: 'start', offsetMinutes: -15, snooze: {occurrence, fireAt: null}}]}),

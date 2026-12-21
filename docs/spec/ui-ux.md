@@ -38,7 +38,11 @@ In an account, choose Delete from More in detail to save the text and move the i
 
 In writable personal v3 detail, open the [date button](../../Sources/Taskovsky/AccountTaskDate.swift) beside the completion circle. Choose a day, then OK to save. Use the month arrows or Page Up and Page Down to change months. Use the arrow keys to move through days and Space to select the focused date. Tab and Shift-Tab move between controls. Escape cancels and returns focus to the date button. Today, Tomorrow, Next Week, Next Month and Clear save immediately.
 
-Choose Duration on a task to set both endpoints. Select the start or end before picking its day and time. Use Time for an hourly preset, a custom time or All day. With a time set, Reminder offers On time or 5, 15, 30 and 60 minutes before the start or the only due time. Pick a checked offset again to remove it. None clears the reminders. These choices save the rules. Task reminder delivery in account mode is still pending.
+Choose Duration on a task to set both endpoints. Select the start or end before picking its day and time. Use Time for an hourly preset, a custom time or All day. With a time set, Reminder offers On time or 5, 15, 30 and 60 minutes before the start or the only due time. Pick a checked offset again to remove it. None clears the reminders. These choices save the rules.
+
+Use Reminder → [Custom reminder](../../Sources/Taskovsky/AccountTaskReminder.swift) to enter an amount before or after a time, or a day or week count and clock time for an all-day task. Select Start or Due when the task has both. Check the preview and choose Save to return to the date picker. A rule in the same menu opens for editing. Choose OK to save the task.
+
+Reminder → Reminder options lists individual rules. Select one to edit, remove, snooze, skip or restore it. Snooze opens a local date and time picker. It starts ten minutes from now or at the saved snooze. Escape cancels the subeditor. Apply on the list commits the task. Cancel discards the staged changes. Task reminder delivery in account mode is still pending.
 
 Choose Time → Date and reminder options to change the schedule mode, [set the duration or move both dates](../../Sources/Taskovsky/AccountTaskAdjustment.swift). For Advance or delay, choose a preset or enter a custom amount. Check both times and offsets in the preview. An invalid shift hides the preview. Apply stages the change and returns to Date options. Apply there saves the task. Escape in a subeditor returns to the previous page. Cancel in Date options discards the draft.
 

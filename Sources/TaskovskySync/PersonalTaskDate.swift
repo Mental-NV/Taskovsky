@@ -19,7 +19,8 @@ public struct PersonalTaskDate: Sendable {
     private var hiddenZone: String?
     private let originalReminders: WireValue?
     private let defaults: WireValue?
-    private var reminders: [WireValue]
+    var reminders: [WireValue]
+    public let canSnooze: Bool
 
     public var current: Position {
         // An undated draft starts at today. Due-only tasks keep their anchor.
@@ -36,6 +37,7 @@ public struct PersonalTaskDate: Sendable {
         guard task.schema == 3, workspace.canEditTitle(task),
               workspace.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
         owner = task.key
+        canSnooze = !task.isClosed
         initialDay = today
         originalReminders = task.payload["reminders"]
         note = task.payload["itemType"] == .string("note")
@@ -157,7 +159,7 @@ public struct PersonalTaskDate: Sendable {
         let anchor = start == nil ? "due" : "start"
         if let index = reminders.firstIndex(where: { $0["anchor"] == .string(anchor) && $0["offsetMinutes"] == .integer(Int64(offset)) }) {
             reminders.remove(at: index)
-        } else {
+        } else if reminders.count < 16 {
             reminders.append(Self.reminder(Int64(offset), anchor: anchor))
         }
     }
@@ -249,7 +251,7 @@ public struct PersonalTaskDate: Sendable {
         due = prior["due"]?.string.map { clock.position($0, mode: "instant") }
     }
 
-    private func schedule() throws -> WireValue {
+    func schedule() throws -> WireValue {
         let mode = self.mode.rawValue
         let clock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         func endpoint(_ key: String, _ value: Position?) throws -> WireValue {
@@ -280,8 +282,7 @@ public struct PersonalTaskDate: Sendable {
         }
         let schedule = try schedule()
         fields["schedule"] = schedule
-        let rules = WireValue.array(reminders)
-        fields["reminders"] = schedule == original ? rules : rules.withoutSnoozes
+        fields["reminders"] = .array(reminders.map { PersonalTaskReminder.prune($0, schedule: schedule, open: canSnooze) })
         guard try Contract.load(3).acceptsPayload("task", .object(fields)) else { throw Issue.invalidRange }
     }
 }

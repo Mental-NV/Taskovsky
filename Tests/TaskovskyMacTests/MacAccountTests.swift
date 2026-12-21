@@ -3474,10 +3474,219 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(reopened.draft.zone, "Europe/London")
         XCTAssertTrue(model.taskDateEditor === reopened && second.isVisible)
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        reopened.advanced = false
+        reopened.editReminder(custom: true)
+        let custom = try XCTUnwrap(reopened.reminderEditor)
+        custom.value.weeks = true
+        custom.value.advance = "13"
+        try await Task.sleep(for: .milliseconds(260))
+        try await send("\r", 36)
+        XCTAssertNotNil(custom.error)
+        XCTAssertTrue(second.firstResponder is NSTextView)
+        XCTAssertEqual(reopened.draft.reminderCount, 0)
+        try await send("\u{1b}", 53)
+        XCTAssertNil(reopened.reminderEditor)
+        XCTAssertTrue(model.taskDateEditor === reopened && second.isVisible)
+        reopened.editReminder(custom: true)
+        try await Task.sleep(for: .milliseconds(260))
+        try await send("\r", 36)
+        XCTAssertNil(reopened.reminderEditor)
+        XCTAssertEqual(reopened.draft.reminderCount, 1)
+        reopened.showReminders()
+        try await Task.sleep(for: .milliseconds(240))
+        reopened.beginSnooze()
+        try await Task.sleep(for: .milliseconds(260))
+        let entered = try XCTUnwrap(reopened.snooze)
+        entered.fire = nil
+        try await Task.sleep(for: .milliseconds(150))
+        try await send("\r", 36)
+        XCTAssertNotNil(entered.error)
+        XCTAssertTrue(reopened.snooze === entered)
+        try await send("\u{1b}", 53)
+        XCTAssertNil(reopened.snooze)
+        XCTAssertTrue(model.taskDateEditor === reopened && second.isVisible)
+        XCTAssertEqual(reopened.selectedReminder?.alarm, .original)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         model.cancelTaskDate(reopened)
         XCTAssertEqual(model.workspace?.state.records[item.key]?.payload, item.payload)
         model.signOut()
         try await waitForIdle(model)
+    }
+
+    func testTaskReminderCivilTimedSnoozeSkipRestoreAndReopen() async throws {
+        let (root, first, session) = try await populatedAccount(dates: true)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-05T07:05:04Z"))
+        let ny = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let spring = try XCTUnwrap(first.visibleRows.first { $0.id == "R-spring" }?.record)
+        let night = try XCTUnwrap(first.visibleRows.first { $0.id == "R-night" }?.record)
+        let sibling = try XCTUnwrap(spring.payload["reminders"]?.array?.first)
+
+        func open(_ model: MacAccount, _ task: AccountRecord) throws -> AccountTaskDateEditor {
+            let item = try XCTUnwrap(model.workspace?.state.records[task.key])
+            model.selection = item.key
+            model.chooseTaskDate(item, now: now, zone: ny)
+            return try XCTUnwrap(model.taskDateEditor, model.status)
+        }
+        func save(_ model: MacAccount, _ editor: AccountTaskDateEditor) async throws -> AccountRecord {
+            let task = editor.task
+            model.saveTaskDate(editor)
+            try await waitForIdle(model)
+            XCTAssertNil(model.taskDateEditor, editor.error ?? model.status)
+            model.syncNow()
+            try await waitForIdle(model)
+            XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+            let result = try XCTUnwrap(model.workspace?.state.records[task.key])
+            XCTAssertEqual(result.version, task.version + 1)
+            var wanted = try XCTUnwrap(task.payload.object)
+            wanted["reminders"] = result.payload["reminders"]
+            XCTAssertEqual(try result.payload.encoded(), try WireValue.object(wanted).encoded())
+            if task.key == spring.key { XCTAssertEqual(result.payload["reminders"]?.array?.first, sibling) }
+            return result
+        }
+        func capture(_ model: MacAccount, _ editor: AccountTaskDateEditor, _ label: String,
+                     dark: Bool = false, ru: Bool = false) async throws {
+            let panel = AccountTaskDatePanel(model: model, editor: editor)
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(panel, name: "reminder-" + label, widths: [336], fittingHeight: 116...540, dark: dark)
+        }
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root))
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+
+        let editor = try open(first, spring)
+        editor.editReminder(custom: true)
+        let custom = try XCTUnwrap(editor.reminderEditor)
+        custom.value.weeks = true
+        custom.value.advance = "13"
+        custom.value.time = "09:30"
+        XCTAssertNil(custom.preview(ru: false, explicitZone: ny.identifier))
+        XCTAssertThrowsError(try editor.saveReminder(custom)) { error in
+            custom.error = TaskDateText.reminderError(error, ru: false)
+        }
+        XCTAssertEqual(custom.error, "Choose between 0 and 12 weeks.")
+        try await capture(first, editor, "invalid")
+        custom.value.advance = "1"
+        custom.error = nil
+        XCTAssertEqual(custom.preview(ru: false, explicitZone: ny.identifier), "Remind at 3/8/2027 9:30 AM · America/New_York")
+        try await capture(first, editor, "civil")
+        try editor.saveReminder(custom)
+        let id = try XCTUnwrap(editor.selectedRule)
+        XCTAssertTrue(first.workspace?.state.pending.isEmpty == true)
+        let original = try await save(first, editor)
+        XCTAssertEqual(original.payload["reminders"]?.array?.last, .object([
+            "id": .string(id), "anchor": .string("start"), "offsetMinutes": .integer(-9450)
+        ]))
+        let edit = try open(first, spring)
+        edit.showReminders()
+        edit.selectedRule = id
+        edit.editReminder(try XCTUnwrap(edit.selectedReminder))
+        let revise = try XCTUnwrap(edit.reminderEditor)
+        XCTAssertEqual(revise.value.advance, "1")
+        XCTAssertTrue(revise.value.weeks)
+        XCTAssertEqual(revise.value.time, "09:30")
+        revise.value.time = "11:45"
+        XCTAssertEqual(revise.preview(ru: false, explicitZone: ny.identifier), "Remind at 3/8/2027 11:45 AM · America/New_York")
+        edit.reminderEditor = nil
+        XCTAssertEqual(edit.selectedReminder?.minutes, -9450)
+        edit.beginSnooze(now: now)
+        let cancelled = try XCTUnwrap(edit.snooze)
+        cancelled.fire = nil
+        XCTAssertThrowsError(try edit.saveSnooze(cancelled))
+        edit.snooze = nil
+        XCTAssertEqual(edit.selectedReminder?.alarm, .original)
+        edit.beginSnooze(now: now)
+        XCTAssertThrowsError(try edit.saveSnooze(cancelled))
+        let snooze = try XCTUnwrap(edit.snooze)
+        XCTAssertEqual(snooze.initial, now.addingTimeInterval(600))
+        try await capture(first, edit, "snooze", dark: true, ru: true)
+        try edit.saveSnooze(snooze)
+        try await capture(first, edit, "snoozed")
+        let delayed = try await save(first, edit)
+        let fingerprint = "93ff78cef51b1bb817933a2db1bbea043815842e956dda3ec3a3d9eb5503c3b0"
+        XCTAssertEqual(delayed.payload["reminders"]?.array?.last?["snooze"], .object([
+            "occurrence": .string(fingerprint), "fireAt": .string("2027-03-05T07:15:04Z")
+        ]))
+        let next = try await launch()
+        let skip = try open(next, spring)
+        skip.showReminders()
+        skip.selectedRule = id
+        skip.beginSnooze(now: now.addingTimeInterval(3600))
+        XCTAssertEqual(skip.snooze?.fire, snooze.initial)
+        skip.snooze = nil
+        try skip.changeAlarm(.skipped, on: XCTUnwrap(skip.selectedReminder))
+        try await capture(next, skip, "skip", dark: true, ru: true)
+        let skipped = try await save(next, skip)
+        XCTAssertEqual(skipped.payload["reminders"]?.array?.last?["snooze"], .object([
+            "occurrence": .string(fingerprint), "fireAt": .null
+        ]))
+        let restore = try open(next, spring)
+        restore.showReminders()
+        restore.selectedRule = id
+        XCTAssertEqual(restore.selectedReminder?.alarm, .skipped)
+        try restore.changeAlarm(.original, on: XCTUnwrap(restore.selectedReminder))
+        let reset = try await save(next, restore)
+        XCTAssertEqual(reset.payload, original.payload)
+        let remove = try open(next, spring)
+        remove.showReminders()
+        remove.selectedRule = id
+        remove.removeReminder(try XCTUnwrap(remove.selectedReminder))
+        let one = try await save(next, remove)
+        XCTAssertEqual(one.payload, spring.payload)
+        let replace = try open(next, spring)
+        replace.editReminder(custom: true)
+        let sameDay = try XCTUnwrap(replace.reminderEditor)
+        sameDay.value.time = "10:15"
+        try replace.saveReminder(sameDay)
+        XCTAssertNotEqual(replace.selectedRule, id)
+        let changed = try await save(next, replace)
+        XCTAssertEqual(changed.payload["reminders"]?.array?.last?["offsetMinutes"], .integer(615))
+
+        let timed = try open(next, night)
+        timed.editReminder(custom: true)
+        let before = try XCTUnwrap(timed.reminderEditor)
+        before.value.amount = "30"
+        XCTAssertEqual(before.preview(ru: false, explicitZone: nil), "Remind at 11/29/2026 11:00 PM")
+        try await capture(next, timed, "night")
+        try timed.saveReminder(before)
+        let earlier = try XCTUnwrap(timed.selectedReminder)
+        try timed.changeAlarm(.snoozed(now.addingTimeInterval(600)), on: earlier)
+        try await capture(next, timed, "summary", dark: true, ru: true)
+        try timed.changeAlarm(.original, on: XCTUnwrap(timed.selectedReminder))
+        timed.editReminder(custom: true)
+        let later = try XCTUnwrap(timed.reminderEditor)
+        later.value.amount = "30"
+        XCTAssertThrowsError(try timed.saveReminder(later))
+        later.value.anchor = .due
+        later.value.amount = "90"
+        later.value.after = true
+        XCTAssertEqual(later.preview(ru: false, explicitZone: nil), "Remind at 11/30/2026 2:15 AM")
+        try await capture(next, timed, "after", dark: true, ru: true)
+        try timed.saveReminder(later)
+        try timed.changeAlarm(.skipped, on: earlier)
+        let pair = try await save(next, timed)
+        let moved = try open(next, night)
+        moved.editReminder(try XCTUnwrap(moved.draft.rules.first))
+        let form = try XCTUnwrap(moved.reminderEditor)
+        form.value.anchor = .due
+        try moved.saveReminder(form)
+        XCTAssertEqual(moved.selectedRule, earlier.id)
+        let updated = try await save(next, moved)
+        XCTAssertEqual(updated.payload["reminders"]?.array?.last, pair.payload["reminders"]?.array?.last)
+        XCTAssertEqual(updated.payload["reminders"]?.array?.first, .object([
+            "id": .string(earlier.id), "anchor": .string("due"), "offsetMinutes": .integer(-30)
+        ]))
+        let final = try await launch()
+        XCTAssertEqual(final.workspace?.state.records[night.key]?.payload, updated.payload)
+        XCTAssertEqual(final.workspace?.state.records[spring.key]?.payload, changed.payload)
+        for (key, source) in session.state.records where key != night.key && key != spring.key {
+            XCTAssertEqual(final.workspace?.state.records[key]?.payload, source.payload)
+        }
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
     }
 
     func testTaskZoneShiftSearchDurationAndOfflineRelaunch() async throws {

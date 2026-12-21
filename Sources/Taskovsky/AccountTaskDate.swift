@@ -16,7 +16,12 @@ import TaskovskySync
     var months = false
     var error: String?
     var rangeError = false
-    enum Option { case zone, shift, duration }
+    enum Option { case zone, shift, duration, reminders }
+    var reminderPage = false
+    var reminderEditor: AccountReminderEditor?
+    var snooze: AccountSnoozeEditor?
+    var selectedRule: String?
+    var returnToReminder = false
     var optionFocus: Option = .shift
     var advanced = false
     var adjustment: PersonalTaskAdjustment?
@@ -74,7 +79,7 @@ import TaskovskySync
         order += [.today, .tomorrow, .week, .month]
         if draft.duration { order += [.start, .end] }
         order += [.day, .time]
-        if !draft.allDay || draft.reminderCount > 0 { order.append(.reminder) }
+        order.append(.reminder)
         order += [.apply, .clear]
         let index = field.flatMap(order.firstIndex) ?? (backwards ? 0 : -1)
         return order[(index + (backwards ? order.count - 1 : 1)) % order.count]
@@ -217,7 +222,13 @@ struct AccountTaskDatePanel: View {
 
     var body: some View {
         Group {
-            if let choice = editor.zoneChoice {
+            if let form = editor.reminderEditor {
+                AccountReminderPanel(editor: editor, form: form, ru: ru)
+            } else if let snooze = editor.snooze {
+                AccountSnoozePanel(editor: editor, snooze: snooze, ru: ru)
+            } else if editor.reminderPage {
+                AccountReminderOptions(model: model, editor: editor, ru: ru)
+            } else if let choice = editor.zoneChoice {
                 AccountTaskZonePanel(model: model, editor: editor, choice: choice, ru: ru)
             } else if let span = editor.adjustment {
                 // SwiftUI can read the outgoing page during dismissal.
@@ -307,7 +318,8 @@ struct AccountTaskDatePanel: View {
         }
         .task {
             await Task.yield()
-            focus = editor.returnToTime ? .time : .day
+            focus = editor.returnToReminder ? .reminder : editor.returnToTime ? .time : .day
+            editor.returnToReminder = false
             editor.returnToTime = false
         }
     }
@@ -466,9 +478,8 @@ struct AccountTaskDatePanel: View {
 
     private var reminderSummary: String {
         if draft.reminderCount == 0 { return ru ? "Нет" : "None" }
-        if draft.reminderCount == 1, !draft.allDay, let offset = draft.offsets.first {
-            if offset == 0 { return ru ? "В указанное время" : "On time" }
-            if offset < 0 { return ru ? "За \(-offset) мин." : "\(-offset) minutes before" }
+        if draft.reminderCount == 1, let rule = draft.rules.first {
+            return TaskDateText.summary(rule, ru: ru)
         }
         return String(draft.reminderCount)
     }
@@ -478,6 +489,10 @@ struct AccountTaskDatePanel: View {
         let count = draft.reminderCount
         return Menu {
             Button(none) { editor.draft.removeReminders() }.accessibilityIdentifier("PickerNoReminder")
+            ForEach(draft.rules) { rule in
+                Button(TaskDateText.summary(rule, ru: ru) + "…") { editor.editReminder(rule) }
+                    .accessibilityIdentifier("PickerEditReminder-" + rule.id)
+            }
             if !draft.allDay {
                 ForEach([0, -5, -15, -30, -60], id: \.self) { minutes in
                     let label = minutes == 0 ? (ru ? "В указанное время" : "On time") :
@@ -485,20 +500,26 @@ struct AccountTaskDatePanel: View {
                     Toggle(label, isOn: Binding(get: { draft.offsets.contains(minutes) }, set: { chosen in
                         if chosen != draft.offsets.contains(minutes) { editor.draft.toggleReminder(minutes) }
                     })).accessibilityIdentifier("PickerReminder-\(minutes)")
+                    .disabled(count >= 16 && !draft.offsets.contains(minutes))
                 }
             }
+            Divider()
+            Button(ru ? "Другое напоминание…" : "Custom reminder…") { editor.editReminder(custom: true) }
+                .disabled(count >= 16).accessibilityIdentifier("PickerAddReminder")
+            Button(ru ? "Параметры напоминания…" : "Reminder options…") { editor.showReminders() }
+                .accessibilityIdentifier("PickerReminderOptions")
         } label: {
             HStack {
                 Image(systemName: "bell").frame(width: 18)
-                Text(ru ? "Напоминание" : "Reminder")
-                Spacer()
-                Text(verbatim: reminderSummary).foregroundStyle(.secondary)
+                Text(ru ? "Уведомление" : "Reminder").fixedSize()
+                Spacer(minLength: 2)
+                Text(verbatim: reminderSummary).font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .focusable(true, interactions: .edit).focused($focus, equals: .reminder)
-        .disabled(draft.allDay && count == 0)
         .accessibilityIdentifier("PickerReminder")
     }
 }

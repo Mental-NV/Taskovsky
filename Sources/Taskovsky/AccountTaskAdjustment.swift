@@ -41,6 +41,9 @@ struct AccountTaskOptions: View {
                     action(ru ? "Задать длительность…" : "Set duration…", .duration, .duration, "SetDuration")
                 }
                 action(ru ? "Перенести дату…" : "Advance or delay…", .shift, .shift, "ShiftDates")
+                Button { editor.showReminders() } label: {
+                    Text(ru ? "Напоминания…" : "Reminders…").frame(maxWidth: .infinity, minHeight: 20)
+                }.focused($focus, equals: .reminders).accessibilityIdentifier("Reminders")
             }
             if let error = editor.error { Text(error).font(.callout).foregroundStyle(.red) }
             Divider()

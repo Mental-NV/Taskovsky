@@ -295,3 +295,148 @@ extension PersonalTaskDateTests {
         XCTAssertEqual(try note.adjusted(by: .init(.shift, for: note)).start?.day.value, "2026-03-09")
     }
 }
+
+extension PersonalTaskDateTests {
+    private var newYork: TimeZone { TimeZone(identifier: "America/New_York")! }
+    private func utc(_ text: String) throws -> Date { try XCTUnwrap(ISO8601DateFormatter().date(from: text)) }
+
+    func testAllDayReminderUsesCivilClockAndSameOccurrenceAsCore() throws {
+        let (owner, item) = try sample("allDay", zone: newYork.identifier, start: "2027-03-15")
+        var task = try PersonalTaskDate(item, in: owner, today: day("2027-03-15"))
+        var form = try PersonalReminderForm(task, custom: true, device: .gmt)
+        form.weeks = true
+        form.advance = "13"
+        form.time = "09:30"
+        XCTAssertThrowsError(try form.preview())
+        XCTAssertThrowsError(try task.saveReminder(form))
+        XCTAssertEqual(task.reminderCount, 0)
+        form.advance = "1"
+        XCTAssertEqual(try form.preview(), try utc("2027-03-08T14:30:00Z"))
+        XCTAssertEqual(try form.offset(), -9450)
+        let id = try task.saveReminder(form)
+        let rule = try XCTUnwrap(task.rules.first)
+        let restored = try PersonalReminderForm(task, existing: rule, device: .gmt)
+        XCTAssertTrue(restored.weeks)
+        XCTAssertEqual(restored.time, "09:30")
+        XCTAssertEqual(restored.advance, "1")
+        XCTAssertEqual(try restored.preview(), try form.preview())
+        try task.setAlarm(.skipped, on: rule)
+        let wire = try PersonalTaskChange.date(task).applying(to: item)
+        let alarm = try XCTUnwrap(wire["reminders"]?.array?.first)
+        XCTAssertEqual(alarm["id"], .string(id))
+        XCTAssertEqual(alarm["snooze"]?["fireAt"], .null)
+        XCTAssertEqual(alarm["snooze"]?["occurrence"], .string("93ff78cef51b1bb817933a2db1bbea043815842e956dda3ec3a3d9eb5503c3b0"))
+        XCTAssertThrowsError(try task.saveReminder(restored))
+        XCTAssertThrowsError(try task.removeReminder(rule))
+        task.pick(try day("2027-03-16"))
+        XCTAssertEqual(task.rules.first?.alarm, .original)
+        let moved = try PersonalTaskChange.date(task).applying(to: item)
+        XCTAssertNil(moved["reminders"]?.array?.first?["snooze"])
+        let fire = try utc("2027-03-16T12:23:34Z")
+        try task.setAlarm(.snoozed(fire), on: XCTUnwrap(task.rules.first))
+        let staged = try PersonalTaskChange.date(task).applying(to: item)
+        XCTAssertEqual(staged["reminders"]?.array?.first?["snooze"]?["fireAt"], .string("2027-03-16T12:23:34Z"))
+        XCTAssertNotEqual(staged["reminders"]?.array?.first?["snooze"]?["occurrence"], alarm["snooze"]?["occurrence"])
+    }
+
+    func testDayReminderBoundariesAndLegacyRelativeReopen() throws {
+        var spring = try draft("allDay", newYork.identifier, "2026-03-08", "2026-03-10")
+        var form = try PersonalReminderForm(spring, device: .gmt)
+        XCTAssertEqual(try form.offset(), 480)
+        XCTAssertEqual(try form.preview(), try utc("2026-03-08T13:00:00Z"))
+        form.anchor = .due
+        XCTAssertEqual(try form.offset(), 540)
+        form.preset = nil
+        for bad in ["12:60", "24:00", "09:0", "111", "2:03:00", "-1:09", ""] {
+            form.time = bad
+            XCTAssertThrowsError(try form.preview())
+        }
+        form.time = "9:05"
+        form.advance = "61"
+        XCTAssertThrowsError(try spring.saveReminder(form))
+        form.advance = "60"
+        XCTAssertNoThrow(try spring.saveReminder(form))
+        form.weeks = true
+        form.advance = "12"
+        XCTAssertNoThrow(try form.preview())
+        let fall = try draft("allDay", nil, "2026-11-01", nil)
+        let early = try PersonalReminderForm(fall, device: newYork)
+        XCTAssertEqual(try early.offset(), 600)
+        XCTAssertEqual(try early.preview(), try utc("2026-11-01T14:00:00Z"))
+        var older = try draft("floating", nil, "2026-11-01T00:00:00", nil)
+        var elapsed = try PersonalReminderForm(older, custom: true, device: newYork)
+        elapsed.amount = "150"
+        elapsed.after = true
+        let id = try older.saveReminder(elapsed)
+        older.setMode(.allDay, device: newYork)
+        let legacy = try PersonalReminderForm(older, existing: XCTUnwrap(older.rules.first), device: newYork)
+        XCTAssertTrue(legacy.relative)
+        XCTAssertEqual(try legacy.preview(), try utc("2026-11-01T06:30:00Z"))
+        XCTAssertEqual(try older.saveReminder(legacy), id)
+        XCTAssertEqual(older.rules.first?.minutes, 150)
+    }
+
+    func testTimedReminderAnchorBoundsDuplicatesAndSiblingSnoozes() throws {
+        let (owner, item) = try sample("floating", start: "2026-11-29T23:30:00", due: "2026-11-30T00:45:00", snoozed: true)
+        var task = try PersonalTaskDate(item, in: owner, today: day("2026-11-29"))
+        var form = try PersonalReminderForm(task, custom: true, device: newYork)
+        form.amount = "30"
+        XCTAssertEqual(try form.preview(), try utc("2026-11-30T04:00:00Z"))
+        let id = try task.saveReminder(form)
+        XCTAssertThrowsError(try task.saveReminder(form))
+        let rule = try XCTUnwrap(task.rules.last)
+        try task.setAlarm(.skipped, on: rule)
+        var revise = try PersonalReminderForm(task, existing: XCTUnwrap(task.rules.last), device: newYork)
+        XCTAssertEqual(try task.saveReminder(revise), id)
+        XCTAssertEqual(task.rules.last?.alarm, .skipped)
+        revise.anchor = .due
+        XCTAssertEqual(try task.saveReminder(revise), id)
+        XCTAssertEqual(task.rules.last?.alarm, .original)
+        let updated = try PersonalTaskChange.date(task).applying(to: item)
+        XCTAssertEqual(updated["reminders"]?.array?.first, item.payload["reminders"]?.array?.first)
+        form.unit = .weeks
+        form.amount = "53"
+        XCTAssertThrowsError(try task.saveReminder(form))
+        form.unit = .days
+        form.amount = "365"
+        form.after = true
+        XCTAssertEqual(try form.offset(), 525600)
+        form.amount = "366"
+        XCTAssertThrowsError(try form.preview())
+        form.unit = .minutes
+        for n in 1...14 {
+            form.amount = String(n)
+            try task.saveReminder(form)
+        }
+        form.amount = "15"
+        XCTAssertThrowsError(try task.saveReminder(form)) {
+            XCTAssertEqual($0 as? PersonalTaskReminder.Issue, .limit)
+        }
+        task.toggleReminder(-60)
+        XCTAssertEqual(task.reminderCount, 16)
+        try task.removeReminder(XCTUnwrap(task.rules.last))
+        XCTAssertEqual(task.reminderCount, 15)
+        task.singleDay()
+        XCTAssertFalse(task.rules.contains { $0.anchor == .due })
+        XCTAssertThrowsError(try task.saveReminder(form))
+    }
+
+    func testTimedOffsetsFollowResolutionAtGapAndFold() throws {
+        let gap = try draft("floating", nil, nil, "2026-03-08T02:30:00")
+        var form = try PersonalReminderForm(gap, custom: true, device: newYork)
+        form.amount = "45"
+        XCTAssertEqual(form.anchor, .due)
+        XCTAssertEqual(try form.preview(), try utc("2026-03-08T06:45:00Z"))
+        form.anchor = .start
+        XCTAssertThrowsError(try form.preview())
+        let overlap = try draft("floating", nil, "2026-11-01T01:30:00", nil)
+        var next = try PersonalReminderForm(overlap, custom: true, device: newYork)
+        next.unit = .hours
+        next.amount = "1"
+        next.after = true
+        XCTAssertEqual(try next.preview(), try utc("2026-11-01T06:30:00Z"))
+        let local = try draft("floating", nil, "2026-01-02T00:30:00", nil)
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Kathmandu"))
+        XCTAssertEqual(try PersonalReminderForm(local, device: zone).preview(), try utc("2026-01-01T18:45:00Z"))
+    }
+}
