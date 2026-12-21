@@ -317,6 +317,29 @@ extension ProfileReplica {
     /// transaction as the put so a pull cannot invalidate the chosen edge.
     enum Placement { case top, bottom }
 
+    func insertRelativeTask(_ insert: PersonalRelativeTask, title: String) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, insert.anchor.key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(p.schema))
+            let plan = try insert.plan(title, in: readSnapshot())
+            // Queue in rank order. Each re-spaced peer keeps its own predecessor.
+            // A rejected anchor or rank edit must also park the new task.
+            var dependency = try predecessor(of: insert.anchor.key).flatMap(UUID.init(uuidString:))
+            for (peer, fields) in plan.edits {
+                let edit = try Mutation(key: peer.key, schema: p.schema, base: peer.version, operation: .put, payload: fields)
+                let prior = try predecessor(of: peer.key)
+                try enqueue(edit, base: peer.version, position: p, predecessor: prior,
+                            dependency: dependency?.uuidString.lowercased() == prior ? nil : dependency)
+                dependency = edit.id
+            }
+            let key = try RecordKey(profile: profile, scope: .personal, kind: "task", id: UUID().uuidString.lowercased())
+            let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: plan.fields)
+            try enqueue(mutation, base: nil, position: p, dependency: dependency)
+            return key
+        }
+    }
+
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          references: [CaptureReference] = [], placement: Placement? = nil,

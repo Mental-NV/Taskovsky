@@ -464,6 +464,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func insertRelativeTask(session id: UUID, insert: PersonalRelativeTask, title: String) async throws
+        -> (workspace: AccountWorkspace, key: RecordKey) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let key = try await session.replica.insertRelativeTask(insert, title: title)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await (session.view(), key)
+    }
+
     public func createInboxTask(session id: UUID, title: String, content: String = "",
                                 priority: CapturePriority? = nil, day: AccountDay? = nil,
                                 references: [CaptureReference] = [], ignoresDefaultDay: Bool = false,

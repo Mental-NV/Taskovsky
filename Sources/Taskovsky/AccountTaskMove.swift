@@ -112,6 +112,14 @@ struct AccountTaskRowActions: View {
                         .accessibilityIdentifier("RowChangeCompletionDate")
                     }
                 }
+                if model.canInsert(item, child: true) {
+                    Button(ru ? "Добавить подзадачу" : "Add Subtask") { model.beginRelative(item, child: true) }
+                        .accessibilityIdentifier("RowAddSubtask")
+                }
+                if model.canInsert(item, child: false) {
+                    Button(ru ? "Добавить задачу ниже" : "Add task below") { model.beginRelative(item, child: false) }
+                        .accessibilityIdentifier("RowAddBelow")
+                }
                 Button(ru ? "Дублировать" : "Duplicate") { model.duplicateTask(item, russian: ru) }
                     .accessibilityIdentifier("RowDuplicateTask")
                 Menu(ru ? "Переместить в" : "Move to") {

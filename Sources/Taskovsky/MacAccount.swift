@@ -68,6 +68,8 @@ final class MacAccount: ObservableObject {
             checklistAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                relativeDraft = nil
+                rowFocus = nil
                 showTaskNotice()
                 propertiesEditor = nil
                 completionDateEditor = nil
@@ -168,7 +170,7 @@ final class MacAccount: ObservableObject {
         get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
         set {
             if selection == newValue { return }
-            if detailDraft != nil {
+            if hasTaskDraft {
                 saveDetail { [weak self] saved in if saved { self?.selection = newValue } }
                 return
             }
@@ -223,6 +225,7 @@ final class MacAccount: ObservableObject {
     }
 
     var railStatus: String {
+        if let message = relativeDraft?.error { return message }
         if syncing { return "Syncing…" }
         if !status.isEmpty { return status }
         if let workspace, !workspace.state.pending.isEmpty { return "Waiting to sync" }
@@ -241,7 +244,7 @@ final class MacAccount: ObservableObject {
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
-            checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
+            relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -638,7 +641,7 @@ final class MacAccount: ObservableObject {
     }
 
     func navigate(to id: String) {
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.navigate(to: id) } }
             return
         }
@@ -652,7 +655,7 @@ final class MacAccount: ObservableObject {
 
     func toggleListDetails() {
         guard canChangeLists, var next = navigation else { return }
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.toggleListDetails() } }
             return
         }
@@ -661,7 +664,7 @@ final class MacAccount: ObservableObject {
     }
 
     func toggleBranch(_ key: RecordKey) {
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.toggleBranch(key) } }
             return
         }
@@ -761,7 +764,7 @@ final class MacAccount: ObservableObject {
 
     func showCapture(_ source: AccountComposer.Source) {
         guard canCapture(source), let workspace, let project = captureProject(source) else { return }
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.showCapture(source) } }
             return
         }
@@ -799,7 +802,7 @@ final class MacAccount: ObservableObject {
             capture.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
         }
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self, weak capture] saved in
                 guard let capture, capture.current == target else { return }
                 if saved { self?.submitBoard(capture) }
@@ -837,7 +840,7 @@ final class MacAccount: ObservableObject {
             composer.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
         }
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self, weak composer] saved in
                 guard let composer else { return }
                 if saved { self?.submitCapture(composer, another: another) }
@@ -940,7 +943,7 @@ final class MacAccount: ObservableObject {
     }
 
     func add() {
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.add() } }
             return
         }
@@ -1557,6 +1560,115 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    struct RelativeDraft: Identifiable {
+        let id = UUID()
+        let session: UUID
+        let insert: PersonalRelativeTask
+        var title = ""
+        var error: String?
+        var focus = UUID()
+    }
+
+    struct RowFocus: Equatable {
+        let id = UUID()
+        let key: RecordKey
+    }
+
+    @Published private(set) var relativeDraft: RelativeDraft?
+    @Published private(set) var rowFocus: RowFocus?
+    var hasTaskDraft: Bool { detailDraft != nil || relativeDraft != nil }
+
+    func canInsert(_ task: AccountRecord, child: Bool) -> Bool {
+        guard let owner = workspace, let nav = navigation, nav.closedView == nil, !nav.inCalendar,
+              nav.searchQuery == nil, nav.project == task.projectID, lists?.boards[nav.project] == nil else { return false }
+        return (try? PersonalRelativeTask(task, child: child, in: owner.state)) != nil
+    }
+
+    func beginRelative(_ task: AccountRecord, child: Bool) {
+        guard canInsert(task, child: child) else { return }
+        afterTaskText(task) { [weak self] item, owner in
+            guard let self, self.canInsert(item, child: child),
+                  self.visibleRows.contains(where: { $0.record.key == item.key }) else { return }
+            do {
+                let insert = try PersonalRelativeTask(item, child: child, in: owner.state)
+                self.revision += 1
+                self.relativeDraft = RelativeDraft(session: owner.session, insert: insert)
+                if var next = self.navigation {
+                    next.select(item.key.id, in: self.visibleRows)
+                    self.updateNavigation(next)
+                }
+            } catch { self.status = Self.describe(error) }
+        }
+    }
+
+    func editRelative(_ draft: RelativeDraft, title: String) {
+        guard let current = relativeDraft, current.id == draft.id, !savingDetail,
+              !current.title.utf8.elementsEqual(title.utf8) else { return }
+        relativeDraft?.title = title
+        relativeDraft?.error = nil
+    }
+
+    func cancelRelative() {
+        guard let draft = relativeDraft, !savingDetail else { return }
+        relativeDraft = nil
+        rowFocus = RowFocus(key: draft.insert.anchor.key)
+        scheduleSync(after: .milliseconds(350))
+    }
+
+    private func saveRelative(_ draft: RelativeDraft, completion: ((Bool) -> Void)?) {
+        if let completion { detailCompletions.append(completion) }
+        guard !savingDetail else { return }
+        if draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            cancelRelative()
+            finishTaskSave()
+            return
+        }
+        savingDetail = true
+        Task {
+            defer { finishTaskSave() }
+            do {
+                guard operation == nil, !adding, workspace?.session == draft.session else { throw ServerError.inProgress }
+                let result = try await client.insertRelativeTask(session: draft.session, insert: draft.insert, title: draft.title)
+                guard relativeDraft?.id == draft.id, workspace?.session == result.workspace.session else { return }
+                relativeDraft = nil
+                workspace = result.workspace
+                if let item = result.workspace.state.records[result.key] { revealTask(item) }
+                status = "Waiting to sync"
+            } catch PersonalRelativeTask.Issue.title {
+                relativeDraft?.error = "Use a task title of up to 1,024 characters."
+            } catch { relativeDraft?.error = Self.describe(error) }
+            if relativeDraft?.id == draft.id { relativeDraft?.focus = UUID() }
+        }
+    }
+
+    func openParent(of task: AccountRecord) {
+        guard let owner = workspace, let parent = owner.parent(of: task) else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.workspace?.session == owner.session,
+                  let current = self.workspace?.parent(of: task), current.key == parent.key else { return }
+            self.revealTask(current)
+        }
+    }
+
+    private func revealTask(_ task: AccountRecord) {
+        guard let owner = workspace, let lists, var next = navigation else { return }
+        if task.isAbandoned { next.openHistory(.abandoned) }
+        else { next.reveal(task, in: owner) }
+        var rows = next.reconcile(lists, inbox: owner.inbox)
+        if task.isAbandoned, let history = lists.history {
+            next.revealDate(of: task.key, in: history)
+            rows = next.reconcile(lists, inbox: owner.inbox)
+        }
+        guard rows.contains(where: { $0.record.key == task.key }) else {
+            status = "This task is no longer visible."
+            return
+        }
+        next.select(task.key.id, in: rows)
+        visibleRows = rows
+        updateNavigation(next)
+        rowFocus = RowFocus(key: task.key)
+    }
+
     func moveChecklistItem(_ id: String, to index: Int, in list: PersonalChecklist, of item: AccountRecord) {
         // A failed title commit must leave the saved order alone. Recheck
         // the dragged IDs and the row payloads after flushing the editor.
@@ -1578,7 +1690,7 @@ final class MacAccount: ObservableObject {
     }
 
     private func changeText(of item: AccountRecord, delaySave: Bool = true, _ edit: (inout PersonalTaskText) -> Void) {
-        guard let workspace, selection == item.key, workspace.canEditTitle(item),
+        guard relativeDraft == nil, let workspace, selection == item.key, workspace.canEditTitle(item),
               detailDraft == nil || detailDraft?.original.key == item.key else { return }
         let source = detailDraft?.text ?? PersonalTaskText(item)
         var next = source
@@ -1619,6 +1731,7 @@ final class MacAccount: ObservableObject {
     }
 
     func saveDetail(_ completion: ((Bool) -> Void)? = nil) {
+        if let draft = relativeDraft { saveRelative(draft, completion: completion); return }
         detailDelay?.cancel()
         guard detailDraft != nil else { completion?(true); return }
         guard checklistWarning == nil else { completion?(false); return }
@@ -1626,14 +1739,7 @@ final class MacAccount: ObservableObject {
         guard !savingDetail else { return }
         savingDetail = true
         Task {
-            defer {
-                savingDetail = false
-                let callbacks = detailCompletions
-                detailCompletions.removeAll()
-                let saved = detailDraft == nil
-                if saved { scheduleSync(after: .milliseconds(350)) }
-                for callback in callbacks { callback(saved) }
-            }
+            defer { finishTaskSave() }
             do {
                 while let draft = detailDraft {
                     guard operation == nil, !adding, workspace?.session == draft.session else {
@@ -1667,6 +1773,15 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    private func finishTaskSave() {
+        savingDetail = false
+        let callbacks = detailCompletions
+        detailCompletions.removeAll()
+        let saved = !hasTaskDraft
+        if saved { scheduleSync(after: .milliseconds(350)) }
+        for callback in callbacks { callback(saved) }
+    }
+
     private func scheduleSync(after delay: Duration) {
         debounce?.cancel()
         debounce = Task {
@@ -1680,7 +1795,7 @@ final class MacAccount: ObservableObject {
     }
 
     func sync() {
-        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding, detailDraft == nil else { return }
+        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding, !hasTaskDraft else { return }
         debounce?.cancel()
         debounce = nil
         let requested = revision
@@ -1759,7 +1874,7 @@ final class MacAccount: ObservableObject {
     }
 
     func upgrade() {
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.upgrade() } }
             return
         }
@@ -1780,7 +1895,7 @@ final class MacAccount: ObservableObject {
     }
 
     func signOut() {
-        if detailDraft != nil {
+        if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.signOut() } }
             return
         }

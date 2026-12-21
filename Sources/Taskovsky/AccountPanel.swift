@@ -13,9 +13,14 @@ final class AccountDetailPresentation {
         hidden = false
     }
 
+    func focusList(docked: Bool) {
+        revision += 1
+        hidden = !docked
+    }
+
     func resize(docked: Bool, model: MacAccount) {
         show()
-        guard !docked else { return }
+        guard !docked, model.relativeDraft == nil else { return }
         let request = revision
         model.saveDetail { [weak self] saved in
             guard let self, request == revision else { return }
@@ -115,6 +120,7 @@ struct AccountPanel: View {
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
             else if captureEditor.cancel() { return }
+            else if model.relativeDraft != nil { model.cancelRelative() }
             else if model.detailDraft != nil { model.cancelDetail(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
                 model.showResults(query)
@@ -229,6 +235,10 @@ struct AccountPanel: View {
                     presentation.show()
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
+                .onChange(of: model.rowFocus) { _, request in
+                    guard let request, request.key == model.selection else { return }
+                    presentation.focusList(docked: layout.docked)
+                }
             }
             .safeAreaInset(edge: .top, spacing: 0) { AccountChecklistBanner(delivery: model.checklistAlarms) }
             .sheet(item: Binding(get: { model.checklistTransferPrompt }, set: { showing in
@@ -338,8 +348,9 @@ struct AccountPanel: View {
             .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
             .frame(width: layout.area, alignment: .leading)
             .overlay(alignment: .trailing) {
-                if layout.docked || (!presentation.hidden && item != nil) {
+                if layout.docked || (!presentation.hidden && item != nil && model.relativeDraft == nil) {
                     detail(item).frame(width: layout.detail).background(.background)
+                        .disabled(model.relativeDraft != nil)
                         .accessibilityElement(children: .contain)
                         .overlay(alignment: .leading) {
                             if layout.docked {
@@ -560,7 +571,9 @@ struct AccountPanel: View {
                     }) { Image(systemName: "xmark") }
                     .buttonStyle(.plain).accessibilityLabel("Dismiss connection status")
                 } else {
-                    Text(model.status).lineLimit(3).accessibilityIdentifier("SyncStatus")
+                    Text(model.relativeDraft?.error ?? model.status).lineLimit(3)
+                        .foregroundStyle(model.relativeDraft?.error == nil ? Color.primary : Color.red)
+                        .accessibilityIdentifier("SyncStatus")
                     Spacer()
                     actionButton(.check, action: model.check) { Text("Check connection") }
                         .disabled(model.operation != nil || model.syncing)
@@ -613,6 +626,16 @@ struct AccountPanel: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        if let parent = model.workspace?.parent(of: item), !item.isTrashed {
+                            Button { model.openParent(of: item) } label: {
+                                Label(parent.title ?? "", systemImage: "arrow.turn.up.left")
+                                    .font(.callout).lineLimit(1).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                            .focusable(true, interactions: .edit)
+                            .onKeyPress(keys: [.space, .return]) { _ in model.openParent(of: item); return .handled }
+                            .accessibilityIdentifier("DetailParent").help(parent.title ?? "")
+                        }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {
                             TextField("Task title", text: Binding(get: {

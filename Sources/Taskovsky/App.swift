@@ -182,7 +182,7 @@ private struct WorkspaceCommands: Commands {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let account = shell.account, account.detailDraft != nil else { return .terminateNow }
+        guard let account = shell.account, account.hasTaskDraft else { return .terminateNow }
         account.saveDetail { [weak shell] saved in
             sender.reply(toApplicationShouldTerminate: saved)
             if !saved { shell?.restore() }

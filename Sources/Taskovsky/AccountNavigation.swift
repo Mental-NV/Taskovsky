@@ -157,6 +157,19 @@ struct AccountNavigation: Equatable, Codable {
         offset = y
     }
 
+    mutating func reveal(_ item: AccountRecord, in owner: AccountWorkspace) {
+        guard let list = item.projectID else { return }
+        open(list)
+        if item.isCompleted { hideCompleted = nil; foldCompleted = nil }
+        var cursor = item
+        var seen = Set<String>()
+        while let parent = owner.parent(of: cursor), seen.insert(parent.key.id).inserted {
+            folded.remove(parent.key.id)
+            cursor = parent
+        }
+        selected = item.key.id
+    }
+
     mutating func toggle(_ id: String, in rows: [PersonalLists.Row]) {
         guard let start = rows.firstIndex(where: { $0.id == id }), let expanded = rows[start].expanded else { return }
         if !expanded { folded.remove(id); return }

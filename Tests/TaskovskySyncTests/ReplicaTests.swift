@@ -1544,6 +1544,122 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testRelativeTaskSignedMidpointsAndExclusiveUpperLimit() {
+        XCTAssertEqual(PersonalRelativeTask.rank(after: .min, before: .max), -1)
+        XCTAssertEqual(PersonalRelativeTask.rank(after: -6, before: -1), -4)
+        XCTAssertEqual(PersonalRelativeTask.rank(after: -1024, before: nil), 0)
+        XCTAssertEqual(PersonalRelativeTask.rank(after: .max - 2047, before: nil), .max - 1023)
+        XCTAssertEqual(PersonalRelativeTask.rank(after: .max - 1, before: nil), .max)
+        XCTAssertNil(PersonalRelativeTask.rank(after: .max, before: nil))
+        XCTAssertNil(PersonalRelativeTask.rank(after: 2, before: 2))
+        XCTAssertNil(PersonalRelativeTask.rank(after: 2, before: 3))
+    }
+
+    func testRelativeTaskCreationUsesLivePeersAndParentDependenciesAndRetainsOtherImages() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("defaultPriority"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("defaultPriority"), "value": .integer(5)])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let before = try await replica.snapshot()
+        let root = try XCTUnwrap(before.records.values.first { $0.key.id == "A-root" })
+        let insert = try PersonalRelativeTask(root, child: true, in: before)
+        let key = try await replica.insertRelativeTask(insert, title: "  Фонарь e\u{301} 🌿  ")
+        let local = try await open().snapshot()
+        let added = try XCTUnwrap(local.records[key])
+        XCTAssertEqual(added.title, "Фонарь e\u{301} 🌿")
+        XCTAssertEqual(added.priority, .high)
+        XCTAssertEqual(added.payload["parentId"], .string("A-root"))
+        XCTAssertEqual(added.payload["columnId"], .string("A-column"))
+        XCTAssertEqual(added.payload["siblingOrder"], .string("1025"))
+        XCTAssertEqual(added.payload["tagIds"], .array([]))
+        XCTAssertEqual(added.payload["cardOrder"], .string("0"))
+        XCTAssertEqual(added.payload["sortOrder"], .string("0"))
+        XCTAssertEqual(added.payload["schedule"], .null)
+        XCTAssertNil(added.payload["focusEstimate"])
+        let next = try PersonalRelativeTask(added, child: true, in: local)
+        let nested = try await replica.insertRelativeTask(next, title: "Measure")
+        let sibling = try await replica.insertRelativeTask(insert, title: "Signal")
+        let state = try await open().snapshot()
+        XCTAssertEqual(state.records[sibling]?.payload["siblingOrder"], .string("2049"))
+        XCTAssertEqual(state.records[nested]?.payload["siblingOrder"], .string("0"))
+        XCTAssertEqual(state.records[nested]?.payload["parentId"], .string(key.id))
+        for (original, record) in before.records {
+            XCTAssertEqual(try state.records[original]?.payload.encoded(), try record.payload.encoded())
+        }
+        let batch = try await replica.prepare()
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(edits.count, 3)
+        XCTAssertEqual(edits[1]["dependsOn"], .array([try XCTUnwrap(edits[0]["mutationId"])]))
+        let retry = try await open().prepare()
+        XCTAssertEqual(batch.body, retry.body)
+        let results = batch.ids.map { WireValue.object(["mutationId": .string($0), "status": .string("conflict"), "current": .null]) }
+        _ = try await replica.apply(response(batch, results: results, groups: [], through: before.sequence, more: false), to: batch)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records.count, before.records.count)
+        XCTAssertEqual(after.drafts, 3)
+        XCTAssertTrue(after.pending.isEmpty)
+    }
+
+    func testRelativeTaskSpacingAndRejectedStaleOrUnsupportedEditsAreAtomic() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        func row(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(state.records.values.first { $0.key.id == id })
+        }
+        for id in ["A-note", "A-trash", "A-completed", "A-abandoned", "A-journal", "A-board"] {
+            XCTAssertThrowsError(try PersonalRelativeTask(row(id), child: false, in: state))
+        }
+        XCTAssertThrowsError(try PersonalRelativeTask(row("A-level4"), child: true, in: state)) {
+            XCTAssertEqual($0 as? PersonalRelativeTask.Issue, .depth)
+        }
+        let last = try PersonalRelativeTask(row("A-level4"), child: false, in: state)
+        XCTAssertEqual(try last.plan("Level 5", in: state).fields["parentId"], .string("A-level3"))
+        let anchor = try row("A-slot0")
+        let add = try PersonalRelativeTask(anchor, child: false, in: state)
+        for value in [" \r\n", String(repeating: "🌿", count: 1025)] {
+            do {
+                _ = try await replica.insertRelativeTask(add, title: value)
+                XCTFail("Accepted invalid title")
+            } catch { XCTAssertEqual(error as? PersonalRelativeTask.Issue, .title) }
+        }
+        let untouched = try await replica.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+        let new = try await replica.insertRelativeTask(add, title: String(repeating: "🌿", count: 1024))
+        let saved = try await open().snapshot()
+        for (i, key) in [try row("A-range").key, anchor.key, new, try row("A-slot1").key].enumerated() {
+            let item = try XCTUnwrap(saved.records[key])
+            XCTAssertEqual(item.payload["siblingOrder"], .string(String(i * 1024)))
+            if let original = state.records[key] {
+                var fields = try XCTUnwrap(original.payload.object)
+                fields["siblingOrder"] = item.payload["siblingOrder"]
+                XCTAssertEqual(try item.payload.encoded(), try WireValue.object(fields).encoded())
+            }
+        }
+        XCTAssertEqual(saved.pending.count, 4)
+        let batch = try await replica.prepare()
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(edits.count, 4)
+        for (prior, next) in zip(edits, edits.dropFirst()) {
+            XCTAssertEqual(next["dependsOn"], .array([try XCTUnwrap(prior["mutationId"])]))
+        }
+        let root = try row("A-Inbox")
+        let stale = try PersonalRelativeTask(root, child: true, in: state)
+        _ = try await replica.toggleCompletion(root, generation: state.generation)
+        do {
+            _ = try await replica.insertRelativeTask(stale, title: "Cancelled")
+            XCTFail("Created under a closed anchor")
+        } catch { XCTAssertEqual(error as? ReplicaError, .staleRecord) }
+        let final = try await open().snapshot()
+        XCTAssertEqual(final.records.count, saved.records.count)
+        XCTAssertEqual(final.drafts, 0)
+    }
+
     func testTaskCopyKeepsParentAndFreshDescendantsThroughRestartAndConflict() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

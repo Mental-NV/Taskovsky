@@ -317,14 +317,16 @@ struct AccountTaskList: View {
     // Keep a single identity for a task when it moves across the heading.
     // Separate lazy collections can retain the old control after regrouping.
     private enum Element: Identifiable {
-        enum ID: Hashable { case task(String), completed, day(String) }
+        enum ID: Hashable { case task(String), completed, day(String), insertion(UUID) }
         case task(PersonalLists.Row), completed, day(PersonalTaskHistory.Section)
+        case insertion(MacAccount.RelativeDraft, Int)
 
         var id: ID {
             switch self {
             case .task(let row): .task(row.id)
             case .completed: .completed
             case .day(let section): .day(section.id)
+            case .insertion(let draft, _): .insertion(draft.id)
             }
         }
     }
@@ -342,6 +344,12 @@ struct AccountTaskList: View {
         }
         var items = rows.map(Element.task)
         if let heading { items.insert(.completed, at: heading) }
+        if let draft = model.relativeDraft {
+            let key = draft.insert.anchor.key
+            let depth = rows.first { $0.record.key == key }?.depth ?? 0
+            let index = items.firstIndex { $0.id == .task(key.id) }.map { $0 + 1 } ?? 0
+            items.insert(.insertion(draft, depth), at: index)
+        }
         return items
     }
 
@@ -367,6 +375,8 @@ struct AccountTaskList: View {
                         switch element {
                         case .task(let row):
                             taskRow(row)
+                        case .insertion(let draft, let depth):
+                            AccountRelativeField(model: model, draft: draft, depth: depth)
                         case .day(let section):
                             CompletionHeading(section: section, folded: navigation.foldedCompletionDays.contains(section.id)) {
                                 model.toggleHistoryDate(section.id)
@@ -403,7 +413,7 @@ struct AccountTaskList: View {
                 },
                     anchor: navigation.anchor, offset: navigation.offset,
                     restoreFocus: { range in
-                        guard focused == nil, let selected = navigation.selected,
+                        guard focused == nil, model.relativeDraft == nil, let selected = navigation.selected,
                               let index = rows.firstIndex(where: { $0.id == selected }), range.contains(index),
                               model.selection == rows[index].record.key else { return }
                         focused = rows[index].record.key
@@ -411,6 +421,17 @@ struct AccountTaskList: View {
                         model.recordScroll(session: workspace.session, project: navigation.project,
                                            closedView: navigation.closedView, id: id, offset: y)
                     }))
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                if let id = model.relativeDraft?.id { reader.scrollTo(Element.ID.insertion(id), anchor: .center) }
+            }
+            .onChange(of: model.relativeDraft?.id, initial: true) { _, id in
+                if let id { reader.scrollTo(Element.ID.insertion(id)) }
+            }
+            .onChange(of: model.rowFocus) { _, request in
+                guard let request, model.selection == request.key else { return }
+                reader.scrollTo(Element.ID.task(request.key.id))
+                focused = request.key
             }
             .onChange(of: reveal) { _, id in
                 if let id {
@@ -492,7 +513,15 @@ struct AccountTaskList: View {
             .focusable(true, interactions: .edit).focused($focused, equals: item.key)
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],
                         phases: [.down, .repeat]) { press in
-                guard press.modifiers.intersection([.shift, .command, .option, .control]).isEmpty else { return .ignored }
+                let modifiers = press.modifiers.intersection([.shift, .command, .option, .control])
+                if press.key == .return, modifiers == [] || modifiers == .shift, model.canInsert(item, child: false) {
+                    if press.phase == .down {
+                        // At level five Shift-Return follows the pinned sibling fallback.
+                        model.beginRelative(item, child: modifiers == .shift && model.canInsert(item, child: true))
+                    }
+                    return .handled
+                }
+                guard modifiers.isEmpty else { return .ignored }
                 return navigate(press.key, row: row)
             }
             .modifier(AccountTaskContextMenu(model: model, item: item, address: workspace.taskAddress(item)))

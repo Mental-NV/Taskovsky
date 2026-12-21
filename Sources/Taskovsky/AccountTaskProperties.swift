@@ -197,6 +197,7 @@ struct AccountTaskMenu: NSViewRepresentable {
 
     final class Control: NSButton {
         var pin: (() -> Void)?
+        var child: (() -> Void)?
         var duplicate: (() -> Void)?
         var trash: (() -> Void)?
         var abandon: (() -> Void)?
@@ -213,6 +214,7 @@ struct AccountTaskMenu: NSViewRepresentable {
 
         @objc func trashTask() { trash?() }
         @objc func abandonTask() { abandon?() }
+        @objc func addChild() { child?() }
         @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
         @objc func showProperties() { properties?() }
@@ -280,6 +282,13 @@ struct AccountTaskMenu: NSViewRepresentable {
                                        action: #selector(Control.abandonTask), keyEquivalent: "")
             abandon.setAccessibilityIdentifier("DetailAbandon")
             abandon.target = control
+        }
+        if model.canInsert(task, child: true) {
+            control.child = { model.beginRelative(task, child: true) }
+            let child = menu.addItem(withTitle: ru ? "Добавить подзадачу" : "Add Subtask",
+                                     action: #selector(Control.addChild), keyEquivalent: "")
+            child.setAccessibilityIdentifier("ReadingAddSubtask")
+            child.target = control
         }
         let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
                                      action: #selector(Control.copyTask), keyEquivalent: "")
