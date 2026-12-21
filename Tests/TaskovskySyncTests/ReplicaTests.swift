@@ -2381,6 +2381,184 @@ final class ReplicaTests: XCTestCase {
         return (state, try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" }))
     }
 
+    func testChecklistTransferMatchesSystemTextJSONAndGuidVectors() throws {
+        // .NET 10 JsonArray.ToJsonString and Guid(byte[]) with all non-null
+        // ASCII, a surrogate pair, Cyrillic and a decomposed mark.
+        let text = String((1...127).compactMap { UnicodeScalar($0).map(Character.init) }) + "🌿Привет\u{301}"
+        let value: WireValue = .array([.array([.string("A-1"), .object(["b": .bool(true), "a": .string(text)])])])
+        let source = String(decoding: try value.encoded(forStamp: true), as: UTF8.self)
+        XCTAssertEqual(digest(source), "180cacbc2c2529e4b5dc543436dbdd21b9547d4f7d302610f1174a35d30f0e05")
+        XCTAssertEqual(try WireValue.parse(Data(source.utf8)), value)
+        XCTAssertEqual(PersonalChecklistTransfer.entryID(seed: "76543210-0001-4f34-8fed-000000000123", index: 0),
+                       "3929b4bc-cfd8-2094-6799-94a3e960a656")
+    }
+
+    private func transferWorkspace(_ replica: ProfileReplica) async throws -> AccountWorkspace {
+        try await AccountWorkspace(session: UUID(), profile: replica.profile, email: "qa@example.invalid", inbox: "Inbox_A",
+                                   state: replica.snapshot(), profileDirectory: root, supportsChecklistTransfers: true)
+    }
+
+    func testChecklistTransferReplaysOneCommandAndParksSuccessorOnConflict() async throws {
+        let replica = try open()
+        let (state, target) = try await checklistFixture(replica)
+        let owner = try await transferWorkspace(replica)
+        let branch = try XCTUnwrap(state.records.values.first { $0.key.id == "A-level1" })
+        let first = try PersonalChecklistTransfer(roots: [branch], destination: target, anchor: "checked", above: true, in: owner)
+        try await replica.transferToChecklist(first)
+        let batch = try await replica.prepare()
+        let requests = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?["operation"], .string("moveTaskBranchToChecklist"))
+        XCTAssertEqual(requests.first?["entityId"], .string(target.key.id))
+        XCTAssertEqual(requests.first?["payload"], try first.plan(in: state).request)
+        let local = try await open().snapshot()
+        let result = try XCTUnwrap(local.records[target.key])
+        XCTAssertEqual(local.pending, [target.key])
+        XCTAssertEqual(PersonalChecklist(result)?.entries.map(\.title),
+                       ["🌿Log e\u{301}", "Level 2", "Level 3", "Level 4", "Level 5", "Signal"])
+        XCTAssertEqual(result.content, target.content)
+        XCTAssertEqual(result.taskProgress, 40)
+        let members = local.records.values.filter { $0.key.id.hasPrefix("A-level") }
+        XCTAssertEqual(members.count, 4)
+        XCTAssertTrue(members.allSatisfy(\.isTrashed))
+        try await replica.changeTask(result, generation: state.generation, change: .priority(.high))
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, batch.body)
+        let conflict = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let data = try response(batch, results: [conflict], groups: [], through: state.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let final = try await open().snapshot()
+        XCTAssertTrue(final.pending.isEmpty)
+        XCTAssertEqual(final.drafts, 2)
+        for (key, old) in state.records {
+            XCTAssertEqual(try final.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertEqual(try WireValue.parse(Data(drafts[0].savedFields.utf8))["checklistMove"], requests.first?["payload"])
+    }
+
+    func testChecklistTransferRejectsMissingCapabilityOverlapSelfAndChangedDescendant() async throws {
+        let replica = try open()
+        let (state, target) = try await checklistFixture(replica)
+        let owner = try await transferWorkspace(replica)
+        func row(_ id: String) throws -> AccountRecord { try XCTUnwrap(state.records.values.first { $0.key.id == id }) }
+        let source = try row("A-level1")
+        let child = try row("A-level2")
+        func move(_ selection: [AccountRecord], _ workspace: AccountWorkspace, anchor: String = "dated") throws -> PersonalChecklistTransfer {
+            try PersonalChecklistTransfer(roots: selection, destination: target, anchor: anchor, above: false, in: workspace)
+        }
+        var older = owner
+        older.supportsChecklistTransfers = false
+        XCTAssertThrowsError(try move([source], older))
+        XCTAssertThrowsError(try move([source], owner, anchor: "missing"))
+        for selection in [[], [target], [source, child], [source, source], [try row("A-note")], [try row("A-Inbox")]] {
+            XCTAssertThrowsError(try move(selection, owner))
+        }
+        let proposal = try move([source], owner)
+        let plan = try proposal.plan(in: state)
+        XCTAssertEqual(plan.destination["checklist"]?.array?.prefix(2).compactMap { $0["title"]?.string }, ["🌿Log e\u{301}", "Level 2"])
+        try await replica.changeTask(child, generation: state.generation, change: .priority(.high))
+        do {
+            try await replica.transferToChecklist(proposal)
+            XCTFail("Stale stamp")
+        } catch PersonalChecklistTransfer.Issue.changedBranch {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [child.key])
+        XCTAssertEqual(after.records[target.key]?.payload, target.payload)
+        XCTAssertFalse(try XCTUnwrap(after.records[source.key]).isTrashed)
+    }
+
+    func testChecklistTransferEnforcesBranchEntryTagAndTextLimitsWithoutPartialWrites() async throws {
+        for variant in ["63", "64", "largeTitle", "fullList", "tags", "cycle", "repeat"] {
+            let replica = try open(account: UUID())
+            let input = try page { page in
+                var images = try XCTUnwrap(page["entities"]?.array)
+                func modify(_ id: String, edit: (inout [String: WireValue]) throws -> Void) throws {
+                    let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string(id) })
+                    var row = try XCTUnwrap(images[i].object)
+                    var fields = try XCTUnwrap(row["payload"]?.object)
+                    try edit(&fields)
+                    row["payload"] = .object(fields)
+                    images[i] = .object(row)
+                }
+                switch variant {
+                case "63", "64":
+                    var image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-level4") }?.object)
+                    for i in 4..<(Int(variant) ?? 0) {
+                        image["entityId"] = .string("extra-\(i)")
+                        images.append(.object(image))
+                    }
+                case "largeTitle":
+                    try modify("A-level2") { $0["content"] = .string(String(repeating: "🌿", count: 513)) }
+                case "fullList":
+                    try modify("A-root") { fields in
+                        var rows = try XCTUnwrap(fields["checklist"]?.array)
+                        while rows.count < 200 {
+                            rows.append(.object(["id": .string("r\(rows.count)"), "title": .string("Item"),
+                                                 "sortOrder": .string(String(rows.count)), "completed": .bool(false)]))
+                        }
+                        fields["checklist"] = .array(rows)
+                    }
+                case "tags":
+                    try modify("A-level1") { $0["tagIds"] = .array((0..<64).map { .string("tag-\($0)") }) }
+                case "cycle":
+                    try modify("A-level1") { $0["parentId"] = .string("A-level4") }
+                default:
+                    try modify("A-daily") { fields in
+                        var template = try XCTUnwrap(fields["template"]?.object)
+                        template["parentId"] = .string("A-level1")
+                        fields["template"] = .object(template)
+                    }
+                }
+                page["entities"] = .array(images)
+            }
+            try await replica.stage(input, schema: 3)
+            let owner = try await transferWorkspace(replica)
+            let target = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "A-root" })
+            let branch = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "A-level1" })
+            let anchor = try XCTUnwrap(PersonalChecklist(target)?.entries.first?.id)
+            func command() throws -> PersonalChecklistTransfer {
+                try PersonalChecklistTransfer(roots: [branch], destination: target, anchor: anchor, above: true, in: owner)
+            }
+            if variant == "63" {
+                XCTAssertEqual(try command().plan(in: owner.state).effects.count, 63)
+            } else {
+                XCTAssertThrowsError(try command(), variant) { error in
+                    switch variant {
+                    case "64": XCTAssertEqual(error as? PersonalChecklistTransfer.Issue, .tooManyTasks)
+                    case "tags": XCTAssertEqual(error as? PersonalChecklistTransfer.Issue, .tooManyTags)
+                    case "cycle": XCTAssertEqual(error as? PersonalChecklistTransfer.Issue, .invalidBranch)
+                    case "repeat": XCTAssertEqual(error as? PersonalChecklistTransfer.Issue, .repeating)
+                    default: XCTAssertEqual(error as? PersonalChecklistConversion.Issue, .entryLimit)
+                    }
+                }
+            }
+            let after = try await replica.snapshot()
+            XCTAssertTrue(after.pending.isEmpty)
+            XCTAssertEqual(after.records[branch.key]?.isTrashed, false)
+            XCTAssertEqual(after.records[target.key]?.payload, target.payload)
+        }
+    }
+
+    func testChecklistTransferMigrationPreservesFrozenAndUnreleasedChanges() async throws {
+        let replica = try open()
+        let (state, task) = try await checklistFixture(replica)
+        try await replica.changeTask(task, generation: state.generation, change: .priority(.high))
+        let request = try await replica.prepare()
+        let next = try await replica.snapshot()
+        let changed = try XCTUnwrap(next.records[task.key])
+        try await replica.changeTask(changed, generation: state.generation, change: .pin(true))
+        try await replica.convertToFifthFormat()
+        let migrated = try open()
+        let retry = try await migrated.prepare()
+        XCTAssertEqual(retry.body, request.body)
+        let final = try await migrated.snapshot()
+        XCTAssertEqual(final.records[task.key]?.priority, .high)
+        XCTAssertTrue(final.records[task.key]?.taskPinned == true)
+        let files = try FileManager.default.contentsOfDirectory(atPath: migrated.directory.path)
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+    }
+
     func testChecklistConversionRestoresExactSourceAndReusesIDsUntilAnEntryChanges() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -2841,7 +3019,17 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func convertToFifthFormat() throws {
+        try db.transaction {
+            for table in ["outbox", "drafts"] {
+                try db.run("ALTER TABLE \(table) DROP COLUMN checklist_move")
+            }
+            try db.run("PRAGMA user_version=5")
+        }
+    }
+
     func convertToFourthFormat() throws {
+        try convertToFifthFormat()
         try db.transaction {
             try db.run("DROP INDEX outbox_dependency")
             for table in ["outbox", "drafts"] {

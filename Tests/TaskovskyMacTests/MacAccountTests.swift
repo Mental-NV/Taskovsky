@@ -363,6 +363,106 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testChecklistDropUsesVisibleRowHalvesAndRejectsClippedAndMissingTargets() {
+        let drop = AccountChecklistDrop()
+        drop.viewport = CGRect(x: 60, y: 120, width: 300, height: 190)
+        drop.rows = ["top": CGRect(x: 70, y: 100, width: 260, height: 90),
+                     "bottom": CGRect(x: 70, y: 190, width: 260, height: 42)]
+        func hit(_ x: CGFloat, _ y: CGFloat) -> AccountChecklistDrop.Spot? {
+            drop.hit(CGPoint(x: x, y: y), ids: ["top", "bottom"])
+        }
+        XCTAssertNil(hit(100, 119))
+        XCTAssertNil(hit(331, 140))
+        XCTAssertNil(hit(130, 232))
+        XCTAssertEqual(hit(129, 144), .init(id: "top", above: true))
+        XCTAssertEqual(hit(129, 145), .init(id: "top", above: false))
+        XCTAssertEqual(hit(129, 190), .init(id: "bottom", above: true))
+        XCTAssertEqual(hit(129, 224), .init(id: "bottom", above: false))
+        XCTAssertNil(drop.hit(CGPoint(x: 129, y: 145), ids: ["bottom"]))
+    }
+
+    func testChecklistDropConfirmsBothHalvesAndRetainsProjectedIDsThroughSyncAndRestart() async throws {
+        let (directory, model, session) = try await populatedAccount(transfer: true)
+        XCTAssertTrue(session.supportsChecklistTransfers)
+        func task(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(model.workspace?.state.records.values.first { $0.key.kind == "task" && $0.key.id == id })
+        }
+        let target = try task("T-target")
+        let root = try task("T-root")
+        let last = try task("A-Inbox")
+        model.selection = target.key
+        let drop = model.checklistDrop
+        drop.show(target.key)
+        drop.viewport = CGRect(x: 100, y: 100, width: 300, height: 140)
+        drop.rows = ["dated": CGRect(x: 110, y: 110, width: 270, height: 42),
+                     "checked": CGRect(x: 110, y: 152, width: 270, height: 42)]
+        for invalid in [target, try task("T-parent"), try task("T-child"), try task("A-journal")] {
+            drop.begin(invalid, in: model)
+            XCTAssertNil(drop.drag)
+        }
+        drop.begin(root, in: model)
+        drop.update(CGPoint(x: 150, y: 120))
+        XCTAssertEqual(drop.spot, .init(id: "dated", above: true))
+        drop.cancel()
+        drop.release(in: model)
+        XCTAssertNil(model.checklistTransferPrompt)
+        drop.begin(root, in: model)
+        drop.step(1)
+        drop.step(1)
+        XCTAssertEqual(drop.spot, .init(id: "dated", above: false))
+        drop.release(in: model)
+        let cancel = try XCTUnwrap(model.checklistTransferPrompt)
+        try await render(AccountChecklistTransferSheet(model: model, prompt: cancel),
+                         name: "checklist-drop-confirmation", widths: [340])
+        model.cancelChecklistTransfer(cancel)
+        model.confirmChecklistTransfer(cancel)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        drop.begin(root, in: model)
+        drop.update(CGPoint(x: 150, y: 125))
+        drop.release(in: model)
+        model.confirmChecklistTransfer(try XCTUnwrap(model.checklistTransferPrompt))
+        try await waitForIdle(model)
+        XCTAssertNil(model.checklistTransferPrompt)
+        drop.begin(last, in: model)
+        drop.update(CGPoint(x: 250, y: 190))
+        drop.release(in: model)
+        let below = try XCTUnwrap(model.checklistTransferPrompt)
+        XCTAssertFalse(below.move.above)
+        XCTAssertEqual(below.move.anchor, "checked")
+        model.confirmChecklistTransfer(below)
+        try await waitForIdle(model)
+        let result = try task("T-target")
+        let list = try XCTUnwrap(PersonalChecklist(result))
+        XCTAssertEqual(list.entries.map(\.title), [
+            "Check the desk", root.content ?? "", "Radio", "Spare radio", "Read temperature", "Read pressure",
+            "Gauge 1", "Record reading", "Launch the survey", "Check the air pressure", "Survey route"
+        ])
+        XCTAssertEqual(list.checkedCount, 3)
+        XCTAssertEqual(list.entries[8].id, "dated")
+        XCTAssertEqual(list.entries[9].id, "checked")
+        XCTAssertEqual(Set(list.entries.map(\.id)).count, 11)
+        XCTAssertEqual(result.visibleProgress, 35)
+        XCTAssertEqual(result.content, target.content)
+        XCTAssertEqual(model.selection, target.key)
+        for id in ["T-root", "T-first", "T-child", "T-level", "A-Inbox"] { XCTAssertTrue(try task(id).isTrashed) }
+        XCTAssertFalse(try task("T-parent").isTrashed)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(reopened.workspace?.supportsChecklistTransfers == true)
+        let saved = try XCTUnwrap(reopened.workspace?.state.records[target.key])
+        XCTAssertEqual(saved.version, target.version + 2)
+        XCTAssertEqual(PersonalChecklist(saved), list)
+        XCTAssertEqual(reopened.selection, target.key)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "checklist-drop-result", widths: [1140, 945, 400])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testChecklistInsertionUsesVariableRowBoundsAndRejectsCancelledOrStaleDrop() {
         let ids = ["first", "second", "third"]
         let frames = ["first": CGRect(x: 0, y: 0, width: 250, height: 85),
@@ -1014,14 +1114,15 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
-    private func populatedAccount(board: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+    private func populatedAccount(board: Bool = false, transfer: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let mac = directoryURL.appending(path: board ? "board/account.json" : "mac/account.json")
-        if board, !FileManager.default.fileExists(atPath: mac.path) {
-            throw XCTSkip("Seed the separate board account with --duplicate")
+        let name = transfer ? "transfer" : board ? "board" : "mac"
+        let mac = directoryURL.appending(path: name + "/account.json")
+        if board || transfer, !FileManager.default.fileExists(atPath: mac.path) {
+            throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
         let config = try WireValue.parse(Data(contentsOf: fixture))
@@ -2740,7 +2841,7 @@ final class MacAccountTests: XCTestCase {
         ])])
         let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
                                          .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
-                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null])
+                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null, .null])
         XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
         XCTAssertTrue(draft.savedFields.contains("Preserve me"))
         XCTAssertNil(draft.createdAt)
@@ -2768,7 +2869,7 @@ final class MacAccountTests: XCTestCase {
             case is AccountCompletionDateSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((230...355).contains(height))
-            case is AccountTaskTrashSheet:
+            case is AccountTaskTrashSheet, is AccountChecklistTransferSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((110...260).contains(height))
             case is AccountChecklistWarning:

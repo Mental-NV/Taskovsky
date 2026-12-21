@@ -491,6 +491,23 @@ extension ProfileReplica {
         }
     }
 
+    func transferToChecklist(_ change: PersonalChecklistTransfer) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = change.destination.key
+            guard key.profile == profile, p.schema == 3 else { throw ReplicaError.staleRecord }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            guard let task = state.records[key] else { throw ReplicaError.staleRecord }
+            let plan = try change.plan(in: state)
+            let command = try Mutation(key: key, schema: 3, base: task.version,
+                                       operation: .moveTaskBranchToChecklist, payload: plan.request)
+            try enqueue(command, base: task.version, position: p, predecessor: predecessor(of: key),
+                        desired: plan.destination, checklistMove: plan.request.encoded())
+            try predict(plan.effects, for: command, position: p)
+        }
+    }
+
     func convertChecklist(_ change: PersonalChecklistConversion, clearDates: Bool = false) throws {
         guard !change.clearsDates || clearDates else { throw PersonalChecklistConversion.Issue.dateConfirmation }
         try replaceTask(change.task, generation: change.generation, expected: change.task.payload, proposed: change.after)
@@ -575,19 +592,26 @@ extension ProfileReplica {
     }
 
     private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil,
-                         desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil) throws {
+                         desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil,
+                         checklistMove: Data? = nil) throws {
         let key = mutation.key
         let image = try desiredImage(key: key, payload: desired ?? mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source)
-            VALUES(?,?,?,?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
                   base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null,
-                  dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null])
+                  dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null,
+                  checklistMove.map(Value.blob) ?? .null])
     }
 
     private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
-                                   dependency: UUID?, source: String?, id: UUID) throws -> Mutation {
+                                   dependency: UUID?, source: String?, checklistMove: Data? = nil, id: UUID) throws -> Mutation {
+        if let checklistMove {
+            guard source == nil, dependency == nil, key.kind == "task" else { throw ReplicaError.incompatibleDatabase }
+            return try Mutation(key: key, schema: schema, base: base, operation: .moveTaskBranchToChecklist,
+                                payload: WireValue.parse(checklistMove), id: id)
+        }
         // Writes with projectId can depend on a list or parent task. A view or file follows
         // its owner locally if the owner is rejected before publication.
         let dependencies = payload["projectId"] == nil ? [] : dependency.map { [$0] } ?? []
@@ -624,7 +648,7 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
@@ -661,7 +685,8 @@ extension ProfileReplica {
                         }
                     }
                     let mutation = try Self.submission(record.key, base: row[2].number, payload: record.payload,
-                                                       schema: p.schema, dependency: dependency, source: row[7].text, id: id)
+                                                       schema: p.schema, dependency: dependency, source: row[7].text,
+                                                       checklistMove: row[8].data, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)

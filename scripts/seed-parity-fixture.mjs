@@ -10,7 +10,8 @@ import { join } from 'node:path';
 const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
-if (!directory || process.argv.length !== (duplicate || board ? 4 : 3))
+const transfer = process.argv[3] === '--transfer';
+if (!directory || process.argv.length !== (duplicate || board || transfer ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -204,6 +205,31 @@ if (duplicate) {
     ]);
 }
 
+if (transfer) {
+    const schedule = {mode: 'instant', timeZone, start: '2026-03-12T14:00:00Z', due: '2026-03-12T15:00:00Z'};
+    const occurrence = digest([schedule.mode, schedule.timeZone, schedule.start, schedule.due, 'start', '-5'].join('\n'));
+    const dated = {mode: 'floating', start: '2027-03-17T15:00:00', due: null, timeZone: null};
+    const file = {...changes.find(m => m.entityId === 'A-file').payload, taskId: 'T-root', commentId: null};
+    const child = task('T-child', 'Read pressure', 1, {parentId: 'T-root', tagIds: ['A-tag'],
+        checklist: [{id: 'inner', title: 'Gauge 1', completed: true, sortOrder: '-1'}]});
+    await submit([
+        task('T-root', 'Check the desk', -9, {schedule, tagIds: ['A-childTag'], priority: 3, progress: 40,
+            content: '**Порт** 🌿 e\u0301\r\n"Log" / \\ & < > + [read](attachment:T-file)',
+            reminders: [{id: 'alarm', anchor: 'start', offsetMinutes: -5, snooze: {occurrence, fireAt: '2026-03-12T14:05:00Z'}}],
+            checklist: [{id: 'spare', title: 'Spare radio', completed: false, sortOrder: '9007199254740993'},
+                {id: 'radio', title: 'Radio', completed: true, sortOrder: '-2', schedule: dated}]}),
+        child, task('T-level', 'Record reading', 2, {parentId: 'T-child'}),
+        task('T-first', 'Read temperature', 0, {parentId: 'T-root', siblingOrder: '-9223372036854775808'}),
+        put('attachment', 'T-file', file),
+        task('T-parent', 'Checklist container', -8),
+        task('T-target', 'Prepare the survey launch', -8, {parentId: 'T-parent', checklistMode: true, content: 'Keep **Markdown** intact.',
+            progress: 35, checklist: [
+                {id: 'dated', title: 'Launch the survey', completed: false, sortOrder: '0', schedule: dated},
+                {id: 'checked', title: 'Check the air pressure', completed: true, sortOrder: '1'}]})
+    ]);
+    await submit([revise(child, {status: 'completed', completedAt: stamp})]);
+}
+
 if (board) {
     const low = '-9223372036854775808';
     await submit([
@@ -255,4 +281,5 @@ if (duplicate) {
     // Capturing in a populated lane renumbers the copied project's original
     // cards. Use a separate account so test order cannot change that fixture.
     execFileSync(process.execPath, [script, join(directory, 'board'), '--board'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'transfer'), '--transfer'], {stdio: 'inherit'});
 }

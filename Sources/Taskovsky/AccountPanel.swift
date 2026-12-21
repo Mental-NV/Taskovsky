@@ -230,6 +230,11 @@ struct AccountPanel: View {
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
             }
+            .sheet(item: Binding(get: { model.checklistTransferPrompt }, set: { showing in
+                if showing == nil, let prompt = model.checklistTransferPrompt { model.cancelChecklistTransfer(prompt) }
+            })) { prompt in
+                AccountChecklistTransferSheet(model: model, prompt: prompt)
+            }
             .sheet(item: Binding(get: { model.checklistWarning }, set: { showing in
                 if showing == nil, let change = model.checklistWarning { model.cancelChecklistSwitch(change) }
             }), onDismiss: {
@@ -352,6 +357,12 @@ struct AccountPanel: View {
                                 Color(nsColor: .separatorColor).frame(width: 1)
                             }
                         }
+                }
+            }
+            .coordinateSpace(name: "AccountChecklistDrop")
+            .background {
+                if model.checklistDrop.drag != nil {
+                    CompactSidebarEscapeInput { model.checklistDrop.cancel() }.frame(width: 0, height: 0)
                 }
             }
     }
@@ -652,6 +663,9 @@ struct AccountPanel: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {
+                    model.checklistDrop.viewport = $0
                 }
                 .onChange(of: model.lastConversion?.id) { _, _ in
                     guard let change = model.lastConversion, change.task.key == item.key, !change.toChecklist else { return }

@@ -21,10 +21,6 @@ struct AccountTaskTrashSheet: View {
     @ObservedObject var model: MacAccount
     @ObservedObject var prompt: AccountTaskRemovalPrompt
     @Environment(\.locale) private var locale
-    private enum Choice { case cancel, accept }
-    @FocusState private var choice: Choice?
-    @State private var scroll = AccountPromptScroll()
-
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let permanent = prompt.purge != nil
@@ -33,27 +29,52 @@ struct AccountTaskTrashSheet: View {
             ? (ru ? "Задача будет окончательно удалена из корзины. Восстановить «\(title)» больше нельзя."
                   : "The task will be permanently deleted. You can’t recover “\(title)” afterward.")
             : (ru ? "Переместить этот элемент в корзину?" : "Move this item to Trash?")
+        AccountTaskConfirmation(model: model,
+                                title: permanent ? (ru ? "Удалить навсегда" : "Delete permanently")
+                                                 : (ru ? "Удалить задачу" : "Delete task"),
+                                message: message, action: ru ? "Удалить" : "Delete",
+                                error: prompt.error, errorID: "TaskRemovalError",
+                                cancel: { model.cancelTaskRemoval(prompt) }, confirm: { model.confirmTaskRemoval(prompt) })
+    }
+}
+
+struct AccountTaskConfirmation: View {
+    @ObservedObject var model: MacAccount
+    let title: String
+    let message: String
+    let action: String
+    let error: String?
+    let errorID: String
+    let cancel: () -> Void
+    let confirm: () -> Void
+    @Environment(\.locale) private var locale
+    private enum Choice { case cancel, accept }
+    @FocusState private var choice: Choice?
+    @State private var scroll = AccountPromptScroll()
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
         let height = AccountPromptLabel.height(for: message, width: 280)
         VStack(alignment: .leading, spacing: 14) {
-            Text(permanent ? (ru ? "Удалить навсегда" : "Delete permanently") : (ru ? "Удалить задачу" : "Delete task"))
+            Text(title)
                 .font(.headline)
             AccountPromptLabel(text: message, width: 280, height: height, scroll: scroll, identifier: "Message")
                 .frame(height: min(height, 144))
-            if let error = prompt.error {
+            if let error = error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("TaskRemovalError")
+                    .accessibilityIdentifier(errorID)
             }
             HStack(spacing: 12) {
                 Spacer()
-                Button(ru ? "Отмена" : "Cancel") { model.cancelTaskRemoval(prompt) }
+                Button(ru ? "Отмена" : "Cancel") { cancel() }
                     .focusable(true, interactions: .edit).focused($choice, equals: .cancel)
-                    .onKeyPress(keys: [.space, .return]) { _ in model.cancelTaskRemoval(prompt); return .handled }
+                    .onKeyPress(keys: [.space, .return]) { _ in cancel(); return .handled }
                     .accessibilityIdentifier("Cancel")
-                Button(ru ? "Удалить" : "Delete", role: .destructive) { model.confirmTaskRemoval(prompt) }
+                Button(action, role: .destructive) { confirm() }
                     .focusable(true, interactions: .edit).focused($choice, equals: .accept)
-                    .onKeyPress(keys: [.space, .return]) { _ in model.confirmTaskRemoval(prompt); return .handled }
+                    .onKeyPress(keys: [.space, .return]) { _ in confirm(); return .handled }
                     .accessibilityIdentifier("Accept")
-                    .disabled(model.workspace?.state.paused != false || prompt.error != nil)
+                    .disabled(model.workspace?.state.paused != false || error != nil)
             }
         }
         .padding(20).frame(minWidth: 336, idealWidth: 336, maxWidth: 340)
@@ -69,7 +90,8 @@ struct AccountTaskTrashSheet: View {
         }
         .disabled(model.operation != nil)
         .interactiveDismissDisabled(model.operation != nil)
-        .onExitCommand { model.cancelTaskRemoval(prompt) }
+        .onExitCommand { cancel() }
+        .onChange(of: error) { _, error in if error != nil { choice = .cancel } }
         .task { await Task.yield(); choice = .cancel }
     }
 }

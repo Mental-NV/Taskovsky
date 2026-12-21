@@ -36,7 +36,7 @@ final class ProfileDatabase {
         sqlite3_busy_timeout(handle, 3000)
         let identity: [Value] = [.text(profile.origin.value), .text(account), .text(device.uuidString.lowercased()), .text(inbox)]
         guard let version = try rows("PRAGMA user_version").first?.first,
-              existing ? [.number(1), .number(2), .number(3), .number(4), .number(5)].contains(version) : version == .number(0) else {
+              existing ? [.number(1), .number(2), .number(3), .number(4), .number(5), .number(6)].contains(version) : version == .number(0) else {
             throw ReplicaError.incompatibleDatabase
         }
         if existing {
@@ -45,16 +45,17 @@ final class ProfileDatabase {
         try run("PRAGMA foreign_keys=ON")
         guard try rows("PRAGMA journal_mode=WAL") == [[.text("wal")]] else { throw ReplicaError.incompatibleDatabase }
         try run("PRAGMA synchronous=FULL")
-        if existing && version != .number(5) {
+        if existing && version != .number(6) {
             try backup()
             try transaction {
                 let current = try rows("PRAGMA user_version").first?.first
-                if current == .number(5) { return }
+                if current == .number(6) { return }
                 guard current == version else { throw ReplicaError.incompatibleDatabase }
-                if current != .number(4) {
-                    try migrateToFourthFormat(from: current)
+                if current != .number(5) {
+                    if current != .number(4) { try migrateToFourthFormat(from: current) }
+                    try addCopyFields()
                 }
-                try addCopyFields()
+                try addChecklistMove()
             }
         } else if !existing {
             try transaction {
@@ -90,8 +91,16 @@ final class ProfileDatabase {
                     )
                     """)
                 try addCopyFields()
+                try addChecklistMove()
             }
         }
+    }
+
+    private func addChecklistMove() throws {
+        for table in ["outbox", "drafts"] {
+            try run("ALTER TABLE \(table) ADD COLUMN checklist_move BLOB")
+        }
+        try run("PRAGMA user_version=6")
     }
 
     deinit { sqlite3_close_v2(handle) }

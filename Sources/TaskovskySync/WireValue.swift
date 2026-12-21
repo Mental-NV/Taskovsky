@@ -26,12 +26,16 @@ enum WireValue: Equatable, Sendable {
 
     /// Same compact UTF-8 and UTF-16 ordinal member order as Server/Wire.cs.
     func encoded() throws -> Data {
+        try encoded(forStamp: false)
+    }
+
+    func encoded(forStamp: Bool) throws -> Data {
         var out = Data()
-        try write(to: &out)
+        try write(to: &out, forStamp: forStamp)
         return out
     }
 
-    private func write(to out: inout Data) throws {
+    private func write(to out: inout Data, forStamp: Bool) throws {
         switch self {
         case .null: out.append(contentsOf: "null".utf8)
         case .bool(let b): out.append(contentsOf: (b ? "true" : "false").utf8)
@@ -40,17 +44,37 @@ enum WireValue: Equatable, Sendable {
             out.append(contentsOf: String(n).utf8)
         case .string(let s):
             out.append(34)
-            for byte in s.utf8 {
-                switch byte {
-                case 0: throw WireError.malformed
-                case 34, 92: out.append(92); out.append(byte)
-                case 8: out.append(contentsOf: [92, 98])
-                case 9: out.append(contentsOf: [92, 116])
-                case 10: out.append(contentsOf: [92, 110])
-                case 12: out.append(contentsOf: [92, 102])
-                case 13: out.append(contentsOf: [92, 114])
-                case 1...31: out.append(contentsOf: String(format: "\\u%04x", byte).utf8)
-                default: out.append(byte)
+            if forStamp {
+                // JsonNode.ToJsonString uses the default System.Text.Json
+                // encoder. Non-ASCII scalars are escaped one UTF-16 unit at
+                // a time, including both halves of a supplementary scalar.
+                for unit in s.utf16 {
+                    switch unit {
+                    case 0: throw WireError.malformed
+                    case 8: out.append(contentsOf: [92, 98])
+                    case 9: out.append(contentsOf: [92, 116])
+                    case 10: out.append(contentsOf: [92, 110])
+                    case 12: out.append(contentsOf: [92, 102])
+                    case 13: out.append(contentsOf: [92, 114])
+                    case 92: out.append(contentsOf: [92, 92])
+                    case 1...31, 34, 38, 39, 43, 60, 62, 96, 127...65535:
+                        out.append(contentsOf: String(format: "\\u%04X", unit).utf8)
+                    default: out.append(UInt8(unit))
+                    }
+                }
+            } else {
+                for byte in s.utf8 {
+                    switch byte {
+                    case 0: throw WireError.malformed
+                    case 34, 92: out.append(92); out.append(byte)
+                    case 8: out.append(contentsOf: [92, 98])
+                    case 9: out.append(contentsOf: [92, 116])
+                    case 10: out.append(contentsOf: [92, 110])
+                    case 12: out.append(contentsOf: [92, 102])
+                    case 13: out.append(contentsOf: [92, 114])
+                    case 1...31: out.append(contentsOf: String(format: "\\u%04x", byte).utf8)
+                    default: out.append(byte)
+                    }
                 }
             }
             out.append(34)
@@ -58,16 +82,16 @@ enum WireValue: Equatable, Sendable {
             out.append(91)
             for (i, value) in values.enumerated() {
                 if i > 0 { out.append(44) }
-                try value.write(to: &out)
+                try value.write(to: &out, forStamp: forStamp)
             }
             out.append(93)
         case .object(let fields):
             out.append(123)
             for (i, key) in fields.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }).enumerated() {
                 if i > 0 { out.append(44) }
-                try Self.string(key).write(to: &out)
+                try Self.string(key).write(to: &out, forStamp: forStamp)
                 out.append(58)
-                try fields[key]?.write(to: &out)
+                try fields[key]?.write(to: &out, forStamp: forStamp)
             }
             out.append(125)
         }

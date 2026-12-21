@@ -8,6 +8,7 @@ public struct AccountWorkspace: Sendable {
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
     public internal(set) var supportsPlacement = false
+    public internal(set) var supportsChecklistTransfers = false
     public internal(set) var supportsCaptureDateMode = false
 
     public var defaultPriority: CapturePriority {
@@ -75,6 +76,8 @@ public actor AccountClient {
         var http: any ServerTransport
         var access: String?
         var supportsPlacement = false
+        var supportsChecklistTransfers = false
+        var refreshCapabilities = false
         var supportsCaptureDateMode = false
         var needsLogin = false
         var secretToSave: String?
@@ -91,7 +94,8 @@ public actor AccountClient {
         func view() async throws -> AccountWorkspace {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
-                                       supportsPlacement: supportsPlacement, supportsCaptureDateMode: supportsCaptureDateMode)
+                                       supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
+                                       supportsCaptureDateMode: supportsCaptureDateMode)
         }
     }
 
@@ -117,6 +121,8 @@ public actor AccountClient {
         let session = try open(account, origin: origin, device: device, http: transport(origin), resuming: true)
         session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
+        session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
+        session.refreshCapabilities = true
         guard try vault.read(session.key) != nil else { throw ServerError.reauthenticate }
         let workspace = try await session.view()
         active = session
@@ -195,6 +201,7 @@ public actor AccountClient {
                                         "inboxId": .string(session.replica.inbox), "email": .string(session.email)])
         try WireValue.object(["origin": .string(owner.origin.value), "account": account,
                               "captureDateMode": .bool(session.supportsCaptureDateMode),
+                              "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
             .write(to: installation.marker, options: .atomic)
     }
@@ -202,10 +209,12 @@ public actor AccountClient {
     private func capabilities(_ session: Session) async throws {
         let data = try await authorized(session, path: "/v3/me/sharing")
         let overview = try WireValue.parse(data)
-        guard let flags = overview["capabilities"] else { return }
+        let flags = overview["capabilities"] ?? .array([])
         guard let values = flags.array, values.allSatisfy({ $0.string != nil }) else { throw ServerError.invalidResponse }
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
+        session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
+        session.refreshCapabilities = false
     }
 
     private func persist(_ result: WireValue, _ session: Session) throws {
@@ -378,7 +387,7 @@ public actor AccountClient {
         let session = try current(id)
         let before = try await session.replica.storedContract()
         try await pull(session)
-        if before < 3, try await session.replica.storedContract() == 3 {
+        if before < 3 || session.refreshCapabilities, try await session.replica.storedContract() == 3 {
             try await capabilities(session)
             try activate(session)
         }
@@ -510,6 +519,15 @@ public actor AccountClient {
         let changed = try await session.replica.moveTask(move, generation: generation)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await (session.view(), changed)
+    }
+
+    public func transferToChecklist(_ change: PersonalChecklistTransfer) async throws -> AccountWorkspace {
+        let session = try current(change.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsChecklistTransfers else { throw PersonalChecklistTransfer.Issue.unavailable }
+        try await session.replica.transferToChecklist(change)
+        guard active?.id == change.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
     }
 
     public func convertChecklist(session id: UUID, change: PersonalChecklistConversion,

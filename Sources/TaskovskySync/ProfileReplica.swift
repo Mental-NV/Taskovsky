@@ -168,8 +168,8 @@ public actor ProfileReplica {
         let target: [Value] = id.map { [.text($0)] } ?? []
         let outcome = try receipt.map { Value.blob(try $0.encoded()) } ?? .null
         try db.run("""
-            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source)
-            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version,predecessor,dependency,series_source
+            INSERT INTO drafts (uid,generation,kind,id,base,desired,frozen,reason,receipt,created_at,accepted_sequence,accepted_version,predecessor,dependency,series_source,checklist_move)
+            SELECT uid,generation,kind,id,base,desired,frozen,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),accepted_sequence,accepted_version,predecessor,dependency,series_source,checklist_move
             FROM outbox
             """ + filter + " ORDER BY ordinal", [.text(reason), outcome] + target)
         try db.run("DELETE FROM outbox" + filter, target)

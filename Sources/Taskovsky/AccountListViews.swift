@@ -425,6 +425,11 @@ struct AccountTaskList: View {
         let item = row.record
         let selected = navigation.selected == row.id
         return HStack(spacing: 0) {
+            if workspace.supportsChecklistTransfers, !row.isNote, !item.isClosed, !item.isTrashed, !selected,
+               let target = model.checklistDrop.destination, target == model.selection,
+               workspace.state.records[target]?.projectID == item.projectID {
+                AccountChecklistSource(model: model, task: item)
+            }
             if let expanded = row.expanded {
                 Button { model.toggleBranch(item.key) } label: {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")

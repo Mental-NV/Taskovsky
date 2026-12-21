@@ -239,7 +239,7 @@ final class MacAccount: ObservableObject {
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
-            taskRemovalPrompt != nil || checklistWarning != nil
+            taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -1381,12 +1381,63 @@ final class MacAccount: ObservableObject {
         changeText(of: item) { $0.content = content }
     }
 
+    let checklistDrop = AccountChecklistDrop()
+    @Published private(set) var checklistTransferPrompt: AccountChecklistTransferPrompt?
+
+    func requestChecklistTransfer(_ drag: AccountChecklistDrop.Drag, at spot: AccountChecklistDrop.Spot) {
+        saveDetail { [weak self] saved in
+            guard let self, saved, self.canChangeLists, let current = self.workspace,
+                  current.session == drag.owner.session, current.state.generation == drag.owner.state.generation,
+                  self.selection == drag.destination.key, let destination = current.state.records[drag.destination.key] else { return }
+            if let draft = drag.draft, draft != PersonalTaskText(destination) { return }
+            do {
+                // Capture the source tree from mouse-down. The target may
+                // have gained the user's own edit while the grip was held.
+                let source = try PersonalChecklistTransfer(roots: [drag.source], destination: drag.destination,
+                                                            anchor: spot.id, above: spot.above, in: drag.owner)
+                let move: PersonalChecklistTransfer
+                if drag.draft != nil {
+                    move = try source.afterSaving(destination, in: current)
+                } else {
+                    try source.validate(in: current)
+                    move = source
+                }
+                self.checklistFailure = nil
+                self.checklistTransferPrompt = AccountChecklistTransferPrompt(move)
+            } catch { self.checklistFailure = Self.describe(error) }
+        }
+    }
+
+    func cancelChecklistTransfer(_ prompt: AccountChecklistTransferPrompt) {
+        if checklistTransferPrompt === prompt, operation == nil { checklistTransferPrompt = nil }
+    }
+
+    func confirmChecklistTransfer(_ prompt: AccountChecklistTransferPrompt) {
+        guard checklistTransferPrompt === prompt, prompt.error == nil, operation == nil,
+              selection == prompt.move.destination.key, workspace?.session == prompt.move.session else { return }
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.transferToChecklist(prompt.move)
+                guard workspace?.session == next.session else { return }
+                checklistTransferPrompt = nil
+                workspace = next
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch { prompt.error = Self.describe(error) }
+        }
+    }
+
     @Published private(set) var checklistWarning: PersonalChecklistConversion?
     @Published private(set) var checklistFailure: String?
     @Published private(set) var lastConversion: PersonalChecklistConversion?
     private var focusConvertedList = false
 
     private func clearChecklistConversion() {
+        checklistDrop.cancel()
+        checklistTransferPrompt = nil
         checklistWarning = nil
         checklistFailure = nil
         lastConversion = nil
@@ -1718,6 +1769,13 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case PersonalChecklistTransfer.Issue.unavailable: return "This server does not support moving tasks into checklists."
+        case PersonalChecklistTransfer.Issue.changedBranch: return "The branch changed. Choose a position again."
+        case PersonalChecklistTransfer.Issue.invalidBranch: return "Choose a separate task branch in this list."
+        case PersonalChecklistTransfer.Issue.repeating: return "Move repeating tasks separately."
+        case PersonalChecklistTransfer.Issue.tooManyTasks: return "Move at most 63 tasks at a time."
+        case PersonalChecklistTransfer.Issue.missingAnchor: return "The checklist item is no longer available."
+        case PersonalChecklistTransfer.Issue.tooManyTags: return "The destination can hold up to 64 tags."
         case PersonalChecklistConversion.Issue.protectedSource:
             return "This switch could change Markdown or split an item. The original text and checklist are unchanged."
         case PersonalChecklistConversion.Issue.entryLimit:

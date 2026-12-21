@@ -113,6 +113,10 @@ struct AccountChecklistView: View {
                 }
             }
             .disabled(model.operation != nil || model.adding)
+            .onChange(of: editable && !task.isClosed && !list.entries.isEmpty, initial: true) { _, enabled in
+                if enabled { model.checklistDrop.show(task.key) } else { model.checklistDrop.hide(task.key) }
+            }
+            .onDisappear { model.checklistDrop.hide(task.key) }
             .task(id: model.operation == nil ? model.lastConversion?.id : nil) {
                 await Task.yield()
                 guard !Task.isCancelled, model.operation == nil, model.takeChecklistFocus(for: task) else { return }
@@ -188,6 +192,18 @@ struct AccountChecklistView: View {
             Color.clear.preference(key: ChecklistFrames.self, value: [id: proxy.frame(in: .named("ChecklistRows"))])
         })
         .overlay(alignment: .bottom) { Divider() }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {
+            model.checklistDrop.rows[id] = $0
+        }
+        .onDisappear { model.checklistDrop.rows[id] = nil }
+        .overlay {
+            if let spot = model.checklistDrop.spot, spot.id == id {
+                Color.accentColor.frame(height: 3)
+                    .frame(maxHeight: .infinity, alignment: spot.above ? .top : .bottom)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("ChecklistInsertionCue")
+            }
+        }
         .accessibilityElement(children: .contain).accessibilityIdentifier("ChecklistRow-" + id)
     }
 
