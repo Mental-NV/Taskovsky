@@ -1544,6 +1544,133 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testTaskCopyKeepsParentAndFreshDescendantsThroughRestartAndConflict() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await replica.snapshot()
+        let child = try XCTUnwrap(before.records.values.first { $0.key.id == "A-level1" })
+        let copy = try PersonalTaskCopy(child, in: before)
+        XCTAssertFalse(copy.asksForStatus)
+        let key = try await replica.duplicateTask(copy, keep: false, suffix: "Копия")
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.records[key]?.title, "Level 2 Копия")
+        XCTAssertEqual(local.records[key]?.payload["parentId"], .string("A-root"))
+        XCTAssertEqual(local.pending.count, 4)
+        XCTAssertEqual(local.records.count, before.records.count + 4)
+        for (original, record) in before.records {
+            XCTAssertEqual(try local.records[original]?.payload.encoded(), try record.payload.encoded())
+        }
+        let batch = try await replica.prepare()
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(edits.count, 4)
+        for (parent, child) in zip(edits, edits.dropFirst()) {
+            XCTAssertEqual(child["dependsOn"], .array([try XCTUnwrap(parent["mutationId"])]))
+            XCTAssertEqual(child["payload"]?["parentId"], parent["entityId"])
+        }
+        let results = batch.ids.map { WireValue.object(["mutationId": .string($0), "status": .string("conflict"), "current": .null]) }
+        _ = try await replica.apply(response(batch, results: results, groups: [], through: before.sequence, more: false), to: batch)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records.count, before.records.count)
+        XCTAssertEqual(after.drafts, 4)
+        XCTAssertTrue(after.pending.isEmpty)
+    }
+
+    func testTaskCopyStatusChoicesPreserveProgressAndRekeyChecklistAndFiles() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let checks = try XCTUnwrap(images.first { $0["entityId"] == .string("A-root") }?["payload"]?["checklist"])
+            func revise(_ id: String, _ changes: [String: WireValue]) throws {
+                let index = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string(id) })
+                var image = try XCTUnwrap(images[index].object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                fields.merge(changes) { _, value in value }
+                image["payload"] = .object(fields)
+                images[index] = .object(image)
+            }
+            try revise("A-root", ["pinned": .bool(true), "progress": .integer(72),
+                "content": .string("A-file **Лес** e\u{301}\r\n[map](attachment:A-file)"),
+                "status": .string("abandoned")])
+            try revise("A-level1", ["status": .string("completed"), "progress": .integer(61),
+                "checklist": checks, "completedAt": .string("2026-03-01T04:05:06Z")])
+            try revise("A-file", ["commentId": .null])
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        let request = try PersonalTaskCopy(root, in: state)
+        XCTAssertTrue(request.asksForStatus)
+        for keep in [true, false] {
+            let plan = try request.creations(in: state, keep: keep, suffix: "Copy")
+            let start = try XCTUnwrap(plan.first)
+            XCTAssertEqual(start.payload["title"], .string("Field notes Copy"))
+            XCTAssertEqual(start.payload["pinned"], .bool(true))
+            XCTAssertEqual(start.payload["status"], .string("open"))
+            XCTAssertEqual(start.payload["completedAt"], .null)
+            XCTAssertEqual(start.payload["progress"], .integer(72))
+            XCTAssertEqual(start.payload["checklist"]?.array?.first?["completed"], .bool(keep))
+            XCTAssertNotEqual(start.payload["checklist"]?.array?.first?["id"], root.payload["checklist"]?.array?.first?["id"])
+            XCTAssertEqual(start.payload["cardOrder"], root.payload["cardOrder"])
+            XCTAssertEqual(start.payload["tagIds"], root.payload["tagIds"])
+            let nested = plan.filter { $0.payload["parentId"] == .string(start.key.id) }
+            XCTAssertEqual(nested.count, keep ? 2 : 1)
+            XCTAssertEqual(nested.first?.payload["status"], .string("open"))
+            XCTAssertEqual(nested.last?.payload["status"], .string(keep ? "completed" : "open"))
+            XCTAssertEqual(nested.last?.payload["progress"], .integer(61))
+            XCTAssertEqual(nested.last?.payload["checklist"]?.array?.first?["completed"], .bool(false))
+            let file = try XCTUnwrap(plan.last)
+            XCTAssertEqual(file.key.kind, "attachment")
+            XCTAssertEqual(file.payload["taskId"], .string(start.key.id))
+            let content = "A-file **Лес** e\u{301}\r\n[map](attachment:\(file.key.id))"
+            XCTAssertEqual(start.payload["content"]?.string.map { Data($0.utf8) }, Data(content.utf8))
+        }
+    }
+
+    func testTaskCopyRejectsChangedTreeProtectedRowsAndTooLongNameAtomically() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        func record(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(state.records.values.first { $0.key.id == id })
+        }
+        for id in ["A-trash", "A-board", "A-journal", "A-file"] {
+            XCTAssertThrowsError(try PersonalTaskCopy(record(id), in: state)) { error in
+                XCTAssertEqual(error as? ReplicaError, .staleRecord)
+            }
+        }
+        let root = try record("A-root")
+        let request = try PersonalTaskCopy(root, in: state)
+        let stale = ReplicaSnapshot(generation: "earlier", sequence: state.sequence, schema: 3, paused: false,
+                                    records: state.records, pending: [], drafts: 0)
+        let expired = try PersonalTaskCopy(root, in: stale)
+        do { _ = try await replica.duplicateTask(expired, keep: false, suffix: "Copy"); XCTFail() }
+        catch ReplicaError.staleRequest {}
+        try await replica.changeTask(record("A-level4"), generation: state.generation, change: .pin(true))
+        do { _ = try await replica.duplicateTask(request, keep: true, suffix: "Copy"); XCTFail() }
+        catch ReplicaError.staleRecord {}
+        try await replica.saveTaskTitle(root, generation: state.generation, title: String(repeating: "🌿", count: 1024))
+        let changed = try await replica.snapshot()
+        let long = try PersonalTaskCopy(XCTUnwrap(changed.records[root.key]), in: changed)
+        do { _ = try await replica.duplicateTask(long, keep: false, suffix: "Copy"); XCTFail() }
+        catch WireError.unsupported("task") {}
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.pending, changed.pending)
+        XCTAssertEqual(after.records.count, state.records.count)
+        XCTAssertEqual(after.drafts, 0)
+    }
+
+    func testTaskCopyUsesExactFloorAcrossSignedLimitsAndAdjacentRanks() {
+        XCTAssertEqual(PersonalTaskCopy.rank(before: Int64.min, lower: nil), Int64.min)
+        XCTAssertEqual(PersonalTaskCopy.rank(before: Int64.min + 3, lower: nil), Int64.min + 1)
+        XCTAssertEqual(PersonalTaskCopy.rank(before: Int64.max, lower: Int64.min), -1)
+        XCTAssertEqual(PersonalTaskCopy.rank(before: Int64.max, lower: Int64.max - 1), Int64.max - 1)
+        XCTAssertEqual(PersonalTaskCopy.rank(before: -4, lower: -11), -8)
+        XCTAssertEqual(PersonalTaskCopy.rank(before: 7, lower: nil), 7 - 268_435_456)
+    }
+
     func testTaskMovePredictsTheBranchAndParksEditsOnRejectedMove() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

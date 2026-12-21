@@ -68,7 +68,7 @@ struct AccountBoard: View {
                                 BoardInput(model: model, capture: capture, editor: capture.editor,
                                            workspace: workspace, id: lane.id)
                             }
-                            ForEach(lane.cards) { card($0) }
+                            ForEach(lane.cards) { card($0).id($0.record.key) }
                         }
                         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
                         .frame(width: 282, alignment: .leading)
@@ -78,6 +78,12 @@ struct AccountBoard: View {
                     }
                 }
                 .padding(.bottom, 8)
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                if capture.current == nil, let selected = model.selection { reader.scrollTo(selected) }
+            }
+            .onChange(of: model.selection) { _, selected in
+                if capture.current == nil, let selected { reader.scrollTo(selected) }
             }
             .onChange(of: capture.current) { _, target in
                 if let target { reader.scrollTo(target) }

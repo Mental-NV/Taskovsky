@@ -197,6 +197,7 @@ struct AccountTaskMenu: NSViewRepresentable {
 
     final class Control: NSButton {
         var pin: (() -> Void)?
+        var duplicate: (() -> Void)?
         var properties: (() -> Void)?
         var move: ((String?) -> Void)?
         override var acceptsFirstResponder: Bool { true }
@@ -208,6 +209,7 @@ struct AccountTaskMenu: NSViewRepresentable {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
         }
 
+        @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
         @objc func showProperties() { properties?() }
         @objc func chooseDestination(_ sender: NSMenuItem) { move?(sender.representedObject as? String) }
@@ -262,10 +264,15 @@ struct AccountTaskMenu: NSViewRepresentable {
         }
         control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
+        control.duplicate = { model.duplicateTask(task, russian: ru) }
         control.properties = { model.showTaskProperties(task) }
         let menu = NSMenu()
         let pin = task.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
         menu.addItem(withTitle: pin, action: #selector(Control.togglePin), keyEquivalent: "").target = control
+        let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
+                                     action: #selector(Control.copyTask), keyEquivalent: "")
+        duplicate.setAccessibilityIdentifier("ReadingDuplicate")
+        duplicate.target = control
         menu.addItem(withTitle: ru ? "Свойства задачи" : "Task properties",
                      action: #selector(Control.showProperties), keyEquivalent: "").target = control
         control.menu = menu

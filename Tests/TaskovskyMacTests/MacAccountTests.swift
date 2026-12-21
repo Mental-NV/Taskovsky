@@ -1439,6 +1439,50 @@ final class MacAccountTests: XCTestCase {
                         options: .withoutOverwriting)
     }
 
+    func testTaskCopyPromptCancellationSelectionAndReopen() async throws {
+        let (directory, model, session) = try await populatedAccount(board: true)
+        model.navigate(to: "A-board")
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "A-root" }?.record)
+        model.selection = root.key
+        model.changeTitle(" ", of: root)
+        model.duplicateTask(root, russian: false)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertNil(model.taskCopyPrompt)
+        model.cancelDetail()
+        model.duplicateTask(root, russian: true)
+        let cancel = try XCTUnwrap(model.taskCopyPrompt)
+        try await render(AccountTaskCopySheet(model: model, prompt: cancel), name: "task-copy-ru", widths: [350])
+        model.cancelTaskCopy(cancel)
+        model.confirmTaskCopy(cancel, keep: true)
+        XCTAssertEqual(model.selection, root.key)
+        XCTAssertEqual(model.workspace?.state.records.count, session.state.records.count)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.duplicateTask(root, russian: false)
+        let prompt = try XCTUnwrap(model.taskCopyPrompt)
+        try await render(AccountTaskCopySheet(model: model, prompt: prompt), name: "task-copy", widths: [350])
+        model.confirmTaskCopy(prompt, keep: true)
+        model.confirmTaskCopy(prompt, keep: false)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskCopyPrompt)
+        let key = try XCTUnwrap(model.selection)
+        XCTAssertNotEqual(key, root.key)
+        XCTAssertEqual(model.workspace?.state.records[key]?.title, "Field notes Copy")
+        XCTAssertEqual(model.workspace?.state.records.count, session.state.records.count + 5)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.selection, key)
+        XCTAssertEqual(reopened.workspace?.state.drafts, 0)
+        XCTAssertEqual(reopened.workspace?.state.records[key]?.content.map { Data($0.utf8) }, root.content.map { Data($0.utf8) })
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "task-copy-reopened", widths: [1140, 581, 400])
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testTaskMoveCancelSectionMemoryBoardReturnAndPendingDescendant() async throws {
         let (directory, model, session) = try await populatedAccount(board: true)
         model.navigate(to: "A-board")
@@ -2251,6 +2295,9 @@ final class MacAccountTests: XCTestCase {
         for width in widths {
             let height: Int
             switch panel {
+            case is AccountTaskCopySheet:
+                height = Int(view.fittingSize.height.rounded(.up))
+                XCTAssertTrue((150...265).contains(height))
             case is AccountTaskMoveSheet:
                 height = Int(view.fittingSize.height.rounded(.up))
                 XCTAssertTrue((180...240).contains(height))

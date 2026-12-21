@@ -69,6 +69,7 @@ final class MacAccount: ObservableObject {
                 showTaskNotice()
                 propertiesEditor = nil
                 taskMoveEditor = nil
+                taskCopyPrompt = nil
                 defaultsEditor = nil
             }
             guard let workspace else {
@@ -226,7 +227,8 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil || propertiesEditor != nil || taskMoveEditor != nil
+        defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+            propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -918,6 +920,57 @@ final class MacAccount: ObservableObject {
             } catch WireError.unsupported("task") {
                 captureError = Self.describe(WireError.unsupported("task"))
             } catch { status = Self.describe(error) }
+        }
+    }
+
+    @Published private(set) var taskCopyPrompt: AccountTaskCopyPrompt?
+
+    func duplicateTask(_ task: AccountRecord, russian: Bool) {
+        afterTaskText(task) { [weak self] item, current in
+            guard let self else { return }
+            do {
+                let copy = try PersonalTaskCopy(item, in: current.state)
+                let prompt = AccountTaskCopyPrompt(copy: copy, owner: current, russian: russian)
+                if copy.asksForStatus { self.taskCopyPrompt = prompt }
+                else { self.performTaskCopy(prompt, keep: false) }
+            } catch { self.status = Self.describe(error) }
+        }
+    }
+
+    func cancelTaskCopy(_ prompt: AccountTaskCopyPrompt) {
+        if taskCopyPrompt === prompt, operation == nil { taskCopyPrompt = nil }
+    }
+
+    func confirmTaskCopy(_ prompt: AccountTaskCopyPrompt, keep: Bool) {
+        guard taskCopyPrompt === prompt, let owner = workspace, owner.session == prompt.session,
+              owner.state.generation == prompt.generation, operation == nil, !owner.state.paused else { return }
+        performTaskCopy(prompt, keep: keep)
+    }
+
+    private func performTaskCopy(_ prompt: AccountTaskCopyPrompt, keep: Bool) {
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let result = try await client.duplicateTask(session: prompt.session, copy: prompt.copy, keep: keep,
+                                                            suffix: prompt.russian ? "Копия" : "Copy")
+                guard workspace?.session == result.workspace.session else { return }
+                if taskCopyPrompt === prompt { taskCopyPrompt = nil }
+                workspace = result.workspace
+                showTaskNotice()
+                if let project = result.workspace.state.records[result.key]?.projectID {
+                    navigate(to: project)
+                    selection = result.key
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                let message = error as? ReplicaError == .staleRecord
+                    ? "The task or its subtasks changed. Cancel and choose Duplicate again." : Self.describe(error)
+                if taskCopyPrompt === prompt { prompt.error = message }
+                else { status = message }
+            }
         }
     }
 

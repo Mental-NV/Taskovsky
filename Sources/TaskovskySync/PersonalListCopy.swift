@@ -7,15 +7,9 @@ public enum ListCopyPolicy: Int, Sendable, CaseIterable {
 /// Build one copy from one effective snapshot. No view filtering, generated
 /// occurrences or current selection participate in the stored hierarchy.
 struct PersonalListCopy {
-    struct Creation {
-        let key: RecordKey
-        let payload: WireValue
-        var seriesSource: String?
-    }
-
     let project: RecordKey
     private(set) var updates = [(AccountRecord, WireValue)]()
-    private(set) var creations = [Creation]()
+    private(set) var creations = [CopyCreation]()
 
     static func name(_ original: String, excluding names: [String]) -> String {
         let occupied = Set(names.map { Data($0.utf8) })
@@ -49,16 +43,16 @@ struct PersonalListCopy {
         project = destination
         list["name"] = .string(Self.name(base, excluding: lists.compactMap { $0.payload["name"]?.string }))
         list["sortOrder"] = .string(String(PersonalListMove.placement(in: peers, at: index + 1, updating: &updates)))
-        creations.append(Creation(key: destination, payload: .object(list)))
+        creations.append(CopyCreation(key: destination, payload: .object(list)))
 
         let members = rows.filter { $0.projectID == current.key.id }
         var columns = [String: String]()
         for row in members where row.key.kind == "column" {
             let key = try fresh("column")
             columns[row.key.id] = key.id
-            var fields = try Self.fields(row.payload)
+            var fields = try CopyCreation.fields(row.payload)
             fields["projectId"] = .string(destination.id)
-            creations.append(Creation(key: key, payload: .object(fields)))
+            creations.append(CopyCreation(key: key, payload: .object(fields)))
         }
 
         let tasks = members.filter { $0.key.kind == "task" && $0.payload["lifecycle"] == .string("active") }
@@ -69,40 +63,20 @@ struct PersonalListCopy {
         let keys = try Dictionary(uniqueKeysWithValues: tree.map { ($0.key.id, try fresh("task")) })
         let direct = rows.filter { $0.key.kind == "attachment" && $0.payload["commentId"] == .null }
         let attachments = Dictionary(grouping: direct) { $0.payload["taskId"]?.string }
-        var files = [Creation]()
+        var files = [CopyCreation]()
         func prepare(_ payload: WireValue, source: String, key: RecordKey) throws -> WireValue {
-            var fields = try Self.fields(payload)
+            var fields = try CopyCreation.fields(payload)
             fields["projectId"] = .string(destination.id)
             var parent = fields["parentId"]?.string
             while let id = parent, keys[id] == nil { parent = parents[id] }
             fields["parentId"] = parent.flatMap { keys[$0] }.map { .string($0.id) } ?? .null
             fields["columnId"] = fields["columnId"]?.string.flatMap { columns[$0] }.map(WireValue.string) ?? .null
-            for field in ["reminders", "checklist"] {
-                guard let entries = fields[field]?.array else { throw ReplicaError.staleRecord }
-                fields[field] = .array(try entries.map { entry in
-                    var item = try Self.fields(entry)
-                    item["id"] = .string(UUID().uuidString.lowercased())
-                    if field == "reminders" { item["snooze"] = nil }
-                    else if policy == .reset { item["completed"] = .bool(false) }
-                    return .object(item)
-                })
-            }
+            try CopyCreation.prepare(&fields, owner: key, resetChecks: policy == .reset,
+                                     direct: attachments[source] ?? [], files: &files)
             if policy == .reset, fields["status"] != .string("open") {
                 fields["status"] = .string("open")
                 fields["completedAt"] = .null
                 fields["progress"] = .integer(0)
-            }
-            for file in attachments[source] ?? [] where (file.payload["ownerKind"]?.string ?? "task") == key.kind {
-                let copy = try fresh("attachment")
-                var metadata = try Self.fields(file.payload)
-                metadata["taskId"] = .string(key.id)
-                files.append(Creation(key: copy, payload: .object(metadata)))
-                // Entity IDs can also be words. Change only the explicit
-                // attachment destination, leaving unrelated text intact.
-                if let text = fields["content"]?.string {
-                    fields["content"] = .string(text.replacingOccurrences(of: "](attachment:\(file.key.id))",
-                        with: "](attachment:\(copy.id))", options: .literal))
-                }
             }
             return .object(fields)
         }
@@ -111,49 +85,38 @@ struct PersonalListCopy {
             guard let key = keys[task.key.id] else { throw ReplicaError.staleRecord }
             let copy = try prepare(task.payload, source: task.key.id, key: key)
             copies[task.key.id] = copy
-            if copy["status"] != .string("open") {
-                var open = try Self.fields(copy)
-                open["status"] = .string("open")
-                open["completedAt"] = .null
-                creations.append(Creation(key: key, payload: .object(open)))
-            }
-            creations.append(Creation(key: key, payload: copy))
+            try CopyCreation.appendTask(key, copy, to: &creations)
         }
         for series in members where series.key.kind == "series" && series.payload["finished"] == .bool(false)
             && series.payload["template"]?["lifecycle"] == .string("active") {
             let key = try fresh("series")
-            var fields = try Self.fields(series.payload)
+            var fields = try CopyCreation.fields(series.payload)
             fields["projectId"] = .string(destination.id)
             guard let template = fields["template"] else { throw ReplicaError.staleRecord }
             if let id = fields["linkedTaskId"]?.string {
                 guard let copied = copies[id], let head = keys[id], let schedule = template["schedule"] else {
                     throw ReplicaError.staleRecord
                 }
-                var replacement = try Self.fields(copied)
+                var replacement = try CopyCreation.fields(copied)
                 replacement["schedule"] = schedule
                 fields["linkedTaskId"] = .string(head.id)
                 fields["template"] = .object(replacement)
             } else {
                 fields["template"] = try prepare(template, source: series.key.id, key: key)
             }
-            creations.append(Creation(key: key, payload: .object(fields), seriesSource: series.key.id))
+            creations.append(CopyCreation(key: key, payload: .object(fields), seriesSource: series.key.id))
         }
         if let view = rows.first(where: { $0.key.kind == "viewSort" && $0.payload["view"] == .string("project")
             && $0.payload["targetId"] == .string(original.key.id) }) {
-            var fields = try Self.fields(view.payload)
+            var fields = try CopyCreation.fields(view.payload)
             fields["targetId"] = .string(destination.id)
             fields["manualOrder"] = .array((fields["manualOrder"]?.array ?? []).compactMap {
                 $0.string.flatMap { keys[$0] }.map { .string($0.id) }
             })
             let key = try fresh("viewSort", id: digest("project/" + destination.id))
-            creations.append(Creation(key: key, payload: .object(fields)))
+            creations.append(CopyCreation(key: key, payload: .object(fields)))
         }
         creations.append(contentsOf: files)
-    }
-
-    private static func fields(_ value: WireValue) throws -> [String: WireValue] {
-        guard let fields = value.object else { throw ReplicaError.staleRecord }
-        return fields
     }
 
     private static func parentFirst(_ tasks: [AccountRecord]) throws -> [AccountRecord] {
@@ -172,6 +135,53 @@ struct PersonalListCopy {
         }
         guard result.count == tasks.count else { throw ReplicaError.staleRecord }
         return result
+    }
+}
+
+struct CopyCreation {
+    let key: RecordKey
+    let payload: WireValue
+    var seriesSource: String?
+
+    static func prepare(_ fields: inout [String: WireValue], owner key: RecordKey, resetChecks: Bool,
+                        direct: [AccountRecord], files: inout [CopyCreation]) throws {
+        for field in ["reminders", "checklist"] {
+            guard let entries = fields[field]?.array else { throw ReplicaError.staleRecord }
+            fields[field] = .array(try entries.map { entry in
+                var item = try Self.fields(entry)
+                item["id"] = .string(UUID().uuidString.lowercased())
+                if field == "reminders" { item["snooze"] = nil }
+                else if resetChecks { item["completed"] = .bool(false) }
+                return .object(item)
+            })
+        }
+        for file in direct where (file.payload["ownerKind"]?.string ?? "task") == key.kind {
+            let copy = try RecordKey(profile: key.profile, scope: .personal, kind: "attachment", id: UUID().uuidString.lowercased())
+            var metadata = try Self.fields(file.payload)
+            metadata["taskId"] = .string(key.id)
+            files.append(CopyCreation(key: copy, payload: .object(metadata)))
+            // Entity IDs can also be words. Change only the explicit
+            // attachment destination, leaving unrelated text intact.
+            if let text = fields["content"]?.string {
+                fields["content"] = .string(text.replacingOccurrences(of: "](attachment:\(file.key.id))",
+                    with: "](attachment:\(copy.id))", options: .literal))
+            }
+        }
+    }
+
+    static func appendTask(_ key: RecordKey, _ copy: WireValue, to result: inout [CopyCreation]) throws {
+        if copy["status"] != .string("open") {
+            var open = try Self.fields(copy)
+            open["status"] = .string("open")
+            open["completedAt"] = .null
+            result.append(CopyCreation(key: key, payload: .object(open)))
+        }
+        result.append(CopyCreation(key: key, payload: copy))
+    }
+
+    static func fields(_ value: WireValue) throws -> [String: WireValue] {
+        guard let fields = value.object else { throw ReplicaError.staleRecord }
+        return fields
     }
 }
 

@@ -155,6 +155,8 @@ struct AccountTaskRowActions: View {
                 Button(item.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")) {
                     model.changeTask(item, .pin(!item.taskPinned))
                 }
+                Button(ru ? "Дублировать" : "Duplicate") { model.duplicateTask(item, russian: ru) }
+                    .accessibilityIdentifier("RowDuplicateTask")
                 Menu(ru ? "Переместить в" : "Move to") {
                     ForEach(Array((model.lists?.taskDestinations ?? []).prefix(6))) { list in
                         Button(list.name) { model.chooseTaskDestination(item, preferred: list.id) }

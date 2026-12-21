@@ -442,6 +442,54 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(try delivered.records[key]?.payload.encoded(), try old.payload.encoded())
             XCTAssertEqual(delivered.records[key]?.version, old.version)
         }
+
+        // Copy the task itself. A completed child needs an open creation
+        // followed by a status edit before its own child and the direct file.
+        func checkTaskCopy() async throws {
+            let original = try XCTUnwrap(delivered.records[originalTask.key])
+            let copy = try PersonalTaskCopy(original, in: delivered)
+            let newRoot = try await restarted.duplicateTask(copy, keep: true, suffix: "Copy")
+            let projection = try await restarted.snapshot()
+            XCTAssertEqual(projection.pending.count, 4)
+            let attachment = try XCTUnwrap(projection.pending.first { $0.kind == "attachment" })
+            let projected = try XCTUnwrap(projection.records[newRoot])
+            XCTAssertTrue(projected.content?.hasSuffix("[Read](attachment:\(attachment.id)) Literal C-doc") == true)
+            XCTAssertNotEqual(projected.payload["reminders"]?.array?.first?["id"], original.payload["reminders"]?.array?.first?["id"])
+            XCTAssertNil(projected.payload["reminders"]?.array?.first?["snooze"])
+            let create = try await restarted.prepare()
+            XCTAssertEqual(create.ids.count, 2)
+            _ = try await post(create, access)
+            let frozen = try await client(device).prepare()
+            XCTAssertEqual(create.body, frozen.body)
+            try await sync(restarted, access)
+            try await sync(restarted, access)
+            let checkFile = try await restarted.prepare()
+            let file = try XCTUnwrap(checkFile.files.first)
+            let status = try await transport.send("GET", path: file.path, access: access)
+            XCTAssertTrue(try file.ready(status))
+            let publish = try await restarted.prepare(verified: [file])
+            _ = try await post(publish, access)
+            let fileReplay = try await client(device).prepare()
+            XCTAssertEqual(publish.body, fileReplay.body)
+            try await sync(restarted, access)
+            let copied = try await restarted.snapshot()
+            XCTAssertTrue(copied.pending.isEmpty)
+            XCTAssertEqual(copied.drafts, projection.drafts)
+            let observer = try client(UUID())
+            let observerAccess = try await login(observer)
+            let observed = try await observer.snapshot()
+            XCTAssertEqual(observed.records.count, delivered.records.count + 4)
+            for (key, expected) in projection.records where !expected.deleted {
+                XCTAssertEqual(try observed.records[key]?.payload.encoded(), try expected.payload.encoded())
+                if let old = delivered.records[key] { XCTAssertEqual(observed.records[key]?.version, old.version) }
+            }
+            for i in [0, 1] {
+                let path = "/v3/me/attachments/\(attachment.id)/chunks/\(i)"
+                let bytes = try WireValue.parse(await transport.send("GET", path: path, access: observerAccess))
+                XCTAssertEqual(bytes["data"]?.string, Data(repeating: 65, count: i == 0 ? 262144 : 37).base64EncodedString())
+            }
+        }
+        try await checkTaskCopy()
     }
 
     private func checkCopies(_ keys: [RecordKey], in state: ReplicaSnapshot) throws {

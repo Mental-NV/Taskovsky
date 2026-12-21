@@ -129,28 +129,52 @@ extension ProfileReplica {
             try verifyInbox(Contract.load(3))
             let plan = try PersonalListCopy(source, policy: policy, snapshot: readSnapshot())
             try updateLists(plan.updates, position: p)
-            var owners = [RecordKey: UUID]()
-            for item in plan.creations {
-                let key = item.key
-                let previous = owners[key]
-                let base: Int64? = previous == nil ? nil : 1
-                let dependency: UUID?
-                if key.kind == "attachment" {
-                    guard let id = item.payload["taskId"]?.string else { throw ReplicaError.staleRecord }
-                    let owner = try RecordKey(profile: profile, scope: .personal,
-                                              kind: item.payload["ownerKind"]?.string ?? "task", id: id)
-                    guard let ownerID = owners[owner] else { throw ReplicaError.staleRecord }
-                    dependency = ownerID
-                } else {
-                    dependency = owners[plan.project]
-                }
-                let mutation = try Self.submission(key, base: base, payload: item.payload, schema: 3,
-                                                   dependency: dependency, source: item.seriesSource, id: UUID())
-                try enqueue(mutation, base: base, position: p, predecessor: previous?.uuidString.lowercased(),
-                            desired: item.payload, dependency: dependency, source: item.seriesSource)
-                owners[key] = mutation.id
-            }
+            try enqueueCopies(plan.creations, newProject: plan.project, position: p)
             return plan.project
+        }
+    }
+
+    func duplicateTask(_ copy: PersonalTaskCopy, keep: Bool, suffix: String) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == copy.generation, p.schema == 3 else { throw ReplicaError.staleRequest }
+            guard copy.source.key.profile == profile else { throw ReplicaError.staleRecord }
+            try verifyInbox(Contract.load(3))
+            let creations = try copy.creations(in: readSnapshot(), keep: keep, suffix: suffix)
+            guard let root = creations.first?.key else { throw ReplicaError.staleRecord }
+            try enqueueCopies(creations, newProject: nil, position: p)
+            return root
+        }
+    }
+
+    private func enqueueCopies(_ creations: [CopyCreation], newProject project: RecordKey?, position p: Position) throws {
+        var owners = [RecordKey: UUID]()
+        for item in creations {
+            let key = item.key
+            let previous = owners[key]
+            let base: Int64? = previous == nil ? nil : 1
+            let dependency: UUID?
+            if key.kind == "attachment" {
+                guard let id = item.payload["taskId"]?.string else { throw ReplicaError.staleRecord }
+                let owner = try RecordKey(profile: profile, scope: .personal,
+                                          kind: item.payload["ownerKind"]?.string ?? "task", id: id)
+                guard let ownerID = owners[owner] else { throw ReplicaError.staleRecord }
+                dependency = ownerID
+            } else if let project {
+                dependency = owners[project]
+            } else if let list = item.payload["projectId"]?.string {
+                let parent = item.payload["parentId"]?.string
+                let target = try RecordKey(profile: profile, scope: .personal,
+                                           kind: parent == nil ? "project" : "task", id: parent ?? list)
+                dependency = try predecessor(of: target).flatMap(UUID.init(uuidString:))
+            } else {
+                throw ReplicaError.staleRecord
+            }
+            let mutation = try Self.submission(key, base: base, payload: item.payload, schema: 3,
+                                               dependency: dependency, source: item.seriesSource, id: UUID())
+            try enqueue(mutation, base: base, position: p, predecessor: previous?.uuidString.lowercased(),
+                        desired: item.payload, dependency: dependency, source: item.seriesSource)
+            owners[key] = mutation.id
         }
     }
 
