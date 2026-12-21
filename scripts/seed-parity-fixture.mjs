@@ -13,10 +13,11 @@ const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
+const timelineTasks = process.argv[3] === '--timeline';
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks || futureTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -110,7 +111,7 @@ const changes = [
     put('savedFilter', 'A-filter', {...named('On site'), match: 'all', conditions: [{tagId: 'A-childTag'}], editorMode: 'normal'}),
     put('viewSort', digest('project/A-board'), {view: 'project', targetId: 'A-board', orderBy: 'manual',
         direction: 'ascending', groupBy: 'none', manualOrder: ['A-root', 'A-note']}),
-    put('preference', 'weekStart', {key: 'weekStart', value: 'monday'}),
+    put('preference', 'weekStart', {key: 'weekStart', value: timelineTasks ? 'sunday' : 'monday'}),
     put('taskTemplate', 'A-template', {...named('Photography'), title: 'Prepare camera', content: '**Tripod**',
         priority: 0, schedule: null, reminders: [], checklist: [], details: {itemType: 'task', tagNames: ['Spring'],
             children: [{parentIndex: 0, itemType: 'task', title: 'Charge', content: '', checklist: [], tagNames: []}]}}),
@@ -272,6 +273,20 @@ if (sections) {
     ]);
 }
 
+if (timelineTasks) {
+    const floating = (start, due) => ({mode: 'floating', timeZone: null,
+        start: '2026-11-29T' + start + ':00', due: '2026-11-29T' + due + ':00'});
+    await submit([
+        list('T-log', 'Inspection log', 90, {listType: 'task', layout: 'board'}),
+        task('T-pier', 'Inspect the east pier', -6, {schedule: floating('10:00', '11:30'),
+            content: '**Inspection** · 🌲 e\u0301\r\n> [Map](./pier)\r\n', tagIds: ['A-childTag']}),
+        task('T-radio', 'Test the harbor radio', -5, {schedule: floating('10:30', '11:30')}),
+        task('T-tide', 'Report tide observations', -4, {schedule: {...allDay, start: '2026-11-29'}}),
+        task('T-gauge', 'Read the December gauge', -3, {schedule: {...allDay, start: '2026-12-01'}}),
+        task('T-desk', 'Check the desk', -2)
+    ]);
+}
+
 if (futureTasks) {
     const morning = {mode: 'instant', timeZone: 'America/New_York', start: '2027-03-13T14:00:00Z', due: null};
     const timed = task('template', 'Open the gate', -3, {schedule: morning,
@@ -380,6 +395,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});

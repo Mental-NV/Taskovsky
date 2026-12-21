@@ -122,7 +122,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week). Check navigation with live input and add remaining modes and detail. |
+| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week) and [timeline navigation](phase-0.md#calendar-timeline-navigation). Compare Windows input, geometry and scroll. |
 | [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | · | · | · | · | · | — |
 | [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | · | · | · | · | · | — |
 | [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | · | · | · | · | · | — |

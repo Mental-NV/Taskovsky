@@ -26,6 +26,12 @@ struct AccountNavigation: Equatable, Codable {
     // Optional keys preserve views saved before the account Calendar existed.
     private var calendarVisible: Bool?
     private var calendarDate: String?
+    private var timelineMode: String?
+    private var timelineDays: Int?
+    var timeline: AccountTimeline {
+        AccountTimeline(timelineMode.flatMap(AccountTimeline.Mode.init(rawValue:)) ?? .week, days: timelineDays ?? 3)
+    }
+
     private var futureDates: Bool?
     var showFuture: Bool { futureDates == true }
     mutating func setFuture(_ visible: Bool) { futureDates = visible }
@@ -95,7 +101,11 @@ struct AccountNavigation: Equatable, Codable {
     var inCalendar: Bool { calendarVisible == true && calendarDay != nil }
     var calendarDay: AccountDay? { calendarDate.flatMap(AccountDay.init) }
 
-    mutating func showCalendar(_ day: AccountDay) {
+    mutating func showCalendar(_ day: AccountDay, timeline: AccountTimeline? = nil) {
+        if let timeline {
+            timelineMode = timeline.mode.rawValue
+            timelineDays = timeline.days
+        }
         search(nil)
         closedView = nil
         calendarVisible = true

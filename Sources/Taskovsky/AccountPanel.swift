@@ -313,9 +313,20 @@ struct AccountPanel: View {
         return HStack(spacing: 0) {
             rail(workspace)
             if nav.inCalendar, let day = nav.calendarDay {
-                AccountWeekView(workspace: workspace, date: day,
+                AccountWeekView(workspace: workspace, date: day, timeline: nav.timeline,
+                                setTimeline: { model.showCalendar(on: day, timeline: $0) },
+                                selected: model.calendarTask?.key, openTask: model.openCalendarTask,
                                 showFuture: nav.showFuture, setFuture: model.showCalendarFuture) {
                     model.showCalendar(on: $0)
+                }
+                .overlay(alignment: .trailing) {
+                    if let task = model.calendarTask {
+                        detail(task)
+                            .frame(width: min(384, max(1, size.width - AccountLayout.rail)))
+                            .background(.background)
+                            .overlay(alignment: .leading) { Divider() }
+                            .shadow(color: .black.opacity(0.08), radius: 8, x: -3)
+                    }
                 }
             } else if nav.searchQuery != nil {
                 AccountResultsView(model: model, workspace: workspace, navigation: nav)

@@ -16,6 +16,34 @@ final class AccountCalendarTests: XCTestCase {
         return try XCTUnwrap(AccountSchedule(value, clock: AccountClock(zone: XCTUnwrap(TimeZone(identifier: device)))))
     }
 
+    func testTimelineModeAnchorsLengthAndCalendarBoundaries() throws {
+        let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
+        let week = AccountTimeline()
+        XCTAssertEqual(week.mode, .week)
+        XCTAssertEqual(week.days, 3)
+        XCTAssertEqual(week.dates(at: sunday, firstWeekday: 1).first, sunday)
+        XCTAssertEqual(week.dates(at: sunday, firstWeekday: 2).first?.value, "2026-11-23")
+        XCTAssertEqual(week.next(sunday)?.value, "2026-12-06")
+        XCTAssertEqual(week.previous(sunday)?.value, "2026-11-22")
+        let day = AccountTimeline(.day)
+        XCTAssertEqual(day.dates(at: sunday, firstWeekday: 2), [sunday])
+        XCTAssertEqual(day.next(sunday)?.value, "2026-11-30")
+        let multi = AccountTimeline(.multiDay)
+        XCTAssertEqual(multi.dates(at: sunday, firstWeekday: 2).map(\.value), ["2026-11-29", "2026-11-30", "2026-12-01"])
+        XCTAssertEqual(multi.next(sunday)?.value, "2026-12-02")
+        XCTAssertEqual(multi.previous(sunday)?.value, "2026-11-26")
+        XCTAssertEqual(AccountTimeline(.multiDay, days: 7).dates(at: sunday, firstWeekday: 2).first, sunday)
+        XCTAssertEqual(AccountTimeline(.multiDay, days: 0).length, 1)
+        XCTAssertEqual(AccountTimeline(.multiDay, days: 15).length, 14)
+        let first = try XCTUnwrap(AccountDay("0001-01-01")), last = try XCTUnwrap(AccountDay("9999-12-31"))
+        for range in [day, week, multi] {
+            XCTAssertNil(range.previous(first))
+            XCTAssertNil(range.next(last))
+            XCTAssertEqual(range.dates(at: first, firstWeekday: 1).first, first)
+            XCTAssertEqual(range.dates(at: last, firstWeekday: 2).last, last)
+        }
+    }
+
     func testGregorianRangeAndLeapDays() throws {
         XCTAssertNil(AccountDay("2026-02-29"))
         XCTAssertNil(AccountDay("1900-02-29"))

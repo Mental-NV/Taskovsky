@@ -169,7 +169,40 @@ extension AccountWorkspace {
     }
 }
 
-/// The default Week view's personal tasks and non-recurring owned events.
+/// Navigation and visible dates for the three hourly Calendar modes.
+/// Week is anchored to the account preference. Multi-day starts at the
+/// selected date, even if its width happens to be seven.
+public struct AccountTimeline: Equatable, Sendable {
+    public enum Mode: String, Sendable { case day, week, multiDay }
+
+    public let mode: Mode
+    public let days: Int
+
+    public init(_ mode: Mode = .week, days: Int = 3) {
+        self.mode = mode
+        self.days = min(14, max(1, days))
+    }
+
+    public var length: Int {
+        switch mode {
+        case .day: 1
+        case .week: 7
+        case .multiDay: days
+        }
+    }
+
+    public func dates(at date: AccountDay, firstWeekday: Int) -> [AccountDay] {
+        let first = (1...7).contains(firstWeekday) ? firstWeekday - 1 : 0
+        let offset = mode == .week ? (date.weekday - first + 7) % 7 : 0
+        let start = date.adding(days: -offset) ?? AccountDay(ordinal: 0)
+        return (0..<length).compactMap { start.adding(days: $0) }
+    }
+
+    public func previous(_ date: AccountDay) -> AccountDay? { date.adding(days: -length) }
+    public func next(_ date: AccountDay) -> AccountDay? { date.adding(days: length) }
+}
+
+/// The personal task and event timeline, with Week as its default.
 /// Repeating events must be expanded with their exclusions before display.
 /// Never substitute the template for an occurrence.
 public struct AccountWeek: Sendable {
@@ -200,16 +233,16 @@ public struct AccountWeek: Sendable {
     public let timed: [AccountDay: [Entry]]
     public let hasRecurringEvents: Bool
 
-    public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock, showFuture: Bool = false) {
+    public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
+                showFuture: Bool = false, timeline: AccountTimeline = .init()) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
         func preference(_ id: String) -> WireValue? {
             records.first { $0.key.kind == "preference" && $0.key.id == id }?.payload["value"]
         }
-        let first = workspace.firstWeekday - 1
-        let start = date.adding(days: -((date.weekday - first + 7) % 7)) ?? AccountDay(ordinal: 0)
-        let days = (0...6).compactMap { start.adding(days: $0) }
+        let days = timeline.dates(at: date, firstWeekday: workspace.firstWeekday)
+        let start = days.first ?? date
         self.days = days
         let end = days.last ?? start
         let projects = Set(records.compactMap { record in

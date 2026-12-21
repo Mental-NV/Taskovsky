@@ -39,6 +39,8 @@ Enable foreign keys on each connection, WAL and FULL synchronous writes on the o
 
 For an existing task, `startTaskRepeat` targets the task and predicts the linked series. Keep the start request and its series identifier in the same format 9 command field. A completion targets the series and depends on that prediction until acknowledged. Require the physical task to match the schedule and template before offering completion. Advance its schedule in place, keeping its identity. Only nonfinal dates of linked series produce a separate history task.
 
+[AccountTimeline](../../Sources/TaskovskySync/AccountCalendar.swift) calculates the date range and page step. The Mac stores the selected mode and Multi-day count with the profile navigation file. Calendar detail has a transient selection separate from the task list. Resolve the key against the current visible range before opening. Reuse the personal detail editor, validation, draft and outbox for saves.
+
 Keep future dates on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
 
 ## One action, one local commit

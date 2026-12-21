@@ -2,12 +2,16 @@ import SwiftUI
 import TaskovskySync
 
 /// Calendar uses the profile projection even when the network is unavailable.
-/// Narrow windows pan the entire week, keeping the header above its columns.
+/// Narrow windows pan all visible days, keeping the header above its columns.
 struct AccountWeekView: View {
     let workspace: AccountWorkspace
     let date: AccountDay
     var clock = AccountClock(zone: .autoupdatingCurrent)
     var now: Date = Date()
+    let timeline: AccountTimeline
+    let setTimeline: (AccountTimeline) -> Void
+    let selected: RecordKey?
+    let openTask: (AccountRecord) -> Void
     let showFuture: Bool
     let setFuture: (Bool) -> Void
     let select: (AccountDay) -> Void
@@ -15,16 +19,19 @@ struct AccountWeekView: View {
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     @State private var jumping = false
+    @State private var choosing = false
+    @FocusState private var modeFocused: Bool
+    @FocusState private var focusedTask: RecordKey?
     private let gutter = 56.0
     private let hour = 44.0
     private var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = .current
+        calendar.locale = locale
         return calendar
     }
 
     var body: some View {
-        let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture)
+        let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -55,8 +62,9 @@ struct AccountWeekView: View {
             }
             Divider()
             Text(week.hasRecurringEvents
-                 ? "Personal tasks and single events only. Recurring events aren’t shown."
-                 : "Personal tasks and single events only.")
+                 ? (ru ? "Личные задачи и разовые события. Повторяющиеся события скрыты." :
+                    "Personal tasks and single events only. Recurring events aren’t shown.")
+                 : (ru ? "Личные задачи и разовые события." : "Personal tasks and single events only."))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,27 +72,46 @@ struct AccountWeekView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .accessibilityIdentifier("AccountCalendar")
+        .onKeyPress(keys: ["d", "1", "w", "2"]) { press in
+            guard press.modifiers.isEmpty, !jumping, !choosing, selected == nil else { return .ignored }
+            let mode: AccountTimeline.Mode = press.key == "d" || press.key == "1" ? .day : .week
+            Task { @MainActor in setTimeline(AccountTimeline(mode, days: timeline.days)) }
+            return .handled
+        }
+        .onChange(of: selected) { old, value in
+            if value == nil { focusedTask = old }
+        }
+        .task {
+            await Task.yield()
+            if selected == nil { modeFocused = true }
+        }
     }
 
     private func controls(_ week: AccountWeek, today: AccountDay) -> some View {
-        let middle = week.days[week.days.count / 2].components
-        return HStack(spacing: 10) {
+        let middle = (timeline.mode == .week ? week.days[min(3, week.days.count - 1)] : date).components
+        let full = gregorian.standaloneMonthSymbols[middle.month - 1] + " " + String(middle.year)
+        let short = gregorian.shortStandaloneMonthSymbols[middle.month - 1] + " " + String(middle.year)
+        return HStack(spacing: 8) {
             Button {
                 jumping.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    Text(gregorian.standaloneMonthSymbols[middle.month - 1] + " " + String(middle.year))
-                        .font(.system(size: 19, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    ViewThatFits(in: .horizontal) {
+                        Text(full).font(.system(size: 19, weight: .semibold)).fixedSize()
+                        Text(short).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
                     Image(systemName: "chevron.down").font(.caption)
                 }
-            }.buttonStyle(.plain).help("Jump to date").accessibilityIdentifier("AccountCalendarJump")
+            }.buttonStyle(.plain).accessibilityLabel(full)
+                .help(ru ? "Перейти к дате" : "Jump to date").accessibilityIdentifier("AccountCalendarJump")
                 .popover(isPresented: $jumping) {
-                    AccountDatePicker(initial: date, firstWeekday: week.days[0].weekday + 1) { day in
+                    AccountDatePicker(initial: date, firstWeekday: workspace.firstWeekday) { day in
                         jumping = false
                         select(day)
                     }
                 }
             Spacer(minLength: 0)
+            modeButton
             if workspace.state.schema == 3 {
                 Menu {
                     Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences",
@@ -99,24 +126,53 @@ struct AccountWeekView: View {
                 .accessibilityLabel(ru ? "Фильтры" : "Calendar filters")
                 .help(ru ? "Фильтры" : "Calendar filters")
             }
-            weekButton(-7, label: "Previous week", icon: "chevron.left")
-            Button("Today") { select(today) }
-            weekButton(7, label: "Next week", icon: "chevron.right")
+            step(timeline.previous(date), label: ru ? "Назад" : "Previous", icon: "chevron.left", id: "Previous")
+            Button(ru ? "Сегодня" : "Today") { select(today) }.fixedSize().accessibilityIdentifier("CalendarToday")
+            step(timeline.next(date), label: ru ? "Вперёд" : "Next", icon: "chevron.right", id: "Next")
         }
         .padding(.horizontal, 14).padding(.top, 22).padding(.bottom, 12)
     }
 
-    private func weekButton(_ days: Int, label: String, icon: String) -> some View {
-        let target = date.adding(days: days)
+    private var modeButton: some View {
+        Button { choosing = true } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 3) {
+                    Text(timeline.mode.name(ru: ru)).lineLimit(1).fixedSize()
+                    Image(systemName: "chevron.down").font(.caption2)
+                }
+                Image(systemName: "calendar.day.timeline.left").frame(width: 20)
+            }
+        }
+        .buttonStyle(.plain)
+        .focusable(true, interactions: .edit).focused($modeFocused)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            Task { @MainActor in choosing = true }
+            return .handled
+        }
+        .accessibilityIdentifier("CalendarMode")
+        .accessibilityLabel(timeline.mode.name(ru: ru))
+        .help(timeline.mode.name(ru: ru))
+        .popover(isPresented: $choosing, arrowEdge: .bottom) {
+            AccountTimelinePicker(timeline: timeline, choose: { value in
+                choosing = false
+                setTimeline(value)
+            }, close: { choosing = false })
+        }
+        .onChange(of: choosing) { _, visible in
+            if !visible { modeFocused = true }
+        }
+    }
+
+    private func step(_ target: AccountDay?, label: String, icon: String, id: String) -> some View {
         return Button {
             if let target { select(target) }
         } label: { Image(systemName: icon).frame(width: 22, height: 28).contentShape(Rectangle()) }
-            .buttonStyle(.plain).disabled(target == nil).accessibilityLabel(label).help(label)
+            .buttonStyle(.plain).disabled(target == nil).accessibilityLabel(label).help(label).accessibilityIdentifier(id)
     }
 
     private func headers(_ week: AccountWeek, today: AccountDay, width: Double) -> some View {
         HStack(spacing: 0) {
-            Text("Week").foregroundStyle(.secondary).font(.caption).frame(width: gutter, height: 40).fixedWeekGutter()
+            Color.clear.frame(width: gutter, height: 40).fixedWeekGutter()
             ForEach(week.days, id: \.self) { day in
                 Button { select(day) } label: {
                     HStack(spacing: 3) {
@@ -141,7 +197,7 @@ struct AccountWeekView: View {
         let content = max(36, Double(rows) * 22 + 6)
         let band = min(content, min(100, max(48, height * 0.28)))
         return HStack(spacing: 0) {
-            Text("All day").font(.caption).foregroundStyle(.secondary)
+            Text(ru ? "Весь день" : "All day").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
                 .frame(width: gutter, height: band).fixedWeekGutter()
             ScrollView(.vertical) {
                 ZStack(alignment: .topLeading) {
@@ -228,8 +284,89 @@ struct AccountWeekView: View {
         if let preview = item.preview {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
         } else {
-            label.help(title)
+            if item.id.kind == "task" {
+                Button { openTask(item.record) } label: { label.contentShape(Rectangle()) }
+                    .buttonStyle(.plain).help(title)
+                    .focusable(true, interactions: .edit).focused($focusedTask, equals: item.id)
+                    .onKeyPress(keys: [.space, .return]) { _ in
+                        Task { @MainActor in openTask(item.record) }
+                        return .handled
+                    }
+                    .accessibilityIdentifier("CalendarTask-" + item.id.id)
+                    .accessibilityAddTraits(selected == item.id ? .isSelected : [])
+            } else { label.help(title) }
         }
+    }
+}
+
+extension AccountTimeline.Mode {
+    func name(ru: Bool) -> String {
+        switch self {
+        case .week: ru ? "Неделя" : "Week"
+        case .day: ru ? "День" : "Day"
+        case .multiDay: ru ? "Несколько дней" : "Multi-day"
+        }
+    }
+}
+
+struct AccountTimelinePicker: View {
+    let timeline: AccountTimeline
+    let choose: (AccountTimeline) -> Void
+    let close: () -> Void
+    @Environment(\.locale) private var locale
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    @FocusState private var focused: AccountTimeline.Mode?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            mode(.day, id: "Day", keys: "D / 1")
+            mode(.week, id: "Week", keys: "W / 2")
+            Divider()
+            HStack(spacing: 5) {
+                mode(.multiDay, id: "MultiDay")
+                change(-1, "minus", ru ? "Меньше дней" : "Fewer days")
+                Text(String(timeline.days)).monospacedDigit().frame(minWidth: 18)
+                change(1, "plus", ru ? "Больше дней" : "More days")
+            }
+        }
+        .padding(9).frame(width: 254)
+        .onExitCommand(perform: close)
+        .task {
+            await Task.yield()
+            focused = timeline.mode
+        }
+    }
+
+    private func mode(_ value: AccountTimeline.Mode, id: String, keys: String? = nil) -> some View {
+        let current = value == timeline.mode
+        let target = AccountTimeline(value, days: timeline.days)
+        return Button { choose(target) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "checkmark").font(.callout.weight(.medium))
+                    .foregroundStyle(Color.accentColor).opacity(current ? 1 : 0)
+                Text(value.name(ru: ru))
+                Spacer(minLength: 0)
+                if let keys { Text(keys).font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 6).frame(minHeight: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(true, interactions: .edit).focused($focused, equals: value)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            Task { @MainActor in choose(target) }
+            return .handled
+        }
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityIdentifier("CalendarView" + id)
+    }
+
+    private func change(_ delta: Int, _ icon: String, _ label: String) -> some View {
+        let days = timeline.days + delta
+        return Button { choose(AccountTimeline(.multiDay, days: days)) } label: {
+            Image(systemName: icon).frame(width: 13, height: 16)
+        }
+        .disabled(!(1...14).contains(days)).accessibilityLabel(label)
+        .accessibilityIdentifier(delta > 0 ? "CalendarMoreMultiDay" : "CalendarLessMultiDay")
     }
 }
 

@@ -72,6 +72,7 @@ final class MacAccount: ObservableObject {
             taskAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                calendarTask = nil
                 searchEditor = nil
                 cancelTaskDrag()
                 relativeDraft = nil
@@ -104,6 +105,10 @@ final class MacAccount: ObservableObject {
             if let copyEditor, !copyEditor.belongs(to: workspace) { self.copyEditor = nil }
             if let archiveEditor, !archiveEditor.belongs(to: workspace) { self.archiveEditor = nil }
             lists = projection
+            if let current = calendarTask {
+                let fresh = calendarItem(current.key)
+                calendarTask = fresh ?? (detailDraft?.original.key == current.key ? current : nil)
+            }
             var next: AccountNavigation
             if oldValue?.session == workspace.session, let navigation, navigation.belongs(to: workspace) {
                 next = navigation
@@ -169,6 +174,7 @@ final class MacAccount: ObservableObject {
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation? {
         didSet {
+            if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
             if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
                 clearChecklistConversion()
             }
@@ -184,7 +190,10 @@ final class MacAccount: ObservableObject {
     @Published private(set) var listEditor: AccountListEditor?
     @Published private(set) var navigationError = false
     var selection: RecordKey? {
-        get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
+        get {
+            if navigation?.inCalendar == true { return calendarTask?.key }
+            return visibleRows.first { $0.id == navigation?.selected }?.record.key
+        }
         set {
             if selection == newValue { return }
             if hasTaskDraft {
@@ -192,6 +201,11 @@ final class MacAccount: ObservableObject {
                 return
             }
             guard var next = navigation else { return }
+            if next.inCalendar {
+                calendarTask = newValue.flatMap(calendarItem)
+                clearChecklistConversion()
+                return
+            }
             if let newValue, !visibleRows.contains(where: { $0.record.key == newValue }) { return }
             next.select(newValue?.id, in: visibleRows)
             updateNavigation(next)
@@ -659,13 +673,33 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    func showCalendar(on day: AccountDay? = nil) {
+    @Published private(set) var calendarTask: AccountRecord?
+
+    private func calendarItem(_ key: RecordKey) -> AccountRecord? {
+        guard key.kind == "task", key.scope == .personal, let owner = workspace,
+              owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
+        let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline)
+        if let item = calendar.spans.first(where: { $0.id == key }) { return item.entry.record }
+        for entries in calendar.timed.values {
+            if let item = entries.first(where: { $0.id == key }) { return item.record }
+        }
+        return nil
+    }
+
+    func openCalendarTask(_ task: AccountRecord) {
+        guard navigation?.inCalendar == true, operation == nil, !adding, let fresh = calendarItem(task.key),
+              task.occurrence?.index == fresh.occurrence?.index else { return }
+        selection = fresh.key
+    }
+
+    func showCalendar(on day: AccountDay? = nil, timeline: AccountTimeline? = nil) {
         guard let workspace, operation == nil, !adding else { return }
         let session = workspace.session
         saveDetail { [weak self] saved in
             guard saved, let self, self.workspace?.session == session, var next = self.navigation else { return }
             let today = AccountClock(zone: .current).local(Date()).day
-            next.showCalendar(day ?? next.calendarDay ?? today)
+            if self.calendarTask != nil { self.calendarTask = nil }
+            next.showCalendar(day ?? next.calendarDay ?? today, timeline: timeline)
             self.updateNavigation(next)
         }
     }
