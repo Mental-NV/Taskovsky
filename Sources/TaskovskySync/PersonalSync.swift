@@ -491,6 +491,11 @@ extension ProfileReplica {
         }
     }
 
+    func convertChecklist(_ change: PersonalChecklistConversion, clearDates: Bool = false) throws {
+        guard !change.clearsDates || clearDates else { throw PersonalChecklistConversion.Issue.dateConfirmation }
+        try replaceTask(change.task, generation: change.generation, expected: change.task.payload, proposed: change.after)
+    }
+
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
     }

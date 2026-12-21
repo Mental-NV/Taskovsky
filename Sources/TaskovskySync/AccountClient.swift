@@ -512,6 +512,15 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
+    public func convertChecklist(session id: UUID, change: PersonalChecklistConversion,
+                                 clearDates: Bool = false) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.convertChecklist(change, clearDates: clearDates)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func changeTask(session id: UUID, generation: String, task: AccountRecord,
                            change: PersonalTaskChange) async throws -> AccountWorkspace {
         let session = try current(id)

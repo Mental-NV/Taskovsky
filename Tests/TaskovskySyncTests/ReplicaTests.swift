@@ -2356,12 +2356,13 @@ final class ReplicaTests: XCTestCase {
         XCTAssertFalse(selected.rows.contains { $0.id == "A-abandoned" || $0.id == "A-trash" })
     }
 
-    private func checklistFixture(_ replica: ProfileReplica) async throws -> (ReplicaSnapshot, AccountRecord) {
+    private func checklistFixture(_ replica: ProfileReplica, body: String? = nil) async throws -> (ReplicaSnapshot, AccountRecord) {
         let data = try page { page in
             var images = try XCTUnwrap(page["entities"]?.array)
             let i = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("A-root") })
             var image = try XCTUnwrap(images[i].object)
             var fields = try XCTUnwrap(image["payload"]?.object)
+            if let body { fields["content"] = .string(body) }
             fields["checklistMode"] = .bool(true)
             fields["progress"] = .integer(40)
             fields["checklist"] = .array([
@@ -2378,6 +2379,124 @@ final class ReplicaTests: XCTestCase {
         try await replica.stage(data, schema: 3)
         let state = try await replica.snapshot()
         return (state, try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" }))
+    }
+
+    func testChecklistConversionRestoresExactSourceAndReusesIDsUntilAnEntryChanges() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        var draft = PersonalTaskText(task)
+        draft.title = "Both at once"
+        draft.content = "Read the gauge\n- [x] Check the radio\nLog the weather"
+        let first = try PersonalChecklistConversion(task, generation: state.generation, draft: draft)
+        try await replica.convertChecklist(first)
+        let frozen = try await replica.prepare()
+        func latest() async throws -> AccountRecord {
+            let local = try await replica.snapshot()
+            return try XCTUnwrap(local.records[task.key])
+        }
+        let list = try await latest()
+        XCTAssertEqual(list.title, draft.title)
+        XCTAssertEqual(list.content, "")
+        XCTAssertEqual(list.payload["checklistMode"], .bool(true))
+        let rows = try XCTUnwrap(PersonalChecklist(list))
+        XCTAssertEqual(rows.entries.map(\.title), ["Read the gauge", "Check the radio", "Log the weather"])
+        XCTAssertEqual(rows.entries.map(\.completed), [false, true, false])
+        let reverse = try PersonalChecklistConversion(list, generation: state.generation, previous: first)
+        try await replica.convertChecklist(reverse)
+        let source = try await latest()
+        XCTAssertEqual(source.content, draft.content)
+        XCTAssertNil(source.payload["checklistMode"])
+        let again = try PersonalChecklistConversion(source, generation: state.generation, previous: reverse)
+        try await replica.convertChecklist(again)
+        let restored = try await latest()
+        XCTAssertEqual(try restored.payload.encoded(), try list.payload.encoded())
+        var edit = PersonalTaskText(restored)
+        try edit.checklist?.rename(rows.entries[1].id, to: "Signal 🌿")
+        let updated = try PersonalChecklistConversion(restored, generation: state.generation, draft: edit, previous: again)
+        try await replica.convertChecklist(updated)
+        let restart = try await open().snapshot()
+        XCTAssertEqual(restart.records[task.key]?.content, "Read the gauge\r\n- [x] Signal 🌿\r\nLog the weather")
+        XCTAssertEqual(restart.records[task.key]?.payload["checklist"], .array([]))
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, frozen.body)
+        XCTAssertEqual(restart.pending, [task.key])
+    }
+
+    func testChecklistConversionRequiresConsentAndRejectsChangedSource() async throws {
+        let replica = try open()
+        let (state, task) = try await checklistFixture(replica, body: "Keep **Markdown** intact.")
+        let first = try PersonalChecklistConversion(task, generation: state.generation)
+        XCTAssertTrue(first.clearsDates)
+        do {
+            try await replica.convertChecklist(first)
+            XCTFail("Missing date confirmation")
+        } catch PersonalChecklistConversion.Issue.dateConfirmation {}
+        let before = try await replica.snapshot()
+        XCTAssertTrue(before.pending.isEmpty)
+        try await replica.convertChecklist(first, clearDates: true)
+        let cleared = try await replica.snapshot()
+        let text = try XCTUnwrap(cleared.records[task.key])
+        XCTAssertEqual(text.content, "Keep **Markdown** intact.\r\n  \r\n🌿Log e\u{301}\r\n- [x] Signal")
+        let reverse = try PersonalChecklistConversion(text, generation: state.generation, previous: first)
+        try await replica.convertChecklist(reverse)
+        let restored = try await replica.snapshot()
+        XCTAssertEqual(try restored.records[task.key]?.payload.encoded(), try task.payload.encoded())
+        try await replica.changeTask(task, generation: state.generation, change: .priority(.high))
+        do {
+            try await replica.convertChecklist(first, clearDates: true)
+            XCTFail("Confirmed an obsolete preview")
+        } catch ReplicaError.staleRecord {}
+        let final = try await replica.snapshot()
+        XCTAssertEqual(final.records[task.key]?.priority, .high)
+        XCTAssertEqual(final.records[task.key]?.payload["checklist"], task.payload["checklist"])
+        XCTAssertEqual(final.drafts, 0)
+    }
+
+    func testChecklistConversionPreservesEmptyModeAndRejectsUnsupportedAndOversizedInput() async throws {
+        let replica = try open()
+        let (state, root) = try await checklistFixture(replica)
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let note = try XCTUnwrap(state.records.values.first { $0.key.id == "A-note" })
+        XCTAssertThrowsError(try PersonalChecklistConversion(note, generation: state.generation))
+        XCTAssertThrowsError(try PersonalChecklistConversion(root, generation: state.generation))
+        func convert(_ content: String) throws -> PersonalChecklistConversion {
+            var draft = PersonalTaskText(task)
+            draft.content = content
+            return try PersonalChecklistConversion(task, generation: state.generation, draft: draft)
+        }
+        let parsed = try convert("Preface\rTitle\n  \n- [ ] Seed\r\n  - [X] Done\n   \n - [x]  \n  Literal  ")
+        XCTAssertEqual(parsed.after["content"], .string("Preface\r\nTitle"))
+        let entries = try XCTUnwrap(parsed.after["checklist"]?.array)
+        XCTAssertEqual(entries.compactMap { $0["title"]?.string }, ["Seed", "Done", "  Literal  "])
+        XCTAssertEqual(entries.map { $0["completed"] }, [.bool(false), .bool(true), .bool(false)])
+        for body in ["[Keep](attachment:abc)", "Text\n- [x] [link](https://test.invalid)", "~~~\n  \ncode", "<span>"] {
+            XCTAssertThrowsError(try convert(body)) {
+                XCTAssertEqual($0 as? PersonalChecklistConversion.Issue, .protectedSource)
+            }
+        }
+        XCTAssertNoThrow(try convert(String(repeating: "🌿", count: 512)))
+        XCTAssertNoThrow(try convert(String(repeating: "Item\n", count: 200)))
+        for text in [String(repeating: "🌿", count: 513), String(repeating: "Item\n", count: 201)] {
+            XCTAssertThrowsError(try convert(text)) {
+                XCTAssertEqual($0 as? PersonalChecklistConversion.Issue, .entryLimit)
+            }
+        }
+        try await replica.convertChecklist(convert(""))
+        let restart = try await open().snapshot()
+        let blank = try XCTUnwrap(restart.records[task.key])
+        XCTAssertTrue(try XCTUnwrap(PersonalChecklist(blank)).isVisible)
+        XCTAssertEqual(blank.payload["checklist"], .array([]))
+        var draft = PersonalTaskText(blank)
+        draft.content = String(repeating: "a", count: 32_763)
+        XCTAssertThrowsError(try PersonalChecklistConversion(blank, generation: state.generation, draft: draft)) {
+            XCTAssertEqual($0 as? PersonalChecklistConversion.Issue, .textLimit)
+        }
+        let switched = try PersonalChecklistConversion(blank, generation: state.generation)
+        try await replica.convertChecklist(switched)
+        let unlisted = try await replica.snapshot()
+        XCTAssertNil(unlisted.records[task.key]?.payload["checklistMode"])
     }
 
     func testChecklistEditsPreserveDatesRanksAndProtectedFieldsAcrossReplay() async throws {

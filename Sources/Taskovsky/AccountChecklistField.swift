@@ -56,9 +56,31 @@ struct AccountChecklistField: NSViewRepresentable {
         }
     }
 
+    // An inserted row can receive its request before SwiftUI attaches it
+    // to the window or enables editing after the local transaction.
+    final class Input: NSTextField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { applyFocus() }
+        }
+
+        func applyFocus() {
+            guard isEnabled, let editor = delegate as? Editor, let request = editor.owner.request,
+                  editor.owner.id == request.id, editor.lastRequest != request.token else { return }
+            DispatchQueue.main.async { [weak self, weak editor] in
+                guard let self, self.isEnabled, let editor, editor.owner.request == request,
+                      editor.lastRequest != request.token, let window = self.window, window.attachedSheet == nil,
+                      window.makeFirstResponder(self), let input = self.currentEditor() else { return }
+                editor.lastRequest = request.token
+                self.scrollToVisible(self.bounds)
+                input.selectedRange = NSRange(location: min(request.offset, self.stringValue.utf16.count), length: 0)
+            }
+        }
+    }
+
     func makeCoordinator() -> Editor { Editor(self) }
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+    func makeNSView(context: Context) -> Input {
+        let field = Input()
         field.isBordered = false
         field.drawsBackground = false
         field.usesSingleLineMode = false
@@ -74,13 +96,13 @@ struct AccountChecklistField: NSViewRepresentable {
         return field
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: NSTextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: Input, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
         let size = field.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude))
         return CGSize(width: width, height: max(18, ceil(size.height)))
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ field: Input, context: Context) {
         let editor = context.coordinator
         editor.owner = self
         field.isEnabled = context.environment.isEnabled
@@ -92,13 +114,6 @@ struct AccountChecklistField: NSViewRepresentable {
         } else if !field.stringValue.utf8.elementsEqual(title.utf8) {
             field.stringValue = title
         }
-        guard let request, id == request.id, editor.lastRequest != request.token else { return }
-        editor.lastRequest = request.token
-        DispatchQueue.main.async { [weak field, weak editor] in
-            guard let field, field.isEnabled, editor?.owner.request == request, let window = field.window,
-                  window.attachedSheet == nil, window.makeFirstResponder(field) else { return }
-            field.scrollToVisible(field.bounds)
-            field.currentEditor()?.selectedRange = NSRange(location: min(request.offset, field.stringValue.utf16.count), length: 0)
-        }
+        field.applyFocus()
     }
 }

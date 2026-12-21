@@ -38,7 +38,7 @@ struct AccountPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskMore, taskMove, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskChecklist, taskMore, taskMove, check, dismiss, retry, drafts, sidebar }
 
     private func confirmRemoval(_ folder: AccountRecord) {
         if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
@@ -229,6 +229,15 @@ struct AccountPanel: View {
                     presentation.show()
                 }
                 .onChange(of: nav.selected) { _, _ in presentation.show() }
+            }
+            .sheet(item: Binding(get: { model.checklistWarning }, set: { showing in
+                if showing == nil, let change = model.checklistWarning { model.cancelChecklistSwitch(change) }
+            }), onDismiss: {
+                if let key = model.selection, let task = model.workspace?.state.records[key] {
+                    focus = PersonalChecklist(task)?.isVisible == false && task.supportsDescriptionEdit ? .taskBody : .taskChecklist
+                }
+            }) { change in
+                AccountChecklistWarning(model: model, change: change)
             }
             .sheet(item: Binding(get: { model.taskRemovalPrompt }, set: { showing in
                 if showing == nil, let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
@@ -574,6 +583,8 @@ struct AccountPanel: View {
                     }
                     Spacer(minLength: 0)
                     if model.workspace?.canToggleCompletion(item) == true {
+                        AccountChecklistSwitch(model: model, task: item)
+                            .focused($focus, equals: .taskChecklist)
                         AccountTaskPriority(model: model, item: item).id(item.key)
                     }
                     Button { model.selection = nil } label: { Image(systemName: "xmark") }
@@ -609,6 +620,10 @@ struct AccountPanel: View {
                         } else {
                             Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
                         }
+                        if let failure = model.checklistFailure, model.checklistWarning == nil {
+                            Text(failure).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("ChecklistSwitchError")
+                        }
                         if showsChecklist {
                             AccountChecklistView(model: model, task: item).id(item.key.id + "-checklist")
                         }
@@ -637,6 +652,10 @@ struct AccountPanel: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: model.lastConversion?.id) { _, _ in
+                    guard let change = model.lastConversion, change.task.key == item.key, !change.toChecklist else { return }
+                    focus = item.supportsDescriptionEdit ? .taskBody : .taskChecklist
                 }
                 AccountTaskNotice(model: model)
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {

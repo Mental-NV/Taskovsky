@@ -69,6 +69,7 @@ final class MacAccount: ObservableObject {
                 showTaskNotice()
                 propertiesEditor = nil
                 completionDateEditor = nil
+                clearChecklistConversion()
                 taskMoveEditor = nil
                 taskCopyPrompt = nil
                 taskRemovalPrompt = nil
@@ -147,7 +148,13 @@ final class MacAccount: ObservableObject {
     private var detailCompletions = [(Bool) -> Void]()
     private(set) var lists: PersonalLists?
     private(set) var visibleRows = [PersonalLists.Row]()
-    @Published private(set) var navigation: AccountNavigation?
+    @Published private(set) var navigation: AccountNavigation? {
+        didSet {
+            if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
+                clearChecklistConversion()
+            }
+        }
+    }
     @Published private(set) var picker: AccountPicker?
     @Published private(set) var propertiesEditor: AccountPropertiesEditor?
     @Published private(set) var defaultsEditor: AccountDefaultsEditor?
@@ -232,7 +239,7 @@ final class MacAccount: ObservableObject {
     var editingLists: Bool {
         defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
-            taskRemovalPrompt != nil
+            taskRemovalPrompt != nil || checklistWarning != nil
     }
 
     var canCreateList: Bool { canChangeLists }
@@ -1374,6 +1381,90 @@ final class MacAccount: ObservableObject {
         changeText(of: item) { $0.content = content }
     }
 
+    @Published private(set) var checklistWarning: PersonalChecklistConversion?
+    @Published private(set) var checklistFailure: String?
+    @Published private(set) var lastConversion: PersonalChecklistConversion?
+    private var focusConvertedList = false
+
+    private func clearChecklistConversion() {
+        checklistWarning = nil
+        checklistFailure = nil
+        lastConversion = nil
+        focusConvertedList = false
+    }
+
+    func takeChecklistFocus(for task: AccountRecord) -> Bool {
+        guard focusConvertedList, lastConversion?.task.key == task.key else { return false }
+        focusConvertedList = false
+        return true
+    }
+
+    func switchChecklist(_ item: AccountRecord) {
+        guard let owner = workspace, owner.canToggleCompletion(item), canChangeLists, selection == item.key else { return }
+        // Clicking the switch can first finish an AppKit field edit.
+        if savingDetail {
+            let text = detailDraft?.text
+            saveDetail { [weak self] saved in
+                guard let self, saved, let current = self.workspace, current.session == owner.session,
+                      current.state.generation == owner.state.generation,
+                      let row = current.state.records[item.key], text == PersonalTaskText(row) else { return }
+                self.switchChecklist(row)
+            }
+            return
+        }
+        checklistFailure = nil
+        do {
+            let change = try PersonalChecklistConversion(detailDraft?.original ?? item, generation: owner.state.generation,
+                                                         draft: detailDraft?.text, previous: lastConversion)
+            if change.clearsDates {
+                detailDelay?.cancel()
+                checklistWarning = change
+            } else {
+                applyConversion(change, owner: owner)
+            }
+        } catch { checklistFailure = Self.describe(error) }
+    }
+
+    func cancelChecklistSwitch(_ change: PersonalChecklistConversion) {
+        guard operation == nil, checklistWarning?.id == change.id else { return }
+        checklistWarning = nil
+        checklistFailure = nil
+    }
+
+    func confirmChecklistSwitch(_ change: PersonalChecklistConversion) {
+        guard let owner = workspace, checklistWarning?.id == change.id, operation == nil else { return }
+        applyConversion(change, owner: owner)
+    }
+
+    private func applyConversion(_ change: PersonalChecklistConversion, owner: AccountWorkspace) {
+        guard selection == change.task.key, let current = owner.state.records[change.task.key],
+              owner.canToggleCompletion(current), (detailDraft?.text ?? PersonalTaskText(current)) == change.draft else {
+            checklistFailure = Self.describe(ReplicaError.staleRecord)
+            return
+        }
+        let clearDates = checklistWarning?.id == change.id
+        detailDelay?.cancel()
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.convertChecklist(session: owner.session, change: change, clearDates: clearDates)
+                guard workspace?.session == next.session else { return }
+                detailDraft = nil
+                workspace = next
+                if selection == change.task.key {
+                    focusConvertedList = change.toChecklist
+                    lastConversion = change
+                    checklistWarning = nil
+                    checklistFailure = nil
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch { checklistFailure = Self.describe(error) }
+        }
+    }
+
     func moveChecklistItem(_ id: String, to index: Int, in list: PersonalChecklist, of item: AccountRecord) {
         // A failed title commit must leave the saved order alone. Recheck
         // the dragged IDs and the row payloads after flushing the editor.
@@ -1402,6 +1493,7 @@ final class MacAccount: ObservableObject {
         edit(&next)
         // Becoming first responder can echo the initial value.
         guard source != next else { return }
+        checklistFailure = nil
         detailDelay?.cancel()
         if detailDraft == nil {
             // A simultaneous pull can still advance SQLite. Keep the editor's
@@ -1428,6 +1520,7 @@ final class MacAccount: ObservableObject {
 
     func cancelDetail() {
         guard detailDraft != nil, !savingDetail else { return }
+        checklistFailure = nil
         detailDelay?.cancel()
         detailDraft = nil
         scheduleSync(after: .milliseconds(350))
@@ -1436,6 +1529,7 @@ final class MacAccount: ObservableObject {
     func saveDetail(_ completion: ((Bool) -> Void)? = nil) {
         detailDelay?.cancel()
         guard detailDraft != nil else { completion?(true); return }
+        guard checklistWarning == nil else { completion?(false); return }
         if let completion { detailCompletions.append(completion) }
         guard !savingDetail else { return }
         savingDetail = true
@@ -1624,6 +1718,12 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case PersonalChecklistConversion.Issue.protectedSource:
+            return "This switch could change Markdown or split an item. The original text and checklist are unchanged."
+        case PersonalChecklistConversion.Issue.entryLimit:
+            return "Use up to 200 checklist items of at most 1,024 characters each."
+        case PersonalChecklistConversion.Issue.textLimit:
+            return "The resulting description would exceed 32,768 characters."
         case PersonalChecklist.Issue.emptyTitle: return "Enter a checklist item title."
         case PersonalChecklist.Issue.tooLong: return "A checklist item can contain up to 1,024 characters."
         case PersonalChecklist.Issue.tooMany: return "The checklist can hold up to 200 entries."

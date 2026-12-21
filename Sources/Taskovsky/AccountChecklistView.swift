@@ -113,6 +113,11 @@ struct AccountChecklistView: View {
                 }
             }
             .disabled(model.operation != nil || model.adding)
+            .task(id: model.operation == nil ? model.lastConversion?.id : nil) {
+                await Task.yield()
+                guard !Task.isCancelled, model.operation == nil, model.takeChecklistFocus(for: task) else { return }
+                if let first = list.entries.first { focus(first.id) } else { addFocused = true }
+            }
             .onChange(of: model.detailDraft?.checklistError) { _, id in
                 if let id { focus(id) }
             }

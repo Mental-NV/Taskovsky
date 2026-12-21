@@ -22,7 +22,7 @@ public struct PersonalTaskText: Equatable, Sendable {
 
     public var needsSpanEditor: Bool { Self.needsSpanEditor(content) }
 
-    fileprivate static func needsSpanEditor(_ content: String) -> Bool {
+    static func needsSpanEditor(_ content: String) -> Bool {
         if content.contains(where: { "[]<>`\\".contains($0) }) || content.contains("attachment:") { return true }
         for line in content.split(whereSeparator: \.isNewline) {
             if line.hasPrefix("    ") || line.hasPrefix("\t") { return true }
