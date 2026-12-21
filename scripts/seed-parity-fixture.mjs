@@ -11,7 +11,8 @@ const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
-if (!directory || process.argv.length !== (duplicate || board || transfer ? 4 : 3))
+const sections = process.argv[3] === '--sections';
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -246,6 +247,22 @@ if (board) {
     ]);
 }
 
+if (sections) {
+    const projectId = 'S-log';
+    const north = {projectId, columnId: 'S-north'}, south = {projectId, columnId: 'S-south'};
+    await submit([
+        list(projectId, 'Inspection log', 9, {listType: 'task'}),
+        put('column', north.columnId, {...named('North bench'), projectId}),
+        put('column', south.columnId, {...named('South bench', 1), projectId}),
+        put('column', 'S-empty', {...named('Spare bench', 2), projectId}),
+        task('S-radio', 'Radio checks', '9007199254740993', {...north, content: '> Keep **all** [details](./log)\r\n'}),
+        task('S-cable', 'Cable details', -7, {...north, parentId: 'S-radio', schedule: allDay}),
+        task('S-tools', 'Unassigned tools', -1, north),
+        task('S-alpha', 'Alpha peer', 99, south),
+        task('S-zeta', 'Zeta peer', -77, south)
+    ]);
+}
+
 const final = await snapshot(3);
 const examples = new Map(final.entities.map(e => [e.kind, e]));
 assert.equal(examples.size, 19);
@@ -282,4 +299,5 @@ if (duplicate) {
     // cards. Use a separate account so test order cannot change that fixture.
     execFileSync(process.execPath, [script, join(directory, 'board'), '--board'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'transfer'), '--transfer'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'sections'), '--sections'], {stdio: 'inherit'});
 }

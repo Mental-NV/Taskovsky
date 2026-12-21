@@ -1729,6 +1729,154 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(final.records[source.key]?.payload, source.payload)
     }
 
+    private func sortedSections() throws -> Data {
+        try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let column = try XCTUnwrap(images.first { $0["entityId"] == .string("A-column") }?.object)
+            for (id, name, rank) in [("S-south", "South", "1"), ("S-empty", "Spare", "2")] {
+                var image = column
+                var fields = try XCTUnwrap(column["payload"]?.object)
+                fields["name"] = .string(name)
+                fields["sortOrder"] = .string(rank)
+                image["entityId"] = .string(id)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            for i in images.indices {
+                var image = try XCTUnwrap(images[i].object)
+                guard var fields = image["payload"]?.object else { continue }
+                if image["kind"] == .string("viewSort") {
+                    fields["groupBy"] = .string("section")
+                    fields["orderBy"] = .string("title")
+                } else if image["entityId"] == .string("A-board") {
+                    fields["layout"] = .string("list")
+                } else if let id = image["entityId"]?.string, id.hasPrefix("A-slot") {
+                    fields["projectId"] = .string("A-board")
+                    fields["columnId"] = .string("S-south")
+                    fields["title"] = .string(id == "A-slot0" ? "Zeta peer" : "Alpha peer")
+                }
+                image["payload"] = .object(fields)
+                images[i] = .object(image)
+            }
+            page["entities"] = .array(images)
+        }
+    }
+
+    private func sectionLists(_ state: ReplicaSnapshot, _ replica: ProfileReplica, capable: Bool = true) -> PersonalLists {
+        PersonalLists(AccountWorkspace(session: UUID(), profile: replica.profile, email: "sections@example.invalid",
+                                       inbox: replica.inbox, state: state, profileDirectory: replica.directory,
+                                       supportsListPresentation: capable))
+    }
+
+    func testSortedSectionFoldedBranchPreservesRanksOnRowAndHeadingDrop() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let lists = sectionLists(state, replica)
+        let order = try XCTUnwrap(lists.orders["A-board"])
+        let sections = order.headings(lists.rows(in: "A-board", folded: ["A-root"]))
+        XCTAssertEqual(sections.map(\.id), [.column("A-column"), .column("S-south"), .column("S-empty")])
+        XCTAssertEqual(sections[1].rows.map(\.id), ["A-slot1", "A-slot0"])
+        XCTAssertTrue(sections[2].rows.isEmpty)
+        let rows = sections.flatMap(\.rows)
+        let first = try PersonalTaskBranch(branchItem("A-root", state), in: state)
+        XCTAssertNil(first.placement(rows: rows, target: "A-note", below: false, requested: 0))
+        XCTAssertNil(first.placement(heading: .column("A-column")))
+        XCTAssertNil(first.placement(heading: .column("missing")))
+        XCTAssertNil(first.placement(heading: .pinned))
+        XCTAssertNotNil(first.placement(heading: .column("S-empty")))
+        let point = try XCTUnwrap(first.placement(rows: rows, target: "A-slot1", below: false, requested: 0))
+        XCTAssertEqual(point.before, "A-slot1")
+        XCTAssertEqual(point.section, "S-south")
+        XCTAssertFalse(point.isHeading)
+        _ = try await replica.moveBranch(first, to: point)
+        let local = try await open().snapshot()
+        XCTAssertEqual(Set(local.pending.map(\.id)), first.members)
+        for (key, original) in state.records {
+            var fields = original.payload
+            if first.members.contains(key.id), var values = fields.object {
+                values["columnId"] = .string("S-south")
+                fields = .object(values)
+            }
+            XCTAssertEqual(try local.records[key]?.payload.encoded(), try fields.encoded(), key.id)
+        }
+        let batch = try await replica.prepare()
+        XCTAssertEqual(batch.ids.count, 5)
+        let pick = try PersonalTaskBranch(branchItem("A-root", local), in: local)
+        let back = try XCTUnwrap(pick.placement(heading: .column("A-column")))
+        XCTAssertTrue(back.isHeading)
+        _ = try await replica.moveBranch(pick, to: back)
+        let final = try await open().snapshot()
+        for (key, original) in state.records {
+            XCTAssertEqual(try final.records[key]?.payload.encoded(), try original.payload.encoded())
+        }
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+    }
+
+    func testSortedSectionViewChangesInvalidatePlacementAndRetainManualOrder() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let order = try XCTUnwrap(sectionLists(state, replica).orders["A-board"])
+        let branch = try PersonalTaskBranch(branchItem("A-slot1", state), in: state)
+        let spot = try XCTUnwrap(branch.placement(heading: .column("A-column")))
+        let initial = try XCTUnwrap(order.original)
+        try await replica.changeOrder(order, to: .sort(.title))
+        let same = try await replica.snapshot()
+        XCTAssertTrue(same.pending.isEmpty)
+        try await replica.changeOrder(order, to: .group(.none))
+        let local = try await open().snapshot()
+        XCTAssertEqual(local.pending, [initial.key])
+        XCTAssertEqual(local.records[initial.key]?.payload["groupBy"], .string("none"))
+        XCTAssertEqual(local.records[initial.key]?.payload["manualOrder"], initial.payload["manualOrder"])
+        do {
+            _ = try await replica.moveBranch(branch, to: spot)
+            XCTFail("Accepted an obsolete section after ungrouping")
+        } catch ReplicaError.staleRecord {}
+        do {
+            try await replica.changeOrder(order, to: .sort(.manual))
+            XCTFail("Overwrote a newer view")
+        } catch ReplicaError.staleRecord {}
+        let none = try XCTUnwrap(sectionLists(local, replica).orders["A-board"])
+        XCTAssertFalse(none.showsSections)
+        let flat = try PersonalTaskBranch(branchItem("A-slot1", local), in: local)
+        XCTAssertNil(flat.placement(heading: .column("S-south")))
+        let limited = try XCTUnwrap(sectionLists(local, replica, capable: false).orders["A-board"])
+        XCTAssertThrowsError(try limited.change(.group(.section), in: local))
+        try await replica.changeOrder(none, to: .sort(.manual))
+        let final = try await open().snapshot()
+        var expected = try XCTUnwrap(initial.payload.object)
+        expected["groupBy"] = .string("none")
+        expected["orderBy"] = .string("manual")
+        XCTAssertEqual(final.records[initial.key]?.payload, .object(expected))
+        for (key, original) in state.records where key != initial.key {
+            XCTAssertEqual(final.records[key]?.payload, original.payload)
+        }
+    }
+
+    func testSortedSectionNewOrderUsesScopedKeyAndReplaysAcrossRestart() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let order = try XCTUnwrap(sectionLists(state, replica).orders[replica.inbox])
+        XCTAssertNil(order.original)
+        XCTAssertFalse(order.showsSections)
+        try await replica.changeOrder(order, to: .sort(.title))
+        let next = try await open().snapshot()
+        let key = try XCTUnwrap(next.pending.first)
+        XCTAssertEqual(key.kind, "viewSort")
+        XCTAssertEqual(key.id, digest("project/" + replica.inbox))
+        XCTAssertEqual(next.records[key]?.payload["orderBy"], .string("title"))
+        XCTAssertEqual(next.records[key]?.payload["groupBy"], .string("section"))
+        let batch = try await replica.prepare()
+        let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(edits.count, 1)
+        XCTAssertEqual(edits.first?["baseVersion"], .null)
+        let replay = try await open().prepare()
+        XCTAssertEqual(batch.body, replay.body)
+    }
+
     func testBranchMoveInsideThenOutdentRetainsContentAcrossReopenAndReplay() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

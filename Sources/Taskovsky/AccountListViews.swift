@@ -319,13 +319,15 @@ struct AccountTaskList: View {
     // Keep a single identity for a task when it moves across the heading.
     // Separate lazy collections can retain the old control after regrouping.
     private enum Element: Identifiable {
-        enum ID: Hashable { case task(String), completed, day(String), insertion(UUID) }
+        enum ID: Hashable { case task(String), completed, day(String), insertion(UUID), section(PersonalListOrder.Section) }
+        case section(AccountTaskSection)
         case task(PersonalLists.Row), completed, day(PersonalTaskHistory.Section)
         case insertion(MacAccount.RelativeDraft, Int)
 
         var id: ID {
             switch self {
             case .task(let row): .task(row.id)
+            case .section(let group): .section(group.heading.id)
             case .completed: .completed
             case .day(let section): .day(section.id)
             case .insertion(let draft, _): .insertion(draft.id)
@@ -344,7 +346,10 @@ struct AccountTaskList: View {
             }
             return result
         }
-        var items = rows.map(Element.task)
+        let sections = model.lists.map { navigation.taskSections(in: $0) } ?? []
+        var items = sections.isEmpty ? rows.map(Element.task) : sections.flatMap { group in
+            [Element.section(group)] + group.rows.map(Element.task)
+        }
         if let heading { items.insert(.completed, at: heading) }
         if let draft = model.relativeDraft {
             let key = draft.insert.anchor.key
@@ -359,7 +364,8 @@ struct AccountTaskList: View {
         let rows = model.visibleRows
         let first = rows.firstIndex { $0.record.isCompleted } ?? rows.count
         let count = model.lists?.completedCount(in: navigation.project) ?? 0
-        let grouped = navigation.closedView == nil && navigation.showsCompleted && count > 0
+        let sections = navigation.closedView == nil && model.lists?.orders[navigation.project]?.showsSections == true
+        let grouped = !sections && navigation.closedView == nil && navigation.showsCompleted && count > 0
         let content = elements(rows, heading: grouped ? first : nil)
         let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
@@ -377,6 +383,8 @@ struct AccountTaskList: View {
                         switch element {
                         case .task(let row):
                             taskRow(row)
+                        case .section(let group):
+                            AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
                         case .insertion(let draft, let depth):
                             AccountRelativeField(model: model, draft: draft, depth: depth)
                         case .day(let section):
@@ -398,7 +406,7 @@ struct AccountTaskList: View {
                             .accessibilityIdentifier("fold-section-completed")
                         }
                     }
-                    if grouped {
+                    if grouped || sections {
                         if let lists = model.lists, navigation.hasOlder(lists) {
                             Button(ru ? "Показать ещё" : "Load more completed") {
                                 let previous = Set(rows.map(\.id))

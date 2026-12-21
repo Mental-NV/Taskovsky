@@ -503,6 +503,10 @@ struct AccountPanel: View {
                     let ru = locale.language.languageCode?.identifier == "ru"
                     Menu {
                         if nav.closedView == nil {
+                            if let order = model.lists?.orders[nav.project] {
+                                AccountListOrderMenu(order: order) { model.changeOrder(order, to: $0) }
+                                Divider()
+                            }
                             Button(nav.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
                                                       : (ru ? "Показать выполненные" : "Show Completed")) {
                                 model.changeCompletedView(.toggleVisibility)

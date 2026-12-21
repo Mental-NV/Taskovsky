@@ -5,8 +5,14 @@ import TaskovskySync
 /// lazy stack doesn't end a drag. All hit testing uses the unshifted rows.
 @MainActor @Observable
 final class AccountBranchDrop {
+    enum Line: Equatable {
+        case task(Int)
+        case heading(PersonalListOrder.Section)
+    }
+
     struct Drag {
         let session: UUID
+        let lines: [Line]
         let tree: PersonalTaskBranch
         let selection: RecordKey?
         let rows: [PersonalLists.Row]
@@ -59,9 +65,24 @@ final class AccountBranchDrop {
         if draft != nil { model.saveDetail() }
         guard let tree = try? PersonalTaskBranch(item, in: owner.state, saving: draft?.text,
                                                  of: draft?.original) else { return }
-        drag = Drag(session: owner.session, tree: tree, selection: model.selection, rows: model.visibleRows, origin: start)
-        keyboardIndex = index
-        if start == nil { choose(index: index, below: false, requested: tree.depth) }
+        let sections = model.lists.map { nav.taskSections(in: $0) } ?? []
+        var lines = [Line]()
+        if sections.isEmpty { lines = model.visibleRows.indices.map(Line.task) }
+        else {
+            var next = 0
+            for section in sections {
+                lines.append(.heading(section.heading.id))
+                for row in section.rows {
+                    guard model.visibleRows.indices.contains(next), model.visibleRows[next].id == row.id else { return }
+                    lines.append(.task(next))
+                    next += 1
+                }
+            }
+        }
+        guard let line = lines.firstIndex(of: .task(index)) else { return }
+        drag = Drag(session: owner.session, lines: lines, tree: tree, selection: model.selection, rows: model.visibleRows, origin: start)
+        keyboardIndex = line
+        if start == nil { choose(index: line, below: false, requested: tree.depth) }
     }
 
     static func depth(initial: Int, origin: CGFloat, x: CGFloat) -> Int {
@@ -80,7 +101,7 @@ final class AccountBranchDrop {
     }
 
     var edge: Int {
-        guard preview != nil, let pointer, viewport.contains(pointer) else { return 0 }
+        guard preview?.position.isHeading == false, let pointer, viewport.contains(pointer) else { return 0 }
         if pointer.y < viewport.minY + 16 { return -1 }
         if pointer.y > viewport.maxY - 16 { return 1 }
         return 0
@@ -98,7 +119,12 @@ final class AccountBranchDrop {
         guard let drag, drag.origin == nil else { return }
         var index = keyboardIndex
         if vertical != 0 {
-            repeat { index += vertical } while drag.rows.indices.contains(index) && drag.tree.members.contains(drag.rows[index].id)
+            while true {
+                index += vertical
+                guard drag.lines.indices.contains(index) else { return }
+                if case .task(let row) = drag.lines[index], drag.tree.members.contains(drag.rows[row].id) { continue }
+                break
+            }
         }
         let requested = (preview?.position.depth ?? drag.tree.depth) + horizontal
         let below = horizontal == 0 ? vertical > 0 : preview?.position.below == true
@@ -106,17 +132,27 @@ final class AccountBranchDrop {
     }
 
     private func choose(index: Int, below: Bool, requested: Int) {
-        guard let drag, drag.rows.indices.contains(index),
-              let position = drag.tree.placement(rows: drag.rows, target: drag.rows[index].id,
-                                                 below: below, requested: requested) else {
-            preview = nil
-            return
-        }
+        guard let drag, drag.lines.indices.contains(index) else { preview = nil; return }
         keyboardIndex = index
-        let at = index + (below ? 1 : 0)
+        let resolved: PersonalTaskBranch.Position?
+        let at: Int
+        switch drag.lines[index] {
+        case .task(let row):
+            resolved = drag.tree.placement(rows: drag.rows, target: drag.rows[row].id,
+                                           below: below, requested: requested)
+            at = row + (below ? 1 : 0)
+        case .heading(let section):
+            resolved = drag.tree.placement(heading: section)
+            at = drag.lines.prefix(index).reduce(0) { count, line in
+                if case .task = line { return count + 1 }
+                return count
+            }
+        }
+        guard let position = resolved else { preview = nil; return }
         let indices = drag.rows.indices.filter { drag.tree.members.contains(drag.rows[$0].id) && !drag.rows[$0].record.isClosed }
         let crossing = position.section != drag.tree.root.taskSectionID
-        let top = CGFloat(at - (crossing ? 0 : indices.filter { $0 < at }.count)) * 40
+        let line = index + (position.below ? 1 : 0)
+        let top = CGFloat(line - (crossing ? 0 : indices.filter { $0 < at }.count)) * 40
         preview = Preview(position: position, index: at, top: top, moving: indices, crossing: crossing)
     }
 
@@ -158,7 +194,9 @@ struct AccountBranchGesture: ViewModifier {
             }
             .overlay(alignment: .topLeading) {
                 if let drag = tree.drag {
-                    guide(drag).allowsHitTesting(false)
+                    ZStack(alignment: .topLeading) { guide(drag) }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .allowsHitTesting(false)
                 }
             }
             .onChange(of: overlayEdge, initial: true) { _, value in tree.overlayEdge = value }
@@ -226,7 +264,9 @@ struct AccountBranchGesture: ViewModifier {
                 .accessibilityElement(children: .ignore).accessibilityLabel(tree.label(ru))
                 .accessibilityIdentifier("BranchInsertion")
         }
-        if let point = tree.pointer, tree.exposed.contains(point) {
+        // The source stays visible across sections. A floating copy
+        // would cover the destination title and the four-point boundary.
+        if tree.preview?.crossing != true, let point = tree.pointer, tree.exposed.contains(point) {
             Label(drag.tree.root.title ?? "", systemImage: tree.preview == nil ? "nosign" : "line.3.horizontal")
                 .lineLimit(1).font(.system(size: 13)).padding(8)
                 .frame(maxWidth: min(210, tree.viewport.width - 12), alignment: .leading)

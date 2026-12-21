@@ -10,6 +10,7 @@ struct AccountNavigation: Equatable, Codable {
     private(set) var project: String
     private(set) var closedView: ClosedTaskView?
     private var foldedDates: Set<String>?
+    private var foldedSections: [String: Set<String>]?
     var foldedCompletionDays: Set<String> { foldedDates ?? [] }
     private(set) var selected: String?
     private var previous: String?
@@ -179,8 +180,29 @@ struct AccountNavigation: Equatable, Codable {
         folded.insert(id)
     }
 
+    func taskSections(in projection: PersonalLists) -> [AccountTaskSection] {
+        guard closedView == nil, let order = projection.orders[project], order.showsSections else { return [] }
+        let rows = showsCompleted
+            ? projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).rows
+            : projection.rows(in: project, folded: folded)
+        return order.headings(rows).map { heading in
+            AccountTaskSection(heading: heading, folded: foldedSections?[project]?.contains(heading.id.localID) == true)
+        }
+    }
+
+    mutating func toggleSection(_ section: AccountTaskSection) {
+        let key = section.heading.id.localID
+        if section.folded { foldedSections?[project]?.remove(key) }
+        else {
+            if section.heading.rows.contains(where: { $0.id == selected }) { select(nil, in: []) }
+            if foldedSections == nil { foldedSections = [:] }
+            foldedSections?[project, default: []].insert(key)
+        }
+    }
+
     func hasOlder(_ projection: PersonalLists) -> Bool {
-        guard showsCompleted, !completedFolded, projection.completedCount(in: project) > (completionLimit ?? 5) else { return false }
+        guard showsCompleted, !completedFolded || projection.orders[project]?.showsSections == true,
+              projection.completedCount(in: project) > (completionLimit ?? 5) else { return false }
         return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).hasMore
     }
 
@@ -197,6 +219,15 @@ struct AccountNavigation: Equatable, Codable {
             rows = history.rows(closedView, folded: foldedCompletionDays)
         } else if let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
+        } else if projection.orders[project]?.showsSections == true {
+            var sections = taskSections(in: projection)
+            if let selected, let index = sections.firstIndex(where: { group in
+                group.folded && group.heading.rows.contains { $0.id == selected }
+            }) {
+                toggleSection(sections[index])
+                sections[index] = AccountTaskSection(heading: sections[index].heading, folded: false)
+            }
+            rows = sections.flatMap(\.rows)
         } else if showsCompleted && !completedFolded && projection.completedCount(in: project) > 0 {
             let page = projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
             completionLimit = page.limit

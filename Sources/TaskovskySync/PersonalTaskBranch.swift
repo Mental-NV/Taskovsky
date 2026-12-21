@@ -10,6 +10,7 @@ public struct PersonalTaskBranch: Sendable {
         public let depth: Int
         public let target: String
         public let below: Bool
+        public internal(set) var isHeading = false
     }
 
     public let root: AccountRecord
@@ -19,18 +20,26 @@ public struct PersonalTaskBranch: Sendable {
     public let height: Int
     public let members: Set<String>
     private let tasks: [String: AccountRecord]
+    private let view: AccountRecord?
+    private let columns: [String: AccountRecord]
+    private var keepsRanks: Bool { view?.payload["orderBy"] == .string("title") }
     private let linked: Set<String>
     let branch: [AccountRecord]
     private let savedEdit: (key: RecordKey, fields: WireValue)?
 
     public static func supports(_ project: String, in state: ReplicaSnapshot) -> Bool {
         guard state.schema == 3, !state.paused else { return false }
-        return !state.records.values.contains { row in
-            guard row.key.scope == .personal, row.key.kind == "viewSort", row.payload["view"] == .string("project"),
-                  row.payload["targetId"] == .string(project) else { return false }
-            return row.payload["groupBy"] != .string("none") ||
-                !["default", "manual"].contains(row.payload["orderBy"]?.string ?? "")
+        guard let view = state.records.values.first(where: { row in
+            row.key.scope == .personal && row.key.kind == "viewSort" && row.payload["view"] == .string("project") &&
+                row.payload["targetId"] == .string(project)
+        }) else { return true }
+        let grouping = view.payload["groupBy"]?.string
+        let mode = view.payload["orderBy"]?.string ?? ""
+        if grouping == "section" || mode == "title" {
+            guard let list = try? RecordKey(profile: view.key.profile, scope: .personal, kind: "project", id: project),
+                  state.records[list]?.payload["layout"] == .string("list") else { return false }
         }
+        return (grouping == "none" || grouping == "section") && ["default", "manual", "title"].contains(mode)
     }
 
     public init(_ root: AccountRecord, in state: ReplicaSnapshot, saving edit: PersonalTaskText? = nil,
@@ -81,6 +90,11 @@ public struct PersonalTaskBranch: Sendable {
         self.branch = items
         self.members = seen
         self.tasks = rows
+        let list = try RecordKey(profile: key.profile, scope: .personal, kind: "project", id: project)
+        self.view = try state.records[PersonalListOrder.key(for: list)]
+        self.columns = Dictionary(uniqueKeysWithValues: records.filter {
+            $0.key.kind == "column" && $0.projectID == project
+        }.map { ($0.key.id, $0) })
         self.linked = linked.intersection(rows.keys)
     }
 
@@ -134,8 +148,27 @@ public struct PersonalTaskBranch: Sendable {
         if depth > 0, parent.map(canParent) != true { return nil }
         if let next, nextDepth == depth, next.taskPinned != root.taskPinned { return nil }
         let before = nextDepth == depth && next?.payload["parentId"]?.string == parent?.key.id ? next?.key.id : nil
+        if keepsRanks, root.payload["parentId"]?.string == parent?.key.id,
+           root.taskSectionID == hit.taskSectionID { return nil }
         return Position(parent: parent?.key.id, section: hit.taskSectionID, before: before,
                         depth: depth, target: target, below: below)
+    }
+
+    public func placement(heading: PersonalListOrder.Section) -> Position? {
+        guard !columns.isEmpty, view == nil || view?.payload["groupBy"] == .string("section") else { return nil }
+        let section: String?
+        switch heading {
+        case .pinned: return nil
+        case .unassigned:
+            guard tasks.values.contains(where: { $0.taskSectionID == nil && !$0.taskPinned }) else { return nil }
+            section = nil
+        case .column(let id):
+            guard columns[id] != nil else { return nil }
+            section = id
+        }
+        if keepsRanks, root.payload["parentId"]?.string == nil, root.taskSectionID == section { return nil }
+        return Position(parent: nil, section: section, before: nil, depth: 0,
+                        target: section ?? "", below: true, isHeading: true)
     }
 
     typealias Edit = (AccountRecord, WireValue)
@@ -144,8 +177,19 @@ public struct PersonalTaskBranch: Sendable {
         guard state.generation == generation, let source = state.records[root.key] else { throw ReplicaError.staleRecord }
         let live = try Self(source, in: state)
         guard live.project == project, live.tasks.keys == tasks.keys, live.members == members, live.linked == linked,
-              let target = live.tasks[point.target], !target.isClosed, target.taskSectionID == point.section,
-              point.target == root.key.id || !members.contains(point.target) else { throw ReplicaError.staleRecord }
+              live.view?.version == view?.version, try live.view?.payload.encoded() == view?.payload.encoded(),
+              live.columns.keys == columns.keys else { throw ReplicaError.staleRecord }
+        for (key, original) in columns {
+            guard let column = live.columns[key], column.version == original.version,
+                  try column.payload.encoded() == original.payload.encoded() else { throw ReplicaError.staleRecord }
+        }
+        if point.isHeading {
+            let heading = point.section.map(PersonalListOrder.Section.column) ?? .unassigned
+            guard live.placement(heading: heading) == point else { throw ReplicaError.staleRecord }
+        } else {
+            guard let target = live.tasks[point.target], !target.isClosed, target.taskSectionID == point.section,
+                  point.target == root.key.id || !members.contains(point.target) else { throw ReplicaError.staleRecord }
+        }
         for (id, original) in tasks {
             let expected = original.key == savedEdit?.key ? savedEdit?.fields : original.payload
             guard let current = live.tasks[id], current.version == original.version,
@@ -160,6 +204,18 @@ public struct PersonalTaskBranch: Sendable {
                   parent.taskSectionID == point.section, let depth = Self.depth(of: parent, in: live.tasks),
                   depth + 1 == point.depth, depth + 1 + height <= 4 else { throw ReplicaError.staleRecord }
         } else if point.depth != 0 { throw ReplicaError.staleRecord }
+
+        // A sorted gap identifies a parent and section only. The visual
+        // neighbor must never become a manual sibling-order mutation.
+        if keepsRanks {
+            guard root.payload["parentId"]?.string != point.parent || root.taskSectionID != point.section else { return [] }
+            return try live.branch.compactMap { row -> Edit? in
+                guard var fields = row.payload.object else { throw ReplicaError.staleRecord }
+                fields["columnId"] = point.section.map(WireValue.string) ?? .null
+                if row.key == root.key { fields["parentId"] = point.parent.map(WireValue.string) ?? .null }
+                return row.payload == .object(fields) ? nil : (row, .object(fields))
+            }
+        }
 
         let siblings = PersonalBoard.ordered(live.tasks.values.filter {
             $0.payload["parentId"]?.string == point.parent && $0.taskSectionID == point.section &&

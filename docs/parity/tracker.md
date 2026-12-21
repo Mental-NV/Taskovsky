@@ -116,7 +116,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [TASK2-01](groups/TASK2.md#task2-01) Create siblings and children and follow the parent breadcrumb | ~ | · | · | · | · | [Personal task insertion](phase-0.md#relative-tasks-and-parent-navigation) |
 | [TASK2-02](groups/TASK2.md#task2-02) Drag to reparent, outdent or cancel a branch | ~ | · | · | · | · | [Personal branch drag](phase-0.md#personal-branch-drag) |
 | [TASK2-03](groups/TASK2.md#task2-03) Link a parent across lists and handle the fifth-level limit | ~ | · | · | · | · | [Personal parent links](phase-0.md#personal-parent-links) |
-| [TASK2-04](groups/TASK2.md#task2-04) Drop a branch into a sorted group or across a section boundary | · | · | · | · | · | — |
+| [TASK2-04](groups/TASK2.md#task2-04) Drop a branch into a sorted group or across a section boundary | ~ | · | · | · | · | [Title and section drops](phase-0.md#sorted-section-drops) |
 
 ## CAL1
 
@@ -231,9 +231,9 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | · | · | · | · | · | — |
+| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | · | · | · | · | [Personal section folds](phase-0.md#sorted-section-drops) |
 | [VIEW1-02](groups/VIEW1.md#view1-02) Transfer or remove a section with contained tasks | · | · | · | · | · | — |
-| [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | · | · | · | · | · | — |
+| [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | ~ | · | · | · | · | [Project title and custom order](phase-0.md#sorted-section-drops) |
 | [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | · | · | · | · | · | — |
 
 ## FILE1

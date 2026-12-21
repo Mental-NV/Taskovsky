@@ -507,6 +507,20 @@ extension ProfileReplica {
         }
     }
 
+    func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, order.project.key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            guard let fields = try order.change(choice, in: readSnapshot()) else { return }
+            let key = try PersonalListOrder.key(for: order.project.key)
+            let base = order.original?.version
+            let edit = try Mutation(key: key, schema: 3, base: base, operation: .put, payload: fields)
+            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: key),
+                        dependency: predecessor(of: order.project.key).flatMap(UUID.init(uuidString:)))
+        }
+    }
+
     func linkParent(_ link: PersonalParentLink, to target: RecordKey?, flatten: Bool) throws -> Bool {
         try db.transaction {
             let p = try writablePosition()

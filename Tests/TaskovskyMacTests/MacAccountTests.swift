@@ -1249,14 +1249,15 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
-    private func populatedAccount(board: Bool = false, transfer: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+    private func populatedAccount(board: Bool = false, transfer: Bool = false,
+                                  sections: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = transfer ? "transfer" : board ? "board" : "mac"
+        let name = sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2239,6 +2240,111 @@ final class MacAccountTests: XCTestCase {
         reopened.syncNow()
         try await waitForIdle(reopened)
         XCTAssertTrue(reopened.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(reopened.workspace?.state.drafts, 0)
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
+    func testSortedSectionFoldedBranchDropBoundaryAndRelaunch() async throws {
+        let (directory, model, session) = try await populatedAccount(sections: true)
+        XCTAssertTrue(session.supportsListPresentation)
+        model.navigate(to: "S-log")
+        let order = try XCTUnwrap(model.lists?.orders["S-log"])
+        XCTAssertTrue(order.showsSections)
+        let root = try XCTUnwrap(model.visibleRows.first { $0.id == "S-radio" }?.record)
+        let child = try XCTUnwrap(model.visibleRows.first { $0.id == "S-cable" }?.record)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-tools", "S-radio", "S-cable", "S-zeta", "S-alpha"])
+        model.toggleBranch(root.key)
+        model.changeOrder(order, to: .sort(.title))
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-radio", "S-tools", "S-alpha", "S-zeta"])
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.orders["S-log"]?.sort, .title)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        let tree = model.branchDrop
+        func start(_ line: Int) throws {
+            let item = try XCTUnwrap(model.workspace?.state.records[root.key])
+            tree.begin(item, in: model, at: CGPoint(x: tree.viewport.minX + 16,
+                                                   y: tree.content.minY + CGFloat(40 * line + 20)))
+            XCTAssertEqual(tree.drag?.tree.members, ["S-radio", "S-cable"])
+        }
+        func hover(_ line: Int) {
+            tree.update(CGPoint(x: tree.viewport.minX + 8, y: tree.content.minY + CGFloat(40 * line + 8)))
+        }
+        try await render(AccountPanel(model: model, openLocal: {}), name: "sorted-section-row", widths: [1140, 400]) { view, _ in
+            model.cancelTaskDrag()
+            try start(1)
+            hover(2)
+            XCTAssertNil(tree.preview)
+            hover(4)
+            try await Task.sleep(for: .milliseconds(90))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(tree.label(false), "Move before Alpha peer")
+            XCTAssertEqual(tree.preview?.top, 160)
+            XCTAssertEqual(tree.preview?.crossing, true)
+            XCTAssertEqual(tree.preview?.position.section, "S-south")
+        }
+        model.cancelTaskDrag()
+        let box = CGRect(x: 50, y: 120, width: 350, height: 310)
+        tree.frame(box, viewport: true)
+        tree.frame(box, viewport: false)
+        tree.overlayEdge = nil
+        try start(1)
+        hover(6)
+        XCTAssertEqual(tree.preview?.position.section, "S-empty")
+        model.cancelTaskDrag()
+        tree.release(in: model)
+        XCTAssertEqual(model.workspace?.state.records[root.key]?.taskSectionID, "S-north")
+        try start(1)
+        hover(4)
+        tree.release(in: model)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-tools", "S-alpha", "S-radio", "S-zeta"])
+        XCTAssertTrue(model.navigation?.folded.contains("S-radio") == true)
+        XCTAssertEqual(model.workspace?.state.records[child.key]?.taskSectionID, "S-south")
+        XCTAssertEqual(model.workspace?.parent(of: child)?.key, root.key)
+        XCTAssertEqual(model.workspace?.state.records[root.key]?.content, root.content)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.workspace?.state.drafts, 0)
+        model.selection = nil
+        model.toggleSection(.column("S-north"))
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-alpha", "S-radio", "S-zeta"])
+        let reopened = MacAccount(client: AccountClient(root: directory))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), ["S-alpha", "S-radio", "S-zeta"])
+        XCTAssertEqual(reopened.lists?.orders["S-log"]?.sort, .title)
+        let again = reopened.branchDrop
+        let moved = try XCTUnwrap(reopened.workspace?.state.records[root.key])
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "sorted-section-heading",
+                         widths: [1140, 400]) { view, _ in
+            reopened.cancelTaskDrag()
+            again.begin(moved, in: reopened, at: CGPoint(x: again.viewport.minX + 16, y: again.content.minY + 140))
+            again.update(CGPoint(x: again.viewport.midX, y: again.content.minY + 20))
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(again.label(false), "Move to the end of the section")
+            XCTAssertEqual(again.preview?.top, 40)
+            XCTAssertTrue(again.preview?.position.isHeading == true)
+            XCTAssertEqual(again.preview?.position.section, "S-north")
+        }
+        reopened.cancelTaskDrag()
+        again.begin(moved, in: reopened)
+        for _ in 0..<3 { again.step(vertical: -1) }
+        XCTAssertEqual(again.preview?.position.section, "S-north")
+        again.release(in: reopened)
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), ["S-radio", "S-tools", "S-alpha", "S-zeta"])
+        XCTAssertEqual(reopened.selection, root.key)
+        XCTAssertEqual(reopened.workspace?.state.records[child.key]?.taskSectionID, "S-north")
+        reopened.toggleBranch(root.key)
+        XCTAssertEqual(reopened.visibleRows.dropFirst().first?.record.key, child.key)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        XCTAssertTrue(reopened.workspace?.state.pending.isEmpty == true, reopened.status)
         XCTAssertEqual(reopened.workspace?.state.drafts, 0)
         reopened.signOut()
         try await waitForIdle(reopened)

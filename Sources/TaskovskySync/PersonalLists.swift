@@ -52,6 +52,7 @@ public struct PersonalLists: Sendable {
     public let foldersByID: [String: AccountRecord]
     public let taskDestinations: [PersonalTaskDestination]
     public let history: PersonalTaskHistory?
+    public let orders: [String: PersonalListOrder]
     public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
@@ -109,6 +110,13 @@ public struct PersonalLists: Sendable {
             else { loose.append(entry) }
         }
         let columns = records.filter { $0.key.kind == "column" }
+        let byList = Dictionary(grouping: columns, by: \.projectID)
+        var orders = [String: PersonalListOrder]()
+        for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("list") &&
+            project.payload["archived"] == .bool(false) {
+            orders[project.key.id] = PersonalListOrder(project, columns: byList[project.key.id] ?? [], owner: workspace)
+        }
+        self.orders = orders
         var boards = [String: PersonalBoard]()
         for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("board") {
             guard let target = CaptureReference(project, generation: workspace.state.generation, russian: false) else { continue }
@@ -158,15 +166,20 @@ public struct PersonalLists: Sendable {
             cursor += 1
         }
         let visible = hierarchy(included, folded: folded)
+        if orders[project]?.showsSections == true {
+            return Page(rows: visible, limit: count, hasMore: !hidden.isEmpty)
+        }
         return Page(rows: visible.filter { !$0.record.isCompleted } + visible.filter { $0.record.isCompleted },
                     limit: count, hasMore: !hidden.isEmpty)
     }
 
     private func hierarchy(_ tasks: [AccountRecord], folded: Set<String>) -> [Row] {
         let visible = Set(tasks.map(\.key.id))
+        let order = tasks.first?.projectID.flatMap { orders[$0] }
         let ordered = tasks.sorted { a, b in
             let pinned = a.payload["pinned"] == .bool(true)
             if pinned != (b.payload["pinned"] == .bool(true)) { return pinned }
+            if let result = order?.precedes(a, b) { return result }
             let left = a.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? a.rank ?? 0
             let right = b.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? b.rank ?? 0
             return left == right ? a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16) : left < right

@@ -667,6 +667,26 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
+    func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) {
+        guard navigation?.project == order.project.key.id, navigation?.closedView == nil else { return }
+        cancelTaskDrag()
+        changeLists { client, owner in
+            try await client.changeOrder(session: owner.session, order, to: choice)
+        }
+    }
+
+    func toggleSection(_ id: PersonalListOrder.Section) {
+        guard canChangeLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, var next = self.navigation, let lists = self.lists, let owner = self.workspace,
+                  let group = next.taskSections(in: lists).first(where: { $0.heading.id == id }) else { return }
+            self.cancelTaskDrag()
+            next.toggleSection(group)
+            self.visibleRows = next.reconcile(lists, inbox: owner.inbox)
+            self.updateNavigation(next)
+        }
+    }
+
     func toggleBranch(_ key: RecordKey) {
         if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.toggleBranch(key) } }
