@@ -3491,6 +3491,24 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(zones.selected, "")
         try await send("\u{f701}", 125)
         XCTAssertEqual(zones.selected, reopened.clock.zone.identifier)
+        func zoneList(_ view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView { return table }
+            for child in view.subviews { if let table = zoneList(child) { return table } }
+            return nil
+        }
+        let table = try XCTUnwrap(second.contentView.flatMap(zoneList))
+        XCTAssertEqual(table.numberOfRows, zones.rows.count)
+        XCTAssertTrue(NSLocationInRange(1, table.rows(in: table.visibleRect)))
+        XCTAssertEqual(table.selectedRow, 1)
+        XCTAssertGreaterThan(table.rect(ofColumn: 0).width, 220)
+        table.selectRowIndexes([2], byExtendingSelection: false)
+        XCTAssertEqual(zones.selected, zones.rows[2].id)
+        zones.step(zones.rows.count)
+        for _ in 0..<40 where !NSLocationInRange(zones.rows.count - 1, table.rows(in: table.visibleRect)) {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        XCTAssertEqual(zones.selected, zones.rows.last?.id)
+        XCTAssertTrue(NSLocationInRange(zones.rows.count - 1, table.rows(in: table.visibleRect)))
         zones.query = "Europe/London"
         try await Task.sleep(for: .milliseconds(100))
         try await send("\r", 36)
@@ -3983,6 +4001,8 @@ final class MacAccountTests: XCTestCase {
         let list = try XCTUnwrap(change.zoneChoice)
         XCTAssertEqual(Array(list.rows.prefix(3).map(\.id)), ["GMT", ny, losAngeles])
         list.step(1)
+        XCTAssertEqual(list.selected, losAngeles)
+        try await capture(model, change, "recent", dark: true)
         XCTAssertEqual(list.selected, losAngeles)
         list.query = "Europe/London"
         XCTAssertEqual(list.selected, "Europe/London")
