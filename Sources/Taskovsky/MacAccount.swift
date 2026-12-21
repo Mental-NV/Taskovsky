@@ -594,7 +594,7 @@ final class MacAccount: ObservableObject {
         case .calendar: showCalendar()
         case .tasks, .inbox: navigate(to: workspace.inbox)
         case .project(let id): navigate(to: id)
-        case .task(let key): showResults(request.words, selected: key.id)
+        case .task(let key): showResults(request.words, selected: key.searchID)
         case .results: showResults(request.words)
         default: break
         }

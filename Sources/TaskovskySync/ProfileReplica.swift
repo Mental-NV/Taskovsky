@@ -11,6 +11,7 @@ public struct ReplicaSnapshot: Sendable {
     public let pending: Set<RecordKey>
     public let drafts: Int
     var recentCreations: [RecordKey] = []
+    var sharedReviews: [SharedReview] = []
 }
 
 public actor ProfileReplica {
@@ -107,6 +108,7 @@ public actor ProfileReplica {
                 } else if old[1] != .null {
                     try park(reason: "sync_generation_changed")
                 }
+                try db.run("DELETE FROM shared_reviews")
                 try db.run("DELETE FROM confirmed")
                 try db.run("INSERT INTO confirmed SELECT * FROM stage")
                 try verifyInbox(contract)
@@ -135,7 +137,11 @@ public actor ProfileReplica {
     }
 
     public func snapshot() throws -> ReplicaSnapshot {
-        try db.transaction { try readSnapshot() }
+        try db.transaction {
+            var state = try readSnapshot()
+            if state.schema == 3 && !state.paused { state.sharedReviews = try sharedReviews() }
+            return state
+        }
     }
 
     func readSnapshot() throws -> ReplicaSnapshot {

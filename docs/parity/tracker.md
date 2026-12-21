@@ -71,8 +71,8 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). [Live ⌘F](phase-0.md#account-window-activation). Check all sources and Windows comparison. |
-| [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | · | · | · | · | [Personal hits](phase-0.md#account-command-menu-and-search) and [single selection](phase-0.md#search-suggestion-selection). Test duplicate titles in different lists, remaining groups and live input. |
-| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | · | · | · | · | [Personal facets and selection. Check joined lists, assignees and revocation.](phase-0.md#full-search-filters) |
+| [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | · | · | · | · | [Personal hits](phase-0.md#account-command-menu-and-search) and [single selection](phase-0.md#search-suggestion-selection). Checked [shared duplicates](phase-0.md#joined-list-search). Test shared list actions, remaining groups and live input. |
+| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | · | · | · | · | [Personal facets](phase-0.md#full-search-filters) and [joined lists, named assignees and revocation](phase-0.md#joined-list-search). Test writable commands and Windows comparison. |
 | [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | ~ | · | · | · | · | [Date overlap and local history. Capture the Windows route.](phase-0.md#full-search-filters) |
 
 ## NAV1

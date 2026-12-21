@@ -128,7 +128,8 @@ struct AccountSearchSheet: View {
         if editor.teamFilters || editor.filters.assignee != nil {
             field("AssigneeFacet", ru ? "Исполнитель" : "Assignee", ru ? "Все" : "Everyone",
                   [("me", ru ? "Назначено мне" : "Assigned to me"), ("others", ru ? "Назначено другим" : "Assigned to others"),
-                   ("assigned", ru ? "Назначено" : "Assigned"), ("unassigned", ru ? "Без исполнителя" : "Unassigned")],
+                   ("assigned", ru ? "Назначено" : "Assigned"), ("unassigned", ru ? "Без исполнителя" : "Unassigned")] +
+                    editor.index.members.map { ($0.id, $0.name) },
                   value: $editor.filters.assignee, missing: ru ? "Бывший участник" : "Former member")
         }
     }
@@ -214,7 +215,7 @@ struct AccountSearchSheet: View {
                             .background(editor.selected == hit.id ? Color.accentColor.opacity(0.15) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 5))
                             .accessibilityAddTraits(editor.selected == hit.id ? .isSelected : [])
-                            .accessibilityIdentifier("search-preview-" + hit.id.id).id(hit.id)
+                            .accessibilityIdentifier("search-preview-" + hit.id.searchID).id(hit.id)
                         }
                     }
                 }

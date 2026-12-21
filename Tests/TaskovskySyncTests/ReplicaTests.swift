@@ -3255,6 +3255,136 @@ final class ReplicaTests: XCTestCase {
         }
     }
 
+    private func sharedDetail(_ task: AccountRecord, list: String, role: String = "read") throws -> WireValue {
+        var payload = try XCTUnwrap(task.payload.object)
+        payload["projectId"] = .string(list)
+        payload["tagIds"] = .array([.string("A-childTag")])
+        payload["content"] = .string("**Shared**\n[keep](attachment:abc)")
+        let me = WireValue.string(account.uuidString.lowercased())
+        let owner = WireValue.string("aa100000-0000-0000-0000-000000000001")
+        let person = WireValue.object(["accountId": me, "email": .string("me@example.invalid"),
+                                       "joined": .bool(true), "permission": .string(role)])
+        let id = WireValue.string(task.key.id)
+        return .object([
+            "id": .string(list), "name": .string("Log"), "permission": .string(role),
+            "inviteLink": .object(["token": .string("private-token")]),
+            "members": .array([person, .object(["accountId": owner, "email": .string("a@example.invalid"),
+                                               "joined": .bool(true), "permission": .string("owner")]),
+                               .object(["joined": .bool(false), "email": .string("private-invite@example.invalid")])]),
+            "tasks": .array([.object(["id": id, "version": .string("2"), "payload": .object(payload), "assigneeId": me])]),
+            "comments": .array([.object(["taskId": id, "body": .string("early"), "createdAt": .string("2025-11-26")]),
+                                .object(["taskId": id, "body": .string("late"), "createdAt": .string("2025-11-28")])]),
+            "files": .array([.object(["taskId": id, "name": .string("track.log")]),
+                             .object(["taskId": .null, "name": .string("series.log")])]),
+            "activity": .array([.string("private-activity")])
+        ])
+    }
+
+    func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let personal = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let ids = (0...1).map { _ in UUID().uuidString.lowercased() }.sorted()
+        for id in ids.reversed() {
+            let detail = try sharedDetail(personal, list: id)
+            let fields = try SharedReview.projection(detail)
+            XCTAssertFalse(String(decoding: try fields.encoded(), as: UTF8.self).contains("private-"))
+            try await replica.receiveReview(detail, id: id)
+        }
+        let reopened = try open()
+        let cached = try await reopened.snapshot()
+        XCTAssertEqual(cached.records.count, state.records.count)
+        XCTAssertEqual(cached.sharedReviews.count, 2)
+        XCTAssertEqual(cached.sharedReviews.first?.tasks.first?.text, ["late", "early", "track.log"])
+        var workspace = AccountWorkspace(session: UUID(), profile: replica.profile, email: "me@example.invalid",
+                                         inbox: replica.inbox, state: cached, profileDirectory: replica.directory)
+        XCTAssertTrue(AccountSearch(workspace).results("track.log").isEmpty)
+        workspace.supportsTeamFilters = true
+        let search = AccountSearch(workspace)
+        XCTAssertTrue(search.results("series.log").isEmpty)
+        XCTAssertTrue(AccountSearch(workspace, personalOnly: true).results("track.log").isEmpty)
+        XCTAssertEqual(search.members.map(\.name), ["a@example.invalid", "me@example.invalid"])
+        let expected = ids.map { "shared/" + $0 + "/A-Inbox" }
+        XCTAssertEqual(search.results("late early track.log").map(\.id.searchID), expected)
+        XCTAssertEqual(search.results("late", preview: true).map(\.id.searchID), expected)
+        let title = try XCTUnwrap(personal.title)
+        let hits = search.results(title).filter { $0.id.id == "A-Inbox" }
+        XCTAssertEqual(Set(hits.map(\.id.searchID)), Set(expected + ["A-Inbox"]))
+        let shared = try XCTUnwrap(hits.first { $0.id.scope != .personal }?.record)
+        XCTAssertEqual(shared.content, "**Shared**\n[keep](attachment:abc)")
+        XCTAssertFalse(workspace.canEditTitle(shared))
+        XCTAssertFalse(workspace.canToggleCompletion(shared))
+        XCTAssertThrowsError(try shared.retitled("Must fail"))
+        var filters = AccountSearch.Filters()
+        filters.project = "shared/" + ids[1]
+        filters.assignee = "me"
+        filters.priority = CapturePriority.none
+        filters.status = .open
+        filters.tag = "A-tag"
+        XCTAssertTrue(search.results("", filters: filters).isEmpty)
+        filters.tag = "A-childTag"
+        XCTAssertEqual(search.results("", filters: filters).map(\.id.searchID), [expected[1]])
+        filters.assignee = "others"
+        XCTAssertTrue(search.results("", filters: filters).isEmpty)
+        filters.assignee = account.uuidString.lowercased()
+        XCTAssertEqual(search.results("", filters: filters).map(\.id.searchID), [expected[1]])
+        try await reopened.retainReviews([ids[1]: .read])
+        let removed = try await open().snapshot()
+        XCTAssertEqual(removed.sharedReviews.map(\.project), ["shared/" + ids[1]])
+        try await reopened.retainReviews([ids[1]: .comment])
+        let changed = try await open().snapshot()
+        XCTAssertTrue(changed.sharedReviews.isEmpty)
+        XCTAssertTrue(changed.pending.isEmpty)
+        XCTAssertEqual(changed.records[personal.key]?.payload, personal.payload)
+    }
+
+    func testSharedReviewValidatesIdentityAndKeepsOldDataOutOfNewSnapshots() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let id = UUID().uuidString.lowercased()
+        let detail = try sharedDetail(task, list: id)
+        let row: WireValue = .object(["id": .string(id), "joined": .bool(true), "permission": .string("read")])
+        func joined(_ lists: [WireValue]) throws -> [String: SharedReview.Permission] {
+            try SharedReview.joined(.object(["lists": .array(lists), "assigned": .array([]),
+                                             "notifications": .array([]), "unread": .integer(0)]))
+        }
+        XCTAssertEqual(try joined([row]), [id: .read])
+        XCTAssertThrowsError(try joined([row, row]))
+        XCTAssertThrowsError(try joined([.object(["id": .string("../"), "joined": .bool(true), "permission": .string("read")])]))
+        let view = try SharedReview.projection(detail)
+        XCTAssertThrowsError(try SharedReview(view, id: UUID().uuidString.lowercased(), profile: replica.profile))
+        XCTAssertThrowsError(try SharedReview(view, id: id, profile: ProfileID(origin: replica.profile.origin, account: UUID())))
+        var fields = try XCTUnwrap(view.object)
+        for (key, value) in [("permission", WireValue.string("owner")), ("members", .array([])), ("tasks", .null)] {
+            fields[key] = value
+            XCTAssertThrowsError(try SharedReview(.object(fields), id: id, profile: replica.profile))
+            fields[key] = view[key]
+        }
+        try await replica.receiveReview(detail, id: id)
+        try await replica.stage(fixture("populated"), schema: 3)
+        let fresh = try await replica.snapshot()
+        XCTAssertTrue(fresh.sharedReviews.isEmpty)
+    }
+
+    func testSharedReviewMigrationPreservesFrozenPersonalEdit() async throws {
+        let replica = try open()
+        let (state, task) = try await checklistFixture(replica)
+        try await replica.changeTask(task, generation: state.generation, change: .priority(.high))
+        let frozen = try await replica.prepare()
+        try await replica.convertToSixthFormat()
+        let migrated = try open()
+        let replay = try await migrated.prepare()
+        XCTAssertEqual(frozen.body, replay.body)
+        let after = try await migrated.snapshot()
+        XCTAssertEqual(after.records[task.key]?.priority, .high)
+        XCTAssertTrue(after.sharedReviews.isEmpty)
+        let files = try FileManager.default.contentsOfDirectory(atPath: migrated.directory.path)
+        XCTAssertEqual(files.filter { $0.contains("before-upgrade") }.count, 1)
+    }
+
     func testChecklistTransferMigrationPreservesFrozenAndUnreleasedChanges() async throws {
         let replica = try open()
         let (state, task) = try await checklistFixture(replica)
@@ -3830,7 +3960,15 @@ final class ReplicaTests: XCTestCase {
 }
 
 private extension ProfileReplica {
+    func convertToSixthFormat() throws {
+        try db.transaction {
+            try db.run("DROP TABLE shared_reviews")
+            try db.run("PRAGMA user_version=6")
+        }
+    }
+
     func convertToFifthFormat() throws {
+        try convertToSixthFormat()
         try db.transaction {
             for table in ["outbox", "drafts"] {
                 try db.run("ALTER TABLE \(table) DROP COLUMN checklist_move")

@@ -90,13 +90,13 @@ public struct AccountRecord: Sendable {
     public var rank: Int64? { payload["sortOrder"]?.string.flatMap(Int64.init) }
     public var isInbox: Bool { key.kind == "project" && payload["isInbox"] == .bool(true) }
 
-    init(image: WireValue, profile: ProfileID, contract: Contract) throws {
+    init(image: WireValue, profile: ProfileID, contract: Contract, scope: RecordKey.Scope = .personal) throws {
         try contract.validate("Entity", image)
         guard let kind = image["kind"]?.string, let id = image["entityId"]?.string,
               let version = image["version"]?.string.flatMap(Int64.init), let payload = image["payload"] else {
             throw WireError.unsupported("Entity")
         }
-        key = try RecordKey(profile: profile, scope: .personal, kind: kind, id: id)
+        key = try RecordKey(profile: profile, scope: scope, kind: kind, id: id)
         self.version = version
         self.schema = contract.version
         self.payload = payload

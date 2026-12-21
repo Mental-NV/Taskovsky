@@ -81,7 +81,6 @@ public actor AccountClient {
         var supportsListPresentation = false
         var supportsPlacement = false
         var supportsChecklistTransfers = false
-        var refreshCapabilities = false
         var supportsCaptureDateMode = false
         var needsLogin = false
         var secretToSave: String?
@@ -130,7 +129,6 @@ public actor AccountClient {
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
-        session.refreshCapabilities = true
         guard try vault.read(session.key) != nil else { throw ServerError.reauthenticate }
         let workspace = try await session.view()
         active = session
@@ -190,8 +188,8 @@ public actor AccountClient {
                     version = try await upgradeOnce(session, from: version)
                 }
             }
-            if version == 3 { try await capabilities(session) }
             try await pull(session)
+            if try await session.replica.storedContract() == 3 { try await synchronizeSharing(session) }
             let view = try await session.view()
             try Task.checkCancellation()
             try activate(session)
@@ -207,26 +205,40 @@ public actor AccountClient {
         let owner = session.replica.profile
         let account = WireValue.object(["accountId": .string(owner.account.uuidString.lowercased()),
                                         "inboxId": .string(session.replica.inbox), "email": .string(session.email)])
-        try WireValue.object(["origin": .string(owner.origin.value), "account": account,
+        let marker = try WireValue.object(["origin": .string(owner.origin.value), "account": account,
                               "captureDateMode": .bool(session.supportsCaptureDateMode),
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "teamFilters": .bool(session.supportsTeamFilters),
                               "listPresentation": .bool(session.supportsListPresentation),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
-            .write(to: installation.marker, options: .atomic)
+        if (try? Data(contentsOf: installation.marker)) != marker {
+            try marker.write(to: installation.marker, options: .atomic)
+        }
     }
 
-    private func capabilities(_ session: Session) async throws {
+    private func synchronizeSharing(_ session: Session) async throws {
         let data = try await authorized(session, path: "/v3/me/sharing")
         let overview = try WireValue.parse(data)
         let flags = overview["capabilities"] ?? .array([])
         guard let values = flags.array, values.allSatisfy({ $0.string != nil }) else { throw ServerError.invalidResponse }
+        let joined = try SharedReview.joined(overview)
+        try Task.checkCancellation()
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsTeamFilters = values.contains(.string("teamFilters"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
         session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
-        session.refreshCapabilities = false
+        try await session.replica.retainReviews(session.supportsTeamFilters ? joined : [:])
+        guard session.supportsTeamFilters else { return }
+        for id in joined.keys.sorted() {
+            do {
+                let detail = try await authorized(session, path: "/v3/me/shared/" + id)
+                try Task.checkCancellation()
+                try await session.replica.receiveReview(WireValue.parse(detail), id: id)
+            } catch ServerError.response(_, "shared_list_unavailable", _) {
+                try await session.replica.removeReview(id)
+            }
+        }
     }
 
     private func persist(_ result: WireValue, _ session: Session) throws {
@@ -343,13 +355,14 @@ public actor AccountClient {
         let version = try await session.replica.storedContract()
         guard version < 3 else { throw ServerError.invalidResponse }
         try await pull(session)
-        guard try await session.replica.storedContract() == version else { return try await session.view() }
-        let next = try await upgradeOnce(session, from: version)
-        if next == 3 {
-            try await capabilities(session)
+        if try await session.replica.storedContract() == version {
+            _ = try await upgradeOnce(session, from: version)
+            try await pull(session)
+        }
+        if try await session.replica.storedContract() == 3 {
+            try await synchronizeSharing(session)
             try activate(session)
         }
-        try await pull(session)
         return try await session.view()
     }
 
@@ -397,10 +410,9 @@ public actor AccountClient {
         try begin()
         defer { busy = false }
         let session = try current(id)
-        let before = try await session.replica.storedContract()
         try await pull(session)
-        if before < 3 || session.refreshCapabilities, try await session.replica.storedContract() == 3 {
-            try await capabilities(session)
+        if try await session.replica.storedContract() == 3 {
+            try await synchronizeSharing(session)
             try activate(session)
         }
         return try await session.view()

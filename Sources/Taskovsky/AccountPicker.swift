@@ -114,7 +114,7 @@ import TaskovskySync
                         break
                     }
                     rows.append(Row(id: .task(hit.id), title: hit.record.title ?? "", symbol: hit.isNote ? "note.text" : "checkmark.square",
-                                    context: hit.projectName, project: hit.project))
+                                    context: hit.projectName, project: hit.id.scope == .personal ? hit.project : nil))
                 }
                 let matches = lists.filter { $0.name.range(of: query, options: [.literal, .caseInsensitive]) != nil }
                 for (i, list) in matches.enumerated() {

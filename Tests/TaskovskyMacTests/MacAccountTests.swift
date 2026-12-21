@@ -3359,6 +3359,169 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {
+        let owner = try await SharedSearchDevice.register()
+        addTeardownBlock { try await owner.logout() }
+        let viewer = try await SharedSearchDevice.register()
+        addTeardownBlock { try await viewer.logout() }
+        let root = try directory()
+        let origin = try ServerOrigin("http://127.0.0.1:55433")
+        let http = SharedSearchTransport(origin)
+        let vault = DeviceKeychain(root: root)
+        func launch() -> MacAccount {
+            MacAccount(client: AccountClient(root: root, vault: vault) { _ in http })
+        }
+        let task = UUID().uuidString.lowercased()
+        let ids = (0...1).map { _ in UUID().uuidString.lowercased() }.sorted()
+        let keys = ids.map { "shared/" + $0 + "/" + task }
+        try await owner.seed(ids[0], name: "Harbour", task: task, invitee: viewer)
+        try await owner.seed(ids[1], name: "Estuary", task: task, invitee: viewer)
+        let model = launch()
+        model.restore()
+        try await waitForIdle(model)
+        model.server = origin.value
+        model.email = viewer.email
+        model.password = viewer.password
+        model.authenticate(register: false)
+        try await waitForIdle(model)
+        let session = try XCTUnwrap(model.workspace, model.status)
+        XCTAssertTrue(session.state.sharedReviews.isEmpty)
+        let pendingRequests = await http.details
+        XCTAssertTrue(pendingRequests.isEmpty)
+        for (index, id) in ids.enumerated() {
+            try await viewer.command(id, "respond", ["accept": .bool(true)])
+            try await owner.command(id, "assign", ["taskId": .string(task), "baseVersion": .string("1"),
+                                                   "accountId": .string(index == 1 ? viewer.account : owner.account)])
+        }
+        model.sync()
+        try await waitForIdle(model)
+        let joined = try XCTUnwrap(model.workspace)
+        let index = AccountSearch(joined)
+        let hits = index.results("mooring")
+        XCTAssertEqual(hits.map(\.id.searchID), keys, model.status)
+        XCTAssertEqual(index.results("soundings").map(\.id.searchID), keys)
+        XCTAssertEqual(index.results("Estuary.txt").map(\.id.searchID), [keys[1]])
+        XCTAssertTrue(index.results("Harbour.txt Estuary.txt").isEmpty)
+        XCTAssertEqual(index.members.count, 2)
+        let choice = try XCTUnwrap(hits.last)
+        XCTAssertFalse(joined.canEditTitle(choice.record))
+        XCTAssertFalse(joined.canToggleCompletion(choice.record))
+        model.present(.search)
+        let picker = try XCTUnwrap(model.picker)
+        picker.change("mooring")
+        XCTAssertEqual(picker.rows.prefix(2).map(\.id), hits.map { .task($0.id) })
+        XCTAssertNil(picker.rows.first?.project)
+        try await render(AccountPickerView(model: model, picker: picker, width: 364, height: 335),
+                         name: "joined-suggestions", widths: [364])
+        model.choose(.task(choice.id), from: picker)
+        XCTAssertEqual(model.navigation?.searchSelection, keys[1])
+        model.changeTitle("Denied", of: choice.record)
+        XCTAssertNil(model.detailDraft)
+        model.openSearchFilters()
+        let editor = try XCTUnwrap(model.searchEditor)
+        editor.filters.assignee = "others"
+        XCTAssertEqual(editor.matches.map(\.id.searchID), [keys[0]])
+        editor.filters.assignee = "assigned"
+        XCTAssertEqual(editor.matches.count, 2)
+        editor.filters.assignee = "me"
+        XCTAssertEqual(editor.matches.map(\.id.searchID), [keys[1]])
+        editor.filters.project = choice.project
+        editor.filters.priority = .high
+        XCTAssertTrue(editor.matches.isEmpty)
+        editor.filters.priority = .medium
+        editor.filters.status = .open
+        try await render(AccountSearchSheet(model: model, editor: editor, width: 558, height: 458),
+                         name: "joined-members", widths: [558]) { view, _ in
+            @MainActor func facet(_ view: NSView) -> AccountChoiceField.Control? {
+                if let field = view as? AccountChoiceField.Control, field.accessibilityIdentifier() == "AssigneeFacet" {
+                    return field
+                }
+                return view.subviews.lazy.compactMap(facet).first
+            }
+            let menu = try XCTUnwrap(facet(view))
+            XCTAssertEqual(menu.numberOfItems, 7)
+            let option = try XCTUnwrap(menu.itemTitles.firstIndex(of: viewer.email))
+            menu.selectItem(at: option)
+            menu.selectValue()
+            XCTAssertEqual(editor.filters.assignee, viewer.account)
+            XCTAssertEqual(editor.matches.map(\.id.searchID), [keys[1]])
+        }
+        model.closeSearchFilters(editor, apply: true)
+        XCTAssertEqual(model.navigation?.searchSelection, keys[1])
+        try await render(AccountPanel(model: model, openLocal: {}), name: "joined-readonly", widths: [1140, 400])
+        await http.disconnect(true)
+        let offline = launch()
+        offline.restore()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.navigation?.searchSelection, keys[1])
+        XCTAssertEqual(offline.navigation?.filters.assignee, viewer.account)
+        offline.openSearchFilters()
+        let clear = try XCTUnwrap(offline.searchEditor)
+        clear.filters = .init()
+        offline.closeSearchFilters(clear, apply: true)
+        XCTAssertEqual(offline.navigation?.searchSelection, keys[1])
+        XCTAssertEqual(offline.workspace?.state.sharedReviews.count, 2)
+        await http.disconnect(false)
+        try await owner.command(ids[1], "permission", ["accountId": .string(viewer.account), "permission": .string("comment")])
+        offline.sync()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.workspace?.state.sharedReviews.last?.permission, .comment)
+        XCTAssertEqual(offline.navigation?.searchSelection, keys[1])
+
+        // The overview revokes the selection. Even a failed detail GET
+        // for the remaining membership must not bring the selection back.
+        offline.openSearchFilters()
+        let open = try XCTUnwrap(offline.searchEditor)
+        open.filters.project = choice.project
+        try await owner.command(ids[1], "remove", ["accountId": .string(viewer.account)])
+        await http.intercept { throw URLError(.networkConnectionLost) }
+        offline.sync()
+        try await waitForIdle(offline)
+        XCTAssertNil(offline.navigation?.searchSelection)
+        XCTAssertTrue(open.matches.isEmpty)
+        XCTAssertNil(open.selected)
+        XCTAssertFalse(open.index.projects.contains { $0.id == choice.project })
+        XCTAssertEqual(open.index.results("mooring").map(\.id.searchID), [keys[0]])
+        XCTAssertTrue(open.index.results("Estuary.txt").isEmpty)
+        try await render(AccountSearchSheet(model: offline, editor: open, width: 364, height: 335),
+                         name: "joined-removed", widths: [364])
+        offline.closeSearchFilters(open)
+        offline.present(.search)
+        let remaining = try XCTUnwrap(offline.picker)
+        remaining.change("mooring")
+        let last = try XCTUnwrap(remaining.rows.first?.id)
+        // The other membership disappears after GET sharing and before
+        // GET shared/{list}. The server returns shared_list_unavailable.
+        await http.intercept {
+            try await owner.command(ids[0], "remove", ["accountId": .string(viewer.account)])
+        }
+        offline.sync()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.status, "Up to date")
+        XCTAssertTrue(remaining.rows.isEmpty)
+        offline.choose(last, from: remaining)
+        XCTAssertTrue(offline.picker === remaining)
+        offline.dismissPicker(remaining)
+        XCTAssertTrue(try XCTUnwrap(offline.workspace).state.sharedReviews.isEmpty)
+        let writes = await http.writes
+        XCTAssertEqual(writes, 0)
+        await http.disconnect(true)
+        let final = launch()
+        final.restore()
+        try await waitForIdle(final)
+        let restored = try XCTUnwrap(final.workspace)
+        XCTAssertTrue(restored.state.sharedReviews.isEmpty)
+        XCTAssertTrue(restored.state.pending.isEmpty)
+        XCTAssertEqual(restored.state.sequence, session.state.sequence)
+        XCTAssertNil(final.navigation?.searchSelection)
+        XCTAssertTrue(AccountSearch(restored).members.isEmpty)
+        XCTAssertEqual(restored.state.records.mapValues(\.payload), session.state.records.mapValues(\.payload))
+        await http.disconnect(false)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+    }
+
     func testFullSearchFiltersSelectionAndDateRangeAcrossSyncAndReopen() async throws {
         let (directory, model, session) = try await populatedAccount(search: true)
         XCTAssertTrue(session.supportsTeamFilters)
@@ -3391,7 +3554,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(editor.matches.map(\.id.id), ["F-a", "F-b", "F-later", "F-span"])
         try await render(AccountSearchSheet(model: model, editor: editor, width: 558, height: 458),
                          name: "search-filters", widths: [558]) { view, _ in
-            func choices(_ view: NSView) -> [AccountChoiceField.Control] {
+            @MainActor func choices(_ view: NSView) -> [AccountChoiceField.Control] {
                 if let field = view as? AccountChoiceField.Control { return [field] }
                 return view.subviews.flatMap(choices)
             }

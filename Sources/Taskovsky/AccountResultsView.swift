@@ -14,7 +14,7 @@ struct AccountResultsView: View {
 
     var body: some View {
         let hits = AccountSearch(workspace).results(query, filters: navigation.filters)
-        let active = hits.first { $0.id.id == navigation.searchSelection }
+        let active = hits.first { $0.id.searchID == navigation.searchSelection }
         GeometryReader { proxy in
             let docked = proxy.size.width >= 896
             VStack(spacing: 0) {
@@ -103,9 +103,9 @@ struct AccountResultsView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(hits) { hit in
-                        let selected = navigation.searchSelection == hit.id.id
+                        let selected = navigation.searchSelection == hit.id.searchID
                         Button {
-                            model.showResults(query, selected: hit.id.id, filters: navigation.filters)
+                            model.showResults(query, selected: hit.id.searchID, filters: navigation.filters)
                             compactDetail = true
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -119,12 +119,12 @@ struct AccountResultsView: View {
                         .background(selected ? Color.accentColor.opacity(0.14) : Color.clear)
                         .focusable(true, interactions: .edit).focused($focus, equals: .result(hit.id))
                         .onKeyPress(keys: [.space, .return]) { _ in
-                            model.showResults(query, selected: hit.id.id, filters: navigation.filters)
+                            model.showResults(query, selected: hit.id.searchID, filters: navigation.filters)
                             compactDetail = true
                             return .handled
                         }
                         .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityIdentifier("search-result-" + hit.id.id).id(hit.id.id)
+                        .accessibilityIdentifier("search-result-" + hit.id.searchID).id(hit.id.searchID)
                     }
                 }
             }
@@ -140,8 +140,13 @@ struct AccountResultsView: View {
             if let hit {
                 let item = hit.record
                 HStack {
-                    Button(hit.projectName) { model.navigate(to: hit.project) }.buttonStyle(.link)
-                        .accessibilityIdentifier("search-origin-" + hit.id.id)
+                    if hit.id.scope == .personal {
+                        Button(hit.projectName) { model.navigate(to: hit.project) }.buttonStyle(.link)
+                            .accessibilityIdentifier("search-origin-" + hit.id.searchID)
+                    } else {
+                        Label(hit.projectName, systemImage: "person.2").lineLimit(1)
+                        Text(ru ? "Только чтение" : "Read only").font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     if model.detailDraft != nil {
                         Button(ru ? "Отмена" : "Cancel") { model.cancelDetail() }

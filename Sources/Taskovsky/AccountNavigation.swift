@@ -66,7 +66,7 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func reconcileSearch(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) {
         guard let query = searchQuery, let selected = searchSelection else { return }
-        if !index.results(query, filters: filters, clock: clock).contains(where: { $0.id.id == selected }) {
+        if !index.results(query, filters: filters, clock: clock).contains(where: { $0.id.searchID == selected }) {
             searchSelection = nil
         }
     }

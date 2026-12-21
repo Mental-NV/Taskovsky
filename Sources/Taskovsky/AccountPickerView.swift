@@ -52,7 +52,7 @@ struct AccountPickerView: View {
                             }
                         }
                         ForEach(picker.rows) { row in
-                            if search && !history && row.id == picker.rows.first?.id && row.project != nil {
+                            if search && !history, case .task = row.id, row.id == picker.rows.first?.id {
                                 hint("Task")
                             }
                             if search && !history, case .project = row.id, row.id == firstList {

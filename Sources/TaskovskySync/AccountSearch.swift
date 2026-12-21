@@ -22,9 +22,10 @@ public struct AccountSearch: Sendable {
     private let firstWeekday: Int
     public let projects: [Option]
     public let tags: [Option]
+    public let members: [Option]
     var hits: [Hit] { tasks.map(\.hit) }
 
-    public init(_ workspace: AccountWorkspace) {
+    public init(_ workspace: AccountWorkspace, personalOnly: Bool = false) {
         let rows = workspace.state.records.values.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -50,9 +51,9 @@ public struct AccountSearch: Sendable {
             default: break
             }
         }
-        projects = lists.values.map { Option(id: $0.key.id, name: $0.payload["name"]?.string ?? "") }.sorted(by: Option.precedes)
+        var projects = lists.values.map { Option(id: $0.key.id, name: $0.payload["name"]?.string ?? "") }
         tags = labels.sorted(by: Option.precedes)
-        tasks = rows.compactMap { row -> Indexed? in
+        var entries = rows.compactMap { row -> Indexed? in
             guard row.key.kind == "task", row.payload["lifecycle"] == .string("active"),
                   let project = row.projectID, let list = lists[project] else { return nil }
             let hit = Hit(record: row, project: project, projectName: list.payload["name"]?.string ?? "")
@@ -62,6 +63,24 @@ public struct AccountSearch: Sendable {
             if let series = linked[row.key.id] { lines += seriesText[series] ?? [] }
             return Indexed(hit: hit, text: lines.filter { !$0.isEmpty }.joined(separator: "\n"), projectOrder: list.rank ?? 0)
         }
+        var people = [String: String]()
+        if !personalOnly, workspace.supportsTeamFilters, workspace.state.schema == 3, !workspace.state.paused {
+            for list in workspace.state.sharedReviews {
+                projects.append(Option(id: list.project, name: list.name))
+                people.merge(list.members) { first, _ in first }
+                for entry in list.tasks {
+                    let row = entry.task
+                    guard row.key.profile == workspace.profile, row.payload["lifecycle"] == .string("active") else { continue }
+                    let hit = Hit(record: row, project: list.project, projectName: list.name, assignee: entry.assignee)
+                    var lines = [row.title ?? "", row.content ?? ""] + entry.text
+                    lines += row.payload["checklist"]?.array?.compactMap { $0["title"]?.string } ?? []
+                    entries.append(Indexed(hit: hit, text: lines.filter { !$0.isEmpty }.joined(separator: "\n"), projectOrder: list.rank))
+                }
+            }
+        }
+        self.projects = projects.sorted(by: Option.precedes)
+        members = people.map { Option(id: $0.key, name: $0.value) }.sorted(by: Option.precedes)
+        tasks = entries
     }
 
     // TaskSearch.MatchRank consumes individual matches, so "red red" cannot
@@ -93,7 +112,7 @@ public struct AccountSearch: Sendable {
             return matches.map { $0.item.hit }.sorted { a, b in
                 let order = (a.record.title ?? "").localizedCaseInsensitiveCompare(b.record.title ?? "")
                 if order != .orderedSame { return order == .orderedAscending }
-                return a.id.id.utf16.lexicographicallyPrecedes(b.id.id.utf16)
+                return a.id.searchID.utf16.lexicographicallyPrecedes(b.id.searchID.utf16)
             }
         }
         return matches.sorted(by: Ranked.precedes).map { $0.item.hit }
@@ -150,7 +169,7 @@ public struct AccountSearch: Sendable {
             if a.item.projectOrder != b.item.projectOrder { return a.item.projectOrder < b.item.projectOrder }
             let l = a.item.hit.record, r = b.item.hit.record
             if l.rank != r.rank { return before(l.rank, r.rank) }
-            return l.key.id.utf16.lexicographicallyPrecedes(r.key.id.utf16)
+            return l.key.searchID.utf16.lexicographicallyPrecedes(r.key.searchID.utf16)
         }
     }
 }

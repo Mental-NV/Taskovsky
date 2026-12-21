@@ -16,7 +16,7 @@ public struct PersonalParentLink: Sendable {
     public init(_ task: AccountRecord, in owner: AccountWorkspace) throws {
         guard task.key.profile == owner.profile else { throw ReplicaError.staleRecord }
         let tree = try PersonalTaskBranch(task, in: owner.state, linking: true)
-        let index = AccountSearch(owner)
+        let index = AccountSearch(owner, personalOnly: true)
         let linked = Self.series(in: owner.state, profile: owner.profile)
         let current = owner.parent(of: task).flatMap { linked.contains($0.key.id) ? nil : $0 }
         let choices = index.hits.filter {
