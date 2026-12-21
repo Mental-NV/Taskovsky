@@ -37,10 +37,10 @@ import SwiftUI
         guard let account else { return }
         account.listCapture?.dismiss()
         if account.workspace == nil { account.password = "" }
-        guard account.titleDraft != nil else { return }
+        guard account.detailDraft != nil else { return }
         // SwiftUI owns the window delegate. A failed local write brings the
         // same account back with the unsaved title and its validation error.
-        account.saveTitle { [weak self, weak account] saved in
+        account.saveDetail { [weak self, weak account] saved in
             guard !saved, let account, self?.account === account else { return }
             self?.restore()
         }

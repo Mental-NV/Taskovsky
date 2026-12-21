@@ -17,7 +17,7 @@ final class AccountDetailPresentation {
         show()
         guard !docked else { return }
         let request = revision
-        model.saveTitle { [weak self] saved in
+        model.saveDetail { [weak self] saved in
             guard let self, request == revision else { return }
             hidden = saved
         }
@@ -38,7 +38,7 @@ struct AccountPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, taskTitle, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, check, dismiss, retry, drafts, sidebar }
 
     private func confirmRemoval(_ folder: AccountRecord) {
         if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
@@ -104,7 +104,7 @@ struct AccountPanel: View {
             else if model.readiness != nil { model.dismissReadiness(); focus = .check }
             else if model.operation != nil { model.cancel() }
             else if captureEditor.cancel() { return }
-            else if model.titleDraft != nil { model.cancelTitle(); focus = .taskTitle }
+            else if model.detailDraft != nil { model.cancelDetail(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
                 model.showResults(query)
             }
@@ -246,10 +246,10 @@ struct AccountPanel: View {
                 .onChange(of: layout.docked) { _, docked in
                     presentation.resize(docked: docked, model: model)
                 }
-                .onChange(of: model.savingTitle) { _, saving in
-                    if !saving && model.titleDraft?.error != nil {
+                .onChange(of: model.savingDetail) { _, saving in
+                    if !saving && model.detailDraft?.error != nil {
                         presentation.show()
-                        focus = .taskTitle
+                        focus = model.detailDraft?.descriptionError == true ? .taskBody : .taskTitle
                     }
                 }
                 .onChange(of: nav.inCalendar) { _, _ in
@@ -499,12 +499,12 @@ struct AccountPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if let item {
                 HStack {
-                    if model.titleDraft != nil {
-                        Button("Cancel") { model.cancelTitle(); focus = .taskTitle }
-                            .disabled(model.savingTitle)
-                        Button("Save") { model.saveTitle() }
+                    if model.detailDraft != nil {
+                        Button("Cancel") { model.cancelDetail(); focus = .taskTitle }
+                            .disabled(model.savingDetail)
+                        Button("Save") { model.saveDetail() }
                             .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(model.savingTitle)
+                            .disabled(model.savingDetail)
                     }
                     Spacer()
                     Button { model.selection = nil } label: { Image(systemName: "xmark") }
@@ -514,23 +514,45 @@ struct AccountPanel: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if model.workspace?.canEditTitle(item) == true {
                             TextField("Task title", text: Binding(get: {
-                                model.titleDraft?.text ?? item.title ?? ""
+                                model.detailDraft?.text.title ?? item.title ?? ""
                             }, set: { model.changeTitle($0, of: item) }), axis: .vertical)
                                 .textFieldStyle(.plain).font(.system(size: 19, weight: .semibold))
                                 .frame(minHeight: 32, alignment: .topLeading)
                                 .focused($focus, equals: .taskTitle)
                                 .accessibilityLabel("Task title").accessibilityIdentifier("AccountTaskTitle")
                                 .disabled(model.operation != nil || model.adding)
-                                .onSubmit { model.saveTitle() }
+                                .onSubmit { model.saveDetail() }
                                 .id(item.key)
-                            if let issue = model.titleDraft?.error {
+                            if let issue = model.detailDraft?.error {
                                 Text(issue).foregroundStyle(.red).font(.callout)
                                     .accessibilityIdentifier("AccountTaskTitleError")
                             }
                         } else {
                             Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
                         }
-                        Text(verbatim: item.content ?? "").textSelection(.enabled)
+                        if model.workspace?.canEditTitle(item) == true && item.supportsDescriptionEdit {
+                            if model.detailDraft?.introducesStructure == true {
+                                Text("This Markdown will be read-only after saving.").font(.callout).foregroundStyle(.secondary)
+                            }
+                            let description = model.detailDraft?.text.content ?? item.content ?? ""
+                            AccountDescriptionField(model: model, item: item, text: description)
+                                .id(item.key).focused($focus, equals: .taskBody)
+                                .frame(minHeight: 140, idealHeight: 260)
+                                .overlay(alignment: .topLeading) {
+                                    if description.isEmpty {
+                                        Text(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
+                                            .foregroundStyle(.secondary).padding(.top, 4).allowsHitTesting(false)
+                                    }
+                                }
+                                .disabled(model.operation != nil || model.adding)
+                        } else {
+                            if item.schema == 3 && !item.supportsDescriptionEdit {
+                                Label("Read-only Markdown", systemImage: "lock")
+                                    .font(.callout).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("ProtectedDescription")
+                            }
+                            Text(verbatim: item.content ?? "").textSelection(.enabled)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

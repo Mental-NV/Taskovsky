@@ -417,6 +417,12 @@ extension ProfileReplica {
     }
 
     func retitle(_ original: AccountRecord, generation: String, title: String, parkChanged: Bool = false) throws {
+        var edit = PersonalTaskText(original)
+        edit.title = title
+        try saveTaskText(original, generation: generation, text: edit, parkChanged: parkChanged)
+    }
+
+    func saveTaskText(_ original: AccountRecord, generation: String, text: PersonalTaskText, parkChanged: Bool = true) throws {
         try db.transaction {
             let p = try writablePosition()
             let key = original.key
@@ -450,15 +456,15 @@ extension ProfileReplica {
             guard latest.key == key, latest.schema == original.schema else { throw ReplicaError.staleRecord }
             if try latest.payload.encoded() != original.payload.encoded() {
                 guard parkChanged else { throw ReplicaError.staleRecord }
-                let draft = try original.retitled(title)
+                let draft = try text.mutation(for: original)
                 try enqueue(draft, base: original.version, position: p, predecessor: pending?[1].text)
                 try park(id: draft.id.uuidString.lowercased(), reason: "editor_base_changed", receipt: .object([
                     "expected": original.payload, "current": latest.payload
                 ]))
                 return
             }
-            if latest.title?.utf8.elementsEqual(title.utf8) == true { return }
-            let edit = try latest.retitled(title)
+            if PersonalTaskText(latest) == text { return }
+            let edit = try text.mutation(for: latest)
             try enqueue(edit, base: confirmed?[1].number, position: p, predecessor: pending?[1].text,
                         dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
         }

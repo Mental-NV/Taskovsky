@@ -125,17 +125,19 @@ final class MacAccount: ObservableObject {
         get { capture.text }
         set { capture = CaptureDraft(newValue) }
     }
-    struct TitleDraft {
+    struct DetailDraft {
         let session: UUID
         let generation: String
         var original: AccountRecord
-        var text: String
+        var text: PersonalTaskText
         var error: String?
+        var descriptionError = false
+        var introducesStructure: Bool { original.supportsDescriptionEdit && text.needsSpanEditor }
     }
-    @Published private(set) var titleDraft: TitleDraft?
-    @Published private(set) var savingTitle = false
-    private var titleDelay: Task<Void, Never>?
-    private var titleCompletions = [(Bool) -> Void]()
+    @Published private(set) var detailDraft: DetailDraft?
+    @Published private(set) var savingDetail = false
+    private var detailDelay: Task<Void, Never>?
+    private var detailCompletions = [(Bool) -> Void]()
     private(set) var lists: PersonalLists?
     private(set) var visibleRows = [PersonalLists.Row]()
     @Published private(set) var navigation: AccountNavigation?
@@ -149,8 +151,8 @@ final class MacAccount: ObservableObject {
         get { visibleRows.first { $0.id == navigation?.selected }?.record.key }
         set {
             if selection == newValue { return }
-            if titleDraft != nil {
-                saveTitle { [weak self] saved in if saved { self?.selection = newValue } }
+            if detailDraft != nil {
+                saveDetail { [weak self] saved in if saved { self?.selection = newValue } }
                 return
             }
             guard var next = navigation else { return }
@@ -193,7 +195,7 @@ final class MacAccount: ObservableObject {
         monitor.start(queue: DispatchQueue(label: "Taskovsky.connectivity"))
     }
 
-    deinit { connectivity?.cancel(); titleDelay?.cancel() }
+    deinit { connectivity?.cancel(); detailDelay?.cancel() }
 
     let openingSavedAccount: Bool
 
@@ -244,7 +246,7 @@ final class MacAccount: ObservableObject {
     func requestArchive(_ source: AccountRecord) {
         guard canChangeLists, let owner = workspace, source.key.kind == "project", PersonalListMove.allows(source),
               owner.state.records[source.key]?.deleted == false else { return }
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let workspace = self.workspace, let lists = self.lists,
                   workspace.session == owner.session, workspace.state.generation == owner.state.generation,
                   let entry = lists.entries.first(where: { $0.id == source.key.id && !$0.archived }) else { return }
@@ -295,7 +297,7 @@ final class MacAccount: ObservableObject {
 
     private func changeLists(_ apply: @escaping @Sendable (AccountClient, AccountWorkspace) async throws -> AccountWorkspace) {
         guard canChangeLists, let owner = workspace else { return }
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation else { return }
             self.operation = .changingLists
@@ -324,7 +326,7 @@ final class MacAccount: ObservableObject {
         guard canChangeLists, source.key.kind == "project", PersonalListMove.allows(source), let owner = workspace,
               owner.state.records[source.key]?.deleted == false,
               let name = lists?.entries.first(where: { $0.id == source.key.id })?.name else { return }
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation else { return }
             self.copyEditor = AccountCopyEditor(workspace: current, source: source, name: name)
@@ -371,7 +373,7 @@ final class MacAccount: ObservableObject {
 
     private func openListEditor(source: AccountRecord?, folder: String?) {
         guard canCreateList, let owner = workspace else { return }
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, self.canCreateList, let current = self.workspace,
                   current.session == owner.session, current.state.generation == owner.state.generation else { return }
             if let source, self.lists?.projectsByID[source.key.id]?.key != source.key { return }
@@ -512,7 +514,7 @@ final class MacAccount: ObservableObject {
         guard let workspace, workspace.state.schema == 3, operation == nil, !adding, picker?.mode != mode,
               !editingLists else { return }
         let session = workspace.session
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, let current = self.workspace, current.session == session,
                   let lists = self.lists, let navigation = self.navigation, self.picker?.mode != mode,
                   !self.editingLists else { return }
@@ -564,7 +566,7 @@ final class MacAccount: ObservableObject {
     }
 
     func showResults(_ query: String, selected: String? = nil) {
-        guard var next = navigation, workspace?.state.schema == 3, titleDraft == nil else { return }
+        guard var next = navigation, workspace?.state.schema == 3, detailDraft == nil else { return }
         next.search(query, task: selected)
         updateNavigation(next)
     }
@@ -572,7 +574,7 @@ final class MacAccount: ObservableObject {
     func showCalendar(on day: AccountDay? = nil) {
         guard let workspace, operation == nil, !adding else { return }
         let session = workspace.session
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard saved, let self, self.workspace?.session == session, var next = self.navigation else { return }
             let today = AccountClock(zone: .current).local(Date()).day
             next.showCalendar(day ?? next.calendarDay ?? today)
@@ -581,8 +583,8 @@ final class MacAccount: ObservableObject {
     }
 
     func navigate(to id: String) {
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.navigate(to: id) } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.navigate(to: id) } }
             return
         }
         guard let workspace, var next = navigation, let lists,
@@ -595,8 +597,8 @@ final class MacAccount: ObservableObject {
 
     func toggleListDetails() {
         guard canChangeLists, var next = navigation else { return }
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.toggleListDetails() } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.toggleListDetails() } }
             return
         }
         next.toggleDetails()
@@ -604,8 +606,8 @@ final class MacAccount: ObservableObject {
     }
 
     func toggleBranch(_ key: RecordKey) {
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.toggleBranch(key) } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.toggleBranch(key) } }
             return
         }
         guard let workspace, var next = navigation, let lists,
@@ -702,8 +704,8 @@ final class MacAccount: ObservableObject {
 
     func showCapture(_ source: AccountComposer.Source) {
         guard canCapture(source), let workspace, let project = captureProject(source) else { return }
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.showCapture(source) } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.showCapture(source) } }
             return
         }
         let existing = source == .global ? globalCapture : listCapture
@@ -740,8 +742,8 @@ final class MacAccount: ObservableObject {
             capture.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
         }
-        if titleDraft != nil {
-            saveTitle { [weak self, weak capture] saved in
+        if detailDraft != nil {
+            saveDetail { [weak self, weak capture] saved in
                 guard let capture, capture.current == target else { return }
                 if saved { self?.submitBoard(capture) }
                 else { capture.error = "Finish editing the selected task first." }
@@ -778,8 +780,8 @@ final class MacAccount: ObservableObject {
             composer.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
         }
-        if titleDraft != nil {
-            saveTitle { [weak self, weak composer] saved in
+        if detailDraft != nil {
+            saveDetail { [weak self, weak composer] saved in
                 guard let composer else { return }
                 if saved { self?.submitCapture(composer, another: another) }
                 else { composer.error = "Finish editing the selected task first." }
@@ -841,7 +843,7 @@ final class MacAccount: ObservableObject {
 
     func openDefaults(from source: AccountDefaultsEditor.Source) {
         guard canChangeLists, !creatingTag, let workspace else { return }
-        saveTitle { [weak self] saved in
+        saveDetail { [weak self] saved in
             guard let self, saved, self.canChangeLists, let active = self.workspace,
                   active.session == workspace.session, let settings = CaptureDefaults(active) else { return }
             self.defaultsEditor = AccountDefaultsEditor(settings, source: source, workspace: active)
@@ -881,8 +883,8 @@ final class MacAccount: ObservableObject {
     }
 
     func add() {
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.add() } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.add() } }
             return
         }
         guard let workspace, operation == nil, !adding, !creatingTag, navigation?.project == workspace.inbox else { return }
@@ -913,66 +915,82 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    func changeTitle(_ text: String, of item: AccountRecord) {
-        guard let workspace, selection == item.key, workspace.canEditTitle(item) else { return }
-        // AppKit can echo the existing value as the field becomes first
-        // responder. Only an actual edit should clear a validation error.
-        guard !(titleDraft?.text ?? item.title ?? "").utf8.elementsEqual(text.utf8) else { return }
-        titleDelay?.cancel()
-        if titleDraft == nil {
-            // Invalidate a simultaneous pull's projection until this editor
-            // commits or cancels. SQLite can still receive the remote update.
+    func changeTitle(_ title: String, of item: AccountRecord) {
+        changeText(of: item) { $0.title = title }
+    }
+
+    func changeDescription(_ content: String, of item: AccountRecord) {
+        guard item.supportsDescriptionEdit else { return }
+        changeText(of: item) { $0.content = content }
+    }
+
+    private func changeText(of item: AccountRecord, _ edit: (inout PersonalTaskText) -> Void) {
+        guard let workspace, selection == item.key, workspace.canEditTitle(item),
+              detailDraft == nil || detailDraft?.original.key == item.key else { return }
+        let source = detailDraft?.text ?? PersonalTaskText(item)
+        var next = source
+        edit(&next)
+        // Becoming first responder can echo the initial value.
+        guard source != next else { return }
+        detailDelay?.cancel()
+        if detailDraft == nil {
+            // A simultaneous pull can still advance SQLite. Keep the editor's
+            // original image until save rechecks it inside the transaction.
             revision += 1
-            titleDraft = TitleDraft(session: workspace.session, generation: workspace.state.generation,
-                                    original: item, text: text)
+            detailDraft = DetailDraft(session: workspace.session, generation: workspace.state.generation,
+                                      original: item, text: next)
+        } else {
+            detailDraft?.text = next
+            detailDraft?.error = nil
         }
-        titleDraft?.text = text
-        titleDraft?.error = nil
-        if savingTitle { return }
-        if item.title?.utf8.elementsEqual(text.utf8) == true { cancelTitle(); return }
-        titleDelay = Task { [weak self] in
+        if savingDetail { return }
+        if next == PersonalTaskText(item) { cancelDetail(); return }
+        // Do not turn a partially typed link into a read-only field during
+        // a pause. Explicit Save and navigation still commit the source.
+        if detailDraft?.introducesStructure == true { return }
+        detailDelay = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
-            self?.saveTitle()
+            self?.saveDetail()
         }
     }
 
-    func cancelTitle() {
-        guard titleDraft != nil, !savingTitle else { return }
-        titleDelay?.cancel()
-        titleDraft = nil
+    func cancelDetail() {
+        guard detailDraft != nil, !savingDetail else { return }
+        detailDelay?.cancel()
+        detailDraft = nil
         scheduleSync(after: .milliseconds(350))
     }
 
-    func saveTitle(_ completion: ((Bool) -> Void)? = nil) {
-        titleDelay?.cancel()
-        guard titleDraft != nil else { completion?(true); return }
-        if let completion { titleCompletions.append(completion) }
-        guard !savingTitle else { return }
-        savingTitle = true
+    func saveDetail(_ completion: ((Bool) -> Void)? = nil) {
+        detailDelay?.cancel()
+        guard detailDraft != nil else { completion?(true); return }
+        if let completion { detailCompletions.append(completion) }
+        guard !savingDetail else { return }
+        savingDetail = true
         Task {
             defer {
-                savingTitle = false
-                let callbacks = titleCompletions
-                titleCompletions.removeAll()
-                let saved = titleDraft == nil
+                savingDetail = false
+                let callbacks = detailCompletions
+                detailCompletions.removeAll()
+                let saved = detailDraft == nil
                 if saved { scheduleSync(after: .milliseconds(350)) }
                 for callback in callbacks { callback(saved) }
             }
             do {
-                while let draft = titleDraft {
+                while let draft = detailDraft {
                     guard operation == nil, !adding, workspace?.session == draft.session else {
                         throw ServerError.inProgress
                     }
-                    let next = try await client.saveTaskTitle(session: draft.session, generation: draft.generation,
-                                                              original: draft.original, title: draft.text)
+                    let next = try await client.saveTaskText(session: draft.session, generation: draft.generation,
+                                                              original: draft.original, text: draft.text)
                     guard workspace?.session == next.session else { return }
                     let current = next.state.records[draft.original.key]
-                    let matched = current?.title?.utf8.elementsEqual(draft.text.utf8) == true
-                    if titleDraft?.text.utf8.elementsEqual(draft.text.utf8) == true {
-                        titleDraft = nil
+                    let matched = current.map(PersonalTaskText.init) == draft.text
+                    if detailDraft?.text == draft.text {
+                        detailDraft = nil
                     } else if matched, let current {
                         // Typing continued while the local transaction ran.
-                        titleDraft?.original = current
+                        detailDraft?.original = current
                     } else {
                         throw ReplicaError.staleRecord
                     }
@@ -980,7 +998,8 @@ final class MacAccount: ObservableObject {
                     status = matched ? "Waiting to sync" : "The task changed. Your edit is in Parked drafts."
                 }
             } catch {
-                titleDraft?.error = Self.describe(error)
+                detailDraft?.descriptionError = error is PersonalTaskText.Issue
+                detailDraft?.error = Self.describe(error)
             }
         }
     }
@@ -994,11 +1013,11 @@ final class MacAccount: ObservableObject {
     }
 
     func syncNow() {
-        saveTitle { [weak self] saved in if saved { self?.sync() } }
+        saveDetail { [weak self] saved in if saved { self?.sync() } }
     }
 
     func sync() {
-        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding, titleDraft == nil else { return }
+        guard let session = workspace?.session, operation == nil, !syncing, !needsPassword, !adding, detailDraft == nil else { return }
         debounce?.cancel()
         debounce = nil
         let requested = revision
@@ -1077,8 +1096,8 @@ final class MacAccount: ObservableObject {
     }
 
     func upgrade() {
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.upgrade() } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.upgrade() } }
             return
         }
         guard let session = workspace?.session, operation == nil, !syncing, !adding else { return }
@@ -1098,8 +1117,8 @@ final class MacAccount: ObservableObject {
     }
 
     func signOut() {
-        if titleDraft != nil {
-            saveTitle { [weak self] saved in if saved { self?.signOut() } }
+        if detailDraft != nil {
+            saveDetail { [weak self] saved in if saved { self?.signOut() } }
             return
         }
         guard let session = workspace?.session, operation == nil, !adding else { return }
@@ -1128,6 +1147,9 @@ final class MacAccount: ObservableObject {
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."
         case WireError.unsupported("task"): return "Enter a title of 1 to 1,024 characters."
+        case PersonalTaskText.Issue.tooLong: return "Enter a description of up to 32,768 characters."
+        case PersonalTaskText.Issue.recordTooLarge: return "This task exceeds 65,536 bytes. Shorten its title or description."
+        case PersonalTaskText.Issue.protectedSource: return "This description contains protected Markdown."
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."

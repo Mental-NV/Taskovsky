@@ -1544,6 +1544,79 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(next.ids.count, 1)
     }
 
+    func testCombinedTextEditPreservesFieldsAndParksTheCompleteStaleDescription() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let record = try XCTUnwrap(state.records.values.first { $0.key.id == "A-note" })
+        var change = PersonalTaskText(record)
+        let body = "**Markdown** e\u{301} 🌿\r\n~log~\n  "
+        change.title = "Both fields"
+        change.content = body
+        try await replica.saveTaskText(record, generation: state.generation, text: change)
+        let snapshot = try await open().snapshot()
+        let saved = try XCTUnwrap(snapshot.records[record.key])
+        var expected = try XCTUnwrap(record.payload.object)
+        expected["title"] = .string(change.title)
+        expected["content"] = .string(body)
+        XCTAssertEqual(try saved.payload.encoded(), try WireValue.object(expected).encoded())
+        XCTAssertEqual(snapshot.pending, [record.key])
+        let first = try await replica.prepare()
+        XCTAssertEqual(first.ids.count, 1)
+        change.content = body.precomposedStringWithCanonicalMapping
+        XCTAssertNotEqual(change, PersonalTaskText(saved))
+        try await replica.saveTaskText(saved, generation: state.generation, text: change)
+        try await replica.saveTaskText(saved, generation: state.generation, text: PersonalTaskText(saved))
+        let retry = try await open().prepare()
+        XCTAssertEqual(first.body, retry.body)
+        let updated = try await open().snapshot()
+        XCTAssertEqual(updated.records[record.key].map(PersonalTaskText.init), change)
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.map(\.reason), ["editor_base_changed"])
+        XCTAssertEqual(drafts.first?.title, "Both fields")
+        XCTAssertEqual(drafts.first.map { Data($0.content.utf8) }, Data(body.utf8))
+    }
+
+    func testDescriptionLimitAndProtectedSourceCannotPartiallySaveTheTitle() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let root = try XCTUnwrap(state.records.values.first { $0.key.id == "A-root" })
+        XCTAssertFalse(root.supportsDescriptionEdit)
+        var attempt = PersonalTaskText(root)
+        attempt.title = "Do not save"
+        attempt.content = "A flattened link"
+        do { try await replica.saveTaskText(root, generation: state.generation, text: attempt); XCTFail() }
+        catch PersonalTaskText.Issue.protectedSource {}
+        let plain = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let maximum = String(repeating: "t", count: 32_768)
+        attempt.content = maximum + "x"
+        do { try await replica.saveTaskText(plain, generation: state.generation, text: attempt); XCTFail() }
+        catch PersonalTaskText.Issue.tooLong {}
+        attempt.content = String(repeating: "🌿", count: 32_768)
+        do { try await replica.saveTaskText(plain, generation: state.generation, text: attempt); XCTFail() }
+        catch PersonalTaskText.Issue.recordTooLarge {}
+        let rejected = try await open().snapshot()
+        XCTAssertTrue(rejected.pending.isEmpty)
+        for old in [plain, root] {
+            XCTAssertEqual(try rejected.records[old.key]?.payload.encoded(), try old.payload.encoded())
+        }
+        attempt.content = maximum
+        try await replica.saveTaskText(plain, generation: state.generation, text: attempt)
+        let kept = try await open().snapshot()
+        XCTAssertEqual(kept.records[plain.key]?.content, maximum)
+        for body in ["- [ ] step", "[linked](attachment:ABC)", "1. item", "<em>test</em>",
+                     "~~~\ncode", "   # Heading", "a\r\n    indented", "Keep " + String(UnicodeScalar(96)) + "code"] {
+            attempt.content = body
+            let change = try attempt.mutation(for: plain)
+            let image: [String: WireValue] = ["kind": .string("task"), "entityId": .string(plain.key.id), "schemaVersion": .integer(3),
+                     "payload": change.payload, "deleted": .bool(false), "version": .string("1")]
+            let protected = try AccountRecord(image: .object(image), profile: plain.key.profile, contract: Contract.load(3))
+            XCTAssertFalse(protected.supportsDescriptionEdit, body)
+            XCTAssertEqual(try protected.retitled("Renamed").payload["content"], .string(body))
+        }
+    }
+
     func testEditorPreservesStaleProposalWithoutReplacingTheCurrentTask() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

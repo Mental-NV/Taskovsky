@@ -34,7 +34,7 @@ final class MacAccountTests: XCTestCase {
 
     private func waitForIdle(_ m: MacAccount) async throws {
         for _ in 0..<500 {
-            if m.operation == nil && !m.adding && !m.syncing && !m.savingTitle { return }
+            if m.operation == nil && !m.adding && !m.syncing && !m.savingDetail { return }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("Timed out waiting for account operation")
@@ -160,6 +160,98 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(after)
     }
 
+    func testTaskDescriptionUndoCancellationValidationAndReopen() async throws {
+        guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
+            throw XCTSkip("Only run with an isolated TaskovskyNet service")
+        }
+        let root = try directory()
+        let model = MacAccount(client: AccountClient(root: root))
+        model.restore()
+        try await waitForIdle(model)
+        model.server = "http://127.0.0.1:55433"
+        model.email = UUID().uuidString + "@example.invalid"
+        model.password = UUID().uuidString
+        model.authenticate(register: true)
+        try await waitForIdle(model)
+        model.title = "Reading"
+        model.add()
+        try await waitForIdle(model)
+        let item = try XCTUnwrap(model.workspace?.inboxTasks.first)
+        model.selection = item.key
+        let body = "Logbook **entry** 🌿 e\u{301}\r\nNext line\n"
+        let presentation = AccountDetailPresentation()
+        let panel = AccountPanel(model: model, presentation: presentation, openLocal: {})
+        func editor(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.accessibilityIdentifier() == "AccountTaskDescription" { return text }
+            for child in view.subviews { if let text = editor(child) { return text } }
+            return nil
+        }
+        func reveal(_ view: NSView) async throws -> NSTextView {
+            // Moving from the host window's initial 1140 points into the
+            // overlay hides detail. Reopen the still-selected row.
+            presentation.show()
+            for _ in 0..<100 {
+                view.layoutSubtreeIfNeeded()
+                if let input = editor(view) { return input }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            return try XCTUnwrap(editor(view))
+        }
+        try await render(panel, name: "description", widths: [581, 400, 1140]) { view, _ in
+            let input = try await reveal(view)
+            XCTAssertTrue(try XCTUnwrap(view.window).makeFirstResponder(input))
+            input.insertText(body, replacementRange: NSRange(location: 0, length: 0))
+            XCTAssertEqual(model.detailDraft?.text.content.utf8.map { $0 }, Array(body.utf8))
+            try await Task.sleep(for: .milliseconds(20))
+            input.breakUndoCoalescing()
+            let history = try XCTUnwrap(input.undoManager)
+            XCTAssertTrue(history.canUndo)
+            history.undo()
+            XCTAssertTrue(input.string.isEmpty)
+            XCTAssertNil(model.detailDraft)
+            history.redo()
+            XCTAssertEqual(model.detailDraft?.text.content, body)
+            model.changeTitle("Discard both", of: item)
+            model.cancelDetail()
+            XCTAssertNil(model.detailDraft)
+            XCTAssertEqual(model.workspace?.inboxTasks.first?.title, "Reading")
+            XCTAssertEqual(model.workspace?.inboxTasks.first?.content, "")
+        }
+        model.changeDescription("[Field notes](./log)", of: item)
+        try await Task.sleep(for: .milliseconds(950))
+        XCTAssertTrue(model.detailDraft?.introducesStructure == true)
+        XCTAssertEqual(model.workspace?.inboxTasks.first?.content, "")
+        model.cancelDetail()
+        model.changeDescription(String(repeating: "a", count: 32_769), of: item)
+        model.selection = nil
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertTrue(model.detailDraft?.error?.contains("32,768") == true)
+        model.changeDescription("Intermediate", of: item)
+        model.changeTitle("Instrument log", of: item)
+        model.saveDetail()
+        model.changeDescription(body, of: item)
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertNil(model.detailDraft)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let reopened = MacAccount(client: AccountClient(root: root))
+        reopened.restore()
+        try await waitForIdle(reopened)
+        XCTAssertEqual(reopened.selection, item.key)
+        let current = try XCTUnwrap(reopened.workspace?.state.records[item.key])
+        XCTAssertEqual(current.title, "Instrument log")
+        XCTAssertEqual(current.content.map { Data($0.utf8) }, Data(body.utf8))
+        let saved = AccountPanel(model: reopened, presentation: presentation, openLocal: {})
+        try await render(saved, name: "description-saved", widths: [581, 400, 1140]) { view, _ in
+            let input = try await reveal(view)
+            XCTAssertEqual(Data(input.string.utf8), Data(body.utf8))
+        }
+        reopened.signOut()
+        try await waitForIdle(reopened)
+    }
+
     func testTitleFoldingValidationAndSessionOwnership() async throws {
         guard ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] != nil else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
@@ -183,28 +275,28 @@ final class MacAccountTests: XCTestCase {
         model.selection = nil
         try await waitForIdle(model)
         XCTAssertEqual(model.selection, task.key)
-        XCTAssertEqual(model.titleDraft?.text, "  ")
-        XCTAssertTrue(model.titleDraft?.error?.contains("1,024") == true)
+        XCTAssertEqual(model.detailDraft?.text.title, "  ")
+        XCTAssertTrue(model.detailDraft?.error?.contains("1,024") == true)
         model.signOut()
         try await waitForIdle(model)
         XCTAssertEqual(model.workspace?.session, session.session)
         try await render(panel, name: "title-invalid", widths: [946, 945, 581, 400]) { view, width in
-            XCTAssertTrue(model.titleDraft?.error?.contains("1,024") == true)
-            XCTAssertEqual(model.titleDraft?.text, "  ")
+            XCTAssertTrue(model.detailDraft?.error?.contains("1,024") == true)
+            XCTAssertEqual(model.detailDraft?.text.title, "  ")
             XCTAssertEqual(model.selection, task.key)
             let editors = self.editableFields(in: view)
             XCTAssertEqual(editors.count, 2, "Expected Quick Add and a single detail field at width \(width)")
             XCTAssertEqual(editors.filter { $0.stringValue == "  " }.count, 1)
         }
-        model.cancelTitle()
-        XCTAssertNil(model.titleDraft)
+        model.cancelDetail()
+        XCTAssertNil(model.detailDraft)
         XCTAssertEqual(model.workspace?.inboxTasks.first?.title, "Station")
 
         let revised = "  Маршрут 🌲 e\u{301}  "
         model.changeTitle(revised, of: task)
         // Cross the actual boundary before the 800 ms debounce expires.
         try await render(panel, name: "title-fold", widths: [946, 945, 900, 956]) { view, width in
-            if width == 946 { XCTAssertNotNil(model.titleDraft) }
+            if width == 946 { XCTAssertNotNil(model.detailDraft) }
             if width == 945 {
                 // The local transaction and the view update complete separately.
                 for _ in 0..<150 {
@@ -212,7 +304,7 @@ final class MacAccountTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(10))
                     view.layoutSubtreeIfNeeded()
                 }
-                XCTAssertNil(model.titleDraft)
+                XCTAssertNil(model.detailDraft)
                 XCTAssertEqual(model.workspace?.inboxTasks.first?.title, revised)
                 XCTAssertTrue(presentation.hidden)
             }
@@ -233,12 +325,12 @@ final class MacAccountTests: XCTestCase {
             XCTAssertEqual(model.selection, task.key)
         }
         try await waitForIdle(model)
-        XCTAssertNil(model.titleDraft)
+        XCTAssertNil(model.detailDraft)
         XCTAssertEqual(model.selection, task.key)
         let edited = try XCTUnwrap(model.workspace?.inboxTasks.first)
         XCTAssertEqual(edited.title.map { Array($0.utf8) }, Array(revised.utf8))
         model.changeTitle("Intermediate", of: edited)
-        model.saveTitle()
+        model.saveDetail()
         model.changeTitle("Latest", of: edited)
         try await waitForIdle(model)
         XCTAssertEqual(model.workspace?.inboxTasks.first?.title, "Latest")
@@ -246,7 +338,7 @@ final class MacAccountTests: XCTestCase {
         model.changeTitle("Autosaved", of: latest)
         try await Task.sleep(for: .milliseconds(950))
         try await waitForIdle(model)
-        XCTAssertNil(model.titleDraft)
+        XCTAssertNil(model.detailDraft)
         model.syncNow()
         try await waitForIdle(model)
         let confirmed = try XCTUnwrap(model.workspace)
@@ -492,8 +584,8 @@ final class MacAccountTests: XCTestCase {
         model.requestArchive(list)
         try await waitForIdle(model)
         XCTAssertNil(model.archiveEditor)
-        XCTAssertNotNil(model.titleDraft?.error)
-        model.cancelTitle()
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
         model.changeList(list, .pin(true))
         try await waitForIdle(model)
         let pinned = try XCTUnwrap(model.lists?.projectsByID[list.key.id])
@@ -587,9 +679,9 @@ final class MacAccountTests: XCTestCase {
         model.changeTitle(" ", of: task)
         model.duplicateList(source)
         try await waitForIdle(model)
-        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertNotNil(model.detailDraft?.error)
         XCTAssertNil(model.copyEditor)
-        model.cancelTitle()
+        model.cancelDetail()
         model.duplicateList(source)
         let original = try XCTUnwrap(model.copyEditor)
         XCTAssertEqual(original.policy, .incomplete)
@@ -652,8 +744,8 @@ final class MacAccountTests: XCTestCase {
         model.changeTitle(" ", of: task)
         model.removeFolder(cancelled)
         try await waitForIdle(model)
-        XCTAssertNotNil(model.titleDraft?.error)
-        model.cancelTitle()
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
         model.newList()
         let editor = try XCTUnwrap(model.listEditor)
         model.removeFolder(cancelled)
@@ -705,9 +797,9 @@ final class MacAccountTests: XCTestCase {
         model.changeTitle(" ", of: task)
         model.moveListEntry(out)
         try await waitForIdle(model)
-        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertNotNil(model.detailDraft?.error)
         XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
-        model.cancelTitle()
+        model.cancelDetail()
         model.navigate(to: entry.id)
         let rows = model.visibleRows.map(\.id)
         XCTAssertFalse(rows.isEmpty)
@@ -842,8 +934,8 @@ final class MacAccountTests: XCTestCase {
         model.newList(folder: "A-folder")
         try await waitForIdle(model)
         XCTAssertNil(model.listEditor)
-        XCTAssertNotNil(model.titleDraft?.error)
-        model.cancelTitle()
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
         model.newList()
         let cancelled = try XCTUnwrap(model.listEditor)
         XCTAssertEqual(cancelled.draft, PersonalListDraft())
@@ -962,10 +1054,10 @@ final class MacAccountTests: XCTestCase {
         window.close()
         try await waitForIdle(model)
         XCTAssertEqual(opened, 1)
-        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertNotNil(model.detailDraft?.error)
         XCTAssertEqual(model.selection, task.key)
         XCTAssertEqual(model.workspace?.state.pending.count, 0)
-        model.cancelTitle()
+        model.cancelDetail()
         let other = shellWindow(shell)
         model.title = "Close shell"
         model.add()
@@ -975,7 +1067,7 @@ final class MacAccountTests: XCTestCase {
         model.changeTitle("Resume 🌿", of: added)
         other.close()
         try await waitForIdle(model)
-        XCTAssertNil(model.titleDraft)
+        XCTAssertNil(model.detailDraft)
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(model.workspace?.session, loaded.session)
         model.sync()
@@ -1000,9 +1092,9 @@ final class MacAccountTests: XCTestCase {
         model.showCalendar()
         try await waitForIdle(model)
         XCTAssertFalse(try XCTUnwrap(model.navigation).inCalendar)
-        XCTAssertNotNil(model.titleDraft?.error)
+        XCTAssertNotNil(model.detailDraft?.error)
         XCTAssertEqual(model.selection, task.key)
-        model.cancelTitle()
+        model.cancelDetail()
 
         let date = try XCTUnwrap(AccountDay("2026-03-02"))
         let week = AccountWeek(session, containing: date,
@@ -1726,8 +1818,8 @@ final class MacAccountTests: XCTestCase {
         model.present(.commands)
         try await waitForIdle(model)
         XCTAssertNil(model.picker)
-        XCTAssertNotNil(model.titleDraft?.error)
-        model.cancelTitle()
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
         model.present(.commands)
         let commands = try XCTUnwrap(model.picker)
         model.present(.commands)

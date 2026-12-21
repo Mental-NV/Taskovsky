@@ -467,9 +467,16 @@ public actor AccountClient {
 
     public func saveTaskTitle(session id: UUID, generation: String, original: AccountRecord,
                               title: String) async throws -> AccountWorkspace {
+        var text = PersonalTaskText(original)
+        text.title = title
+        return try await saveTaskText(session: id, generation: generation, original: original, text: text)
+    }
+
+    public func saveTaskText(session id: UUID, generation: String, original: AccountRecord,
+                             text: PersonalTaskText) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
-        try await session.replica.saveTaskTitle(original, generation: generation, title: title)
+        try await session.replica.saveTaskText(original, generation: generation, text: text)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

@@ -103,11 +103,9 @@ public struct AccountRecord: Sendable {
     }
 
     func retitled(_ title: String) throws -> Mutation {
-        guard key.kind == "task", payload["lifecycle"] == .string("active"), var fields = payload.object else {
-            throw WireError.unsupported("title")
-        }
-        fields["title"] = .string(title)
-        return try Mutation(key: key, schema: schema, base: version, operation: .put, payload: .object(fields))
+        var edit = PersonalTaskText(self)
+        edit.title = title
+        return try edit.mutation(for: self)
     }
 }
 
