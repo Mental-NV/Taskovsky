@@ -33,6 +33,11 @@ struct SharedSearchDevice: Sendable {
         return Self(http: http, email: email, password: password, account: id, access: token)
     }
 
+    func read(_ path: String) async throws -> WireValue {
+        let response = try await http.send("GET", path: "/v3/me/" + path, body: nil, access: access, expected: 200)
+        return try WireValue.parse(response)
+    }
+
     func logout() async throws {
         _ = try await http.send("DELETE", path: "/v1/sessions/current", body: nil, access: access, expected: 204)
     }
@@ -45,16 +50,20 @@ struct SharedSearchDevice: Sendable {
         XCTAssertEqual(try WireValue.parse(response)["applied"], .bool(true))
     }
 
-    func seed(_ id: String, name: String, task: String, invitee: Self) async throws {
-        try await command(id, "create", ["name": .string(name)])
-        let payload = WireValue.object([
-            "projectId": .string(id), "title": .string("Review the mooring survey"), "content": .string("**Chart 4**"),
+    func taskPayload(_ id: String, title: String) -> WireValue {
+        .object([
+            "projectId": .string(id), "title": .string(title), "content": .string("**Chart 4**"),
             "priority": .integer(3), "status": .string("open"), "lifecycle": .string("active"),
             "sortOrder": .string("1"), "completedAt": .null, "checklist": .array([]), "schedule": .null,
             "reminders": .array([]), "columnId": .null, "parentId": .null, "cardOrder": .string("0"),
             "siblingOrder": .string("0"), "tagIds": .array([]), "itemType": .string("task"), "pinned": .bool(false),
             "progress": .integer(0)
         ])
+    }
+
+    func seed(_ id: String, name: String, task: String, invitee: Self) async throws {
+        try await command(id, "create", ["name": .string(name)])
+        let payload = taskPayload(id, title: "Review the mooring survey")
         try await command(id, "task", ["taskId": .string(task), "baseVersion": .null, "payload": payload])
         try await command(id, "comment", ["taskId": .string(task), "commentId": .string(UUID().uuidString.lowercased()),
                                           "baseVersion": .null, "body": .string("Soundings confirmed")])

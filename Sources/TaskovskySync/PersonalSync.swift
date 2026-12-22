@@ -537,7 +537,9 @@ extension ProfileReplica {
             let order = draft.order
             guard p.schema == 3, order.key.profile == profile else { throw ReplicaError.staleRequest }
             try verifyInbox(Contract.load(3))
-            guard let fields = try draft.change(in: readSnapshot()) else { return }
+            var state = try readSnapshot()
+            if order.route == .tasks(.assigned) { state.sharedReviews = try sharedReviews() }
+            guard let fields = try draft.change(in: state) else { return }
             let base = order.original?.version
             let edit = try Mutation(key: order.key, schema: 3, base: base, operation: .put, payload: fields)
             try enqueue(edit, base: base, position: p, predecessor: predecessor(of: order.key))

@@ -8,6 +8,7 @@ extension PersonalSmartView {
         case .today: russian ? "Сегодня" : "Today"
         case .tomorrow: russian ? "Завтра" : "Tomorrow"
         case .week: russian ? "Следующие 7 дней" : "Next 7 Days"
+        case .assigned: russian ? "Назначено мне" : "Assigned to Me"
         }
     }
 
@@ -17,6 +18,7 @@ extension PersonalSmartView {
         case .today: "sun.max"
         case .tomorrow: "sunrise"
         case .week: "calendar"
+        case .assigned: "person.crop.circle.badge.checkmark"
         }
     }
 
@@ -26,6 +28,7 @@ extension PersonalSmartView {
         case .today: "TodayAction"
         case .tomorrow: "TomorrowAction"
         case .week: "UpcomingAction"
+        case .assigned: "AssignedToMeAction"
         }
     }
 }

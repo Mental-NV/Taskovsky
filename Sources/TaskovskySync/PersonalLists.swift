@@ -19,12 +19,13 @@ public struct PersonalLists: Sendable {
     }
 
     public struct Row: Identifiable, Sendable {
-        public var id: String { record.key.id }
+        public var id: String { record.key.searchID }
         public let record: AccountRecord
         public let depth: Int
         public let parent: String?
         public let expanded: Bool?
         public let tagSummary: String
+        public internal(set) var joinedList: String?
         public var preview: String {
             let body = record.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !body.isEmpty {
@@ -140,6 +141,7 @@ public struct PersonalLists: Sendable {
         smartOrders = routeOrders
         smart = workspace.state.schema == 3
             ? PersonalSmartLists(active: active, lists: entries, tags: tagNames, clock: clock, today: clock.local(now).day,
+                                 owner: workspace,
                                  overdueLast: preference?.payload["value"]?["overduePlacement"] == .string("bottom"))
             : nil
         history = workspace.state.schema == 3

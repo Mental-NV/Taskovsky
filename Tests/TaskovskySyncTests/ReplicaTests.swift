@@ -3768,6 +3768,83 @@ final class ReplicaTests: XCTestCase {
         ])
     }
 
+    func testAssignedRowsRequireCurrentMembershipVisibilityAndCapability() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let personal = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let done = try XCTUnwrap(state.records.values.first { $0.key.id == "A-completed" })
+        let ids = (0...2).map { _ in UUID().uuidString.lowercased() }.sorted()
+        let route = PersonalSmartRoute.tasks(.assigned)
+        let first = try sharedDetail(personal, list: ids[0])
+        var hidden = try XCTUnwrap(sharedDetail(personal, list: ids[1]).object)
+        hidden["workspace"] = .object(["project": .object(["showInSmartLists": .bool(false)])])
+        try await replica.receiveReview(first, id: ids[0])
+        try await replica.receiveReview(.object(hidden), id: ids[1])
+        try await replica.receiveReview(sharedDetail(done, list: ids[2], role: "write"), id: ids[2])
+        var owner = try await defaultsWorkspace(open())
+        XCTAssertTrue(PersonalLists(owner).rows(route, includingCompleted: true).isEmpty)
+        owner.supportsTeamFilters = true
+        let lists = PersonalLists(owner)
+        XCTAssertNil(lists.smartOrders[route])
+        XCTAssertEqual(lists.smart?.count(.assigned), 1)
+        let rows = lists.rows(route, includingCompleted: false)
+        XCTAssertEqual(rows.map(\.id), ["shared/" + ids[0] + "/A-Inbox"])
+        XCTAssertTrue(rows.first?.tagSummary.isEmpty == true)
+        XCTAssertEqual(rows.first?.joinedList, "Log")
+        XCTAssertEqual(Set(lists.rows(route, includingCompleted: true).map(\.id)),
+                       Set(["shared/" + ids[0] + "/A-Inbox", "shared/" + ids[2] + "/A-completed"]))
+        XCTAssertNil(PersonalSmartView.assigned.captureDay(CaptureDraft("Watch"), today: try XCTUnwrap(AccountDay("2026-03-04"))))
+        var previous = try XCTUnwrap(SharedReview.projection(first).object)
+        previous["showInSmartLists"] = nil
+        let old = try SharedReview(.object(previous), id: ids[0], profile: replica.profile)
+        XCTAssertFalse(old.showInSmartLists)
+        try await replica.retainReviews([ids[0]: .comment, ids[1]: .read])
+        var changed = try await defaultsWorkspace(open())
+        changed.supportsTeamFilters = true
+        XCTAssertEqual(PersonalLists(changed).smart?.count(.assigned), 0)
+        XCTAssertTrue(PersonalLists(changed).rows(route, includingCompleted: true).isEmpty)
+        XCTAssertEqual(changed.state.records[personal.key]?.payload, personal.payload)
+        XCTAssertTrue(changed.state.pending.isEmpty)
+    }
+
+    func testAssignedManualOrderUsesBothScopesAndRechecksMembershipBeforeSaving() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let task = try XCTUnwrap(state.records.values.first { $0.key.id == "A-Inbox" })
+        let ids = (0...1).map { _ in UUID().uuidString.lowercased() }.sorted()
+        let keys = ids.map { "shared/" + $0 + "/A-Inbox" }
+        for id in ids {
+            try await replica.receiveReview(sharedDetail(task, list: id), id: id)
+        }
+        let route = PersonalSmartRoute.tasks(.assigned)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsTeamFilters = true
+        owner.supportsSmartRanks = true
+        let lists = PersonalLists(owner)
+        let order = try XCTUnwrap(lists.smartOrders[route])
+        XCTAssertEqual(order.key.id, digest("assigned/"))
+        let rows = lists.rows(route, includingCompleted: true)
+        XCTAssertEqual(rows.map(\.id), keys)
+        var draft = PersonalSmartOrder.Draft(order, rows: rows)
+        draft.move(keys[1], up: true)
+        let reversed = Array(keys.reversed())
+        XCTAssertEqual(try draft.change(in: owner.state)?["manualOrder"], .array(reversed.map(WireValue.string)))
+        try await replica.retainReviews([ids[1]: .read])
+        do { try await replica.saveSmartOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        let after = try await replica.snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        try await replica.receiveReview(sharedDetail(task, list: ids[0]), id: ids[0])
+        try await replica.saveSmartOrder(draft)
+        var fresh = try await defaultsWorkspace(open())
+        fresh.supportsTeamFilters = true
+        fresh.supportsSmartRanks = true
+        XCTAssertEqual(fresh.state.pending, [order.key])
+        XCTAssertEqual(PersonalLists(fresh).rows(route, includingCompleted: false).map(\.id), reversed)
+        XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

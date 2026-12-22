@@ -295,7 +295,8 @@ struct AccountNavigation: Equatable, Codable {
             if let query { search(query, task: task, filters: criteria) }
         }
         let rows: [PersonalLists.Row]
-        if smartView != nil && projection.smart == nil { open(inbox) }
+        if smartView != nil && projection.smart == nil ||
+            smartView == .assigned && projection.smart?.supportsAssignments != true { open(inbox) }
         if let route, projection.smart != nil {
             rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
         } else if let board = projection.boards[project] {
@@ -317,6 +318,9 @@ struct AccountNavigation: Equatable, Codable {
             rows = projection.rows(in: project, folded: folded)
         }
         let visible = Set(rows.map(\.id))
+        if smartView == .assigned, let selected, !visible.contains(selected) {
+            select(nil, in: [])
+        }
         if selected != nil {
             let neighbor = [selected, next, previous].compactMap { $0 }.first(where: visible.contains)
             let fallback = rows.isEmpty ? nil : rows[min(max(0, index ?? 0), rows.count - 1)].id

@@ -37,6 +37,7 @@ public struct PersonalSmartOrder: Sendable {
 
     init?(_ route: PersonalSmartRoute, in owner: AccountWorkspace) {
         guard owner.state.schema == 3, let key = try? route.key(owner.profile) else { return nil }
+        if route == .tasks(.assigned), !owner.supportsTeamFilters || !owner.supportsSmartRanks { return nil }
         self.key = key
         self.route = route
         generation = owner.state.generation
@@ -61,6 +62,7 @@ public struct PersonalSmartOrder: Sendable {
             switch sort {
             case .project: return item.projectID.flatMap { projects[$0]?.payload["name"]?.string } ?? ""
             case .tag:
+                guard item.key.scope == .personal else { return nil }
                 return item.payload["tagIds"]?.array?.compactMap { $0.string.flatMap { tags[$0] } }
                     .min { $0.utf16.lexicographicallyPrecedes($1.utf16) }
             case .title: return item.title
@@ -69,7 +71,7 @@ public struct PersonalSmartOrder: Sendable {
         }
         func number(_ item: AccountRecord) -> Int64? {
             switch sort {
-            case .manual: return ranks[item.key.id] ?? item.rank
+            case .manual: return ranks[item.key.searchID] ?? item.rank
             case .priority: return item.payload["priority"]?.integer
             case .due:
                 guard let fields = item.payload["schedule"], let mode = fields["mode"]?.string,
@@ -79,7 +81,9 @@ public struct PersonalSmartOrder: Sendable {
             default: return nil
             }
         }
-        let decorated = rows.map { (row: $0, value: number($0.record), name: text($0.record)) }
+        let decorated = rows.map { row in
+            (row: row, value: number(row.record), name: sort == .project && row.joinedList != nil ? row.joinedList : text(row.record))
+        }
         return decorated.sorted { a, b in
             if sort == .manual, (ranks[a.row.id] == nil) != (ranks[b.row.id] == nil) {
                 return ranks[a.row.id] != nil
@@ -141,10 +145,11 @@ public struct PersonalSmartOrder: Sendable {
                 let ids = rows.map(\.id)
                 let visible = Set(ids)
                 guard visible.count == ids.count else { throw ReplicaError.staleRecord }
-                let active = Dictionary(uniqueKeysWithValues: state.planningRecords.map { ($0.key, $0) })
+                let source = order.route == .tasks(.assigned) ? state.assignedRows(order.key.profile).map(\.record) : state.planningRecords
+                let active = Dictionary(uniqueKeysWithValues: source.map { ($0.key, $0) })
                 for row in rows {
                     let record = row.record
-                    guard record.key.profile == order.key.profile, record.key.scope == .personal,
+                    guard record.key.profile == order.key.profile,
                           let latest = active[record.key], latest.version == record.version,
                           try latest.payload.encoded() == record.payload.encoded() else { throw ReplicaError.staleRecord }
                 }

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PersonalSmartView: String, Codable, Hashable, CaseIterable, Sendable {
-    case all, today, tomorrow, week
+    case all, today, tomorrow, week, assigned
 
     func includes(_ start: Int?, on today: AccountDay) -> Bool {
         guard let start else { return self == .all }
@@ -11,12 +11,13 @@ public enum PersonalSmartView: String, Codable, Hashable, CaseIterable, Sendable
         case .today: return offset < 86400
         case .week: return offset < 7 * 86400
         case .all: return true
+        case .assigned: return false
         }
     }
 
     /// The inline editor inherits a civil day before the account's default date.
     public func captureDay(_ draft: CaptureDraft, today: AccountDay) -> AccountDay? {
-        guard draft.day == nil, !draft.ignoresDefaultDay, self != .all else { return draft.day }
+        guard draft.day == nil, !draft.ignoresDefaultDay, self != .all, self != .assigned else { return draft.day }
         return self == .tomorrow ? today.adding(days: 1) ?? today : today
     }
 }
@@ -32,11 +33,13 @@ public struct PersonalSmartLists: Sendable {
 
     public let today: AccountDay
     public let zone: TimeZone
+    public let supportsAssignments: Bool
+    private let assigned: [PersonalLists.Row]
     private let entries: [Entry]
     private let counts: [PersonalSmartView: Int]
 
     init(active: [AccountRecord], lists: [PersonalLists.ListEntry], tags: [String: String],
-         clock: AccountClock, today: AccountDay, overdueLast: Bool) {
+         clock: AccountClock, today: AccountDay, owner: AccountWorkspace? = nil, overdueLast: Bool) {
         self.today = today
         zone = clock.zone
         let eligible = Set(lists.filter { !$0.archived && $0.showInSmartLists }.map(\.id))
@@ -53,6 +56,13 @@ public struct PersonalSmartLists: Sendable {
             let delayed = overdueLast && !task.isCompleted && schedule.map { $0.start.day < today && $0.lastDay < today } == true
             items.append(Entry(row: .flat(task, tags: tags), start: start, overdueLast: delayed))
         }
+        supportsAssignments = owner?.supportsTeamFilters == true && owner?.state.paused == false
+        if let owner, supportsAssignments {
+            assigned = owner.state.assignedRows(owner.profile)
+            counts[.assigned] = assigned.filter { !$0.record.isClosed }.count
+        } else {
+            assigned = []
+        }
         self.counts = counts
         entries = items.sorted { a, b in
             if let left = a.start, let right = b.start, left != right { return left < right }
@@ -65,6 +75,7 @@ public struct PersonalSmartLists: Sendable {
     public func count(_ view: PersonalSmartView) -> Int { counts[view] ?? 0 }
 
     public func rows(_ view: PersonalSmartView, includingCompleted: Bool) -> [PersonalLists.Row] {
+        if view == .assigned { return includingCompleted ? assigned : assigned.filter { !$0.record.isClosed } }
         var visible = [PersonalLists.Row](), delayed = [PersonalLists.Row]()
         for item in entries where (includingCompleted || !item.row.record.isCompleted) && view.includes(item.start, on: today) {
             if item.overdueLast && (view == .today || view == .week) { delayed.append(item.row) }

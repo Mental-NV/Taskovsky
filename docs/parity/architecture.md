@@ -61,6 +61,8 @@ Project upcoming saved occurrences on [Calendar entries](../../Sources/Taskovsky
 
 [PersonalSmartOrder](../../Sources/TaskovskySync/PersonalSmartOrder.swift) derives the viewSort key from the route and trailing slash with a null target. Recheck the version, original payload, generation and account before save. A manual move checks each source row, merges visible ranks into existing slots and leaves hidden IDs in place. [Sidebar preferences](../../Sources/Taskovsky/AccountSmartPreferences.swift) migrate the earlier per-profile visibility set and keep pins and shortcut order out of the outbox.
 
+[Assigned to Me](../../Sources/TaskovskySync/SharedReview.swift) reads the same verified joined records as search. Rows use shared/list/task identities. Preserve the original separate keys on the wire. An older search cache lacks project visibility, so await a fresh detail before including that list. Check the current projection again inside the manual ordering transaction. Keep the saved sidebar choices separate from both shared membership and the personal viewSort.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

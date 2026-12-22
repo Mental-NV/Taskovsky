@@ -11,7 +11,7 @@ extension RecordKey {
     }
 }
 
-/// Search-only view. A joined list is never inserted into the personal
+/// Read-only search and assignment projection. A joined list is never inserted into the personal
 /// snapshot, overlays or outbox. Cache no invitation links or activity.
 struct SharedReview: Sendable {
     enum Permission: String, Sendable { case owner, write, comment, read }
@@ -24,6 +24,7 @@ struct SharedReview: Sendable {
     let project: String
     let name: String
     let rank: Int64
+    let showInSmartLists: Bool
     let permission: Permission
     let members: [String: String]
     let tasks: [TaskEntry]
@@ -59,6 +60,7 @@ struct SharedReview: Sendable {
         }
         var result = fields(detail, ["id", "name", "permission"]).object ?? [:]
         result["rank"] = detail["workspace"]?["project"]?["sortOrder"] ?? .string("0")
+        result["showInSmartLists"] = detail["workspace"]?["project"]?["showInSmartLists"] ?? .bool(true)
         result["members"] = .array(rows.filter { $0["joined"] != .bool(false) }.map {
             fields($0, ["joined", "accountId", "email", "permission"])
         })
@@ -80,6 +82,9 @@ struct SharedReview: Sendable {
         project = "shared/" + id
         self.name = name
         self.rank = rank
+        // Older caches predate smart-list visibility. Wait for a detailed
+        // membership refresh before exposing these rows in Assigned to Me.
+        showInSmartLists = data["showInSmartLists"] == .bool(true)
         permission = role
 
         var joined = [String: String]()
@@ -155,6 +160,29 @@ extension ProfileReplica {
         try db.rows("SELECT list_id,review FROM shared_reviews ORDER BY list_id").map { row in
             guard let id = row[0].text, let data = row[1].data else { throw ReplicaError.incompatibleDatabase }
             return try SharedReview(WireValue.parse(data), id: id, profile: profile)
+        }
+    }
+}
+
+extension ReplicaSnapshot {
+    func assignedRows(_ profile: ProfileID) -> [PersonalLists.Row] {
+        let me = profile.account.uuidString.lowercased()
+        var rows = [PersonalLists.Row]()
+        guard schema == 3, !paused else { return [] }
+        for list in sharedReviews where list.showInSmartLists && list.members[me] != nil {
+            for entry in list.tasks where entry.assignee == me {
+                let task = entry.task
+                guard task.key.profile == profile, case .shared(let scope) = task.key.scope,
+                      list.project == "shared/" + scope.uuidString.lowercased(),
+                      task.payload["lifecycle"] == .string("active"), !task.isAbandoned else { continue }
+                var row = PersonalLists.Row.flat(task, tags: [:])
+                row.joinedList = list.name
+                rows.append(row)
+            }
+        }
+        return rows.sorted { a, b in
+            let lhs = a.record.rank ?? 0, rhs = b.record.rank ?? 0
+            return lhs == rhs ? a.id.utf16.lexicographicallyPrecedes(b.id.utf16) : lhs < rhs
         }
     }
 }

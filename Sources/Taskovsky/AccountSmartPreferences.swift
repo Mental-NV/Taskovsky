@@ -15,15 +15,20 @@ struct AccountSmartPreferences: Equatable, Codable {
             choices[.tasks(route)] = .hide
         }
         choices[.closed(.abandoned)] = .auto
+        choices[.tasks(.assigned)] = .auto
     }
 
     var routes: [PersonalSmartRoute] {
         var seen = Set<PersonalSmartRoute>()
-        return (order + PersonalSmartRoute.routes).filter { seen.insert($0).inserted }
+        var list = order
+        if !list.contains(.tasks(.assigned)), let week = list.firstIndex(of: .tasks(.week)) {
+            list.insert(.tasks(.assigned), at: week + 1)
+        }
+        return (list + PersonalSmartRoute.routes).filter { seen.insert($0).inserted }
     }
 
     subscript(_ route: PersonalSmartRoute) -> Display {
-        get { choices[route] ?? .show }
+        get { choices[route] ?? (route == .tasks(.assigned) ? .auto : .show) }
         set {
             guard newValue != .auto || route.allowsAuto else { return }
             choices[route] = newValue
@@ -41,7 +46,10 @@ struct AccountSmartPreferences: Equatable, Codable {
 
     func sections(_ lists: PersonalLists?) -> (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) {
         guard let lists, lists.smart != nil else { return ([], []) }
-        let visible = routes.filter { self[$0] == .show || self[$0] == .auto && $0.count(in: lists) > 0 }
+        let visible = routes.filter {
+            if $0 == .tasks(.assigned), lists.smart?.supportsAssignments != true { return false }
+            return self[$0] == .show || self[$0] == .auto && $0.count(in: lists) > 0
+        }
         let pinned = visible.filter(pins.contains)
         let others = visible.filter { !pins.contains($0) }
         return (pinned + others.filter { !$0.afterProjects }, others.filter(\.afterProjects))

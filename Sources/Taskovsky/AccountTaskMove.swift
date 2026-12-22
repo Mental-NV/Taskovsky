@@ -157,7 +157,9 @@ struct AccountTaskContextMenu: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.modifier(AccountRowMenu(keyboard: !item.isTrashed, commands: commands))
+        if item.key.scope == .personal {
+            content.modifier(AccountRowMenu(keyboard: !item.isTrashed, commands: commands))
+        } else { content }
     }
 }
 

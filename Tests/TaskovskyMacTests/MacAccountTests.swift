@@ -1008,8 +1008,9 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
-    private func cycleSmartSidebar(_ model: MacAccount) async throws {
-        model.showSmart(.today)
+    private func cycleSmartSidebar(_ model: MacAccount, from: PersonalSmartView = .today,
+                                   to: PersonalSmartView = .tomorrow, capture: String = "smart-sidebar") async throws {
+        model.showSmart(from)
         var closed = 0
         let host = NSHostingView(rootView: AccountSidebar(model: model, compact: true, requestRemoval: { _ in }) {
             closed += 1
@@ -1041,16 +1042,16 @@ final class MacAccountTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(125))
         }
         try await activate(false, "\r", 36)
-        XCTAssertEqual(model.navigation?.smartView, .tomorrow)
+        XCTAssertEqual(model.navigation?.smartView, to)
         XCTAssertEqual(closed, 1)
         if let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] {
             let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
             let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-            try data.write(to: URL(filePath: path).appending(path: "smart-sidebar.png"), options: .withoutOverwriting)
+            try data.write(to: URL(filePath: path).appending(path: capture + ".png"), options: .withoutOverwriting)
         }
         try await activate(true, " ", 49)
-        XCTAssertEqual(model.navigation?.smartView, .today)
+        XCTAssertEqual(model.navigation?.smartView, from)
         XCTAssertEqual(closed, 2)
         input.dismiss?()
         XCTAssertEqual(closed, 3)
@@ -6926,6 +6927,193 @@ final class MacAccountTests: XCTestCase {
         final.signOut()
         try await waitForIdle(final)
         XCTAssertNil(final.workspace)
+    }
+
+    func testAssignedToMeKeepsScopedSelectionAndForgetsRemovedAccessOffline() async throws {
+        let owner = try await SharedSearchDevice.register()
+        addTeardownBlock { try await owner.logout() }
+        let viewer = try await SharedSearchDevice.register()
+        addTeardownBlock { try await viewer.logout() }
+        let root = try directory()
+        let origin = try ServerOrigin("http://127.0.0.1:55433")
+        let http = SharedSearchTransport(origin)
+        let vault = DeviceKeychain(root: root)
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in http })
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        model.server = origin.value
+        model.email = viewer.email
+        model.password = viewer.password
+        model.authenticate(register: false)
+        try await waitForIdle(model)
+        let initial = try XCTUnwrap(model.workspace, model.status)
+        XCTAssertTrue(initial.supportsTeamFilters)
+        XCTAssertTrue(initial.supportsSmartRanks)
+        XCTAssertFalse(model.smartSidebar.contains(.assigned))
+        model.showSmart(.assigned)
+        XCTAssertNil(model.navigation?.smartView)
+        let east = "Read east gauge", west = "Walk west pier"
+        model.navigate(to: initial.inbox)
+        model.title = east
+        model.add()
+        try await waitForIdle(model)
+        model.sync()
+        try await waitForIdle(model)
+        let personal = try XCTUnwrap(model.visibleRows.first { $0.record.title == east }?.record, model.status)
+        let task = personal.key.id
+        let scopes = (0...1).map { _ in UUID().uuidString.lowercased() }.sorted(by: >)
+        let keys = scopes.map { "shared/" + $0 + "/" + task }
+        for (index, id) in scopes.enumerated() {
+            try await owner.command(id, "create", ["name": .string(index == 0 ? "Shore watch east" : "Shore watch west")])
+            try await owner.command(id, "invite", ["email": .string(viewer.email), "permission": .string("write")])
+        }
+        model.sync()
+        try await waitForIdle(model)
+        XCTAssertFalse(model.smartSidebar.contains(.assigned))
+        XCTAssertEqual(model.lists?.smart?.count(.assigned), 0)
+        let pending = await http.details
+        XCTAssertTrue(pending.isEmpty)
+        for (index, id) in scopes.enumerated() {
+            try await viewer.command(id, "respond", ["accept": .bool(true)])
+            try await owner.command(id, "capture", [
+                "taskId": .string(task), "payload": owner.taskPayload(id, title: index == 0 ? east : west),
+                "assigneeId": .string(viewer.account), "recurrence": .null
+            ])
+        }
+        try await owner.command(scopes[1], "capture", [
+            "taskId": .string(UUID().uuidString.lowercased()), "payload": owner.taskPayload(scopes[1], title: "Inspect the spare radio"),
+            "assigneeId": .string(owner.account), "recurrence": .null
+        ])
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.smartSidebar.contains(.assigned), model.status)
+        model.displaySmart(.tasks(.assigned), as: .show)
+        try await cycleSmartSidebar(model, from: .week, to: .assigned, capture: "assigned-sidebar")
+        model.showSmart(.assigned)
+        XCTAssertEqual(model.visibleRows.map(\.id), keys.reversed())
+        XCTAssertEqual(model.lists?.smart?.count(.assigned), 2)
+        XCTAssertNil(model.inlineDefaultList)
+        model.title = "Never add here"
+        model.add()
+        XCTAssertFalse(model.adding)
+        model.title = ""
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        try await render(AccountPanel(model: model, openLocal: {}).frame(width: 1440, height: 1000),
+                         name: "assigned-two-scopes", widths: [1440], fittingHeight: 1000...1000)
+        model.editSmartOrder()
+        let edit = try XCTUnwrap(model.smartOrderEditor)
+        edit.draft.sort = .title
+        model.saveSmartOrder(edit)
+        try await waitForIdle(model)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.visibleRows.map(\.id), keys)
+        XCTAssertEqual(model.visibleRows.map(\.joinedList), ["Shore watch east", "Shore watch west"])
+        try await render(AccountPanel(model: model, openLocal: {}).frame(width: 1024, height: 768),
+                         name: "assigned-compact", widths: [1024], fittingHeight: 768...768)
+        let first = try XCTUnwrap(model.visibleRows.first?.record)
+        let second = try XCTUnwrap(model.visibleRows.last?.record)
+        for row in [second, first] {
+            model.selection = row.key
+            XCTAssertEqual(model.navigation?.selected, row.key.searchID)
+            XCTAssertEqual(model.selection, row.key)
+            XCTAssertFalse(model.workspace?.canEditTitle(row) == true)
+            XCTAssertFalse(model.workspace?.canToggleCompletion(row) == true)
+            model.changeTitle("Denied", of: row)
+            XCTAssertNil(model.detailDraft)
+        }
+        XCTAssertEqual(first.title, east)
+        XCTAssertEqual(second.title, west)
+        XCTAssertEqual(first.content, "**Chart 4**")
+        model.selection = personal.key
+        XCTAssertEqual(model.selection, first.key)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "assigned-east", widths: [1140, 400])
+        func assign(_ index: Int, to person: String, version: String) async throws {
+            try await owner.command(scopes[index], "assign", [
+                "taskId": .string(task), "baseVersion": .string(version), "accountId": .string(person)
+            ])
+            model.syncNow()
+            try await waitForIdle(model)
+        }
+        try await assign(0, to: owner.account, version: "1")
+        XCTAssertEqual(model.visibleRows.map(\.id), [keys[1]])
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.lists?.smart?.count(.assigned), 1)
+        try await assign(1, to: owner.account, version: "1")
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        XCTAssertEqual(model.lists?.smart?.count(.assigned), 0)
+        try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "assigned-empty", widths: [1024], dark: true)
+        try await assign(1, to: viewer.account, version: "2")
+        try await assign(0, to: viewer.account, version: "2")
+        XCTAssertEqual(model.visibleRows.map(\.id), keys)
+        model.selection = first.key
+        model.editSmartOrder()
+        let stale = try XCTUnwrap(model.smartOrderEditor)
+        stale.draft.move(keys[1], up: true)
+        try await owner.command(scopes[0], "remove", ["accountId": .string(viewer.account)])
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertNil(model.smartOrderEditor)
+        model.saveSmartOrder(stale)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.visibleRows.map(\.id), [keys[1]])
+        XCTAssertEqual(model.lists?.smart?.count(.assigned), 1)
+        model.selection = first.key
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.smartOrder?.sort, .title)
+        // These are independent sessions. Check the server after the stale
+        // move, before restoring the Mac from its local cache.
+        let snapshot = try await viewer.read("snapshot")
+        let images = try XCTUnwrap(snapshot["entities"]?.array)
+        let tasks = images.filter { $0["kind"] == .string("task") }
+        XCTAssertEqual(tasks.count, 1)
+        XCTAssertEqual(tasks.first?["entityId"], .string(task))
+        XCTAssertEqual(tasks.first?["payload"], personal.payload)
+        let sorts = images.filter { $0["kind"] == .string("viewSort") }
+        XCTAssertEqual(sorts.count, 1)
+        XCTAssertEqual(sorts.first?["entityId"], .string(digest("assigned/")))
+        XCTAssertEqual(sorts.first?["version"], .string("1"))
+        XCTAssertEqual(sorts.first?["payload"], .object([
+            "view": .string("assigned"), "targetId": .null, "orderBy": .string("title"),
+            "groupBy": .string("none"), "direction": .string("ascending"), "manualOrder": .array([])
+        ]))
+        let joined = try await viewer.read("sharing")
+        XCTAssertEqual(try SharedReview.joined(joined), [scopes[1]: .write])
+        let westData = try await owner.read("shared/" + scopes[1])
+        let retained = try XCTUnwrap(westData["tasks"]?.array?.first { $0["id"] == .string(task) })
+        XCTAssertEqual(retained["assigneeId"], .string(viewer.account))
+        XCTAssertEqual(retained["payload"], owner.taskPayload(scopes[1], title: west))
+        let eastData = try await owner.read("shared/" + scopes[0])
+        XCTAssertEqual(eastData["tasks"]?.array?.first?["payload"], owner.taskPayload(scopes[0], title: east))
+        let writes = await http.writes
+        XCTAssertEqual(writes, 0)
+        await http.disconnect(true)
+        let offline = try await launch()
+        XCTAssertEqual(offline.navigation?.smartView, .assigned)
+        XCTAssertEqual(offline.visibleRows.map(\.id), [keys[1]])
+        XCTAssertEqual(offline.smartOrder?.sort, .title)
+        XCTAssertEqual(offline.lists?.smart?.count(.assigned), 1)
+        XCTAssertNil(offline.selection)
+        offline.selection = second.key
+        XCTAssertEqual(offline.selection, second.key)
+        try await render(AccountPanel(model: offline, openLocal: {}), name: "assigned-retained", widths: [1140, 581, 400], dark: true)
+        let restored = try XCTUnwrap(offline.workspace)
+        XCTAssertEqual(restored.state.sharedReviews.map(\.project), ["shared/" + scopes[1]])
+        XCTAssertEqual(restored.state.records[personal.key]?.payload, personal.payload)
+        XCTAssertTrue(restored.state.pending.isEmpty)
+        offline.navigate(to: initial.inbox)
+        XCTAssertEqual(offline.visibleRows.map(\.id), [task])
+        XCTAssertNil(offline.selection)
+        await http.disconnect(false)
+        offline.signOut()
+        try await waitForIdle(offline)
+        XCTAssertNil(offline.workspace)
     }
 
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {

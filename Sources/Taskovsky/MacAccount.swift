@@ -120,6 +120,15 @@ final class MacAccount: ObservableObject {
                 next = AccountNavigation.restore(workspace)
             }
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+            if let editor = smartOrderEditor, editor.draft.order.route == .tasks(.assigned) {
+                // A background sync can revoke access while View Options is open.
+                let visible = Dictionary(uniqueKeysWithValues: visibleRows.map { ($0.id, $0) })
+                if projection.smartOrders[.tasks(.assigned)] == nil || editor.draft.rows.contains(where: {
+                    visible[$0.id]?.record.version != $0.record.version || visible[$0.id]?.joinedList != $0.joinedList
+                }) {
+                    smartOrderEditor = nil
+                }
+            }
             if next.searchQuery != nil {
                 let index = AccountSearch(workspace)
                 next.reconcileSearch(index)
@@ -211,7 +220,7 @@ final class MacAccount: ObservableObject {
                 return
             }
             if let newValue, !visibleRows.contains(where: { $0.record.key == newValue }) { return }
-            next.select(newValue?.id, in: visibleRows)
+            next.select(newValue?.searchID, in: visibleRows)
             updateNavigation(next)
         }
     }
@@ -1339,7 +1348,7 @@ final class MacAccount: ObservableObject {
     }
 
     var inlineDefaultList: CaptureReference? {
-        guard navigation?.smartView != nil, let id = lists?.defaultProjectID else { return nil }
+        guard navigation?.smartView != nil, navigation?.smartView != .assigned, let id = lists?.defaultProjectID else { return nil }
         return workspace?.captureLists(russian: AccountComposer.russian).first { $0.key.id == id }
     }
 
@@ -1353,7 +1362,7 @@ final class MacAccount: ObservableObject {
             return
         }
         guard let workspace, operation == nil, !adding, !creatingTag,
-              let navigation, navigation.smartView != nil || (navigation.isProject && navigation.project == workspace.inbox) else { return }
+              let navigation, navigation.smartView != .assigned, navigation.smartView != nil || (navigation.isProject && navigation.project == workspace.inbox) else { return }
         let input = capture
         var targets = input.destinations
         if navigation.smartView != nil, !targets.contains(where: { !$0.isTag }) {

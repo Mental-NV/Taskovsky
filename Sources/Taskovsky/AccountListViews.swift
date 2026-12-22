@@ -403,6 +403,10 @@ struct AccountTaskList: View {
                         Text(ru ? "Корзина пуста" : "Trash is empty")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
                     }
+                    if content.isEmpty, navigation.smartView == .assigned {
+                        Text(ru ? "Нет назначенных задач" : "No assigned tasks")
+                            .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
+                    }
                     if content.isEmpty, navigation.closedView == .completed {
                         Text(ru ? "Нет выполненных задач" : "No completed tasks")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
@@ -520,7 +524,10 @@ struct AccountTaskList: View {
                 .buttonStyle(.plain).accessibilityIdentifier("branch-" + row.id)
                 .accessibilityLabel((expanded ? "Collapse " : "Expand ") + (item.title ?? ""))
             } else { Color.clear.frame(width: 20) }
-            if !item.isTrashed && !row.isNote && item.schema == 3 {
+            if row.joinedList != nil {
+                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "person.2")
+                    .foregroundStyle(.secondary).frame(width: 32)
+            } else if !item.isTrashed && !row.isNote && item.schema == 3 {
                 AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id).frame(width: 32)
             }
             Button {
@@ -537,7 +544,9 @@ struct AccountTaskList: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
                             .foregroundStyle(item.isClosed ? .secondary : .primary)
-                        if navigation.showsDetails {
+                        if let joined = row.joinedList {
+                            Text(verbatim: joined).lineLimit(1).font(.system(size: 12)).foregroundStyle(.secondary)
+                        } else if navigation.showsDetails {
                             let preview = row.preview
                             if !preview.isEmpty || !row.tagSummary.isEmpty {
                                 HStack(spacing: 5) {
@@ -574,7 +583,7 @@ struct AccountTaskList: View {
                 }
                 .font(.system(size: 14)).frame(height: 40).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier("task-" + row.id)
+            .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier(row.joinedList == nil ? "task-" + row.id : row.id)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .focusable(true, interactions: .edit).focused($focused, equals: item.key)
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],

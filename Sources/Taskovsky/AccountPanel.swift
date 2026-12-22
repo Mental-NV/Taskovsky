@@ -596,7 +596,7 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if nav.smartView != nil || (nav.isProject && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil) {
+            if nav.smartView != nil && nav.smartView != .assigned || (nav.isProject && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil) {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
@@ -682,7 +682,25 @@ struct AccountPanel: View {
 
     private func detail(_ item: AccountRecord?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let item {
+            if let item, case .shared = item.key.scope {
+                let ru = locale.language.languageCode?.identifier == "ru"
+                let list = model.visibleRows.first { $0.record.key == item.key }?.joinedList
+                HStack {
+                    Label(list ?? "", systemImage: "person.2").lineLimit(1)
+                    Spacer()
+                    Button { model.selection = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel(ru ? "Закрыть" : "Close detail")
+                        .accessibilityIdentifier("CloseSharedTask")
+                }
+                Text(ru ? "Только чтение" : "Read only").font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
+                            .accessibilityIdentifier("SharedTaskTitle")
+                        Text(verbatim: item.content ?? "").textSelection(.enabled)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.id(item.key)
+            } else if let item {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 HStack(spacing: 8) {
                     if model.canComplete(item) {

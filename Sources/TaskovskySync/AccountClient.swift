@@ -8,6 +8,7 @@ public struct AccountWorkspace: Sendable {
     public let state: ReplicaSnapshot
     public let profileDirectory: URL
     public internal(set) var supportsTeamFilters = false
+    public internal(set) var supportsSmartRanks = false
     public internal(set) var supportsListPresentation = false
     public internal(set) var supportsPlacement = false
     public internal(set) var supportsChecklistTransfers = false
@@ -80,6 +81,7 @@ public actor AccountClient {
         var http: any ServerTransport
         var access: String?
         var supportsTeamFilters = false
+        var supportsSmartRanks = false
         var supportsListPresentation = false
         var supportsPlacement = false
         var supportsChecklistTransfers = false
@@ -101,7 +103,7 @@ public actor AccountClient {
         func view() async throws -> AccountWorkspace {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
-                                       supportsTeamFilters: supportsTeamFilters,
+                                       supportsTeamFilters: supportsTeamFilters, supportsSmartRanks: supportsSmartRanks,
                                        supportsListPresentation: supportsListPresentation,
                                        supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
                                        supportsCaptureDateMode: supportsCaptureDateMode,
@@ -133,6 +135,7 @@ public actor AccountClient {
         session.supportsAlternateCalendar = marker["alternateCalendar"] == .bool(true)
         session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
         session.supportsTeamFilters = marker["teamFilters"] == .bool(true)
+        session.supportsSmartRanks = marker["smartListRanks"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
@@ -218,6 +221,7 @@ public actor AccountClient {
                               "captureDateMode": .bool(session.supportsCaptureDateMode),
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "teamFilters": .bool(session.supportsTeamFilters),
+                              "smartListRanks": .bool(session.supportsSmartRanks),
                               "listPresentation": .bool(session.supportsListPresentation),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
         if (try? Data(contentsOf: installation.marker)) != marker {
@@ -236,6 +240,7 @@ public actor AccountClient {
         session.supportsAlternateCalendar = values.contains(.string("alternateCalendar"))
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsTeamFilters = values.contains(.string("teamFilters"))
+        session.supportsSmartRanks = values.contains(.string("smartListRanks"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
         session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
@@ -590,7 +595,8 @@ public actor AccountClient {
     public func saveSmartOrder(session id: UUID, draft: PersonalSmartOrder.Draft) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
-        guard session.supportsListPresentation == draft.order.supportsLists else { throw ReplicaError.staleRecord }
+        guard session.supportsListPresentation == draft.order.supportsLists,
+              draft.order.route != .tasks(.assigned) || session.supportsTeamFilters && session.supportsSmartRanks else { throw ReplicaError.staleRecord }
         try await session.replica.saveSmartOrder(draft)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
