@@ -495,10 +495,6 @@
       );
       "runOnlyForDeploymentPostprocessing" = "0";
     };
-    "000000000000000000000024" = {
-      "isa" = "PBXBuildFile";
-      "productRef" = "000000000000000000000002";
-    };
     "000000000000000000000031" = {
       "isa" = "PBXBuildFile";
       "productRef" = "000000000000000000000003";
@@ -546,10 +542,6 @@
       "name" = "TaskovskyMobile";
       "buildRules" = (
       );
-    };
-    "000000000000000000000025" = {
-      "isa" = "PBXBuildFile";
-      "productRef" = "000000000000000000000003";
     };
     "000000000000000000000032" = {
       "isa" = "PBXFrameworksBuildPhase";
@@ -604,8 +596,6 @@
       "isa" = "PBXFrameworksBuildPhase";
       "buildActionMask" = "2147483647";
       "files" = (
-        "000000000000000000000024",
-        "000000000000000000000025",
       );
       "runOnlyForDeploymentPostprocessing" = "0";
     };
@@ -862,10 +852,6 @@
       "productType" = "com.apple.product-type.bundle.unit-test";
       "productReference" = "00000000000000000000001D";
       "buildConfigurationList" = "000000000000000000000020";
-      "packageProductDependencies" = (
-        "000000000000000000000002",
-        "000000000000000000000003",
-      );
       "productName" = "MobileContracts";
       "isa" = "PBXNativeTarget";
       "buildPhases" = (

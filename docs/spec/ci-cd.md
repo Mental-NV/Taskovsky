@@ -37,6 +37,8 @@ Run [the proxy test](../../scripts/test-parity-proxy.mjs) with `node scripts/tes
 
 Open the [Xcode project](../../TaskovskyMobile.xcodeproj), choose the `TaskovskyMobile` scheme and an installed iPhone simulator. Use Product → Test to run the scheme’s tests. For manual Debug checks, pass `--qa-session` followed by a fresh UUID from `uuidgen`. Reuse that UUID to check relaunch with the same [test data](../../Tests/Fixtures/Mobile/README.md).
 
+The hosted MobileContracts bundle resolves Domain and Workspace through TaskovskyMobile. Keep the app dependency and test host settings. Linking the same products in the bundle can load duplicate workspace classes. [MobileHostTests](../../Tests/MobileContracts/RichEditorNativeInputTests.swift) checks for one implementation of the workspace repository. MobileNavigation runs in its own process and keeps its package links.
+
 To compile the app and test bundles on an Apple silicon Mac without running them, use a fresh output directory.
 
 ```sh

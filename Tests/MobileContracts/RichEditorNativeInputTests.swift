@@ -6,6 +6,29 @@ import TaskovskyDomain
 import TaskovskyWorkspace
 @testable import TaskovskyMobile
 
+final class MobileHostTests: XCTestCase {
+    // The test bundle and app must use the same workspace types, including
+    // when Xcode places the host's implementations in its Debug dylib.
+    func testOneWorkspaceImplementationInHostedProcess() throws {
+        var count: UInt32 = 0
+        let paths = try XCTUnwrap(objc_copyImageNames(&count))
+        defer { free(paths) }
+        let name = String(cString: class_getName(WorkspaceFileRepository.self))
+        var owners: [String] = []
+        for path in UnsafeBufferPointer(start: paths, count: Int(count)) {
+            let file = URL(fileURLWithPath: String(cString: path)).lastPathComponent
+            guard file.hasPrefix("Taskovsky") || file == "MobileContracts" else { continue }
+            var size: UInt32 = 0
+            guard let classes = objc_copyClassNamesForImage(path, &size) else { continue }
+            defer { free(classes) }
+            if UnsafeBufferPointer(start: classes, count: Int(size)).contains(where: { String(cString: $0) == name }) {
+                owners.append(file)
+            }
+        }
+        XCTAssertEqual(owners.count, 1, owners.joined(separator: ", "))
+    }
+}
+
 final class RichEditorNativeInputTests: XCTestCase {
     @MainActor func testUIKitKeepsMarkedTextLocalAndCommitsAtItsOriginalStyleBoundary() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
