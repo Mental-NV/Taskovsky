@@ -26,11 +26,14 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
             if item.key.kind == "series", let id = item.payload["linkedTaskId"]?.string { linked.insert(id) }
         }
         var alerts: [Self] = []
-        for task in state.planningRecords where task.key.scope == .personal && task.key.kind == "task" {
+        for task in state.planningRecords where task.key.scope == .personal {
             let p = task.payload
-            guard p["status"] == .string("open"), p["lifecycle"] == .string("active"),
-                  let list = task.projectID, active.contains(list), task.occurrence != nil || !linked.contains(task.key.id),
-                  let schedule = p["schedule"], schedule != .null else { continue }
+            if task.key.kind == "task" {
+                guard p["status"] == .string("open"), p["lifecycle"] == .string("active"),
+                      let list = task.projectID, active.contains(list),
+                      task.occurrence != nil || !linked.contains(task.key.id) else { continue }
+            } else if !task.isSingleCalendarEvent { continue }
+            guard let schedule = p["schedule"], schedule != .null else { continue }
             for raw in p["reminders"]?.array ?? [] {
                 guard let rule = PersonalTaskReminder(raw), schedule[rule.anchor.rawValue]?.string != nil,
                       PersonalTaskReminder.prune(raw, schedule: schedule, open: true) == raw else { continue }
@@ -50,7 +53,7 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
                 }
                 guard let instant = try? PersonalTaskReminder.stamp(fire) else { continue }
                 let owner = task.key.profile
-                let id = digest([owner.origin.value, owner.account.uuidString.lowercased(), "personal", "task",
+                let id = digest([owner.origin.value, owner.account.uuidString.lowercased(), "personal", task.key.kind,
                                  task.key.id, identifier, instant].joined(separator: "\n"))
                 alerts.append(Self(id: id, key: task.key, rule: rule, title: task.title ?? "",
                                    fire: fire, repeats: task.occurrence != nil, schedule: schedule, sortID: identifier))
@@ -58,6 +61,7 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
         }
         return alerts.sorted {
             if $0.fire != $1.fire { return $0.fire < $1.fire }
+            if $0.key.kind != $1.key.kind { return $0.key.kind < $1.key.kind }
             if $0.key.id != $1.key.id { return $0.key.id < $1.key.id }
             return $0.sortID < $1.sortID
         }
@@ -70,7 +74,10 @@ public struct PersonalTaskAlert: Identifiable, Equatable, Sendable {
         if case .snoozed(let time) = alarm, time.timeIntervalSince1970.rounded(.down) <= now.timeIntervalSince1970 {
             throw PersonalTaskReminder.Issue.invalidTime
         }
-        var draft = try PersonalTaskDate(task, in: owner, today: AccountClock(zone: zone).local(now).day)
+        let today = AccountClock(zone: zone).local(now).day
+        var draft = try task.isSingleCalendarEvent
+            ? PersonalTaskDate(event: key, source: task.payload, day: today)
+            : PersonalTaskDate(task, in: owner, today: today)
         try draft.setAlarm(alarm, on: rule)
         return draft
     }

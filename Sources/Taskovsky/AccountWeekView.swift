@@ -15,6 +15,7 @@ struct AccountWeekView: View {
     let openTask: (AccountRecord) -> Void
     let showFuture: Bool
     let setFuture: (Bool) -> Void
+    var newEvent: (() -> Void)?
     var arrange = AccountArrange.Options()
     var setArrange: (AccountArrange.Options) -> Void = { _ in }
     var dropTask: (AccountArrange.Move, AccountArrange.Target) -> Void = { _, _ in }
@@ -190,7 +191,15 @@ struct AccountWeekView: View {
                     }
                 }
             Spacer(minLength: 0)
-            if workspace.state.schema == 3 { arrangeButton }
+            if workspace.state.schema == 3 {
+                if let newEvent {
+                    Button(action: newEvent) { Image(systemName: "plus").frame(width: 20, height: 24) }
+                        .buttonStyle(.plain).disabled(workspace.state.paused)
+                        .accessibilityLabel(ru ? "Новое событие" : "New event")
+                        .help(ru ? "Новое событие" : "New event").accessibilityIdentifier("NewCalendarEvent")
+                }
+                arrangeButton
+            }
             modeButton
             if workspace.state.schema == 3 {
                 Menu {
@@ -371,7 +380,7 @@ struct AccountWeekView: View {
         if let preview = item.preview {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
         } else {
-            if item.id.kind == "task" {
+            if item.id.kind == "task" || item.record.isSingleCalendarEvent {
                 let button = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(title)
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.id)
@@ -379,9 +388,9 @@ struct AccountWeekView: View {
                         Task { @MainActor in (open ?? openTask)(item.record) }
                         return .handled
                     }
-                    .accessibilityIdentifier("CalendarTask-" + item.id.id)
+                    .accessibilityIdentifier("CalendarTask-" + (item.id.kind == "event" ? "event:" : "") + item.id.id)
                     .accessibilityAddTraits(selected == item.id ? .isSelected : [])
-                if gesturesEnabled, open == nil, workspace.canEditTitle(item.record) {
+                if gesturesEnabled, open == nil, item.record.isSingleCalendarEvent || workspace.canEditTitle(item.record) {
                     button.arrangeSurface(.source(item.id, instance, timed), active: true)
                         .overlay(alignment: timed ? .bottom : .trailing) {
                             AccountResizeCursor(timed: timed)

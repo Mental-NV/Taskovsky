@@ -14,7 +14,8 @@ const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
-const timelineTasks = arrange || process.argv[3] === '--timeline';
+const events = process.argv[3] === '--events';
+const timelineTasks = events || arrange || process.argv[3] === '--timeline';
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
@@ -290,6 +291,14 @@ if (timelineTasks) {
     ]);
 }
 
+if (events) {
+    await submit([put('event', 'E-lamp', {
+        title: 'Inspect the signal lamp', sortOrder: '0',
+        schedule: {mode: 'floating', start: '2026-12-01T12:00:00', due: '2026-12-01T13:00:00', timeZone: null},
+        reminders: [{id: 'lamp-reminder', anchor: 'start', offsetMinutes: -15}]
+    })]);
+}
+
 if (futureTasks) {
     const morning = {mode: 'instant', timeZone: 'America/New_York', start: '2027-03-13T14:00:00Z', due: null};
     const timed = task('template', 'Open the gate', -3, {schedule: morning,
@@ -400,6 +409,7 @@ if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'placement'), '--timeline'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'events'), '--events'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'arrange'), '--arrange'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});

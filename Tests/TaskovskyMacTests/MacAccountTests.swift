@@ -1337,14 +1337,14 @@ final class MacAccountTests: XCTestCase {
                                   search: Bool = false, dates: Bool = false, repeating: Bool = false,
                                   linked: Bool = false, future: Bool = false,
                                   timeline: Bool = false, arrange: Bool = false,
-                                  placement: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  placement: Bool = false, events: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2125,6 +2125,219 @@ final class MacAccountTests: XCTestCase {
             XCTAssertNil(target.arrangeError)
             XCTAssertNil(target.selection)
         }
+    }
+
+    func testCalendarEventEditCreateAlertMoveAndReplay() async throws {
+        let (root, initial, session) = try await populatedAccount(events: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let poster = TestTaskNotifications()
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client, notifications: poster)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let lamp = try XCTUnwrap(session.state.records.values.first { $0.key.id == "E-lamp" })
+        let tuesday = try XCTUnwrap(AccountDay("2026-12-01"))
+        let wednesday = try XCTUnwrap(tuesday.adding(days: 1))
+        let thursday = try XCTUnwrap(tuesday.adding(days: 2))
+        let later = try XCTUnwrap(AccountDay("2029-01-03"))
+        func capture(_ editor: AccountEventEditor, _ name: String, compact: Bool = false,
+                     ru: Bool = false) async throws {
+            let size = CGSize(width: compact ? 400 : 510, height: 600)
+            let panel = AccountEventPanel(model: model, editor: editor, size: size)
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(panel, name: "event-" + name, widths: [compact ? 370 : 430],
+                             fittingHeight: 140...600, dark: ru)
+        }
+        func save(_ editor: AccountEventEditor, success: Bool = true) async throws {
+            model.saveCalendarEvent(editor)
+            try await waitForIdle(model)
+            if success { XCTAssertNil(model.eventEditor, editor.error ?? "") }
+            else {
+                XCTAssertTrue(model.eventEditor === editor)
+                XCTAssertNotNil(editor.error)
+            }
+        }
+        model.showCalendar(on: tuesday)
+        let host = try await CalendarWindow(model, prefix: "event", wait: waitForIdle)
+        defer { host.parent.close() }
+        try host.capture("week")
+        let plus = CGPoint(x: 874, y: 35)
+        try await host.mouse(.leftMouseDown, plus)
+        try await host.mouse(.leftMouseUp, plus)
+        try await Task.sleep(for: .milliseconds(350))
+        let new = try XCTUnwrap(model.eventEditor)
+        XCTAssertNil(new.value.original)
+        XCTAssertEqual(new.draft.start?.day, tuesday)
+        let sheet = try XCTUnwrap(host.parent.attachedSheet)
+        func dateField(_ view: NSView) -> NSDatePicker? {
+            if let picker = view as? NSDatePicker { return picker }
+            return view.subviews.lazy.compactMap(dateField).first
+        }
+        let picker = try XCTUnwrap(dateField(XCTUnwrap(sheet.contentView)))
+        XCTAssertEqual(picker.dateValue, tuesday.utcMidnight)
+        picker.dateValue = wednesday.utcMidnight
+        XCTAssertTrue(picker.sendAction(picker.action, to: picker.target))
+        XCTAssertEqual(new.draft.start?.day, wednesday)
+        sheet.cancelOperation(nil)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertNil(model.eventEditor)
+        XCTAssertNil(host.parent.attachedSheet)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let point = CGPoint(x: 475, y: 378)
+        try await host.mouse(.leftMouseDown, point)
+        try await host.mouse(.leftMouseUp, point)
+        let unchanged = try XCTUnwrap(model.eventEditor)
+        XCTAssertEqual(unchanged.value.key, lamp.key)
+        XCTAssertFalse(unchanged.expanded)
+        XCTAssertEqual(try XCTUnwrap(unchanged.draft.rules.first).minutes, -15)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertNotNil(host.parent.attachedSheet)
+        try await save(unchanged)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertNil(host.parent.attachedSheet)
+        host.parent.orderOut(nil)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.openCalendarTask(lamp)
+        let editor = try XCTUnwrap(model.eventEditor)
+        try await capture(editor, "summary")
+        editor.expanded = true
+        try await capture(editor, "timed", compact: true, ru: true)
+        editor.draft.setMode(.allDay, device: .current)
+        editor.setEndpoint(end: false, to: wednesday.utcMidnight)
+        try await save(editor, success: false)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        editor.setEndpoint(end: true, to: thursday.utcMidnight)
+        editor.removeReminder(try XCTUnwrap(editor.draft.rules.first))
+        try await capture(editor, "all-day")
+        try await save(editor)
+        let saved = try XCTUnwrap(model.workspace?.state.records[lamp.key])
+        XCTAssertEqual(saved.payload["reminders"], .array([]))
+        XCTAssertEqual(saved.payload["schedule"]?["start"], .string(wednesday.value))
+        XCTAssertEqual(saved.payload["schedule"]?["due"], .string(thursday.value))
+        XCTAssertEqual(saved.payload["schedule"]?["mode"], .string("allDay"))
+        XCTAssertNil(saved.payload["details"])
+        model.newCalendarEvent()
+        let cancelled = try XCTUnwrap(model.eventEditor)
+        XCTAssertTrue(cancelled.expanded)
+        XCTAssertEqual(cancelled.draft.start?.day, tuesday)
+        cancelled.value.title = "Discard this event"
+        cancelled.draft.setMode(.instant, device: .current)
+        let zone = AccountTaskZoneChoice(draft: cancelled.draft, advanced: true, device: .current, recent: [], ru: false)
+        cancelled.zoneChoice = zone
+        zone.query = "New York"
+        try await capture(cancelled, "zone", compact: true)
+        cancelled.selectZone(zone)
+        XCTAssertEqual(cancelled.draft.zone, "America/New_York")
+        try await capture(cancelled, "zoned", compact: true)
+        model.cancelCalendarEvent(cancelled)
+        XCTAssertNil(model.workspace?.state.records[cancelled.value.key])
+        model.newCalendarEvent()
+        let allDay = try XCTUnwrap(model.eventEditor)
+        try await save(allDay, success: false)
+        try await capture(allDay, "invalid", compact: true)
+        allDay.value.title = "Map the harbor"
+        try await save(allDay)
+        let dayKey = allDay.value.key
+        XCTAssertEqual(model.workspace?.state.records[dayKey]?.payload["schedule"]?["start"], .string(tuesday.value))
+        model.showCalendar(on: later, timeline: AccountTimeline(.day))
+        model.newCalendarEvent()
+        let timed = try XCTUnwrap(model.eventEditor)
+        timed.value.title = "Take depth readings"
+        timed.draft.setMode(.floating, device: .current)
+        timed.setEndpoint(end: false, to: later.utcMidnight.addingTimeInterval(36000))
+        timed.setEndpoint(end: true, to: later.utcMidnight.addingTimeInterval(39600))
+        timed.editReminder()
+        let form = try XCTUnwrap(timed.reminderEditor)
+        form.value.preset = -15
+        try await capture(timed, "reminder", compact: true)
+        try timed.saveReminder(form)
+        let rule = try XCTUnwrap(timed.draft.rules.first)
+        XCTAssertEqual(rule.minutes, -15)
+        try await capture(timed, "new")
+        try await save(timed)
+        let key = timed.value.key
+        let now = try XCTUnwrap(PersonalTaskAlert.plan(XCTUnwrap(model.workspace).state, zone: .current).first { $0.key == key }?.fire)
+        let clock = AccountClock(zone: .current)
+        XCTAssertEqual(clock.local(now).day, later)
+        XCTAssertEqual(clock.local(now).second, 9 * 3600 + 45 * 60)
+        await model.taskAlarms.tick(at: now, zone: .current, background: false)
+        let alert = try XCTUnwrap(model.taskAlarms.visible)
+        XCTAssertEqual(alert.key, key)
+        try await render(AccountTaskAlertBanner(model: model, delivery: model.taskAlarms).frame(width: 400),
+                         name: "event-alert", widths: [400], fittingHeight: 40...150)
+        let snooze = now.addingTimeInterval(600)
+        model.respond(to: alert, alarm: .snoozed(snooze), now: now)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskAlarms.visible)
+        XCTAssertNotNil(model.workspace?.state.records[key]?.payload["reminders"]?.array?.first?["snooze"])
+        let restored = try await launch()
+        await restored.taskAlarms.tick(at: snooze, zone: .current, background: false)
+        let again = try XCTUnwrap(restored.taskAlarms.visible)
+        XCTAssertEqual(again.key, key)
+        XCTAssertNotEqual(again.id, alert.id)
+        await restored.taskAlarms.dismiss(again)
+        XCTAssertNil(restored.taskAlarms.visible)
+        let reopened = try await launch()
+        await reopened.taskAlarms.tick(at: snooze, zone: .current, background: false)
+        XCTAssertNil(reopened.taskAlarms.visible)
+        let moving = try await CalendarWindow(reopened, prefix: "event", wait: waitForIdle)
+        defer { moving.parent.close() }
+        try moving.capture("day")
+        try await moving.drag(CGPoint(x: 475, y: 291), CGPoint(x: 475, y: 335), "move")
+        let offline = try XCTUnwrap(reopened.workspace)
+        let moved = try XCTUnwrap(offline.state.records[key])
+        XCTAssertEqual(moved.payload["schedule"]?["start"], .string("2029-01-03T11:00:00"))
+        XCTAssertEqual(moved.payload["schedule"]?["due"], .string("2029-01-03T12:00:00"))
+        let reminder = try XCTUnwrap(moved.payload["reminders"]?.array?.first)
+        XCTAssertEqual(reminder["id"], .string(rule.id))
+        XCTAssertNil(reminder["snooze"])
+        XCTAssertThrowsError(try again.change(.skipped, in: offline, zone: .current, now: snooze))
+        let next = PersonalTaskAlert.plan(offline.state, zone: .current).filter { $0.key == key }
+        XCTAssertEqual(next.map(\.fire), [now.addingTimeInterval(3600)])
+        for mode in [AccountTimeline.Mode.week, .multiDay, .month, .multiWeek, .agenda] {
+            let timeline = AccountTimeline(mode)
+            let week = AccountWeek(offline, containing: later, clock: clock, timeline: timeline)
+            XCTAssertEqual(week.entries.filter { $0.id == key }.map(\.record.title), [timed.value.title])
+        }
+        moving.parent.orderOut(nil)
+        XCTAssertEqual(offline.state.pending, [lamp.key, dayKey, key, key, key])
+        let retry = try await launch()
+        XCTAssertEqual(retry.workspace?.state.records[key]?.payload, moved.payload)
+        retry.showCalendar(on: later, timeline: AccountTimeline(.week))
+        try await render(AccountPanel(model: retry, openLocal: {}), name: "event-offline", widths: [1140, 400])
+        await service.connect(dropping: true)
+        retry.syncNow()
+        try await waitForIdle(retry)
+        XCTAssertEqual(retry.workspace?.state.pending, offline.state.pending)
+        await service.connect(dropping: false)
+        let online = try await launch()
+        online.syncNow()
+        try await waitForIdle(online)
+        let server = try XCTUnwrap(online.workspace)
+        XCTAssertTrue(server.state.pending.isEmpty, online.status)
+        XCTAssertEqual(server.state.drafts, 0)
+        let writes = await service.changes
+        let replies = await service.replies
+        XCTAssertGreaterThanOrEqual(writes.count, 4)
+        XCTAssertEqual(writes.first, writes.dropFirst().first)
+        XCTAssertEqual(replies.first?["results"], replies.dropFirst().first?["results"])
+        XCTAssertEqual(server.state.records[lamp.key]?.version, 2)
+        XCTAssertEqual(server.state.records[dayKey]?.version, 1)
+        XCTAssertEqual(server.state.records[key]?.version, 3)
+        XCTAssertEqual(try server.state.records.mapValues { try $0.payload.encoded() },
+                       try offline.state.records.mapValues { try $0.payload.encoded() })
+        for item in session.state.records.values where item.key != lamp.key {
+            XCTAssertEqual(try item.payload.encoded(), try server.state.records[item.key]?.payload.encoded())
+        }
+        online.signOut()
+        try await waitForIdle(online)
+        signedOut = true
     }
 
     func testCalendarPlacementResizeCancelEdgePagingAndReload() async throws {
@@ -4805,9 +5018,14 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(displayed.timed[sunday]?.first?.preview)
         XCTAssertEqual(displayed.timed[sunday]?.first?.record.occurrence?.index, 1)
         try await show(restored, "advanced")
+        // Rendering can outlast the 350 ms debounce. Finish any offline
+        // request before asking for a manual sync, which ignores overlap.
+        try await waitForIdle(restored)
+        XCTAssertEqual(restored.workspace?.state.pending, advanced.state.pending)
         await service.connect(dropping: false)
         restored.syncNow()
         try await waitForIdle(restored)
+        XCTAssertTrue(restored.workspace?.state.pending.isEmpty == true, restored.status)
         let online = try await launch()
         let saved = try XCTUnwrap(online.workspace)
         XCTAssertTrue(saved.state.pending.isEmpty)

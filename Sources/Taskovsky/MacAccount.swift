@@ -80,6 +80,7 @@ final class MacAccount: ObservableObject {
                 rowFocus = nil
                 showTaskNotice()
                 taskDateEditor = nil
+                eventEditor = nil
                 propertiesEditor = nil
                 completionDateEditor = nil
                 clearChecklistConversion()
@@ -275,7 +276,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -684,14 +685,73 @@ final class MacAccount: ObservableObject {
             ?? trayItem(key, in: owner, options: nav.arrange)
     }
 
+    @Published private(set) var eventEditor: AccountEventEditor?
+
+    func newCalendarEvent() {
+        editCalendarEvent(nil)
+    }
+
+    private func editCalendarEvent(_ item: AccountRecord?) {
+        guard canChangeLists, let session = workspace?.session, navigation?.inCalendar == true,
+              let day = navigation?.calendarDay else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let owner = self.workspace, owner.session == session,
+                  self.navigation?.inCalendar == true, self.navigation?.calendarDay == day else { return }
+            do {
+                let draft = try PersonalCalendarEvent(in: owner, day: day, existing: item)
+                self.calendarTask = nil
+                self.eventEditor = AccountEventEditor(draft)
+            } catch { self.arrangeError = AccountEventEditor.message(error) }
+        }
+    }
+
+    func cancelCalendarEvent(_ editor: AccountEventEditor) {
+        if eventEditor === editor && operation == nil { eventEditor = nil }
+    }
+
+    func saveCalendarEvent(_ editor: AccountEventEditor) {
+        guard eventEditor === editor, operation == nil else { return }
+        writeCalendarEvent(editor.value, editor: editor)
+    }
+
+    private func writeCalendarEvent(_ event: PersonalCalendarEvent, editor: AccountEventEditor? = nil,
+                                    arranging: Bool = false) {
+        guard workspace?.session == event.session, operation == nil else { return }
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.saveCalendarEvent(event)
+                guard workspace?.session == next.session else { return }
+                if let editor, eventEditor === editor { eventEditor = nil }
+                workspace = next
+                if !next.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch {
+                guard workspace?.session == event.session else { return }
+                let message = AccountEventEditor.message(error)
+                if let editor { editor.error = message }
+                else if arranging { arrangeError = message }
+                else { status = message }
+            }
+        }
+    }
+
     func openCalendarTask(_ task: AccountRecord) {
+        if task.isSingleCalendarEvent {
+            editCalendarEvent(task)
+            return
+        }
         guard navigation?.inCalendar == true, operation == nil, !adding, let fresh = calendarItem(task.key),
               task.occurrence?.index == fresh.occurrence?.index else { return }
         selection = fresh.key
     }
 
     func showCalendar(on day: AccountDay? = nil, timeline: AccountTimeline? = nil) {
-        guard let workspace, operation == nil, !adding else { return }
+        guard let workspace, operation == nil, eventEditor == nil, !adding else { return }
         let session = workspace.session
         saveDetail { [weak self] saved in
             guard saved, let self, self.workspace?.session == session, var next = self.navigation else { return }
@@ -746,8 +806,15 @@ final class MacAccount: ObservableObject {
                 }
             }
             let change = try move.dropping(on: target, in: owner, device: device)
-            writeTask(move.task, in: owner, change: change, arranging: true)
+            if move.task.isSingleCalendarEvent, case .date(let date) = change {
+                var event = try PersonalCalendarEvent(in: owner, day: selected, existing: move.task)
+                event.date = date
+                writeCalendarEvent(event, arranging: true)
+            } else {
+                writeTask(move.task, in: owner, change: change, arranging: true)
+            }
         } catch {
+            if move.task.isSingleCalendarEvent { arrangeError = AccountEventEditor.message(error); return }
             arrangeError = error as? ReplicaError == .staleRecord
                 ? "The task changed. Start the drag again." : Self.describe(error)
         }
@@ -1563,6 +1630,19 @@ final class MacAccount: ObservableObject {
     func respond(to alert: PersonalTaskAlert, alarm: PersonalTaskReminder.Alarm,
                  now: Date = Date(), zone: TimeZone = .current) {
         guard taskAlarms.visible?.sameOccurrence(as: alert) == true, let item = workspace?.state.records[alert.key] else { return }
+        if item.isSingleCalendarEvent, let owner = workspace {
+            guard operation == nil else { return }
+            do {
+                var event = try PersonalCalendarEvent(in: owner, day: AccountClock(zone: zone).local(now).day, existing: item)
+                event.date = try alert.change(alarm, in: owner, zone: zone, now: now)
+                writeCalendarEvent(event)
+            } catch ReplicaError.staleRecord {
+                taskAlarms.update(owner, zone: zone)
+            } catch {
+                status = AccountComposer.russian ? "Выберите будущее время." : "Choose a future time."
+            }
+            return
+        }
         afterTaskText(item) { [weak self] _, owner in
             guard let self, self.taskAlarms.visible?.sameOccurrence(as: alert) == true,
                   let current = owner.state.records[alert.key] else { return }

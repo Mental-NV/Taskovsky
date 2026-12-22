@@ -72,9 +72,9 @@ extension TaskDateText {
 }
 
 struct AccountTaskZonePanel: View {
-    @ObservedObject var model: MacAccount
-    let editor: AccountTaskDateEditor
     @Bindable var choice: AccountTaskZoneChoice
+    let cancel: () -> Void
+    let select: () -> Void
     let ru: Bool
     @FocusState private var searching: Bool
 
@@ -87,7 +87,7 @@ struct AccountTaskZonePanel: View {
                     choice.step(key.key == .downArrow ? 1 : -1)
                     return .handled
                 }
-                .onSubmit { model.selectTaskZone(choice, for: editor) }
+                .onSubmit { select() }
             AccountZoneList(rows: choice.rows, selection: $choice.selected)
                 .frame(height: 236).accessibilityIdentifier("Zones")
                 .overlay {
@@ -101,12 +101,12 @@ struct AccountTaskZonePanel: View {
             }
             HStack {
                 Spacer()
-                Button(ru ? "Отмена" : "Cancel") { editor.zoneChoice = nil }.keyboardShortcut(.cancelAction)
-                Button(ru ? "Выбрать" : "Select") { model.selectTaskZone(choice, for: editor) }
+                Button(ru ? "Отмена" : "Cancel") { cancel() }.keyboardShortcut(.cancelAction)
+                Button(ru ? "Выбрать" : "Select") { select() }
                     .keyboardShortcut(.defaultAction).disabled(choice.selected == nil).accessibilityIdentifier("SelectZone")
             }
         }
-        .onExitCommand { editor.zoneChoice = nil }
+        .onExitCommand { cancel() }
         .task { await Task.yield(); searching = true }
     }
 }

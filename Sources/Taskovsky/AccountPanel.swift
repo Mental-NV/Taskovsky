@@ -316,12 +316,18 @@ struct AccountPanel: View {
                 AccountWeekView(workspace: workspace, date: day, timeline: nav.timeline,
                                 setTimeline: { model.showCalendar(on: day, timeline: $0) },
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
-                                selected: model.calendarTask?.key, openTask: model.openCalendarTask,
-                                showFuture: nav.showFuture, setFuture: model.showCalendarFuture,
+                                selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
+                                openTask: model.openCalendarTask, showFuture: nav.showFuture,
+                                setFuture: model.showCalendarFuture, newEvent: model.newCalendarEvent,
                                 arrange: nav.arrange, setArrange: model.setArrange,
                                 dropTask: { model.arrange($0, on: $1) }, hourOffset: nav.hourOffset,
                                 saveOffset: { model.saveCalendarOffset($0, session: workspace.session) }) {
                     model.showCalendar(on: $0)
+                }
+                .sheet(item: Binding(get: { model.eventEditor }, set: { showing in
+                    if showing == nil, let editor = model.eventEditor { model.cancelCalendarEvent(editor) }
+                })) { editor in
+                    AccountEventPanel(model: model, editor: editor, size: size)
                 }
                 .alert("Taskovsky", isPresented: Binding(get: { model.arrangeError != nil },
                     set: { if !$0 { model.arrangeError = nil } })) {

@@ -613,6 +613,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func saveCalendarEvent(_ change: PersonalCalendarEvent) async throws -> AccountWorkspace {
+        let session = try current(change.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.saveCalendarEvent(change)
+        guard active?.id == change.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func changeTask(session id: UUID, generation: String, task: AccountRecord,
                            change: PersonalTaskChange) async throws -> AccountWorkspace {
         let session = try current(id)

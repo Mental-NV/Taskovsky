@@ -170,7 +170,9 @@ extension AccountArrange {
         public let resize: Bool
 
         public init(_ task: AccountRecord, in owner: AccountWorkspace, fromTray: Bool, resize: Bool = false) throws {
-            guard !(fromTray && resize), task.schema == 3, task.payload["status"] == .string("open"), owner.canEditTitle(task),
+            let editable = task.isSingleCalendarEvent ? !fromTray && !owner.state.paused :
+                task.payload["status"] == .string("open") && owner.canEditTitle(task)
+            guard !(fromTray && resize), task.schema == 3, owner.state.schema == 3, editable,
                   (task.payload["schedule"] == .null) == fromTray,
                   owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
             self.task = task
@@ -181,17 +183,20 @@ extension AccountArrange {
         }
 
         public func dropping(on target: Target, in owner: AccountWorkspace, device: TimeZone) throws -> PersonalTaskChange {
-            guard owner.session == session, owner.state.generation == generation, owner.canEditTitle(task),
+            guard owner.session == session, owner.state.generation == generation, !owner.state.paused,
+                  task.isSingleCalendarEvent || owner.canEditTitle(task),
                   owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
             if !fromTray {
                 if target == .tray {
-                    guard !resize else { throw PersonalTaskDate.Issue.invalidRange }
+                    guard !resize, task.key.kind == "task" else { throw PersonalTaskDate.Issue.invalidRange }
                     return .clearDate
                 }
                 guard let day = task.schedule(clock: AccountClock(zone: device))?.start.day else {
                     throw PersonalTaskDate.Issue.invalidRange
                 }
-                var date = try PersonalTaskDate(task, in: owner, today: day)
+                var date = try task.isSingleCalendarEvent
+                    ? PersonalTaskDate(event: task.key, source: task.payload, day: day)
+                    : PersonalTaskDate(task, in: owner, today: day)
                 try date.place(task, at: target, resize: resize, device: device)
                 return .date(date)
             }

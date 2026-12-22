@@ -257,7 +257,8 @@ struct AccountTaskDatePanel: View {
             } else if editor.reminderPage {
                 AccountReminderOptions(model: model, editor: editor, ru: ru)
             } else if let choice = editor.zoneChoice {
-                AccountTaskZonePanel(model: model, editor: editor, choice: choice, ru: ru)
+                AccountTaskZonePanel(choice: choice, cancel: { editor.zoneChoice = nil },
+                                     select: { model.selectTaskZone(choice, for: editor) }, ru: ru)
             } else if let span = editor.adjustment {
                 // SwiftUI can read the outgoing page during dismissal.
                 AccountTaskAdjustmentPanel(editor: editor, change: Binding(get: {

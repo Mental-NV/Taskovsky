@@ -133,8 +133,16 @@ extension AccountTaskDateEditor {
     }
 }
 
+@MainActor protocol AccountReminderEditing: AnyObject {
+    var draft: PersonalTaskDate { get }
+    var reminderEditor: AccountReminderEditor? { get set }
+    func saveReminder(_ form: AccountReminderEditor) throws
+}
+
+extension AccountTaskDateEditor: AccountReminderEditing {}
+
 struct AccountReminderPanel: View {
-    let editor: AccountTaskDateEditor
+    let editor: any AccountReminderEditing
     @Bindable var form: AccountReminderEditor
     let ru: Bool
     private typealias Span = PersonalReminderForm

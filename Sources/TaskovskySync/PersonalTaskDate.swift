@@ -61,6 +61,52 @@ public struct PersonalTaskDate: Sendable {
         editingEnd = start == nil
     }
 
+    init(event key: RecordKey, source: WireValue?, day: AccountDay) throws {
+        guard key.kind == "event", key.scope == .personal else { throw ReplicaError.staleRecord }
+        owner = key
+        note = false
+        defaults = nil
+        canSnooze = true
+        initialDay = day
+        originalReminders = source?["reminders"]
+        reminders = originalReminders?.array ?? []
+        original = source?["schedule"] ?? .null
+        prior = original
+        zone = original["timeZone"]?.string
+        if let saved = AccountSchedule(original, clock: AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)) {
+            start = saved.dueOnly ? nil : saved.start
+            due = saved.due
+            allDay = saved.allDay
+        } else {
+            guard source == nil else { throw PersonalCalendarEvent.Issue.missingDate }
+            start = Position(day: day, second: 0)
+            due = nil
+            allDay = true
+        }
+        editingEnd = start == nil
+        duration = start != nil && due != nil
+    }
+
+    /// The event form edits both endpoints independently. A reversed range
+    /// stays in the form so the user can correct it before saving.
+    public mutating func setEventEndpoint(end: Bool, day: AccountDay?, second: Int) throws {
+        guard owner.kind == "event", (0..<86400).contains(second) else { throw Issue.invalidRange }
+        let endpoint = day.map { Position(day: $0, second: allDay ? 0 : second) }
+        if end { due = endpoint } else { start = endpoint }
+        editingEnd = start == nil
+        duration = start != nil && due != nil
+    }
+
+    func applyEvent(_ key: RecordKey, source: WireValue?, fields: inout [String: WireValue]) throws {
+        guard key == owner, owner.kind == "event", original == (source?["schedule"] ?? .null),
+              originalReminders == source?["reminders"] else { throw ReplicaError.staleRecord }
+        guard start != nil || due != nil else { throw PersonalCalendarEvent.Issue.missingDate }
+        let schedule = try schedule()
+        fields["schedule"] = schedule
+        fields["reminders"] = .array(reminders.map { PersonalTaskReminder.prune($0, schedule: schedule, open: true) })
+    }
+
+
     public mutating func selectEnd(_ end: Bool) {
         if duration { editingEnd = end }
     }

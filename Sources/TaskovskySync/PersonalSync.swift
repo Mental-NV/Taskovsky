@@ -674,6 +674,33 @@ extension ProfileReplica {
         }
     }
 
+    func saveCalendarEvent(_ change: PersonalCalendarEvent) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = change.key
+            guard p.generation == change.generation, p.schema == 3, key.profile == profile,
+                  key.kind == "event", key.scope == .personal else { throw ReplicaError.staleRecord }
+            let proposed = try change.payload()
+            let pending = try db.rows("""
+                SELECT desired,uid FROM overlays WHERE kind='event' AND id=? ORDER BY ordinal DESC LIMIT 1
+                """, [.text(key.id)]).first
+            let confirmed = try db.rows("SELECT image,version FROM confirmed WHERE kind='event' AND id=?", [.text(key.id)]).first
+            if let original = change.original {
+                guard let image = pending?.first ?? confirmed?.first else { throw ReplicaError.staleRecord }
+                let current = try record(image, Contract.load(p.schema))
+                let visible = try current.payload.encoded()
+                guard current.key == original.key, current.isSingleCalendarEvent,
+                      try visible == original.payload.encoded() else { throw ReplicaError.staleRecord }
+                if try visible == proposed.encoded() { return }
+            } else if pending != nil || confirmed != nil {
+                throw ReplicaError.staleRecord
+            }
+            let base = confirmed?[1].number
+            let edit = try Mutation(key: key, schema: p.schema, base: base, operation: .put, payload: proposed)
+            try enqueue(edit, base: base, position: p, predecessor: pending?[1].text)
+        }
+    }
+
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
         try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
     }

@@ -97,7 +97,8 @@ final class AccountArrangePointer: ObservableObject {
     }
 
     private func destination(_ p: CGPoint, drag: Drag, hour: CGFloat, gutter: CGFloat) -> Guide? {
-        if !drag.move.fromTray, !drag.move.resize, let tray = frames[.tray], tray.contains(p) {
+        if drag.move.task.key.kind == "task", !drag.move.fromTray, !drag.move.resize,
+           let tray = frames[.tray], tray.contains(p) {
             return Guide(target: .tray, rect: CGRect(x: tray.minX + 4, y: tray.minY + 4,
                                                      width: max(1, tray.width - 8), height: 28))
         }

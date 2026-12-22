@@ -47,7 +47,7 @@ public struct AccountDay: Hashable, Comparable, Sendable {
         return (lower, month, ordinal - Self.first(lower, month) + 1)
     }
 
-    var utcMidnight: Date { Date(timeIntervalSince1970: Double(ordinal - Self.unixEpoch) * 86400) }
+    public var utcMidnight: Date { Date(timeIntervalSince1970: Double(ordinal - Self.unixEpoch) * 86400) }
 
     public func moving(months: Int) -> Self {
         let (year, month, day) = components
