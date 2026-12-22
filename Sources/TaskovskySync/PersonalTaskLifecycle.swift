@@ -5,6 +5,15 @@ extension AccountRecord {
 }
 
 extension AccountWorkspace {
+    public func canRestoreTrash(_ task: AccountRecord) -> Bool {
+        guard let occurrence = task.occurrence else { return canManageTrash(task) }
+        guard supportsSectionActions, !state.paused, state.schema == 3, task.key.profile == profile,
+              task.key.scope == .personal, task.isTrashed, let series = state.records[occurrence.series],
+              series.payload == occurrence.original,
+              let head = PersonalTaskRepeat.head(of: series, linked: state.records[task.key]) else { return false }
+        return head.key == task.key && head.occurrence == occurrence && head.payload == task.payload
+    }
+
     public func canManageTrash(_ task: AccountRecord) -> Bool {
         guard !state.paused, state.schema == 3, task.key.profile == profile, task.key.scope == .personal,
               task.isTrashed, state.records[task.key]?.isTrashed == true else { return false }
@@ -37,8 +46,12 @@ public struct PersonalTaskLifecycle: Sendable {
     private let pending: Bool
 
     public init(_ task: AccountRecord, action: Action, in workspace: AccountWorkspace) throws {
-        guard workspace.state.schema == 3, task.schema == 3,
-              action == .trash ? workspace.canEditTitle(task) : workspace.canManageTrash(task) else {
+        let allowed = switch action {
+        case .trash: workspace.canEditTitle(task)
+        case .restore: workspace.canRestoreTrash(task)
+        case .purge: workspace.canManageTrash(task)
+        }
+        guard workspace.state.schema == 3, task.schema == 3, allowed else {
             throw ReplicaError.staleRecord
         }
         self.task = task
@@ -52,11 +65,48 @@ public struct PersonalTaskLifecycle: Sendable {
         let current: AccountRecord
         let payload: WireValue
         var destination: RecordKey?
+        var restoreRequest: WireValue?
         var effects: [(AccountRecord, WireValue)] = []
+    }
+
+    /// The current occurrence can be a projection without a stored task.
+    /// Restore the series and rebuild its linked task at the same index.
+    private func restoreSeries(_ occurrence: PersonalTaskOccurrence, to project: String,
+                               in state: ReplicaSnapshot) throws -> Plan {
+        let linked = state.records[task.key]
+        let list = try RecordKey(profile: task.key.profile, scope: .personal, kind: "project", id: project)
+        guard let destination = state.records[list], destination.payload["archived"] == .bool(false),
+              destination.payload["listType"] != .string("note") else { throw PersonalTaskMove.Issue.missingList }
+        guard task.isTrashed, let series = state.records[occurrence.series],
+              try series.payload.encoded() == occurrence.original.encoded(),
+              let head = PersonalTaskRepeat.head(of: series, linked: linked), head.key == task.key,
+              head.occurrence == occurrence, try head.payload.encoded() == task.payload.encoded(),
+              var next = series.payload.object, var fields = next["template"]?.object else { throw ReplicaError.staleRecord }
+        fields["lifecycle"] = .string("active")
+        if next["projectId"] != .string(project) {
+            next["projectId"] = .string(project)
+            fields["projectId"] = .string(project)
+            fields["columnId"] = .null
+            fields["parentId"] = .null
+        }
+        next["template"] = .object(fields)
+        var plan = Plan(current: series, payload: .object(next), destination: list,
+                        restoreRequest: .object(["projectId": .string(project)]))
+        if let linked {
+            guard let schedule = PersonalTaskRepeat.schedule(plan.payload, index: occurrence.index) else {
+                throw ReplicaError.staleRecord
+            }
+            fields["schedule"] = schedule
+            plan.effects = [(linked, .object(fields))]
+        }
+        return plan
     }
 
     func plan(in state: ReplicaSnapshot) throws -> Plan {
         guard state.generation == generation, state.schema == 3 else { throw ReplicaError.staleRequest }
+        if let occurrence = task.occurrence, case .restore(let project) = action {
+            return try restoreSeries(occurrence, to: project, in: state)
+        }
         guard let current = state.records[task.key], let source = current.projectID,
               try current.payload.encoded() == task.payload.encoded(),
               !state.records.values.contains(where: {

@@ -136,12 +136,14 @@ struct AccountTrashActions: View {
                         return .handled
                     }
                 Spacer(minLength: 4)
-                Button(ru ? "Удалить навсегда…" : "Delete permanently…", role: .destructive) {
-                    model.requestTaskPurge(task)
+                if model.workspace?.canManageTrash(task) == true {
+                    Button(ru ? "Удалить навсегда…" : "Delete permanently…", role: .destructive) {
+                        model.requestTaskPurge(task)
+                    }
+                    .accessibilityIdentifier("Purge")
+                    .focusable(true, interactions: .edit)
+                    .onKeyPress(keys: [.space, .return]) { _ in model.requestTaskPurge(task); return .handled }
                 }
-                .accessibilityIdentifier("Purge")
-                .focusable(true, interactions: .edit)
-                .onKeyPress(keys: [.space, .return]) { _ in model.requestTaskPurge(task); return .handled }
             }
         }
         .disabled(!model.canChangeLists)

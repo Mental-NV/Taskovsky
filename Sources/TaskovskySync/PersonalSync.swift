@@ -595,11 +595,13 @@ extension ProfileReplica {
             try verifyInbox(Contract.load(3))
             let plan = try command.plan(in: readSnapshot())
             let row = plan.current
+            let request = plan.restoreRequest
+            let operation: Mutation.Operation = request != nil ? .restoreRepeatingTask : plan.payload == .null ? .delete : .put
             let mutation = try Mutation(key: row.key, schema: p.schema, base: row.version,
-                                        operation: plan.payload == .null ? .delete : .put, payload: plan.payload)
+                                        operation: operation, payload: request ?? plan.payload)
             let dependency = try plan.destination.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
             try enqueue(mutation, base: row.version, position: p, predecessor: predecessor(of: row.key),
-                        dependency: dependency)
+                        desired: plan.payload, dependency: dependency, repeatCommand: request?.encoded())
             try predict(plan.effects, for: mutation, position: p)
         }
     }
@@ -637,6 +639,23 @@ extension ProfileReplica {
             let base = order.original?.version
             let edit = try Mutation(key: order.key, schema: 3, base: base, operation: .put, payload: fields)
             try enqueue(edit, base: base, position: p, predecessor: predecessor(of: order.key))
+        }
+    }
+
+    func removeSection(_ draft: PersonalSectionRemoval) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = draft.column.key
+            guard p.schema == 3, key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            let plan = try draft.plan(in: state)
+            guard let current = state.records[key] else { throw ReplicaError.staleRecord }
+            let mutation = try Mutation(key: key, schema: 3, base: current.version, operation: .removeSection, payload: plan.request)
+            let dependency = try plan.destination.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: current.version, position: p, predecessor: predecessor(of: key),
+                        desired: .null, dependency: dependency, sectionAction: plan.request.encoded())
+            try predict(plan.effects, for: mutation, position: p)
         }
     }
 
@@ -958,8 +977,9 @@ extension ProfileReplica {
                                    sectionAction: Data? = nil, id: UUID) throws -> Mutation {
         if let sectionAction {
             guard source == nil, repeatCommand == nil, checklistMove == nil, tagMerge == nil,
-                  key.kind == "column", payload != .null else { throw ReplicaError.incompatibleDatabase }
-            return try Mutation(key: key, schema: schema, base: base, operation: .moveSection,
+                  key.kind == "column" else { throw ReplicaError.incompatibleDatabase }
+            return try Mutation(key: key, schema: schema, base: base,
+                                operation: payload == .null ? .removeSection : .moveSection,
                                 payload: WireValue.parse(sectionAction), id: id)
         }
         if let tagMerge {
@@ -969,12 +989,13 @@ extension ProfileReplica {
                                 payload: WireValue.parse(tagMerge), id: id)
         }
         if let repeatCommand {
-            guard source == nil, dependency == nil, checklistMove == nil, ["series", "task"].contains(key.kind) else {
-                throw ReplicaError.incompatibleDatabase
-            }
-            return try Mutation(key: key, schema: schema, base: base,
-                                operation: key.kind == "task" ? .startTaskRepeat : .completeOccurrence,
-                                payload: WireValue.parse(repeatCommand), id: id)
+            let request = try WireValue.parse(repeatCommand)
+            let restore = key.kind == "series" && request["projectId"] != nil
+            guard source == nil, dependency == nil || restore, checklistMove == nil, ["series", "task"].contains(key.kind),
+                  !restore || request["projectId"] == payload["projectId"] else { throw ReplicaError.incompatibleDatabase }
+            let operation: Mutation.Operation = key.kind == "task" ? .startTaskRepeat :
+                restore ? .restoreRepeatingTask : .completeOccurrence
+            return try Mutation(key: key, schema: schema, base: base, operation: operation, payload: request, id: id)
         }
         if let checklistMove {
             guard source == nil, dependency == nil, key.kind == "task" else { throw ReplicaError.incompatibleDatabase }

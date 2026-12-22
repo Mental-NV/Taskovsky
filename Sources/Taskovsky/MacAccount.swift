@@ -94,6 +94,7 @@ final class MacAccount: ObservableObject {
                 tagEditor = nil
                 sectionEditor = nil
                 sectionTransfer = nil
+                sectionRemoval = nil
                 sectionCapture = nil
                 tagMerge = nil
                 tagRemoval = nil
@@ -310,7 +311,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1462,6 +1463,54 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    @Published private(set) var sectionRemoval: AccountSectionRemoval?
+
+    func requestSectionRemoval(_ key: RecordKey, fromList: Bool) {
+        guard canChangeLists, let owner = workspace, owner.supportsSectionActions else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, self.navigation?.isProject == true,
+                  let draft = PersonalSectionRemoval(key, fromList: fromList, in: current),
+                  draft.column.projectID == self.navigation?.project else { return }
+            self.cancelTaskDrag()
+            if draft.offersChoices {
+                self.sectionRemoval = AccountSectionRemoval(draft)
+            } else {
+                // With no eligible active items, keep every task and clear the heading.
+                self.changeLists(staleMessage: "This section changed. Open it again.") { client, _ in
+                    try await client.removeSection(draft)
+                }
+            }
+        }
+    }
+
+    func cancelSectionRemoval(_ prompt: AccountSectionRemoval) {
+        if sectionRemoval === prompt && operation == nil { sectionRemoval = nil }
+    }
+
+    func confirmSectionRemoval(_ prompt: AccountSectionRemoval) {
+        let draft = prompt.draft
+        guard sectionRemoval === prompt, operation == nil, !adding, !prompt.stale,
+              workspace?.session == draft.session else { return }
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.removeSection(draft)
+                guard sectionRemoval === prompt, workspace?.session == fresh.session else { return }
+                sectionRemoval = nil
+                workspace = fresh
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                if error is PersonalSectionRemoval.Issue || (error as? ReplicaError) == .staleRecord {
+                    prompt.stale = true
+                } else { prompt.error = Self.describe(error) }
+            }
+        }
+    }
+
     @Published private(set) var sectionTransfer: AccountSectionTransfer?
 
     func chooseSectionDestination(_ key: RecordKey, fromList: Bool) {
@@ -2175,7 +2224,7 @@ final class MacAccount: ObservableObject {
     }
 
     func restoreTask(_ task: AccountRecord, to project: String) {
-        guard task.key == selection, canChangeLists, let owner = workspace, owner.canManageTrash(task) else { return }
+        guard task.key == selection, canChangeLists, let owner = workspace, owner.canRestoreTrash(task) else { return }
         do {
             let command = try PersonalTaskLifecycle(task, action: .restore(project), in: owner)
             applyLifecycle(command, in: owner)
@@ -3142,6 +3191,7 @@ final class MacAccount: ObservableObject {
         case PersonalTaskRepeat.Issue.ending:
             return AccountComposer.russian ? "Проверьте окончание повтора." : "Check the repeat ending."
         case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."
+        case PersonalSectionRemoval.Issue.changed: return "The section contents changed. Reopen it before deleting."
         case PersonalSectionTransfer.Issue.requiresTasks: return "Choose a task list for this section."
         case PersonalSectionTransfer.Issue.changed: return "The section contents changed. Reopen it before moving."
         case PersonalSectionTransfer.Issue.invalidDestination: return "Choose a different destination list."

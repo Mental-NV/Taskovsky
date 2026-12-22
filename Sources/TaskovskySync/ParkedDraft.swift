@@ -40,7 +40,9 @@ public struct ParkedDraft: Identifiable, Sendable {
 
         if let command = row[16].data { fields["repeatCommand"] = try WireValue.parse(command) }
         if let command = row[17].data { fields["mergeTag"] = try WireValue.parse(command) }
-        if let command = row[18].data { fields["moveSection"] = try WireValue.parse(command) }
+        if let command = row[18].data {
+            fields[desired == .null ? "removeSection" : "moveSection"] = try WireValue.parse(command)
+        }
 
         // Format a separate display copy. The original frozen bytes, optional
         // fields and raw Markdown in SQLite remain untouched.

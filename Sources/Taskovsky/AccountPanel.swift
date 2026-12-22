@@ -126,7 +126,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }
+            if let prompt = model.sectionRemoval { model.cancelSectionRemoval(prompt) }
+            else if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }
             else if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
             else if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
             else if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
@@ -391,6 +392,7 @@ struct AccountPanel: View {
         .modifier(AccountSmartSheets(model: model))
         .modifier(AccountTagPresentation(model: model))
         .modifier(AccountMergePresentation(model: model))
+        .modifier(SectionRemovalPresentation(model: model))
         .modifier(AccountTaskTagsPresentation(model: model))
         .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
             set: { value in
@@ -861,7 +863,7 @@ struct AccountPanel: View {
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
                     HStack {
-                        if model.workspace?.canManageTrash(item) == true {
+                        if model.workspace?.canRestoreTrash(item) == true {
                             AccountTrashActions(model: model, task: item, sourceName: list.name)
                                 .id(item.key)
                         } else if model.workspace?.canEditTitle(item) == true {

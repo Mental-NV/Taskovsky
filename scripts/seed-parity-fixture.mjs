@@ -19,6 +19,7 @@ const tagMerge = process.argv[3] === '--tag-merge';
 const tagRemoval = process.argv[3] === '--tag-removal';
 const sectionNames = process.argv[3] === '--section-names';
 const sectionTransfer = process.argv[3] === '--section-transfer';
+const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3] === '--section-restore';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -28,7 +29,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -64,7 +65,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -164,6 +165,48 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (sectionRemoval) {
+    const listID = 'K-shifts', boardID = 'K-board';
+    const column = (entityId, name, rank, projectId = listID) => put('column', entityId, {...named(name, rank), projectId});
+    const card = (id, name, columnId, fields = {}) => task(id, name, 5, {projectId: listID, columnId, ...fields});
+    const recurring = card('K-wharf', 'Inspect the wharf', 'K-morning');
+    const closed = card('K-closed', 'Signed in', 'K-morning', {parentId: 'K-root'});
+    const completed = card('K-done', 'Checked and filed', 'K-archive');
+    const board = {projectId: boardID};
+    const initial = [
+        list(listID, 'Wharf shifts', 0), list(boardID, 'Handover', 2, {layout: 'board'}),
+        column('K-morning', 'Morning shift', 0), column('K-archive', 'Previous shift', 1),
+        column('K-unchanged', 'Open checks', 2), column('K-evening', 'Evening shift', 3, boardID),
+        column('K-destination', 'Next shift', 4, boardID), column('K-last', 'Late shift', 5, boardID),
+        card('K-pin', 'Retain the duty list', 'K-morning', {pinned: true}),
+        card('K-note', 'Handover procedure', 'K-morning', {itemType: 'note', content: '> Keep **these** [details](./log) e\u0301\r\n'}),
+        card('K-root', 'Review the gate', 'K-morning'), closed, recurring, completed,
+        card('K-safety', 'Keep the gate code', 'K-archive', {pinned: true}),
+        card('K-stay', 'Leave untouched', 'K-unchanged'),
+        card('K-log', 'Transfer the log', 'K-evening', {...board, content: 'Countersign at noon.'}),
+        card('K-read', 'Read first mark', 'K-destination', board),
+        card('K-lastpin', 'Late entry', 'K-last', {...board, pinned: true})
+    ];
+    await submit(initial);
+    const seriesId = randomUUID();
+    const series = {projectId: listID, linkedTaskId: recurring.entityId, mode: 'allDay', timeZone: null,
+        originStart: day, span: null, frequency: 'daily', interval: 1, count: 3, nextIndex: 0, finished: false,
+        template: {...recurring.payload, schedule: allDay}};
+    const second = [
+        ...[closed, completed].map(row => put('task', row.entityId, {...row.payload, status: 'completed', completedAt: stamp}, '1')),
+        {...put('task', recurring.entityId, {seriesId, series}, '1'), operation: 'startTaskRepeat'}
+    ];
+    const applied = await submit(second);
+    assert.deepEqual((await submit(second)).results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, initial.length + 2);
+    assert.equal(fresh.entities.find(row => row.entityId === seriesId).payload.linkedTaskId, 'K-wharf');
+    save('populated.json', fresh);
+    console.log('Verified Wharf shifts, Handover, a linked series, nested completion and pinned tasks.');
+    process.exit(0);
 }
 if (sectionTransfer) {
     const projectId = 'J-harbor', origin = {projectId, columnId: 'J-section'};
@@ -622,6 +665,8 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'tag-removal'), '--tag-removal'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'section-names'), '--section-names'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'section-transfer'), '--section-transfer'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'section-removal'), '--section-removal'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'section-restore'), '--section-restore'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

@@ -4509,6 +4509,231 @@ final class ReplicaTests: XCTestCase {
                        try saved.records.mapValues { try $0.payload.encoded() })
     }
 
+    func testSectionRemovalUsesPhysicalMembersChecksTargetAndKeepsUnrelatedFields() async throws {
+        for action in PersonalSectionRemoval.Choice.allCases {
+            let board = action == .trashBoard
+            let replica = try open(account: UUID())
+            try await replica.stage(sectionTransferFixture(board: board), schema: 3)
+            var owner = try await defaultsWorkspace(replica)
+            let records = owner.state.records
+            func key(_ id: String) throws -> RecordKey { try XCTUnwrap(records.keys.first { $0.id == id }) }
+            let column = try key("A-column")
+            XCTAssertNil(PersonalSectionRemoval(column, fromList: !board, in: owner))
+            owner.supportsSectionActions = true
+            XCTAssertNil(PersonalSectionRemoval(column, fromList: board, in: owner))
+            var draft = try XCTUnwrap(PersonalSectionRemoval(column, fromList: !board, in: owner))
+            XCTAssertEqual(draft.choices, board ? [.trashBoard, .move] : [.trashOpen, .trashAll, .move])
+            XCTAssertEqual(draft.content, .mixed)
+            XCTAssertEqual(draft.choice, board ? .trashBoard : .trashOpen)
+            draft.choice = board ? .trashAll : .trashBoard
+            do { try await replica.removeSection(draft); XCTFail() } catch PersonalSectionRemoval.Issue.choice {}
+            draft.choice = .move
+            for id in ["A-column", "J-full", "A-root", "missing"] {
+                draft.target = id
+                do { try await replica.removeSection(draft); XCTFail() } catch PersonalSectionRemoval.Issue.target {}
+            }
+            draft.target = nil
+            draft.choice = action
+            try await replica.removeSection(draft)
+            do { try await replica.removeSection(draft); XCTFail() } catch ReplicaError.staleRecord {}
+            let result = try await replica.snapshot()
+            XCTAssertEqual(result.pending, [column])
+            XCTAssertEqual(result.records[column]?.deleted, true)
+            for (key, old) in records where key != column {
+                let row = try XCTUnwrap(result.records[key])
+                if !["task", "series"].contains(key.kind) || SectionMembers.task(old)["columnId"] != .string(column.id) {
+                    XCTAssertEqual(try row.payload.encoded(), try old.payload.encoded(), key.id)
+                    continue
+                }
+                var expected = try XCTUnwrap(SectionMembers.task(old).object)
+                expected["columnId"] = .null
+                if action != .move && !(action == .trashOpen && key.id == "A-completed") {
+                    expected["lifecycle"] = .string("trash")
+                }
+                XCTAssertEqual(try SectionMembers.task(row).encoded(), try WireValue.object(expected).encoded(), key.id)
+            }
+            let batch = try await replica.prepare()
+            let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+            XCTAssertEqual(edits.count, 1)
+            XCTAssertEqual(edits.first?["operation"], .string("removeSection"))
+            XCTAssertEqual(edits.first?["payload"]?["action"], .string(action.rawValue))
+        }
+    }
+
+    func testSectionRemovalWithOnlyPinnedTasksAndNoEligibleMembersClearsSection() async throws {
+        for empty in [true, false] {
+            let replica = try open(account: UUID())
+            try await replica.stage(try page { page in
+                var rows = try XCTUnwrap(page["entities"]?.array)
+                for i in rows.indices {
+                    guard var row = rows[i].object, var fields = row["payload"]?.object else { continue }
+                    if row["entityId"] == .string("A-board") { fields["layout"] = .string("list") }
+                    else if fields["columnId"] == .string("A-column") {
+                        if !empty && row["entityId"] == .string("A-root") { fields["pinned"] = .bool(true) }
+                        else { fields["columnId"] = .null }
+                    } else { continue }
+                    row["payload"] = .object(fields)
+                    rows[i] = .object(row)
+                }
+                page["entities"] = .array(rows)
+            }, schema: 3)
+            var owner = try await defaultsWorkspace(replica)
+            owner.supportsSectionActions = true
+            let column = try XCTUnwrap(owner.state.records.keys.first { $0.id == "A-column" })
+            let draft = try XCTUnwrap(PersonalSectionRemoval(column, fromList: true, in: owner))
+            XCTAssertFalse(draft.offersChoices)
+            XCTAssertEqual(draft.choices, [.move])
+            try await replica.removeSection(draft)
+            let saved = try await replica.snapshot()
+            XCTAssertEqual(saved.records[column]?.deleted, true)
+            let task = try XCTUnwrap(saved.records.values.first { $0.key.id == "A-root" })
+            XCTAssertEqual(task.payload["lifecycle"], .string("active"))
+            XCTAssertEqual(task.payload["pinned"], .bool(!empty))
+            XCTAssertEqual(task.payload["columnId"], .null)
+        }
+    }
+    func testSectionRemovalRejectsChangedMembersAndRestoresEffectsOnRejection() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsSectionActions = true
+        let records = owner.state.records
+        func row(_ id: String) throws -> AccountRecord { try XCTUnwrap(records.values.first { $0.key.id == id }) }
+        let source = try row("A-column")
+        let pick = try XCTUnwrap(PersonalSectionRemoval(source.key, fromList: true, in: owner))
+        try await replica.removeSection(pick)
+        do { try await replica.removeSection(pick); XCTFail() } catch ReplicaError.staleRecord {}
+        let batch = try await replica.prepare()
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let receipt = WireValue.object(["status": .string("rejected"), "mutationId": .string(batch.ids[0]),
+                                        "error": .object(["code": .string("section_changed"),
+                                                          "message": .string("section changed.")])])
+        let data = try response(batch, results: [receipt], groups: [], through: owner.state.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let restored = try await replica.snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 1)
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertTrue(try XCTUnwrap(drafts.first).savedFields.contains("removeSection"))
+        for (key, old) in records {
+            XCTAssertEqual(try restored.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+        let order = try XCTUnwrap(sectionLists(restored, replica).orders["A-board"])
+        let place = try XCTUnwrap(PersonalListSection.Capture(order, section: .column(source.key.id)))
+        let late = try await replica.createInboxTask(title: "Late arrival", section: place)
+        do { try await replica.removeSection(pick); XCTFail() } catch PersonalSectionRemoval.Issue.changed {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [late])
+        XCTAssertEqual(after.records[source.key]?.projectID, "A-board")
+    }
+    private func trashedSeries(linked: Bool) async throws -> (ProfileReplica, AccountWorkspace, AccountRecord) {
+        let replica = try open(account: UUID())
+        try await replica.stage(try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            let i = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string("A-daily") })
+            var row = try XCTUnwrap(rows[i].object)
+            var fields = try XCTUnwrap(row["payload"]?.object)
+            fields["projectId"] = .string("A-board")
+            fields["nextIndex"] = .integer(2)
+            var template = try XCTUnwrap(fields["template"]?.object)
+            template["lifecycle"] = .string("trash")
+            template["projectId"] = .string("A-board")
+            template["columnId"] = .string("A-column")
+            template["parentId"] = .string("A-root")
+            template["content"] = .string("**Watch** 🌲 e\u{301}\r\n> [next](log) ~~record~~")
+            fields["template"] = .object(template)
+            if linked {
+                fields["linkedTaskId"] = .string("L-head")
+                var item = row
+                item["kind"] = .string("task")
+                item["entityId"] = fields["linkedTaskId"]
+                template["schedule"] = try XCTUnwrap(PersonalTaskRepeat.schedule(.object(fields), index: 2))
+                item["payload"] = .object(template)
+                rows.append(.object(item))
+            }
+            row["payload"] = .object(fields)
+            rows[i] = .object(row)
+            let j = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string("A-hidden") })
+            var hidden = try XCTUnwrap(rows[j].object)
+            var note = try XCTUnwrap(hidden["payload"]?.object)
+            note["listType"] = .string("note")
+            hidden["payload"] = .object(note)
+            rows[j] = .object(hidden)
+            page["entities"] = .array(rows)
+        }, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        let head = try XCTUnwrap(PersonalLists(owner).history?.trash.first {
+            $0.record.occurrence?.series.id == "A-daily"
+        }?.record)
+        XCTAssertFalse(owner.canRestoreTrash(head))
+        XCTAssertThrowsError(try PersonalTaskLifecycle(head, action: .restore("A-board"), in: owner))
+        owner.supportsSectionActions = true
+        XCTAssertTrue(owner.canRestoreTrash(head))
+        XCTAssertFalse(owner.canManageTrash(head))
+        XCTAssertThrowsError(try PersonalTaskLifecycle(head, action: .purge, in: owner))
+        return (replica, owner, head)
+    }
+
+    func testRestoreSeriesSameOrDifferentListPreservesIdentityRuleIndexAndText() async throws {
+        for linked in [false, true] {
+            for project in ["A-board", "A-empty"] {
+                let (replica, owner, head) = try await trashedSeries(linked: linked)
+                let occurrence = try XCTUnwrap(head.occurrence)
+                let old = try XCTUnwrap(owner.state.records[occurrence.series])
+                for destination in ["A-archive", "A-hidden", "missing"] {
+                    let denied = try PersonalTaskLifecycle(head, action: .restore(destination), in: owner)
+                    do { try await replica.changeLifecycle(denied); XCTFail() } catch PersonalTaskMove.Issue.missingList {}
+                }
+                let command = try PersonalTaskLifecycle(head, action: .restore(project), in: owner)
+                try await replica.changeLifecycle(command)
+                do { try await replica.changeLifecycle(command); XCTFail() } catch ReplicaError.staleRecord {}
+                let saved = try await replica.snapshot()
+                XCTAssertEqual(saved.pending, [old.key])
+                let current = try XCTUnwrap(saved.planningRecords.first { $0.key == head.key })
+                XCTAssertEqual(current.occurrence?.index, 2)
+                XCTAssertEqual(current.occurrence?.series, old.key)
+                XCTAssertEqual(current.occurrence?.rule, occurrence.rule)
+                XCTAssertEqual(saved.records[head.key] != nil, linked)
+                var expected = try XCTUnwrap(head.payload.object)
+                expected["lifecycle"] = .string("active")
+                if project != "A-board" {
+                    expected["projectId"] = .string(project)
+                    expected["parentId"] = .null
+                    expected["columnId"] = .null
+                }
+                XCTAssertEqual(try current.payload.encoded(), try WireValue.object(expected).encoded())
+                let batch = try await replica.prepare()
+                let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+                XCTAssertEqual(edits.count, 1)
+                XCTAssertEqual(edits.first?["operation"], .string("restoreRepeatingTask"))
+                XCTAssertEqual(edits.first?["entityId"], .string("A-daily"))
+                XCTAssertEqual(edits.first?["payload"], .object(["projectId": .string(project)]))
+            }
+        }
+    }
+
+    func testRestoreSeriesRejectionRevertsTemplateAndLinkedTaskAndKeepsRequest() async throws {
+        let (replica, owner, head) = try await trashedSeries(linked: true)
+        let command = try PersonalTaskLifecycle(head, action: .restore("A-empty"), in: owner)
+        try await replica.changeLifecycle(command)
+        let batch = try await replica.prepare()
+        let reopened = try open(account: owner.profile.account)
+        let retry = try await reopened.prepare()
+        XCTAssertEqual(retry.body, batch.body)
+        let receipt = WireValue.object(["status": .string("rejected"), "mutationId": .string(batch.ids[0]),
+                                        "error": .object(["code": .string("invalid_transition"),
+                                                          "message": .string("Choose a task list.")])])
+        let data = try response(batch, results: [receipt], groups: [], through: owner.state.sequence, more: false)
+        _ = try await reopened.apply(data, to: retry)
+        let restored = try await reopened.snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        let drafts = try await reopened.parkedDrafts()
+        XCTAssertEqual(drafts.count, 1)
+        XCTAssertTrue(try XCTUnwrap(drafts.first).savedFields.contains("repeatCommand"))
+        XCTAssertEqual(try restored.records.mapValues { try $0.payload.encoded() },
+                       try owner.state.records.mapValues { try $0.payload.encoded() })
+    }
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

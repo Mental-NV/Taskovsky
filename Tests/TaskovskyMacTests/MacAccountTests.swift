@@ -1912,14 +1912,16 @@ final class MacAccountTests: XCTestCase {
                                   inboxReplacement: Bool = false, tagPicker: Bool = false,
                                   tagMerge: Bool = false, tagRemoval: Bool = false,
                                   sectionNames: Bool = false,
-                                  sectionTransfer: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  sectionTransfer: Bool = false,
+                                  sectionRemoval: Bool = false,
+                                  sectionRestore: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -8390,6 +8392,264 @@ final class MacAccountTests: XCTestCase {
             XCTAssertEqual(try snapshot.state.records[key]?.payload.encoded(), try WireValue.object(fields).encoded(), key.id)
         }
         try await render(AccountPanel(model: clean, openLocal: {}), name: "transfer-saved", widths: [1140, 400])
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+    func testSectionRemovalChoicesCancelTrashOpenAllBoardAndMoveSurviveReplay() async throws {
+        let (root, initial, session) = try await populatedAccount(sectionRemoval: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        XCTAssertTrue(session.supportsSectionActions)
+        let start = session.state
+        func row(_ id: String, in current: MacAccount) throws -> AccountRecord {
+            try XCTUnwrap(current.workspace?.state.records.values.first { $0.key.id == id })
+        }
+        let list = "K-shifts", board = "K-board"
+        model.navigate(to: list)
+        let morning = try row("K-morning", in: model).key
+        let archive = try row("K-archive", in: model).key
+        let evening = try row("K-evening", in: model).key
+        let late = try row("K-last", in: model).key
+        model.requestSectionRemoval(evening, fromList: false)
+        XCTAssertNil(model.sectionRemoval)
+        model.requestSectionRemoval(morning, fromList: true)
+        let cancel = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(cancel.draft.choices, [.trashOpen, .trashAll, .move])
+        XCTAssertEqual(cancel.draft.targets.map(\.key.id), ["K-archive", "K-unchanged"])
+        func present(_ prompt: AccountSectionRemoval, _ name: String, russian: Bool = false) async throws {
+            let form = AccountSectionRemovalSheet(model: model, prompt: prompt)
+                .environment(\.locale, Locale(identifier: russian ? "ru" : "en"))
+            let view = NSHostingView(rootView: form.background(Color(nsColor: .windowBackgroundColor)))
+            let host = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                                styleMask: [.titled], backing: .buffered, defer: false)
+            host.contentView = view
+            host.isReleasedWhenClosed = false
+            host.appearance = NSAppearance(named: !russian ? .aqua : .darkAqua)
+            host.makeKeyAndOrderFront(nil)
+            defer { host.close() }
+            func settle() async throws {
+                try await Task.sleep(for: .milliseconds(130))
+                host.setContentSize(view.fittingSize)
+                view.layoutSubtreeIfNeeded()
+            }
+            func key(_ text: String, _ code: UInt16) async throws {
+                let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: host.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+                host.sendEvent(event)
+                try await settle()
+                try await waitForIdle(model)
+            }
+            func capture(_ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try data.write(to: URL(filePath: path).appending(path: "discard-" + name + ".png"), options: .withoutOverwriting)
+            }
+            try await settle()
+            try capture(name)
+            if name == "cancel" {
+                try await key("\u{1b}", 53)
+                XCTAssertNil(model.sectionRemoval)
+                return
+            }
+            if name == "board" {
+                try await key("\u{f701}", 125)
+                XCTAssertEqual(prompt.draft.choice, .move)
+                try capture("unassigned")
+                prompt.draft.target = "K-destination"
+                try await settle()
+                try capture("destination")
+            }
+            model.confirmSectionRemoval(prompt)
+            model.confirmSectionRemoval(prompt)
+            try await waitForIdle(model)
+            XCTAssertNil(model.sectionRemoval, model.status)
+        }
+        try await present(cancel, "cancel")
+        model.confirmSectionRemoval(cancel)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.requestSectionRemoval(morning, fromList: true)
+        let options = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(options.draft.choice, .trashOpen)
+        try await present(options, "mixed", russian: true)
+        XCTAssertTrue(try row(morning.id, in: model).deleted)
+        XCTAssertNil(try row("K-closed", in: model).taskSectionID)
+        XCTAssertEqual(try row("K-closed", in: model).payload["parentId"], .null)
+        XCTAssertFalse(try row("K-pin", in: model).isTrashed)
+        XCTAssertTrue(try row("K-wharf", in: model).isTrashed)
+        model.requestSectionRemoval(archive, fromList: true)
+        let previous = try XCTUnwrap(model.sectionRemoval)
+        previous.draft.choice = .trashAll
+        try await present(previous, "previous")
+        XCTAssertTrue(try row("K-done", in: model).isTrashed)
+        XCTAssertFalse(try row("K-safety", in: model).isTrashed)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "discard-list", widths: [1140, 400])
+        model.navigate(to: board)
+        model.requestSectionRemoval(evening, fromList: false)
+        let move = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(move.draft.choices, [.trashBoard, .move])
+        try await present(move, "board")
+        XCTAssertEqual(try row("K-log", in: model).taskSectionID, "K-destination")
+        model.requestSectionRemoval(late, fromList: false)
+        let last = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(last.draft.choice, .trashBoard)
+        try await present(last, "pinned", russian: true)
+        XCTAssertTrue(try row("K-lastpin", in: model).isTrashed)
+        let retry = SearchReplayTransport(origin: origin)
+        let reopened = try await launch(retry)
+        let removed = Set([morning, archive, evening, late])
+        XCTAssertEqual(reopened.workspace?.state.pending, removed)
+        reopened.navigate(to: board)
+        let lane = try XCTUnwrap(reopened.lists?.boards[board]?.lanes.first)
+        XCTAssertEqual(lane.id, "K-destination")
+        XCTAssertEqual(Set(lane.cards.map(\.id)), ["K-log", "K-read"])
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "discard-restarted", widths: [1024, 400])
+        try await waitForIdle(reopened)
+        await retry.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        let writes = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await http.changes
+        XCTAssertEqual(writes.first, replay.first)
+        let requests = try replay.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(requests.count, 4)
+        XCTAssertTrue(requests.allSatisfy { $0["operation"] == .string("removeSection") })
+        XCTAssertEqual(requests.map { $0["payload"]?["action"]?.string }, ["trashOpen", "trashAll", "move", "trashBoard"])
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+        let (_, clean, snapshot) = try await populatedAccount(sectionRemoval: true)
+        clean.navigate(to: list)
+        for (key, old) in start.records {
+            if removed.contains(key) {
+                XCTAssertNil(snapshot.state.records[key])
+            } else {
+                let predicted = try XCTUnwrap(reopened.workspace?.state.records[key])
+                XCTAssertEqual(try snapshot.state.records[key]?.payload.encoded(), try predicted.payload.encoded(), old.key.id)
+            }
+        }
+        try await render(AccountPanel(model: clean, openLocal: {}), name: "discard-saved", widths: [1140, 400])
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+    func testRestoreSeriesFromSectionTrashBeforeSyncAndRecoverBothReceipts() async throws {
+        let (root, initial, session) = try await populatedAccount(sectionRestore: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        XCTAssertTrue(session.supportsSectionActions)
+        let start = session.state
+        func row(_ id: String, in current: MacAccount) throws -> AccountRecord {
+            try XCTUnwrap(current.workspace?.state.records.values.first { $0.key.id == id })
+        }
+        let list = "K-shifts"
+        model.navigate(to: list)
+        let morning = try row("K-morning", in: model).key
+        let wharf = try row("K-wharf", in: model)
+        let series = try XCTUnwrap(start.records.values.first {
+            $0.key.kind == "series" && $0.payload["linkedTaskId"] == .string(wharf.key.id)
+        })
+        model.requestSectionRemoval(morning, fromList: true)
+        let prompt = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(prompt.draft.choice, .trashOpen)
+        model.confirmSectionRemoval(prompt)
+        try await waitForIdle(model)
+        model.showHistory(.trash)
+        let item = try XCTUnwrap(model.visibleRows.first { $0.record.key == wharf.key }?.record)
+        XCTAssertEqual(item.occurrence?.series, series.key)
+        XCTAssertTrue(item.isTrashed)
+        model.selection = item.key
+        model.requestTaskPurge(item)
+        XCTAssertNil(model.taskRemovalPrompt)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "revive-trash", widths: [1440, 400])
+        model.restoreTask(item, to: "missing")
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertEqual(model.workspace?.state.pending, [morning])
+        XCTAssertTrue(try row(wharf.key.id, in: model).isTrashed)
+        model.restoreTask(item, to: list)
+        model.restoreTask(item, to: list)
+        try await waitForIdle(model)
+        XCTAssertNil(model.selection)
+        XCTAssertFalse(model.visibleRows.contains { $0.record.key == wharf.key })
+        XCTAssertTrue(model.visibleRows.contains { $0.id == "K-note" })
+        let retry = SearchReplayTransport(origin: origin)
+        let reopened = try await launch(retry)
+        XCTAssertEqual(reopened.workspace?.state.pending, [morning, series.key])
+        reopened.navigate(to: list)
+        let active = try XCTUnwrap(reopened.visibleRows.first { $0.record.key == wharf.key }?.record)
+        XCTAssertEqual(active.occurrence?.series, series.key)
+        XCTAssertEqual(active.occurrence?.index, 0)
+        XCTAssertNil(active.taskSectionID)
+        XCTAssertFalse(active.isTrashed)
+        reopened.selection = active.key
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "revive-restarted", widths: [1140, 400])
+        try await waitForIdle(reopened)
+        await retry.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        let writes = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await http.changes
+        XCTAssertEqual(writes.first, replay.first)
+        XCTAssertEqual(replay.count, 2)
+        let requests = try replay.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(requests.map { $0["operation"]?.string }, ["removeSection", "restoreRepeatingTask"])
+        XCTAssertEqual(requests.last?["entityId"], .string(series.key.id))
+        XCTAssertEqual(requests.last?["baseVersion"], .string("2"))
+        XCTAssertEqual(requests.last?["payload"], .object(["projectId": .string(list)]))
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+        let (_, clean, snapshot) = try await populatedAccount(sectionRestore: true)
+        clean.navigate(to: list)
+        let restored = try XCTUnwrap(clean.visibleRows.first { $0.record.key == wharf.key }?.record)
+        XCTAssertEqual(restored.occurrence, active.occurrence)
+        XCTAssertEqual(try restored.payload.encoded(), try active.payload.encoded())
+        for (key, expected) in try XCTUnwrap(reopened.workspace?.state.records) where key != morning {
+            XCTAssertEqual(try snapshot.state.records[key]?.payload.encoded(), try expected.payload.encoded(), key.id)
+        }
+        try await render(AccountPanel(model: clean, openLocal: {}), name: "revive-saved", widths: [1140, 400])
         clean.signOut()
         try await waitForIdle(clean)
     }

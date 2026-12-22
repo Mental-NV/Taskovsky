@@ -210,6 +210,7 @@ struct AccountSectionMenu: View {
             }
             if let key = order.columns.first(where: { $0.key.id == id })?.key {
                 SectionTransferCommand(model: model, key: key, fromList: true)
+                SectionRemovalCommand(model: model, key: key, fromList: true)
             }
         } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle()) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

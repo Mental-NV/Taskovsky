@@ -116,9 +116,10 @@ struct AccountBoard: View {
             .accessibilityLabel(add + " · " + name).help(add)
             .accessibilityIdentifier("board-add-" + lane.id)
             .disabled(workspace.state.paused || model.adding || model.operation != nil)
-            if let key = lane.target.column, workspace.supportsSectionTransfers {
+            if let key = lane.target.column, workspace.supportsSectionTransfers || workspace.supportsSectionActions {
                 Menu {
                     SectionTransferCommand(model: model, key: key, fromList: false)
+                    SectionRemovalCommand(model: model, key: key, fromList: false)
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
                 }
