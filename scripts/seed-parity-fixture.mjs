@@ -18,6 +18,7 @@ const tagPicker = process.argv[3] === '--tag-picker';
 const tagMerge = process.argv[3] === '--tag-merge';
 const tagRemoval = process.argv[3] === '--tag-removal';
 const sectionNames = process.argv[3] === '--section-names';
+const sectionTransfer = process.argv[3] === '--section-transfer';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -27,7 +28,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -63,7 +64,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -163,6 +164,51 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (sectionTransfer) {
+    const projectId = 'J-harbor', origin = {projectId, columnId: 'J-section'};
+    const initial = [
+        list(projectId, 'Harbor office', 0, {listType: 'task'}),
+        list('J-sounding', 'Sounding desk', 1024, {listType: 'task', layout: 'board'}),
+        put('column', 'J-section', {...named('Soundings', 25), projectId}),
+        task('J-staff', 'Read the staff', 7, {...origin, priority: 3, content: '> **Record** [reading](./log) e\u0301\r\n'}),
+        task('J-pin', 'Survey constants', 1, {...origin, pinned: true}),
+        task('J-child', 'Write down the reading', 2, {projectId, parentId: 'J-staff'}),
+        task('J-done', 'Calibrate gauge', 8, origin)
+    ];
+    const applied = await submit(initial);
+    const replay = await submit(initial);
+    assert.deepEqual(replay.results, applied.results);
+    const beforeClose = initial.filter(v => v.entityId !== 'J-child').filter(v => v.kind === 'task')
+        .sort((a, b) => a.entityId < b.entityId ? -1 : 1)
+        .map(row => [row.kind, row.entityId, row.payload.itemType, row.payload.status, row.payload.lifecycle,
+            row.payload.pinned, row.payload.parentId]);
+    const closed = initial.find(v => v.entityId === 'J-done');
+    closed.payload = {...closed.payload, status: 'completed', completedAt: '2026-03-08T11:10:00Z'};
+    await submit([put('task', closed.entityId, closed.payload, '1')]);
+    const stale = [
+        {...put('column', 'J-section', {projectId: 'J-sounding', view: 'list',
+            memberStamp: digest(JSON.stringify(initial.filter(v => v.kind === 'task')
+                .sort((a, b) => a.entityId < b.entityId ? -1 : 1)
+                .map(row => [row.kind, row.entityId, row.payload.itemType, 'open', row.payload.lifecycle,
+                    row.payload.pinned, row.payload.parentId, row.payload.columnId, null])))}, '1'), operation: 'moveSection'},
+        {...put('column', 'J-section', {action: 'trashOpen', targetId: null,
+            memberStamp: digest(JSON.stringify(beforeClose))}, '1'), operation: 'removeSection'}
+    ];
+    for (const change of stale) {
+        const send = () => request('/v3/me/sync', {cursor, deviceId, mutations: [change]});
+        const rejected = await send();
+        assert.equal(rejected.results[0].error.code, 'section_changed');
+        assert.deepEqual(rejected.changes, []);
+        assert.deepEqual(await send(), rejected);
+    }
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
+    save('populated.json', fresh);
+    console.log('Verified Harbor office, Sounding desk, Soundings and four tasks.');
+    process.exit(0);
 }
 if (sectionNames) {
     const projectId = 'H-log', atDesk = {projectId, columnId: 'H-desk'};
@@ -575,6 +621,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'tag-merge'), '--tag-merge'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-removal'), '--tag-removal'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'section-names'), '--section-names'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'section-transfer'), '--section-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

@@ -10,6 +10,7 @@ public struct AccountWorkspace: Sendable {
     public internal(set) var supportsTeamFilters = false
     public internal(set) var supportsSmartRanks = false
     public internal(set) var supportsListPresentation = false
+    public internal(set) var supportsSectionTransfers = false
     public internal(set) var supportsPlacement = false
     public internal(set) var supportsChecklistTransfers = false
     public internal(set) var supportsCaptureDateMode = false
@@ -83,6 +84,7 @@ public actor AccountClient {
         var supportsTeamFilters = false
         var supportsSmartRanks = false
         var supportsListPresentation = false
+        var supportsSectionTransfers = false
         var supportsPlacement = false
         var supportsChecklistTransfers = false
         var supportsCaptureDateMode = false
@@ -105,6 +107,7 @@ public actor AccountClient {
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
                                        supportsTeamFilters: supportsTeamFilters, supportsSmartRanks: supportsSmartRanks,
                                        supportsListPresentation: supportsListPresentation,
+                                       supportsSectionTransfers: supportsSectionTransfers,
                                        supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
                                        supportsCaptureDateMode: supportsCaptureDateMode,
                                        supportsAllWeekStarts: supportsAllWeekStarts, supportsAlternateCalendar: supportsAlternateCalendar)
@@ -136,6 +139,7 @@ public actor AccountClient {
         session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
         session.supportsTeamFilters = marker["teamFilters"] == .bool(true)
         session.supportsSmartRanks = marker["smartListRanks"] == .bool(true)
+        session.supportsSectionTransfers = marker["moveSections"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
@@ -223,6 +227,7 @@ public actor AccountClient {
                               "teamFilters": .bool(session.supportsTeamFilters),
                               "smartListRanks": .bool(session.supportsSmartRanks),
                               "listPresentation": .bool(session.supportsListPresentation),
+                              "moveSections": .bool(session.supportsSectionTransfers),
                               "capturePlacement": .bool(session.supportsPlacement)]).encoded()
         if (try? Data(contentsOf: installation.marker)) != marker {
             try marker.write(to: installation.marker, options: .atomic)
@@ -241,6 +246,7 @@ public actor AccountClient {
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsTeamFilters = values.contains(.string("teamFilters"))
         session.supportsSmartRanks = values.contains(.string("smartListRanks"))
+        session.supportsSectionTransfers = values.contains(.string("moveSections"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
         session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
@@ -632,6 +638,15 @@ public actor AccountClient {
               draft.order.route != .tasks(.assigned) || session.supportsTeamFilters && session.supportsSmartRanks else { throw ReplicaError.staleRecord }
         try await session.replica.saveSmartOrder(draft)
         guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func moveSection(_ draft: PersonalSectionTransfer, to target: RecordKey) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsSectionTransfers else { throw ReplicaError.staleRequest }
+        try await session.replica.moveSection(draft, to: target)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
         return try await session.view()
     }
 

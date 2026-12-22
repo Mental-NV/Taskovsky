@@ -208,9 +208,13 @@ struct AccountSectionMenu: View {
                     }.accessibilityIdentifier("SectionMoveDown")
                 }
             }
+            if let key = order.columns.first(where: { $0.key.id == id })?.key {
+                SectionTransferCommand(model: model, key: key, fromList: true)
+            }
         } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle()) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .disabled(!model.canChangeLists)
         .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("section-more-" + id)
+        .modifier(SectionTransferPresentation(model: model, id: id, fromList: true))
     }
 }

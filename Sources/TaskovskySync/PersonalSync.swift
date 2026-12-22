@@ -640,6 +640,23 @@ extension ProfileReplica {
         }
     }
 
+    func moveSection(_ draft: PersonalSectionTransfer, to target: RecordKey) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = draft.column.key
+            guard p.schema == 3, key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            let plan = try draft.plan(target, in: state)
+            guard let current = state.records[key] else { throw ReplicaError.staleRecord }
+            let mutation = try Mutation(key: key, schema: 3, base: current.version, operation: .moveSection, payload: plan.request)
+            let dependency = try predecessor(of: target).flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: current.version, position: p, predecessor: predecessor(of: key),
+                        desired: plan.image, dependency: dependency, sectionAction: plan.request.encoded())
+            try predict(plan.effects, for: mutation, position: p)
+        }
+    }
+
     func saveSection(_ draft: PersonalListSection) throws {
         try db.transaction {
             let p = try writablePosition()
@@ -921,22 +938,30 @@ extension ProfileReplica {
 
     private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil,
                          desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil,
-                         checklistMove: Data? = nil, repeatCommand: Data? = nil, tagMerge: Data? = nil) throws {
+                         checklistMove: Data? = nil, repeatCommand: Data? = nil,
+                         tagMerge: Data? = nil, sectionAction: Data? = nil) throws {
         let key = mutation.key
         let image = try desiredImage(key: key, payload: desired ?? mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge,section_action)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
                   base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null,
                   dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null,
                   checklistMove.map(Value.blob) ?? .null, repeatCommand.map(Value.blob) ?? .null,
-                  tagMerge.map(Value.blob) ?? .null])
+                  tagMerge.map(Value.blob) ?? .null, sectionAction.map(Value.blob) ?? .null])
     }
 
     private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
                                    dependency: UUID?, source: String?, checklistMove: Data? = nil,
-                                   repeatCommand: Data? = nil, tagMerge: Data? = nil, id: UUID) throws -> Mutation {
+                                   repeatCommand: Data? = nil, tagMerge: Data? = nil,
+                                   sectionAction: Data? = nil, id: UUID) throws -> Mutation {
+        if let sectionAction {
+            guard source == nil, repeatCommand == nil, checklistMove == nil, tagMerge == nil,
+                  key.kind == "column", payload != .null else { throw ReplicaError.incompatibleDatabase }
+            return try Mutation(key: key, schema: schema, base: base, operation: .moveSection,
+                                payload: WireValue.parse(sectionAction), id: id)
+        }
         if let tagMerge {
             guard source == nil, repeatCommand == nil, checklistMove == nil, key.kind == "tag",
                   payload == .null else { throw ReplicaError.incompatibleDatabase }
@@ -992,7 +1017,7 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge,section_action FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
@@ -1007,7 +1032,8 @@ extension ProfileReplica {
                     // The service only checks the new destination at the time
                     // the preference is set. Wait for the list or replacement
                     // first so its rejection can still stop the dependent write.
-                    if let owner = row[6].text, ["preference", "project"].contains(record.key.kind) || row[10].data != nil,
+                    if let owner = row[6].text, ["preference", "project"].contains(record.key.kind) ||
+                        row[10].data != nil || row[11].data != nil,
                        try !db.rows("SELECT 1 FROM outbox WHERE uid=?", [.text(owner)]).isEmpty { break }
                     if !verified.isEmpty, record.key.kind != "attachment" { break }
                     if record.key.kind == "attachment", row[4] == .null {
@@ -1031,7 +1057,7 @@ extension ProfileReplica {
                     let mutation = try Self.submission(record.key, base: row[2].number, payload: record.payload,
                                                        schema: p.schema, dependency: dependency, source: row[7].text,
                                                        checklistMove: row[8].data, repeatCommand: row[9].data,
-                                                       tagMerge: row[10].data, id: id)
+                                                       tagMerge: row[10].data, sectionAction: row[11].data, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)
@@ -1058,7 +1084,13 @@ extension ProfileReplica {
                 }
                 let page = try WireValue.parse(bytes)
                 let contract = try Contract.load(p.schema)
-                try contract.validate("SyncResponse", page)
+                try contract.validateResponse(page) { id in
+                    guard request.ids.contains(id) else { return false }
+                    return try !db.rows("""
+                        SELECT 1 FROM outbox WHERE uid=? AND kind='column' AND section_action IS NOT NULL
+                        AND frozen IS NOT NULL AND accepted_sequence IS NULL
+                        """, [.text(id)]).isEmpty
+                }
                 guard page["generation"]?.string == p.generation, let results = page["results"]?.array,
                       let groups = page["changes"]?.array, let cursor = page["nextCursor"]?.string,
                       let through = page["throughSequence"]?.string.flatMap(Int64.init),

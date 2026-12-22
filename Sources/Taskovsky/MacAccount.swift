@@ -93,6 +93,7 @@ final class MacAccount: ObservableObject {
                 defaultsEditor = nil
                 tagEditor = nil
                 sectionEditor = nil
+                sectionTransfer = nil
                 sectionCapture = nil
                 tagMerge = nil
                 tagRemoval = nil
@@ -309,7 +310,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1458,6 +1459,34 @@ final class MacAccount: ObservableObject {
         cancelTaskDrag()
         changeLists { client, owner in
             try await client.changeOrder(session: owner.session, order, to: choice)
+        }
+    }
+
+    @Published private(set) var sectionTransfer: AccountSectionTransfer?
+
+    func chooseSectionDestination(_ key: RecordKey, fromList: Bool) {
+        guard canChangeLists, let owner = workspace, owner.supportsSectionTransfers else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, self.navigation?.isProject == true,
+                  let draft = PersonalSectionTransfer(key, fromList: fromList, in: current),
+                  draft.source.key.id == self.navigation?.project, !draft.destinations.isEmpty else { return }
+            self.cancelTaskDrag()
+            self.sectionTransfer = AccountSectionTransfer(draft)
+        }
+    }
+
+    func closeSectionTransfer(_ picker: AccountSectionTransfer) {
+        if sectionTransfer === picker { sectionTransfer = nil }
+    }
+
+    func transferSection(_ picker: AccountSectionTransfer, to project: RecordKey) {
+        let draft = picker.draft
+        guard sectionTransfer === picker, navigation?.isProject == true,
+              navigation?.project == draft.source.key.id, picker.options.contains(where: { $0.key == project }) else { return }
+        sectionTransfer = nil
+        changeLists(staleMessage: "This section changed. Open it again.") { client, _ in
+            try await client.moveSection(draft, to: project)
         }
     }
 
@@ -3113,6 +3142,9 @@ final class MacAccount: ObservableObject {
         case PersonalTaskRepeat.Issue.ending:
             return AccountComposer.russian ? "Проверьте окончание повтора." : "Check the repeat ending."
         case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."
+        case PersonalSectionTransfer.Issue.requiresTasks: return "Choose a task list for this section."
+        case PersonalSectionTransfer.Issue.changed: return "The section contents changed. Reopen it before moving."
+        case PersonalSectionTransfer.Issue.invalidDestination: return "Choose a different destination list."
         case CaptureIssue.missingSection: return "The section no longer exists."
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."

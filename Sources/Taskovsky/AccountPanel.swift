@@ -126,7 +126,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
+            if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }
+            else if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
             else if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
             else if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
             else if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }

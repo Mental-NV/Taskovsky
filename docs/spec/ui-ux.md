@@ -36,6 +36,8 @@ Today and Next 7 Days appear above the personal lists in a v3 account. Use [Smar
 
 To edit one task, choose More → Tags → Edit tags…. Type to filter, check tags and choose Apply. Use Back to discard the checks. Creating a tag opens Add Tag and checks the new name when saved. To tag multiple rows, Shift-click a range, press Shift-Up or Shift-Down, or Command-click individual rows. Choose Tags in the selection panel or above the list in a compact window. Each choice takes effect immediately on the selected items. Show Details displays the tag names under list titles. Check the same names on board cards.
 
+Choose Move to in a section or Board column menu. Type to filter active lists. The current list appears above the results in List and as a checked row in Board until you type. Down enters the results, Up returns to search from the first row and Escape cancels. Return in search moves only when one destination matches.
+
 With a personal list grouped by section, choose Add Section in More or use a section’s menu to rename, insert above or below or move it. Return checks the name. Escape cancels. Moving focus away saves a valid name and dismisses a blank draft. The heading shows its visible task count and folds independently of its name. Click + to focus Quick Add for that section. Cancelling Quick Add with Escape clears the destination even when the title field is empty.
 
 Drag a tag above or below a sibling. Escape cancels the drag. Move up and Move down also work from the shortcut menu or with Command-Option and an arrow key. Child tags have no Add subtag command. Choose Delete tag… and confirm to remove a tag from its tasks.

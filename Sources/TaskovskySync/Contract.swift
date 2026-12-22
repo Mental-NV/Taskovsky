@@ -54,6 +54,24 @@ struct Contract: Sendable {
         return Contract(definitions: next, version: version + 1)
     }
 
+    /// Sync.Sections.cs returns this documented rejection, but the pinned
+    /// MutationErrorCode enum omits it. Extend only the response to a frozen
+    /// section command. Keep validating the entire page, including its errors.
+    func validateResponse(_ page: WireValue, sectionCommand: (String) throws -> Bool) throws {
+        let changed = WireValue.string("section_changed")
+        let receipts = page["results"]?.array?.filter { $0["error"]?["code"] == changed } ?? []
+        guard version == 3, !receipts.isEmpty else { return try validate("SyncResponse", page) }
+        for receipt in receipts {
+            guard receipt["status"] == .string("rejected"), let id = receipt["mutationId"]?.string,
+                  try sectionCommand(id) else { throw WireError.unsupported("SyncResponse") }
+        }
+        var copy = self
+        var codes = definitions["MutationErrorCode"]?["enum"]?.array ?? []
+        codes.append(changed)
+        copy.definitions["MutationErrorCode"] = .object(["enum": .array(codes)])
+        try copy.validate("SyncResponse", page)
+    }
+
     static func payloadName(_ kind: String) -> String {
         switch kind {
         case "task": return "Task"

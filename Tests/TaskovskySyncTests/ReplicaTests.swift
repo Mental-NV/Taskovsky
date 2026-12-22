@@ -4358,6 +4358,157 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(state.records[redirected]?.payload["columnId"], .null)
     }
 
+    private func sectionTransferFixture(board: Bool) throws -> Data {
+        try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            let column = try XCTUnwrap(rows.first { $0["entityId"] == .string("A-column") }?.object)
+            var peer = column
+            peer["entityId"] = .string("J-full")
+            peer["payload"] = .object(["projectId": .string("A-empty"), "name": .string("Full"),
+                                       "sortOrder": .string(String(Int64.max))])
+            rows.append(.object(peer))
+            for i in rows.indices {
+                guard var row = rows[i].object, var fields = row["payload"]?.object else { continue }
+                switch row["entityId"]?.string {
+                case "A-board": fields["layout"] = .string(board ? "board" : "list")
+                case "A-hidden": fields["listType"] = .string("note")
+                case "A-level1":
+                    fields["pinned"] = .bool(true)
+                    fields["columnId"] = .null
+                case "A-level2": fields["columnId"] = .null
+                case "A-completed":
+                    fields["projectId"] = .string("A-board")
+                    fields["columnId"] = .string("A-column")
+                case "A-daily":
+                    fields["projectId"] = .string("A-board")
+                    var task = try XCTUnwrap(fields["template"]?.object)
+                    task["projectId"] = .string("A-board")
+                    task["columnId"] = .string("A-column")
+                    fields["template"] = .object(task)
+                default: continue
+                }
+                row["payload"] = .object(fields)
+                rows[i] = .object(row)
+            }
+            page["entities"] = .array(rows)
+        }
+    }
+
+    func testSectionTransferListAndBoardMoveDifferentMembersAndPreserveTaskFields() async throws {
+        for board in [false, true] {
+            let replica = try open(account: UUID())
+            try await replica.stage(sectionTransferFixture(board: board), schema: 3)
+            var owner = try await defaultsWorkspace(replica)
+            let records = owner.state.records
+            func key(_ id: String) throws -> RecordKey { try XCTUnwrap(records.keys.first { $0.id == id }) }
+            let column = try key("A-column")
+            XCTAssertNil(PersonalSectionTransfer(column, fromList: !board, in: owner))
+            owner.supportsSectionTransfers = true
+            XCTAssertNil(PersonalSectionTransfer(column, fromList: board, in: owner))
+            let pick = try XCTUnwrap(PersonalSectionTransfer(column, fromList: !board, in: owner))
+            XCTAssertEqual(pick.matches(" sOmEdAy ").map(\.key.id), ["A-empty"])
+            XCTAssertTrue(pick.matches("Observations").isEmpty)
+            for id in ["A-board", "A-archive", "A-hidden"] {
+                do { try await replica.moveSection(pick, to: key(id)); XCTFail("Accepted \(id)") }
+                catch let error as PersonalSectionTransfer.Issue {
+                    XCTAssertEqual(error, id == "A-hidden" ? .requiresTasks : .invalidDestination)
+                }
+            }
+            try await replica.moveSection(pick, to: key("A-empty"))
+            let result = try await replica.snapshot()
+            XCTAssertEqual(result.pending, [column])
+            XCTAssertEqual(result.records[column]?.rank, 268435456)
+            XCTAssertEqual(try result.records[key("J-full")]?.rank, 0)
+            for id in ["A-root", "A-level1", "A-level2", "A-level3", "A-level4", "A-note", "A-completed", "A-daily"] {
+                let row = try XCTUnwrap(result.records[key(id)])
+                let task = SectionMembers.task(row)
+                let old = try XCTUnwrap(records[row.key])
+                let moving = board || !["A-level1", "A-completed"].contains(id)
+                let project = moving ? "A-empty" : "A-board"
+                XCTAssertEqual(row.projectID, project, id)
+                XCTAssertEqual(task["projectId"], .string(project), id)
+                XCTAssertEqual(task["columnId"], moving ? .string(column.id) : .null, id)
+                var expected = try XCTUnwrap(SectionMembers.task(old).object)
+                expected["projectId"] = .string(project)
+                expected["columnId"] = moving ? .string(column.id) : .null
+                if !board && ["A-level1", "A-level2"].contains(id) { expected["parentId"] = .null }
+                XCTAssertEqual(try task.encoded(), try WireValue.object(expected).encoded(), id)
+            }
+            let batch = try await replica.prepare()
+            let edits = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+            XCTAssertEqual(edits.count, 1)
+            XCTAssertEqual(edits[0]["operation"], .string("moveSection"))
+            XCTAssertEqual(edits[0]["payload"]?["view"], .string(board ? "board" : "list"))
+        }
+    }
+
+    func testSectionTransferRejectsChangedMembersAndRestoresEffectsOnRejection() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsSectionTransfers = true
+        let records = owner.state.records
+        func row(_ id: String) throws -> AccountRecord { try XCTUnwrap(records.values.first { $0.key.id == id }) }
+        let source = try row("A-column")
+        let pick = try XCTUnwrap(PersonalSectionTransfer(source.key, fromList: true, in: owner))
+        let target = try row("A-empty").key
+        try await replica.moveSection(pick, to: target)
+        do { try await replica.moveSection(pick, to: target); XCTFail() } catch ReplicaError.staleRecord {}
+        let batch = try await replica.prepare()
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let receipt = WireValue.object(["status": .string("rejected"), "mutationId": .string(batch.ids[0]),
+                                        "error": .object(["code": .string("section_changed"),
+                                                          "message": .string("section changed.")])])
+        let data = try response(batch, results: [receipt], groups: [], through: owner.state.sequence, more: false)
+        let page = try WireValue.parse(data)
+        let contract = try Contract.load(3)
+        XCTAssertThrowsError(try contract.validate("SyncResponse", page))
+        XCTAssertThrowsError(try contract.validateResponse(page) { _ in false })
+        let unexpected = try WireValue.parse(Data(String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "section_changed", with: "unknown_section").utf8))
+        XCTAssertThrowsError(try contract.validateResponse(unexpected) { _ in true })
+        let badField = try WireValue.parse(Data(String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "\"message\":", with: "\"extra\":true,\"message\":").utf8))
+        XCTAssertThrowsError(try contract.validateResponse(badField) { _ in true })
+        _ = try await replica.apply(data, to: batch)
+        let restored = try await replica.snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 1)
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertTrue(try XCTUnwrap(drafts.first).savedFields.contains("memberStamp"))
+        for (key, old) in records {
+            XCTAssertEqual(try restored.records[key]?.payload.encoded(), try old.payload.encoded())
+        }
+        let order = try XCTUnwrap(sectionLists(restored, replica).orders["A-board"])
+        let place = try XCTUnwrap(PersonalListSection.Capture(order, section: .column(source.key.id)))
+        let late = try await replica.createInboxTask(title: "Late arrival", section: place)
+        do { try await replica.moveSection(pick, to: target); XCTFail() } catch PersonalSectionTransfer.Issue.changed {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [late])
+        XCTAssertEqual(after.records[source.key]?.projectID, "A-board")
+    }
+
+    func testSectionTransferMigrationPreservesFrozenMergeAndItsLocalEffects() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(members: 2), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let source = try XCTUnwrap(before.state.records.values.first { $0.key.id == "MergeSrc" })
+        var merge = try XCTUnwrap(PersonalTagMerge(source, in: before))
+        merge.target = "MergeDest"
+        try await replica.mergeTag(merge)
+        let batch = try await replica.prepare()
+        let saved = try await replica.snapshot()
+        try await replica.convertToTenthFormat()
+        let restored = try open()
+        let retry = try await restored.prepare()
+        let after = try await restored.snapshot()
+        XCTAssertEqual(retry.body, batch.body)
+        XCTAssertEqual(after.pending, [source.key])
+        XCTAssertEqual(try after.records.mapValues { try $0.payload.encoded() },
+                       try saved.records.mapValues { try $0.payload.encoded() })
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -5202,7 +5353,17 @@ private extension ProfileReplica {
         return result
     }
 
+    func convertToTenthFormat() throws {
+        try db.transaction {
+            for table in ["outbox", "drafts"] {
+                try db.run("ALTER TABLE \(table) DROP COLUMN section_action")
+            }
+            try db.run("PRAGMA user_version=10")
+        }
+    }
+
     func convertToNinthFormat() throws {
+        try convertToTenthFormat()
         try db.transaction {
             for table in ["outbox", "drafts"] {
                 try db.run("ALTER TABLE \(table) DROP COLUMN tag_merge")
