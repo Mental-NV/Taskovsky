@@ -126,7 +126,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
+            if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
+            else if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
             else if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }
             else if let picker = model.taskTags { model.cancelTaskTags(picker) }
             else if let date = model.taskDateEditor { model.cancelTaskDate(date) }

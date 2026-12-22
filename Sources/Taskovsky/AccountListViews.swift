@@ -87,7 +87,15 @@ struct AccountSidebar: View {
                 .onKeyPress(keys: [.upArrow, .downArrow], phases: .down) { press in
                     guard press.modifiers.intersection([.command, .option, .control, .shift]) == [.command, .option]
                         else { return .ignored }
-                    step(record, down: press.key == .downArrow)
+                    let down = press.key == .downArrow
+                    let route = model.navigation
+                    guard let owner = model.workspace else { return .ignored }
+                    // Let the key event finish before publishing the pending move.
+                    Task { @MainActor in
+                        guard model.navigation == route, model.workspace?.session == owner.session,
+                              model.workspace?.state.generation == owner.state.generation else { return }
+                        step(record, down: down)
+                    }
                     return .handled
                 }
                 .accessibilityAction(named: Text("Move Up")) { step(record, down: false) }
@@ -134,7 +142,9 @@ struct AccountSidebar: View {
                     if model.workspace?.state.schema == 3 {
                         tagHeader(expanded)
                         if expanded, tags.isEmpty { emptyTags }
-                        ForEach(tags, id: \.key) { tagButton($0) }
+                        ForEach(tags, id: \.key) { tag in
+                            movable(tag) { tagButton(tag) }
+                        }
                     }
                     ForEach(sections.bottom, id: \.self) { routeButton($0) }
                 }.padding(6)
@@ -283,6 +293,13 @@ struct AccountSidebar: View {
         }.padding(.leading, 12).frame(height: 32).disabled(!model.canChangeLists)
     }
 
+    private func canStepTag(_ item: AccountRecord, down: Bool) -> Bool {
+        guard model.canChangeLists, let tags = model.lists?.tags else { return false }
+        let siblings = tags.filter { $0.tagParent == item.tagParent }
+        guard let index = siblings.firstIndex(where: { $0.key == item.key }) else { return false }
+        return siblings.indices.contains(index + (down ? 1 : -1))
+    }
+
     private func tagButton(_ item: AccountRecord) -> some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let target = Target.record(item.key)
@@ -310,10 +327,20 @@ struct AccountSidebar: View {
         .modifier(AccountRowMenu(keyboard: true, commands: Group {
             Button(ru ? "Изменить тег…" : "Edit Tag…") { model.editTag(item) }
                 .accessibilityIdentifier("SidebarEditTag").disabled(!model.canChangeLists)
-            Button(ru ? "Добавить вложенный тег…" : "Add subtag…") { model.editTag(parent: item) }
-                .accessibilityIdentifier("SidebarAddSubtag").disabled(child || !model.canChangeLists)
+            if !child {
+                Button(ru ? "Добавить вложенный тег…" : "Add subtag…") { model.editTag(parent: item) }
+                    .accessibilityIdentifier("SidebarAddSubtag").disabled(!model.canChangeLists)
+            }
             Button(ru ? "Объединить теги…" : "Merge tags…") { model.chooseTagMerge(item) }
                 .accessibilityIdentifier("SidebarMergeTags").disabled(!model.canMergeTag(item))
+            Divider()
+            Button(ru ? "Переместить вверх" : "Move up") { step(item, down: false) }
+                .accessibilityIdentifier("SidebarTagMoveUp").disabled(!canStepTag(item, down: false))
+            Button(ru ? "Переместить вниз" : "Move down") { step(item, down: true) }
+                .accessibilityIdentifier("SidebarTagMoveDown").disabled(!canStepTag(item, down: true))
+            Divider()
+            Button(ru ? "Удалить метку…" : "Delete tag…", role: .destructive) { model.requestTagRemoval(item) }
+                .accessibilityIdentifier("SidebarDeleteTag").disabled(!model.canChangeLists)
         }))
         .accessibilityIdentifier(item.key.id).accessibilityLabel(title).id(target)
         .accessibilityAddTraits(selected ? .isSelected : [])

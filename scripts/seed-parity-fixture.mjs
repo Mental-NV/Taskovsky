@@ -16,6 +16,7 @@ const pins = process.argv[3] === '--pins';
 const inboxReplacement = process.argv[3] === '--inbox';
 const tagPicker = process.argv[3] === '--tag-picker';
 const tagMerge = process.argv[3] === '--tag-merge';
+const tagRemoval = process.argv[3] === '--tag-removal';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -25,7 +26,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -61,7 +62,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker && !tagMerge) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -161,6 +162,30 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (tagRemoval) {
+    const tag = (id, name, rank, parentTagId = null, color = null) =>
+        put('tag', id, {...named(name, rank), parentTagId, color});
+    const initial = [
+        tag('D-parent', 'Inspections', 0), tag('D-left', 'Electrical', 0, 'D-parent', '#4CA1FF'),
+        tag('D-right', 'Mechanical', 1, 'D-parent', '#35D870'), tag('D-root', 'Inventory', 1),
+        task('D-panel', 'Calibrate control panel', 1, {tagIds: ['D-left', 'D-right'], priority: 3,
+            content: '> **Record** [reading](./log) e\u0301\r\n'}),
+        task('D-voltage', 'Record voltage', 2, {tagIds: ['D-left']}),
+        put('savedFilter', 'D-filter', {...named('Electrical inspections'), match: 'all', conditions: [{tagId: 'D-left'}]}),
+        put('viewSort', digest('tag/D-left'), {view: 'tag', targetId: 'D-left', orderBy: 'title',
+            direction: 'ascending', groupBy: 'none', manualOrder: []})
+    ];
+    const applied = await submit(initial);
+    const replay = await submit(initial);
+    assert.deepEqual(replay.results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
+    save('populated.json', fresh);
+    console.log('Verified Inspections, two child tags, Inventory, task memberships, filter and saved order.');
+    process.exit(0);
 }
 if (tagMerge) {
     const source = 'M-harbor', target = 'M-nav', child = 'M-buoys', other = 'M-lookout';
@@ -526,6 +551,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'inbox'), '--inbox'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-picker'), '--tag-picker'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-merge'), '--tag-merge'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'tag-removal'), '--tag-removal'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

@@ -17,6 +17,10 @@ struct AccountMergePresentation: ViewModifier {
             if showing == nil, let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
         })) { prompt in
             AccountTagMergeSheet(model: model, prompt: prompt)
+        }.sheet(item: Binding(get: { model.tagRemoval }, set: { showing in
+            if showing == nil, let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
+        })) { prompt in
+            AccountTagRemovalSheet(model: model, prompt: prompt)
         }
     }
 }
@@ -59,5 +63,51 @@ struct AccountTagMergeSheet: View {
         .padding(18).frame(width: 364).disabled(model.operation != nil)
         .interactiveDismissDisabled(model.operation != nil)
         .task { choosing = true }
+    }
+}
+
+@MainActor @Observable final class AccountTagRemoval: Identifiable {
+    let id = UUID()
+    let source: AccountRecord
+    let session: UUID
+    let generation: String
+    var stale = false
+    var tooMany = false
+    var error: String?
+
+    init(_ draft: PersonalTag, source: AccountRecord, generation: String) {
+        self.source = source
+        self.session = draft.session
+        self.generation = generation
+    }
+}
+
+struct AccountTagRemovalSheet: View {
+    @ObservedObject var model: MacAccount
+    let prompt: AccountTagRemoval
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let name = prompt.source.tagName ?? ""
+        VStack(alignment: .leading, spacing: 14) {
+            Text(ru ? "Удалить метку" : "Delete tag").font(.headline)
+            Text(ru ? "Удалить метку \(name) из её задач?" : "Remove \(name) from its tasks?")
+                .fixedSize(horizontal: false, vertical: true)
+            if prompt.stale {
+                Text(ru ? "Метка изменилась. Откройте её меню снова." : "This tag changed. Open its menu again.")
+            } else if prompt.tooMany {
+                Text(ru ? "Сначала уменьшите число связей этой метки." : "Change some of this tag’s memberships before continuing.")
+            } else if let error = prompt.error { Text(error) }
+            HStack {
+                Spacer()
+                Button(ru ? "Отмена" : "Cancel") { model.cancelTagRemoval(prompt) }
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("Cancel")
+                Button(ru ? "Удалить" : "Delete", role: .destructive) { model.confirmTagRemoval(prompt) }
+                    .disabled(prompt.stale || prompt.tooMany).accessibilityIdentifier("Delete")
+            }
+        }
+        .padding(18).frame(width: 350).disabled(model.operation != nil)
+        .interactiveDismissDisabled(model.operation != nil)
     }
 }

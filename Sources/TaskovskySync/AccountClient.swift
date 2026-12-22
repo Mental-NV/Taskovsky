@@ -493,6 +493,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func deleteTag(session id: UUID, generation: String, source: AccountRecord) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.deleteTag(source, generation: generation)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func mergeTag(_ draft: PersonalTagMerge) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

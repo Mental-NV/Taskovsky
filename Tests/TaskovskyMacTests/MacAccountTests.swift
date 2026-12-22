@@ -1910,14 +1910,14 @@ final class MacAccountTests: XCTestCase {
                                   range: Bool = false, ending: Bool = false,
                                   smart: Bool = false, pins: Bool = false,
                                   inboxReplacement: Bool = false, tagPicker: Bool = false,
-                                  tagMerge: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  tagMerge: Bool = false, tagRemoval: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -7850,6 +7850,167 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(clean.navigation?.tag, target.key.id)
         XCTAssertNil(snapshot.state.records[source.key])
         XCTAssertEqual(clean.visibleRows.map(\.id), finalRows)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
+    func testTagRemovalSiblingKeyboardDragCancelAndDeletionAfterFreshDownload() async throws {
+        let (root, initial, session) = try await populatedAccount(tagRemoval: true)
+        let origin = session.profile.origin
+        func launch(_ root: URL, _ service: SearchReplayTransport) async throws -> MacAccount {
+            let vault = DeviceKeychain(root: root)
+            let id = try Installation(root: root).device(for: origin, create: false)
+            let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+            addTeardownBlock { try vault.remove(credential) }
+            let client = AccountClient(root: root, vault: vault) { _ in service }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let service = SearchReplayTransport(origin: origin)
+        let model = try await launch(root, service)
+        let parent = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "D-parent" })
+        let left = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "D-left" })
+        let right = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "D-right" })
+        let original = ["D-parent", "D-left", "D-right", "D-root"]
+        let moved = ["D-parent", "D-right", "D-left", "D-root"]
+        model.showTag(right.key)
+        func reorder() async throws {
+            var dismissed = false
+            let view = NSHostingView(rootView: AccountSidebar(model: model, compact: true, requestRemoval: { _ in }, close: { dismissed = true })
+                .frame(width: 244, height: 660).background(Color(nsColor: .windowBackgroundColor)))
+            let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 244, height: 660),
+                                styleMask: [.titled], backing: .buffered, defer: false)
+            host.isReleasedWhenClosed = false
+            host.contentView = view
+            host.makeKeyAndOrderFront(nil)
+            defer { host.close() }
+            try await Task.sleep(for: .milliseconds(260))
+            func capture(_ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let bytes = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try bytes.write(to: URL(filePath: path).appending(path: "siblings-" + name + ".png"), options: .withoutOverwriting)
+            }
+            func key(_ text: String, _ code: UInt16, mods: NSEvent.ModifierFlags = []) async throws {
+                let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods,
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: host.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+                host.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(160))
+                try await waitForIdle(model)
+            }
+            func mouse(_ type: NSEvent.EventType, _ y: CGFloat) async throws {
+                let point = view.convert(CGPoint(x: 100, y: view.isFlipped ? y : view.bounds.height - y), to: nil)
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                            timestamp: ProcessInfo.processInfo.systemUptime,
+                                                            windowNumber: host.windowNumber, context: nil,
+                                                            eventNumber: 1, clickCount: 1, pressure: 1))
+                host.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(110))
+            }
+            try capture("initial")
+            try await key("\u{f700}", 126, mods: [.command, .option])
+            XCTAssertEqual(model.lists?.tags.map(\.key.id), moved)
+            try capture("up")
+            try await mouse(.leftMouseDown, 231)
+            try await mouse(.leftMouseDragged, 243)
+            try await mouse(.leftMouseDragged, 277)
+            try capture("preview")
+            try await key("\u{1b}", 53)
+            try await mouse(.leftMouseUp, 277)
+            try await waitForIdle(model)
+            XCTAssertEqual(model.lists?.tags.map(\.key.id), moved)
+            XCTAssertFalse(dismissed)
+            try capture("cancel")
+            try await mouse(.leftMouseDown, 231)
+            try await mouse(.leftMouseDragged, 243)
+            try await mouse(.leftMouseDragged, 277)
+            try await mouse(.leftMouseUp, 277)
+            try await waitForIdle(model)
+            XCTAssertEqual(model.lists?.tags.map(\.key.id), original)
+            try capture("drop")
+        }
+        XCTAssertEqual(model.lists?.tags.map(\.key.id), original)
+        try await reorder()
+        let current = try XCTUnwrap(model.workspace?.state.records[right.key])
+        model.moveListEntry(try XCTUnwrap(PersonalListMove(moving: current, down: false)))
+        try await waitForIdle(model)
+        XCTAssertEqual(model.lists?.tags.map(\.key.id), moved)
+        await service.connect(dropping: false)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
+        XCTAssertEqual(model.workspace?.state.records[right.key]?.version, 4)
+        XCTAssertEqual(model.workspace?.state.records[right.key]?.tagParent, parent.key.id)
+        model.signOut()
+        try await waitForIdle(model)
+        XCTAssertNil(model.workspace)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+        let (nextRoot, _, pulled) = try await populatedAccount(tagRemoval: true)
+        let retry = SearchReplayTransport(origin: origin)
+        let local = try await launch(nextRoot, retry)
+        XCTAssertEqual(local.lists?.tags.map(\.key.id), moved)
+        local.showTag(parent.key)
+        XCTAssertEqual(local.visibleRows.map(\.id), ["D-panel", "D-voltage"])
+        let electrical = try XCTUnwrap(pulled.state.records[left.key])
+        local.requestTagRemoval(electrical)
+        let cancel = try XCTUnwrap(local.tagRemoval)
+        try await render(AccountTagRemovalSheet(model: local, prompt: cancel), name: "siblings-confirm",
+                         widths: [350], fittingHeight: 115...185)
+        local.cancelTagRemoval(cancel)
+        local.confirmTagRemoval(cancel)
+        XCTAssertTrue(local.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(local.lists?.tags.map(\.key.id), moved)
+        local.requestTagRemoval(electrical)
+        let prompt = try XCTUnwrap(local.tagRemoval)
+        try await render(AccountTagRemovalSheet(model: local, prompt: prompt).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "siblings-russian", widths: [350], fittingHeight: 115...205, dark: true)
+        local.confirmTagRemoval(prompt)
+        local.confirmTagRemoval(prompt)
+        try await waitForIdle(local)
+        XCTAssertNil(local.tagRemoval, prompt.error ?? local.status)
+        XCTAssertEqual(local.visibleRows.map(\.id), ["D-panel"])
+        XCTAssertEqual(local.visibleRows.first?.tagSummary, "Mechanical")
+        try await render(AccountPanel(model: local, openLocal: {}), name: "siblings-removed", widths: [1024, 400])
+        try await waitForIdle(local)
+        await retry.connect(dropping: true)
+        local.syncNow()
+        try await waitForIdle(local)
+        let requests = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let operations = try XCTUnwrap(WireValue.parse(XCTUnwrap(requests.first))["mutations"]?.array)
+        XCTAssertEqual(operations.count, 1)
+        XCTAssertEqual(operations.first?["operation"], .string("delete"))
+        XCTAssertEqual(operations.first?["entityId"], .string(left.key.id))
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let restored = try await launch(nextRoot, http)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let replay = await http.changes
+        XCTAssertEqual(replay.first, requests.first)
+        XCTAssertTrue(restored.workspace?.state.pending.isEmpty == true, restored.status)
+        XCTAssertEqual(restored.workspace?.state.drafts, 0)
+        restored.signOut()
+        try await waitForIdle(restored)
+        let (_, clean, snapshot) = try await populatedAccount(tagRemoval: true)
+        clean.showTag(parent.key)
+        XCTAssertEqual(clean.lists?.tags.map(\.key.id), ["D-parent", "D-right", "D-root"])
+        XCTAssertEqual(clean.visibleRows.map(\.id), ["D-panel"])
+        XCTAssertNil(snapshot.state.records[left.key])
+        for (key, row) in pulled.state.records {
+            if key == left.key || key.kind == "viewSort" { continue }
+            var fields = try XCTUnwrap(row.payload.object)
+            if key.id == "D-panel" { fields["tagIds"] = .array([.string(right.key.id)]) }
+            if key.id == "D-voltage" { fields["tagIds"] = .array([]) }
+            XCTAssertEqual(try snapshot.state.records[key]?.payload.encoded(), try WireValue.object(fields).encoded())
+        }
+        try await render(AccountPanel(model: clean, openLocal: {}), name: "siblings-reloaded", widths: [1140, 581])
         clean.signOut()
         try await waitForIdle(clean)
     }

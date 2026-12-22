@@ -191,7 +191,8 @@ extension ProfileReplica {
             guard p.generation == generation, p.schema == 3 else { throw ReplicaError.staleRequest }
             let contract = try Contract.load(p.schema)
             try verifyInbox(contract)
-            let changes = try action.changes(in: visibleLists(contract))
+            let rows = try action.movesTag ? visibleRecords(contract, kinds: "('tag')") : visibleLists(contract)
+            let changes = try action.changes(in: rows)
             try updateLists(changes, position: p)
         }
     }
@@ -239,6 +240,24 @@ extension ProfileReplica {
                 try enqueue(edit, base: record.version, position: position, predecessor: predecessor(of: record.key),
                             dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
             }
+        }
+    }
+
+    func deleteTag(_ source: AccountRecord, generation: String) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            let key = source.key
+            guard key.profile == profile, key.scope == .personal, source.tagName != nil,
+                  position.schema == 3, generation == position.generation else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            guard let current = state.records[key], try current.payload.encoded() == source.payload.encoded() else {
+                throw ReplicaError.staleRecord
+            }
+            let effects = try PersonalTagMerge.effects(source: key.id, target: nil, in: state)
+            let mutation = try Mutation(key: key, schema: 3, base: current.version, operation: .delete, payload: .null)
+            try enqueue(mutation, base: current.version, position: position, predecessor: predecessor(of: key))
+            try predict(effects, for: mutation, position: position)
         }
     }
 

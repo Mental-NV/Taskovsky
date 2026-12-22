@@ -4180,6 +4180,75 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(current.pending, [source.key])
     }
 
+    func testTagRemovalAndMoveRejectMixedScopesAndStaleRows() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(members: 3), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let root = try XCTUnwrap(before.state.records.values.first { $0.key.id == "MergeSrc" })
+        let first = try XCTUnwrap(before.state.records.values.first { $0.key.id == "Member-0" })
+        let other = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-childTag" })
+        let middle = try XCTUnwrap(before.state.records.values.first { $0.key.id == "Member-1" })
+        let last = try XCTUnwrap(before.state.records.values.first { $0.key.id == "Member-2" })
+        let list = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-board" })
+        let folder = try XCTUnwrap(before.state.records.values.first { $0.key.kind == "listGroup" })
+        for item in [root, first, other, list, folder] {
+            XCTAssertNil(PersonalListMove(moving: first, relativeTo: item, after: false))
+            XCTAssertNil(PersonalListMove(moving: item, relativeTo: first, after: true))
+        }
+        let edge = try XCTUnwrap(PersonalListMove(moving: first, down: false))
+        try await replica.move(edge, generation: before.state.generation)
+        let unchanged = try await replica.snapshot()
+        XCTAssertTrue(unchanged.pending.isEmpty)
+        let move = try XCTUnwrap(PersonalListMove(moving: last, relativeTo: first, after: true))
+        do { try await replica.move(move, generation: "stale"); XCTFail() } catch ReplicaError.staleRequest {}
+        try await replica.move(move, generation: before.state.generation)
+        let after = try await defaultsWorkspace(open())
+        let siblings = PersonalLists(after).tags.filter { $0.tagParent == root.key.id }
+        XCTAssertEqual(siblings.map(\.key), [first.key, last.key, middle.key])
+        XCTAssertEqual(siblings.map(\.rank), [0, 134_217_728, 268_435_456])
+        for item in [root, other, list, folder] { XCTAssertEqual(after.state.records[item.key]?.payload, item.payload) }
+        do { try await replica.move(move, generation: before.state.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        do { try await replica.deleteTag(last, generation: before.state.generation); XCTFail() } catch ReplicaError.staleRecord {}
+        do { try await replica.deleteTag(list, generation: before.state.generation); XCTFail() } catch ReplicaError.staleRequest {}
+        try await replica.deleteTag(root, generation: before.state.generation)
+        let promoted = try await replica.snapshot()
+        for row in siblings {
+            let item = try XCTUnwrap(promoted.records[row.key])
+            XCTAssertNil(item.tagParent)
+            XCTAssertEqual(item.rank, row.rank)
+            XCTAssertEqual(item.tagName, row.tagName)
+        }
+    }
+
+    func testTagRemovalMaximumAndConflictRestoreAllChildren() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(members: 64), schema: 3)
+        let initial = try await replica.snapshot()
+        let root = try XCTUnwrap(initial.records.values.first { $0.key.id == "MergeSrc" })
+        do { try await replica.deleteTag(root, generation: initial.generation); XCTFail() }
+        catch PersonalTagMerge.Issue.tooManyMembers {}
+        let rolled = try await replica.snapshot()
+        XCTAssertTrue(rolled.pending.isEmpty)
+        XCTAssertEqual(rolled.records.values.filter { $0.tagParent == "MergeSrc" }.count, 64)
+        let edge = try open(account: UUID())
+        try await edge.stage(tagMergeFixture(members: 63), schema: 3)
+        let owner = try await edge.snapshot()
+        let source = try XCTUnwrap(owner.records.values.first { $0.key.id == "MergeSrc" })
+        try await edge.deleteTag(source, generation: owner.generation)
+        let batch = try await edge.prepare()
+        let mutations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(mutations.count, 1)
+        XCTAssertEqual(mutations[0]["operation"], .string("delete"))
+        XCTAssertEqual(mutations[0]["payload"], .null)
+        let receipt = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let data = try response(batch, results: [receipt], groups: [], through: owner.sequence, more: false)
+        _ = try await edge.apply(data, to: batch)
+        let restored = try await edge.snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 1)
+        for (key, original) in owner.records { XCTAssertEqual(restored.records[key]?.payload, original.payload) }
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

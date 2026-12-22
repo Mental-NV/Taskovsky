@@ -11,17 +11,20 @@ public struct PersonalListMove: Sendable {
 
     private let source: AccountRecord
     private let destination: Destination
+    public var movesTag: Bool { source.key.kind == "tag" }
 
     public static func allows(_ row: AccountRecord) -> Bool {
         guard row.key.scope == .personal, row.schema == 3, !row.deleted else { return false }
-        return row.key.kind == "listGroup" || (row.key.kind == "project" && !row.isInbox &&
+        return row.key.kind == "tag" || row.key.kind == "listGroup" || (row.key.kind == "project" && !row.isInbox &&
                                                 row.payload["archived"] == .bool(false))
     }
 
     public init?(moving source: AccountRecord, relativeTo target: AccountRecord, after: Bool) {
         guard Self.allows(source), Self.allows(target), target.key != source.key,
               source.key.profile == target.key.profile else { return nil }
-        if target.key.kind == "project" {
+        if target.key.kind == "tag" || source.key.kind == "tag" {
+            guard source.key.kind == target.key.kind, source.tagParent == target.tagParent else { return nil }
+        } else if target.key.kind == "project" {
             guard source.key.kind == "project", source.payload["pinned"] == target.payload["pinned"] else { return nil }
         }
         self.source = source
@@ -94,7 +97,7 @@ public struct PersonalListMove: Sendable {
             throw ReplicaError.staleRecord
         }
         var peers = rows.filter { candidate in
-            candidate.key.kind == row.key.kind && Self.allows(candidate) &&
+            candidate.key.kind == row.key.kind && Self.allows(candidate) && candidate.tagParent == row.tagParent &&
                 candidate.payload["pinned"] == fields["pinned"] && candidate.payload["groupId"] == fields["groupId"]
         }.sorted { a, b in
             if a.rank != b.rank { return (a.rank ?? 0) < (b.rank ?? 0) }
