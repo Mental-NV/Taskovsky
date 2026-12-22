@@ -64,6 +64,10 @@ The pinned [Windows resources](https://github.com/Mental-NV/TaskovskyNet/tree/b4
 | Catalogs | 5 | Four JSON catalogs for countdowns, emoji, habit names and template defaults, plus EmojiSearch.txt. Preserve ordering, keys, skin-tone sequences, search terms and localized labels. Use only enabled templates. |
 | Taskovsky.ico | 1 | Supply the Taskovsky identity in Mac app icon sizes and a legible menu bar template. Check at small and large Dock sizes. No foreign branding. |
 
+## Empty personal lists on Mac
+
+[AccountEmptyList.swift](../../Sources/Taskovsky/AccountEmptyList.swift) draws four independent 200-point SwiftUI illustrations. For NAV2-04 and project navigation, the `client/Windows/Resources/EmptyStates.xaml` keys `Empty.Inbox`, `Empty.List`, `Empty.Notes` and `Empty.Completed` correspond to a tray and paper plane, checklist, notebook and hand. Use the light drawing on a white surface and adjust the background and accent in dark mode. No Windows drawing data is packaged. The headings and hints follow `Shell.xaml.cs` and switch between English and Russian. Run `MacAccountTests.testProjectEmptyStateArtworkAndLocalizedHintsFit` for the four states and `testInboxReplacementCancelsBeforeSaveAndCapturesOnlyToReplacementAfterRestart` for the live empty destination and first capture. Compare the rendered result against Windows separately.
+
 ## List icons on Mac
 
 [The generator](../../scripts/generate-list-icons.py) builds the checked-in [picker data](../../Sources/TaskovskySync/ListIcons/catalog.json) from [Emoji 11](https://www.unicode.org/Public/emoji/11.0/emoji-test.txt), [Emoji 12](https://www.unicode.org/Public/emoji/12.0/emoji-test.txt) and English [CLDR annotations](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotations/en.xml) with [derived names](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotationsDerived/en.xml). Keep the [Unicode license](../../Sources/TaskovskySync/ListIcons/LICENSE) with the data in the bundle. Mac supplies the glyphs and category symbols. No Windows artwork, fonts or keyword files ship in the app.

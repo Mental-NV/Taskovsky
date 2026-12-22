@@ -466,7 +466,9 @@ struct AccountPanel: View {
 
     private func compactSidebar(height: Double) -> some View {
         let routes = model.smartSections
+        let hidden = model.workspace.map { !model.visibleInSidebar($0.inbox) } ?? false
         let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: routes.top.count + routes.bottom.count)
+            - (hidden ? 36 : 0)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
             AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
@@ -511,7 +513,7 @@ struct AccountPanel: View {
             let calendar = model.navigation?.inCalendar == true
             let search = model.navigation?.searchQuery != nil
             railButton("Tasks", icon: "checkmark.square", selected: workspace != nil && !calendar && !search) {
-                if let workspace { model.navigate(to: workspace.inbox) }
+                if let project = model.inboxNavigationTarget { model.navigate(to: project) }
             }
             railButton("Calendar", icon: "calendar", selected: calendar) { model.showCalendar() }
             if workspace == nil || workspace?.state.schema == 3 {
@@ -553,7 +555,8 @@ struct AccountPanel: View {
     private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let title = nav.smartView?.title(russian: ru) ?? nav.closedView?.title(russian: ru)
-            ?? model.lists?.entries.first { $0.id == nav.project }?.name ?? "Inbox"
+            ?? (nav.project == workspace.inbox && ru ? "Входящие" : model.lists?.entries.first { $0.id == nav.project }?.name)
+            ?? "Inbox"
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 actionButton(.sidebar, action: {
@@ -596,7 +599,7 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if nav.smartView != nil && nav.smartView != .assigned || (nav.isProject && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil) {
+            if model.allowsInlineCapture {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")

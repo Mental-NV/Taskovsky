@@ -8,6 +8,31 @@ struct AccountSmartPreferences: Equatable, Codable {
     private(set) var order = PersonalSmartRoute.routes
     private var choices: [PersonalSmartRoute: Display] = [:]
     var pins = Set<PersonalSmartRoute>()
+    private var inboxChoice: Display?
+    private var inboxIndex: Int?
+
+    var inboxDisplay: Display {
+        get { inboxChoice ?? .show }
+        set { inboxChoice = newValue }
+    }
+
+    var entries: [AccountSmartShortcut] {
+        var items = routes.map(AccountSmartShortcut.route)
+        let defaultSlot = items.firstIndex(of: .route(.closed(.completed))) ?? items.count
+        items.insert(.inbox, at: min(items.count, max(0, inboxIndex ?? defaultSlot)))
+        return items
+    }
+
+    func hidesInbox(_ id: String, in lists: PersonalLists) -> Bool {
+        inboxDisplay == .hide && lists.smart != nil && lists.defaultProjectID != nil && lists.defaultProjectID != id
+    }
+
+    func showsInbox(_ id: String, in lists: PersonalLists) -> Bool {
+        if inboxDisplay == .auto, lists.smart != nil {
+            return lists.entries.contains { $0.id == id && $0.showInSmartLists && $0.count > 0 }
+        }
+        return !hidesInbox(id, in: lists)
+    }
 
     init(legacy: Set<PersonalSmartView>? = nil) {
         let visible = legacy ?? [.today, .week]
@@ -36,12 +61,17 @@ struct AccountSmartPreferences: Equatable, Codable {
     }
 
     mutating func move(_ route: PersonalSmartRoute, up: Bool) {
-        var list = routes
-        guard let from = list.firstIndex(of: route) else { return }
+        moveShortcut(.route(route), up: up)
+    }
+
+    mutating func moveShortcut(_ shortcut: AccountSmartShortcut, up: Bool) {
+        var list = entries
+        guard let from = list.firstIndex(of: shortcut) else { return }
         let to = up ? from - 1 : from + 1
         guard list.indices.contains(to) else { return }
         list.swapAt(from, to)
-        order = list
+        inboxIndex = list.firstIndex(of: .inbox)
+        order = list.compactMap(\.routeValue)
     }
 
     func sections(_ lists: PersonalLists?) -> (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) {
@@ -53,6 +83,23 @@ struct AccountSmartPreferences: Equatable, Codable {
         let pinned = visible.filter(pins.contains)
         let others = visible.filter { !pins.contains($0) }
         return (pinned + others.filter { !$0.afterProjects }, others.filter(\.afterProjects))
+    }
+}
+
+enum AccountSmartShortcut: Hashable {
+    case route(PersonalSmartRoute), inbox
+
+    var routeValue: PersonalSmartRoute? {
+        if case .route(let value) = self { return value }
+        return nil
+    }
+    var name: String { routeValue?.name ?? "inbox" }
+    var allowsAuto: Bool { routeValue?.allowsAuto ?? true }
+    var symbol: String { routeValue?.symbol ?? "tray" }
+    func title(ru: Bool) -> String { routeValue?.title(ru: ru) ?? (ru ? "Входящие" : "Inbox") }
+
+    func display(in preferences: AccountSmartPreferences) -> AccountSmartPreferences.Display {
+        routeValue.map { preferences[$0] } ?? preferences.inboxDisplay
     }
 }
 
@@ -98,6 +145,27 @@ extension PersonalSmartRoute {
     }
 }
 
+@MainActor @Observable final class AccountInboxReplacement: Identifiable {
+    let id = UUID()
+    let session: UUID
+    let generation: String
+    let inbox: String
+    var choice: String
+    var error: String?
+
+    init(_ owner: AccountWorkspace) {
+        session = owner.session
+        generation = owner.state.generation
+        inbox = owner.inbox
+        choice = inbox
+    }
+
+    func isValid(in lists: PersonalLists?) -> Bool {
+        choice != inbox && lists?.defaultProjectID == inbox &&
+            lists?.defaultCandidates.contains { $0.id == choice } == true
+    }
+}
+
 @MainActor @Observable final class AccountSmartManager: Identifiable {
     enum Source { case settings, sidebar }
     let id = UUID()
@@ -105,14 +173,16 @@ extension PersonalSmartRoute {
     let session: UUID
     let original: AccountSmartPreferences
     var draft: AccountSmartPreferences
-    var selection: PersonalSmartRoute?
+    var selection: AccountSmartShortcut?
+    var replacement: AccountInboxReplacement?
+    var error: String?
 
     init(_ initial: AccountSmartPreferences, session: UUID, source: Source) {
         self.source = source
         self.session = session
         original = initial
         draft = initial
-        selection = initial.routes.first
+        selection = initial.entries.first
     }
 }
 

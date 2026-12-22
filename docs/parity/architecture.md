@@ -63,6 +63,8 @@ Project upcoming saved occurrences on [Calendar entries](../../Sources/Taskovsky
 
 [Assigned to Me](../../Sources/TaskovskySync/SharedReview.swift) reads the same verified joined records as search. Rows use shared/list/task identities. Preserve the original separate keys on the wire. An older search cache lacks project visibility, so await a fresh detail before including that list. Check the current projection again inside the manual ordering transaction. Keep the saved sidebar choices separate from both shared membership and the personal viewSort.
 
+Inbox remains a project. Its Smart Lists entry cannot be pinned and has no viewSort identity. The replacement sheet uses [makeDefault](../../Sources/TaskovskySync/PersonalSync.swift) with the expected Inbox ID. Persist the local hide and navigate only after the account transaction succeeds. A stale target or concurrent default change leaves the shortcut visible. Project quick capture resolves the active list by ID unless a destination is already explicit.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

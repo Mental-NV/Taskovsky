@@ -36,6 +36,8 @@ Today and Next 7 Days appear above the personal lists in a v3 account. Use [Smar
 
 Assigned to Me appears when populated by default. In Smart Lists choose Show to keep it visible while empty. Each row identifies the joined list. Select the row to read its title and text. Close the detail to return to the list. Reassignment and membership changes take effect after sync. Losing the selected task clears its detail even when another list contains an identical ID.
 
+To hide Inbox, choose Hide in Smart Lists. When new tasks currently go there, choose another list. OK is disabled until a valid replacement is selected. Escape or Cancel leaves Inbox and the destination unchanged. In Manage Smart Lists the replacement also waits for Save. If Inbox was open, its replacement opens after the change. Use Add task above the list to capture there. Choose Show to put Inbox back in the sidebar.
+
 Use the shortcut menu on a smart list to Pin or Unpin it, or press Shift-F10 or Control-Return on a focused shortcut. Pinned shortcuts appear first. In Settings open Smart Lists to show or hide individual shortcuts or show eligible ones only when populated. Manage Smart Lists lets you move shortcuts, pin and change visibility together. Save applies these changes. Cancel or Escape discards the draft. Hiding a pinned shortcut keeps its pin and position for later.
 
 In a personal smart list, open More → View Options to choose the sort and direction. Select a row and use Move up or Move down for manual order. Reset stages the default order and clears manual positions. Save applies it. Cancel leaves the order unchanged.

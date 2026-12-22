@@ -840,6 +840,175 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testProjectEmptyStateArtworkAndLocalizedHintsFit() async throws {
+        for ru in [false, true] {
+            let panel = HStack(spacing: 0) {
+                AccountEmptyList(kind: .inbox, ru: ru).frame(width: 254)
+                AccountEmptyList(kind: .list, ru: ru).frame(width: 254)
+                AccountEmptyList(kind: .notes, ru: ru).frame(width: 254)
+                AccountEmptyList(kind: .completed, ru: ru).frame(width: 254)
+            }
+            try await render(panel, name: ru ? "replacement-hints-ru" : "replacement-hints",
+                             widths: [1016], fittingHeight: 240...300, dark: ru)
+        }
+    }
+
+    func testInboxReplacementCancelsBeforeSaveAndCapturesOnlyToReplacementAfterRestart() async throws {
+        let (root, initial, session) = try await populatedAccount(inboxReplacement: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let inbox = session.inbox
+        let target = "I-desk"
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: session.profile.origin))
+        XCTAssertEqual(model.navigation?.project, inbox)
+        XCTAssertEqual(model.lists?.defaultProjectID, inbox)
+        XCTAssertTrue(model.visibleInSidebar(inbox))
+        model.manageSmart(.settings)
+        let manager = try XCTUnwrap(model.smartManager)
+        manager.selection = .inbox
+        model.displayInbox(.hide, in: manager)
+        let staged = try XCTUnwrap(model.inboxReplacement)
+        staged.choice = target
+        model.acceptInboxReplacement(staged)
+        XCTAssertEqual(manager.draft.inboxDisplay, .hide)
+        XCTAssertTrue(model.visibleInSidebar(inbox))
+        try await render(AccountSmartManagerPanel(model: model, editor: manager), name: "replacement-manager",
+                         widths: [364], fittingHeight: 310...535)
+        model.closeSmartManager(manager, save: false)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.smartPreferences.inboxDisplay, .show)
+        model.displayInbox(.auto)
+        XCTAssertFalse(model.visibleInSidebar(inbox))
+        XCTAssertEqual(model.inboxNavigationTarget, inbox)
+        model.displayInbox(.show)
+        XCTAssertTrue(model.visibleInSidebar(inbox))
+        func exercise(_ prompt: AccountInboxReplacement, accept: Bool) async throws {
+            let panel = AccountInboxReplacementPanel(model: model, prompt: prompt)
+            let host = NSHostingView(rootView: panel)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(260))
+            let field = try XCTUnwrap(window.firstResponder as? AccountChoiceField.Control)
+            XCTAssertEqual(field.accessibilityIdentifier(), "ReplacementDefault")
+            XCTAssertEqual(field.numberOfItems, 2)
+            func press(_ code: UInt16, _ characters: String) async throws {
+                let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: characters, charactersIgnoringModifiers: characters,
+                                                        isARepeat: false, keyCode: code))
+                window.sendEvent(key)
+                try await Task.sleep(for: .milliseconds(120))
+            }
+            if accept {
+                try await press(125, "\u{f701}")
+                XCTAssertTrue(prompt.isValid(in: model.lists))
+                XCTAssertEqual(prompt.choice, target)
+                try await press(126, "\u{f700}")
+                XCTAssertFalse(prompt.isValid(in: model.lists))
+                try await press(125, "\u{f701}")
+                XCTAssertTrue(prompt.isValid(in: model.lists))
+                try await press(36, "\r")
+            } else {
+                try await press(53, "\u{1b}")
+            }
+            try await waitForIdle(model)
+            XCTAssertNil(model.inboxReplacement)
+        }
+        model.displayInbox(.hide)
+        let cancel = try XCTUnwrap(model.inboxReplacement)
+        XCTAssertEqual(cancel.choice, inbox)
+        model.acceptInboxReplacement(cancel)
+        XCTAssertTrue(model.inboxReplacement === cancel)
+        try await render(AccountInboxReplacementPanel(model: model, prompt: cancel), name: "replacement-unchanged",
+                         widths: [364], fittingHeight: 135...320)
+        try await exercise(cancel, accept: false)
+        XCTAssertTrue(model.visibleInSidebar(inbox))
+        XCTAssertEqual(model.lists?.defaultProjectID, inbox)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.displayInbox(.hide)
+        let next = try XCTUnwrap(model.inboxReplacement)
+        next.choice = "missing"
+        model.acceptInboxReplacement(next)
+        XCTAssertTrue(model.inboxReplacement === next)
+        next.choice = target
+        try await render(AccountInboxReplacementPanel(model: model, prompt: next).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "replacement-chosen", widths: [364], fittingHeight: 135...320, dark: true)
+        next.choice = inbox
+        try await exercise(next, accept: true)
+        XCTAssertTrue(model.hidesInbox)
+        XCTAssertEqual(model.inboxNavigationTarget, target)
+        XCTAssertEqual(model.navigation?.project, target)
+        XCTAssertEqual(model.inlineDefaultList?.key.id, target)
+        XCTAssertEqual(model.workspace?.state.pending.map(\.id), ["captureDefaults"])
+        XCTAssertTrue(model.allowsInlineCapture)
+        try await render(AccountPanel(model: model, openLocal: {}).frame(width: 1024, height: 768),
+                         name: "replacement-empty", widths: [1024], fittingHeight: 768...768)
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let restored = try await launch(service)
+        XCTAssertFalse(restored.visibleInSidebar(inbox))
+        XCTAssertEqual(restored.navigation?.project, target)
+        XCTAssertEqual(restored.lists?.defaultProjectID, target)
+        try await render(AccountPanel(model: restored, openLocal: {}), name: "replacement-inline", widths: [400]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first { $0.delegate is AccountCaptureEditor })
+            let editor = try XCTUnwrap(field.delegate as? AccountCaptureEditor)
+            let window = try XCTUnwrap(view.window)
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            input.insertText("Record parcel manifest", replacementRange: input.selectedRange())
+            XCTAssertTrue(editor.control(field, textView: input, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        }
+        try await waitForIdle(restored)
+        let item = try XCTUnwrap(restored.visibleRows.first?.record, restored.status)
+        XCTAssertEqual(item.projectID, target)
+        XCTAssertEqual(item.title, "Record parcel manifest")
+        XCTAssertTrue(restored.workspace?.inboxTasks.isEmpty == true)
+        await service.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        XCTAssertFalse(restored.workspace?.state.pending.isEmpty == true)
+        let first = await service.changes
+        let responses = await service.replies
+        XCTAssertEqual(responses.count, 1)
+        let online = SearchReplayTransport(origin: session.profile.origin)
+        await online.connect(dropping: false)
+        let finished = try await launch(online)
+        finished.syncNow()
+        try await waitForIdle(finished)
+        let server = try XCTUnwrap(finished.workspace)
+        XCTAssertTrue(server.state.pending.isEmpty, finished.status)
+        let retry = await online.changes
+        XCTAssertEqual(first.first, retry.first)
+        XCTAssertEqual(finished.visibleRows.map(\.record.key), [item.key])
+        XCTAssertFalse(finished.visibleInSidebar(inbox))
+        XCTAssertTrue(finished.lists?.projectsByID[inbox]?.isInbox == true)
+        XCTAssertEqual(server.state.records[item.key]?.projectID, target)
+        XCTAssertEqual(server.preferencePayload("captureDefaults")?["value"]?["projectId"], .string(target))
+        try await render(AccountPanel(model: finished, openLocal: {}), name: "replacement-captured", widths: [1440, 946, 581, 400])
+        finished.displayInbox(.show)
+        XCTAssertTrue(finished.visibleInSidebar(inbox))
+        finished.navigate(to: inbox)
+        XCTAssertTrue(finished.visibleRows.isEmpty)
+        finished.displayInbox(.hide)
+        XCTAssertNil(finished.inboxReplacement)
+        XCTAssertEqual(finished.navigation?.project, target)
+        XCTAssertTrue(finished.workspace?.state.pending.isEmpty == true)
+        finished.signOut()
+        try await waitForIdle(finished)
+        signedOut = true
+    }
+
     func testPinnedCompletedSortHideMoveRestoreAndIndependentProjectOrder() async throws {
         let (root, initial, session) = try await populatedAccount(pins: true)
         var signedOut = false
@@ -930,10 +1099,10 @@ final class MacAccountTests: XCTestCase {
         let manager = try XCTUnwrap(offline.smartManager)
         manager.draft.move(trash, up: false)
         XCTAssertEqual(manager.draft.routes.last, trash)
-        manager.selection = trash
+        manager.selection = .route(trash)
         manager.draft.move(trash, up: true)
         manager.draft.move(trash, up: true)
-        manager.selection = completed
+        manager.selection = .route(completed)
         manager.draft[completed] = .hide
         try await render(AccountSmartManagerPanel(model: offline, editor: manager), name: "pinned-management",
                          widths: [364], fittingHeight: 320...540)
@@ -1739,14 +1908,15 @@ final class MacAccountTests: XCTestCase {
                                   placement: Bool = false, events: Bool = false,
                                   calendarPreferences: Bool = false, mini: Bool = false,
                                   range: Bool = false, ending: Bool = false,
-                                  smart: Bool = false, pins: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  smart: Bool = false, pins: Bool = false,
+                                  inboxReplacement: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")

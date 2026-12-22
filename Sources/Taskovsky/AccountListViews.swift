@@ -102,7 +102,7 @@ struct AccountSidebar: View {
 
     var body: some View {
         let lists = model.lists
-        let projects = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
+        let projects = lists?.entries.filter { model.visibleInSidebar($0.id) }.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
         let sections = model.smartSections
         let keys = sections.top.map(Target.smart) + projects.map(Target.record) + sections.bottom.map(Target.smart)
         ScrollViewReader { reader in
@@ -120,7 +120,7 @@ struct AccountSidebar: View {
                         }
                     }.frame(height: 30).padding(.leading, 12)
                     ForEach(sections.top, id: \.self) { routeButton($0) }
-                    ForEach(lists?.ungrouped ?? []) { listButton($0) }
+                    ForEach((lists?.ungrouped ?? []).filter { model.visibleInSidebar($0.id) }) { listButton($0) }
                     ForEach(lists?.sections ?? []) { section in
                         if let record = lists?.foldersByID[section.id] {
                             folderHeader(section, record: record)
@@ -293,7 +293,9 @@ struct AccountSidebar: View {
 
     private func projectButton(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
         let selected = model.navigation?.isProject == true && model.navigation?.project == entry.id
-        let title = entry.name + (entry.archived ? " (archived)" : "")
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let name = record.isInbox && ru ? "Входящие" : entry.name
+        let title = name + (entry.archived ? " (archived)" : "")
         let open = { model.navigate(to: entry.id); close() }
         return Button(action: open) {
             projectLabel(entry, title: title, selected: selected)
@@ -340,6 +342,7 @@ struct AccountTaskList: View {
     let showDetail: () -> Void
     @FocusState private var focused: RecordKey?
     @State private var reveal: String?
+    @State private var viewportHeight: CGFloat = 300
     @State private var hovered: RecordKey?
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
@@ -399,6 +402,13 @@ struct AccountTaskList: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if content.isEmpty, navigation.isProject, workspace.state.schema == 3,
+                       let list = model.lists?.entries.first(where: { $0.id == navigation.project }), list.layout == .list {
+                        let done = !navigation.showsCompleted && count > 0
+                        let kind: AccountEmptyList.Kind = list.kind == .note ? .notes : done ? .completed
+                            : list.id == workspace.inbox ? .inbox : .list
+                        AccountEmptyList(kind: kind, ru: ru, availableHeight: viewportHeight).frame(maxWidth: .infinity)
+                    }
                     if content.isEmpty, navigation.closedView == .trash {
                         Text(ru ? "Корзина пуста" : "Trash is empty")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
@@ -473,7 +483,8 @@ struct AccountTaskList: View {
             .modifier(AccountBranchGesture(model: model, overlayEdge: overlayEdge) { id, direction in
                 reader.scrollTo(Element.ID.task(id), anchor: direction < 0 ? .top : .bottom)
             })
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                viewportHeight = size.height
                 if let id = model.relativeDraft?.id { reader.scrollTo(Element.ID.insertion(id), anchor: .center) }
             }
             .onChange(of: model.relativeDraft?.id, initial: true) { _, id in

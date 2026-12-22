@@ -91,6 +91,7 @@ final class MacAccount: ObservableObject {
                 taskCopyPrompt = nil
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
+                inboxReplacement = nil
                 smartManager = nil
                 smartOrderEditor = nil
             }
@@ -287,7 +288,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -627,7 +628,7 @@ final class MacAccount: ObservableObject {
         switch choice {
         case .quickAdd: captureAfterPicker = true
         case .calendar: showCalendar()
-        case .tasks, .inbox: navigate(to: workspace.inbox)
+        case .tasks, .inbox: navigate(to: inboxNavigationTarget ?? workspace.inbox)
         case .project(let id): navigate(to: id)
         case .task(let key): showResults(request.words, selected: key.searchID)
         case .results: showResults(request.words)
@@ -871,6 +872,119 @@ final class MacAccount: ObservableObject {
 
     var localNow: () -> Date = Date.init
 
+    @Published private(set) var inboxReplacement: AccountInboxReplacement?
+
+    var hidesInbox: Bool {
+        guard let lists, let inbox = workspace?.inbox else { return false }
+        return smartPreferences.hidesInbox(inbox, in: lists)
+    }
+
+    var inboxNavigationTarget: String? {
+        hidesInbox ? lists?.defaultProjectID : workspace?.inbox
+    }
+
+    func visibleInSidebar(_ id: String) -> Bool {
+        guard let lists, workspace?.inbox == id else { return true }
+        return smartPreferences.showsInbox(id, in: lists)
+    }
+
+    func displayInbox(_ display: AccountSmartPreferences.Display, in manager: AccountSmartManager? = nil) {
+        guard let owner = workspace, owner.state.schema == 3, !owner.state.paused, operation == nil,
+              !adding, inboxReplacement == nil else { return }
+        if let manager {
+            guard smartManager === manager, manager.session == owner.session else { return }
+        } else {
+            guard canChangeLists else { return }
+            if hasTaskDraft {
+                saveDetail { [weak self] saved in
+                    guard saved, self?.workspace?.session == owner.session else { return }
+                    self?.displayInbox(display)
+                }
+                return
+            }
+        }
+        if display == .hide {
+            guard let current = lists?.defaultProjectID else { return }
+            if current == owner.inbox && manager?.replacement == nil {
+                inboxReplacement = AccountInboxReplacement(owner)
+                return
+            }
+        }
+        if let manager {
+            manager.draft.inboxDisplay = display
+            manager.error = nil
+        } else {
+            var next = smartPreferences
+            next.inboxDisplay = display
+            applySmartPreferences(next)
+        }
+    }
+
+    private func applySmartPreferences(_ preferences: AccountSmartPreferences) {
+        guard var next = navigation, let owner = workspace, let lists else { return }
+        next.smartPreferences = preferences
+        if next.isProject && next.project == owner.inbox,
+           preferences.hidesInbox(owner.inbox, in: lists), let target = lists.defaultProjectID {
+            next.open(target)
+            visibleRows = next.reconcile(lists, inbox: owner.inbox)
+        }
+        updateNavigation(next)
+    }
+
+    func cancelInboxReplacement(_ prompt: AccountInboxReplacement) {
+        if prompt === inboxReplacement && operation == nil { inboxReplacement = nil }
+    }
+
+    func acceptInboxReplacement(_ prompt: AccountInboxReplacement) {
+        guard prompt === inboxReplacement, prompt.isValid(in: lists), prompt.session == workspace?.session,
+              operation == nil else { return }
+        if let manager = smartManager {
+            manager.replacement = prompt
+            manager.draft.inboxDisplay = .hide
+            manager.error = nil
+            inboxReplacement = nil
+        } else {
+            var next = smartPreferences
+            next.inboxDisplay = .hide
+            replaceDefault(prompt, preferences: next, manager: nil)
+        }
+    }
+
+    private func replaceDefault(_ prompt: AccountInboxReplacement, preferences: AccountSmartPreferences,
+                                manager: AccountSmartManager?) {
+        guard operation == nil, !adding, prompt.session == workspace?.session else { return }
+        guard prompt.isValid(in: lists), let target = lists?.projectsByID[prompt.choice] else {
+            if let manager {
+                manager.replacement = nil
+                manager.draft.inboxDisplay = manager.original.inboxDisplay
+                manager.error = Self.describe(ReplicaError.staleRecord)
+            } else { prompt.error = Self.describe(ReplicaError.staleRecord) }
+            return
+        }
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.changeList(session: prompt.session, generation: prompt.generation,
+                                                        list: target, change: .makeDefault(replacing: prompt.inbox))
+                guard workspace?.session == fresh.session else { return }
+                workspace = fresh
+                applySmartPreferences(preferences)
+                inboxReplacement = nil
+                smartManager = nil
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                if let manager {
+                    manager.replacement = nil
+                    manager.draft.inboxDisplay = manager.original.inboxDisplay
+                    manager.error = Self.describe(error)
+                } else { prompt.error = Self.describe(error) }
+            }
+        }
+    }
+
     @Published private(set) var smartManager: AccountSmartManager?
     @Published private(set) var smartOrderEditor: AccountSmartOrderEditor?
 
@@ -907,12 +1021,22 @@ final class MacAccount: ObservableObject {
     }
 
     func closeSmartManager(_ editor: AccountSmartManager, save: Bool) {
-        guard editor === smartManager else { return }
+        guard editor === smartManager, operation == nil, inboxReplacement == nil else { return }
         if save {
-            guard editor.session == workspace?.session, var next = navigation, workspace?.state.paused == false,
-                  editor.original == next.smartPreferences else { return }
-            next.smartPreferences = editor.draft
-            updateNavigation(next)
+            guard let owner = workspace, editor.session == owner.session, !owner.state.paused,
+                  editor.original == smartPreferences else { return }
+            if editor.draft.inboxDisplay == .hide, editor.original.inboxDisplay != .hide || editor.replacement != nil {
+                if let prompt = editor.replacement {
+                    replaceDefault(prompt, preferences: editor.draft, manager: editor)
+                    return
+                }
+                guard let target = lists?.defaultProjectID else { return }
+                if target == owner.inbox {
+                    displayInbox(.hide, in: editor)
+                    return
+                }
+            }
+            applySmartPreferences(editor.draft)
         }
         smartManager = nil
     }
@@ -1347,8 +1471,18 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var allowsInlineCapture: Bool {
+        guard let navigation, let owner = workspace else { return false }
+        if let route = navigation.smartView { return route != .assigned }
+        guard navigation.isProject, lists?.boards[navigation.project] == nil else { return false }
+        if navigation.project == owner.inbox { return true }
+        return owner.state.schema == 3 && lists?.defaultCandidates.contains { $0.id == navigation.project } == true
+    }
+
     var inlineDefaultList: CaptureReference? {
-        guard navigation?.smartView != nil, navigation?.smartView != .assigned, let id = lists?.defaultProjectID else { return nil }
+        guard let navigation, allowsInlineCapture else { return nil }
+        let target = navigation.isProject ? navigation.project : lists?.defaultProjectID
+        guard let id = target, id != workspace?.inbox || !navigation.isProject else { return nil }
         return workspace?.captureLists(russian: AccountComposer.russian).first { $0.key.id == id }
     }
 
@@ -1362,10 +1496,10 @@ final class MacAccount: ObservableObject {
             return
         }
         guard let workspace, operation == nil, !adding, !creatingTag,
-              let navigation, navigation.smartView != .assigned, navigation.smartView != nil || (navigation.isProject && navigation.project == workspace.inbox) else { return }
+              let navigation, allowsInlineCapture else { return }
         let input = capture
         var targets = input.destinations
-        if navigation.smartView != nil, !targets.contains(where: { !$0.isTag }) {
+        if navigation.smartView != nil || navigation.project != workspace.inbox, !targets.contains(where: { !$0.isTag }) {
             guard let destination = inlineDefaultList else { captureError = Self.describe(CaptureIssue.unavailableList); return }
             targets.append(destination)
         }
