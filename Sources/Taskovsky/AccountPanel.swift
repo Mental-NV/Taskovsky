@@ -313,13 +313,32 @@ struct AccountPanel: View {
         return HStack(spacing: 0) {
             rail(workspace)
             if nav.inCalendar, let day = nav.calendarDay {
+                let ru = locale.language.languageCode?.identifier == "ru"
+                let compact = size.width < 620
+                if nav.calendarSidebar && !compact && workspace.state.schema == 3 {
+                    let width = min(max(214, nav.sidebarWidth), min(305, size.width - 403))
+                    AccountCalendarSidebar(workspace: workspace, selected: day, showFuture: nav.showFuture,
+                                           hidden: nav.hiddenCalendars, select: { model.showCalendar(on: $0) },
+                                           toggle: model.toggleCalendarList)
+                        .padding(.top, 24).frame(width: width)
+                    CalendarDivider(width: width) { model.adjustPanels(sidebar: max(214, $0)) }
+                        .frame(width: 9).frame(width: 3).zIndex(1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(ru ? "Изменить ширину панели календаря" : "Resize calendar sidebar")
+                        .accessibilityValue(String(Int(width)))
+                        .accessibilityAdjustableAction { direction in
+                            model.adjustPanels(sidebar: max(214, width + (direction == .increment ? 10 : -10)))
+                        }
+                }
                 AccountWeekView(workspace: workspace, date: day, timeline: nav.timeline,
                                 setTimeline: { model.showCalendar(on: day, timeline: $0) },
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
                                 setFuture: model.showCalendarFuture, newEvent: model.newCalendarEvent,
-                                showWeekNumbers: nav.showWeekNumbers,
+                                showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
+                                sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
+                                setSidebar: model.setCalendarSidebar, toggleList: model.toggleCalendarList,
                                 arrange: nav.arrange, setArrange: model.setArrange,
                                 dropTask: { model.arrange($0, on: $1) }, hourOffset: nav.hourOffset,
                                 saveOffset: { model.saveCalendarOffset($0, session: workspace.session) }) {

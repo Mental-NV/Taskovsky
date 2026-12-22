@@ -415,6 +415,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'mini'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'placement'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-preferences'), '--calendar-preferences'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'events'), '--events'], {stdio: 'inherit'});

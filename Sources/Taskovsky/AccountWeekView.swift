@@ -17,6 +17,12 @@ struct AccountWeekView: View {
     let setFuture: (Bool) -> Void
     var newEvent: (() -> Void)?
     var showWeekNumbers = false
+    var hiddenLists = Set<String>()
+    var sidebarVisible = false
+    var compactCalendar = false
+    var setSidebar: ((Bool) -> Void)?
+    var toggleList: ((String?) -> Void)?
+    @State private var miniOpen = false
     func weekName(_ day: AccountDay) -> String {
         let minimum = Calendar.autoupdatingCurrent.minimumDaysInFirstWeek
         let week = day.weekNumber(firstWeekday: workspace.firstWeekday, minimumDays: minimum)
@@ -50,7 +56,8 @@ struct AccountWeekView: View {
     }
 
     var body: some View {
-        let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline)
+        let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline,
+                               hidden: hiddenLists)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -75,7 +82,7 @@ struct AccountWeekView: View {
                     .highPriorityGesture(dragTask(), including: gesturesEnabled && selected == nil ? .all : .subviews)
                     if arrange.visible {
                         Divider()
-                        tray(AccountArrange(workspace, options: arrange),
+                        tray(AccountArrange(workspace, options: arrange, hidden: hiddenLists),
                              width: max(148, min(242, area.size.width * 0.39)))
                     }
                 }
@@ -209,17 +216,45 @@ struct AccountWeekView: View {
             modeButton
             if workspace.state.schema == 3 {
                 Menu {
+                    if let setSidebar {
+                        if compactCalendar {
+                            Button(ru ? "Показать боковую панель календаря" : "Show Calendar sidebar") { miniOpen = true }
+                                .accessibilityIdentifier("CalendarShowNavigation")
+                        } else {
+                            Toggle(ru ? "Показывать боковую панель календаря" : "Show Calendar sidebar",
+                                   isOn: Binding(get: { sidebarVisible }, set: setSidebar))
+                                .accessibilityIdentifier("CalendarShowNavigation")
+                        }
+                    }
                     Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences",
                            isOn: Binding(get: { showFuture }, set: setFuture))
                         .accessibilityIdentifier("CalendarShowFuture")
+                    if let toggleList {
+                        Divider()
+                        ForEach(AccountCalendarLists(workspace, hidden: hiddenLists).rows) { list in
+                            let label = list.inbox ? (ru ? "Входящие" : "Inbox") : list.name
+                            Toggle(label, isOn: Binding(get: { !hiddenLists.contains(list.id) },
+                                                       set: { _ in toggleList(list.id) }))
+                                .accessibilityIdentifier("CalendarFilterList-" + list.id)
+                        }
+                    }
                 } label: {
-                    Image(systemName: showFuture ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                        .foregroundStyle(showFuture ? Color.accentColor : Color.primary)
+                    Image(systemName: showFuture || !hiddenLists.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        .foregroundStyle(showFuture || !hiddenLists.isEmpty ? Color.accentColor : Color.primary)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityIdentifier("CalendarFilters")
                 .accessibilityLabel(ru ? "Фильтры" : "Calendar filters")
                 .help(ru ? "Фильтры" : "Calendar filters")
+                .popover(isPresented: $miniOpen) {
+                    if let toggleList {
+                        AccountCalendarSidebar(workspace: workspace, selected: date, showFuture: showFuture,
+                                               hidden: hiddenLists, select: { miniOpen = false; select($0) },
+                                               toggle: toggleList, clock: clock, now: now)
+                            .padding(.top, 12).frame(width: 242, height: 378)
+                    }
+                }
+                .onChange(of: compactCalendar) { _, value in if !value { miniOpen = false } }
             }
             step(timeline.previous(date), label: ru ? "Назад" : "Previous", icon: "chevron.left", id: "Previous")
             Button(ru ? "Сегодня" : "Today") { select(today) }.fixedSize().accessibilityIdentifier("CalendarToday")

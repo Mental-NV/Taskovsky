@@ -1338,14 +1338,14 @@ final class MacAccountTests: XCTestCase {
                                   linked: Bool = false, future: Bool = false,
                                   timeline: Bool = false, arrange: Bool = false,
                                   placement: Bool = false, events: Bool = false,
-                                  calendarPreferences: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  calendarPreferences: Bool = false, mini: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2128,6 +2128,144 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
+    func testCalendarMiniNavigationListVisibilityAndOfflineReopen() async throws {
+        let (root, initial, session) = try await populatedAccount(mini: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let clock = AccountClock(zone: .current)
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
+        let monday = try XCTUnwrap(sunday.adding(days: 1))
+        let tuesday = try XCTUnwrap(sunday.adding(days: 2))
+        let model = try await launch()
+        let owner = try XCTUnwrap(model.workspace)
+        model.showCalendar(on: sunday, timeline: .init(.month))
+        model.setWeekNumbers(true, session: owner.session)
+        XCTAssertTrue(try XCTUnwrap(model.navigation).calendarSidebar)
+        let host = try await CalendarWindow(model, prefix: "mini", wait: waitForIdle)
+        defer { host.parent.close() }
+        func lists() throws -> AccountCalendarLists {
+            AccountCalendarLists(owner, hidden: try XCTUnwrap(model.navigation?.hiddenCalendars))
+        }
+        func markers() throws -> Set<AccountDay> {
+            AccountMiniCalendar(owner, at: sunday, clock: clock, showFuture: false, hidden: try lists().hidden).scheduled
+        }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            let p = CGPoint(x: x, y: y)
+            try await host.mouse(.leftMouseDown, p)
+            try await host.mouse(.leftMouseUp, p)
+            try await waitForIdle(model)
+        }
+        func space() async throws {
+            let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: host.parent.windowNumber, context: nil,
+                                                     characters: " ", charactersIgnoringModifiers: " ",
+                                                     isARepeat: false, keyCode: 49))
+            host.parent.sendEvent(key)
+            try await Task.sleep(for: .milliseconds(165))
+            try await waitForIdle(model)
+        }
+        XCTAssertEqual(try lists().state, .all)
+        XCTAssertTrue(try markers().contains(sunday))
+        XCTAssertFalse(try markers().contains(monday))
+        XCTAssertTrue(try markers().contains(tuesday))
+        try host.capture("month")
+        try await click(268, 36)
+        try host.capture("december")
+        try await space()
+        try host.capture("january")
+        XCTAssertEqual(model.navigation?.calendarDay, sunday)
+        try await click(234, 91)
+        XCTAssertEqual(model.navigation?.calendarDay?.value, "2027-01-01")
+        try await click(220, 36)
+        try await space()
+        try host.capture("november")
+        XCTAssertEqual(model.navigation?.calendarDay?.value, "2027-01-01")
+        try await click(139, 227)
+        XCTAssertEqual(model.navigation?.calendarDay, tuesday)
+        try host.capture("spillover")
+        try await click(244, 36)
+        XCTAssertEqual(model.navigation?.calendarDay, clock.local(Date()).day)
+        model.showCalendar(on: tuesday)
+        try await Task.sleep(for: .milliseconds(130))
+        try await click(75, 91)
+        XCTAssertEqual(model.navigation?.calendarDay, sunday)
+        let pier = try XCTUnwrap(owner.inboxTasks.first { $0.key.id == "T-pier" })
+        let move = try AccountArrange.Move(pier, in: owner, fromTray: false)
+        try await click(268, 349)
+        XCTAssertEqual(try lists().state, .mixed)
+        XCTAssertTrue(try lists().hidden.contains(owner.inbox))
+        XCTAssertFalse(try markers().contains(sunday))
+        XCTAssertFalse(try markers().contains(tuesday))
+        model.openCalendarTask(pier)
+        XCTAssertNil(model.calendarTask)
+        model.arrange(move, on: .allDay(monday))
+        XCTAssertNotNil(model.arrangeError)
+        model.arrangeError = nil
+        try host.capture("mixed")
+        try await space()
+        XCTAssertEqual(try lists().state, .all)
+        try await click(80, 349)
+        XCTAssertEqual(try lists().state, .mixed)
+        try await click(122, 316)
+        XCTAssertEqual(try lists().state, .all)
+        try await space()
+        XCTAssertEqual(try lists().state, .none)
+        try host.capture("empty")
+        try await space()
+        XCTAssertEqual(try lists().state, .all)
+        XCTAssertTrue(try markers().contains(sunday))
+        model.toggleCalendarList("missing")
+        XCTAssertEqual(try lists().state, .all)
+        model.openCalendarTask(pier)
+        XCTAssertEqual(model.calendarTask?.key, pier.key)
+        model.toggleCalendarList(owner.inbox)
+        try await waitForIdle(model)
+        XCTAssertNil(model.calendarTask)
+        XCTAssertEqual(try lists().state, .mixed)
+        try await Task.sleep(for: .milliseconds(260))
+        try await host.mouse(.leftMouseDown, CGPoint(x: 293, y: 242))
+        try await host.mouse(.leftMouseDragged, CGPoint(x: 297, y: 242))
+        try await host.mouse(.leftMouseDragged, CGPoint(x: 314, y: 242))
+        try await host.mouse(.leftMouseDragged, CGPoint(x: 397, y: 242))
+        try await host.mouse(.leftMouseUp, CGPoint(x: 397, y: 242))
+        XCTAssertEqual(model.navigation?.sidebarWidth, 305)
+        try host.capture("resized")
+        model.setCalendarSidebar(false)
+        try await Task.sleep(for: .milliseconds(230))
+        try host.capture("hidden")
+        host.parent.orderOut(nil)
+        let restored = try await launch()
+        let navigation = try XCTUnwrap(restored.navigation)
+        XCTAssertFalse(navigation.calendarSidebar)
+        XCTAssertEqual(navigation.sidebarWidth, 305)
+        XCTAssertEqual(navigation.hiddenCalendars, [owner.inbox])
+        XCTAssertTrue(navigation.showWeekNumbers)
+        XCTAssertEqual(navigation.calendarDay, sunday)
+        let workspace = try XCTUnwrap(restored.workspace)
+        XCTAssertTrue(workspace.state.pending.isEmpty)
+        XCTAssertEqual(try workspace.state.records.mapValues { try $0.payload.encoded() },
+                       try session.state.records.mapValues { try $0.payload.encoded() })
+        restored.setCalendarSidebar(true)
+        restored.toggleCalendarList(nil)
+        let view = AccountPanel(model: restored, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU"))
+        try await render(view, name: "mini-restored", widths: [1140, 1024, 620, 510, 400], dark: true)
+        XCTAssertTrue(restored.navigation?.hiddenCalendars.isEmpty == true)
+        let writes = await service.changes
+        XCTAssertTrue(writes.isEmpty)
+        restored.signOut()
+        try await waitForIdle(restored)
+        signedOut = true
+    }
+
     func testCalendarPreferencesReopenAndReplayWithoutChangingScheduledDates() async throws {
         let (root, initial, session) = try await populatedAccount(calendarPreferences: true)
         var signedOut = false
@@ -2280,6 +2418,7 @@ final class MacAccountTests: XCTestCase {
             }
         }
         model.showCalendar(on: tuesday)
+        model.setCalendarSidebar(false)
         let host = try await CalendarWindow(model, prefix: "event", wait: waitForIdle)
         defer { host.parent.close() }
         try host.capture("week")
@@ -2481,6 +2620,7 @@ final class MacAccountTests: XCTestCase {
             try XCTUnwrap(model.workspace?.state.records[task.key]?.schedule(clock: clock))
         }
         model.showCalendar(on: sunday)
+        model.setCalendarSidebar(false)
         let failed = try AccountArrange.Move(pier, in: XCTUnwrap(model.workspace), fromTray: false, resize: true)
         model.arrange(failed, on: .timed(sunday, minute: 141))
         XCTAssertNotNil(model.arrangeError)
@@ -2587,6 +2727,7 @@ final class MacAccountTests: XCTestCase {
         let desk = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "T-desk" })
         let model = try await launch()
         model.showCalendar(on: sunday)
+        model.setCalendarSidebar(false)
         var options = AccountArrange.Options()
         options.visible = true
         func rows(_ target: MacAccount) throws -> [String] {
@@ -2752,6 +2893,7 @@ final class MacAccountTests: XCTestCase {
             try await render(AccountPanel(model: model, openLocal: {}), name: "overview-" + name, widths: widths)
         }
         model.showCalendar(on: sunday, timeline: month)
+        model.setCalendarSidebar(false)
         let grid = try page()
         XCTAssertEqual(grid.days.first?.value, "2026-11-01")
         XCTAssertEqual(grid.days.last?.value, "2026-12-05")
@@ -2850,6 +2992,7 @@ final class MacAccountTests: XCTestCase {
             try await render(AccountPanel(model: model, openLocal: {}), name: "timeline-" + name, widths: widths)
         }
         model.showCalendar(on: sunday)
+        model.setCalendarSidebar(false)
         let week = try view(model)
         XCTAssertEqual(model.navigation?.timeline, AccountTimeline())
         XCTAssertEqual(week.days.first, sunday)

@@ -29,6 +29,16 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    private var calendarNavigation: Bool?
+    private var excludedCalendarLists: Set<String>?
+    var calendarSidebar: Bool {
+        get { calendarNavigation ?? true }
+        set { calendarNavigation = newValue }
+    }
+    var hiddenCalendars: Set<String> {
+        get { excludedCalendarLists ?? [] }
+        set { excludedCalendarLists = newValue }
+    }
     var hourOffset: Double?
     private var weekNumbers: Bool?
     var showWeekNumbers: Bool {

@@ -670,6 +670,26 @@ final class MacAccount: ObservableObject {
         searchEditor = nil
     }
 
+    func setCalendarSidebar(_ visible: Bool) {
+        guard var nav = navigation, nav.inCalendar else { return }
+        nav.calendarSidebar = visible
+        updateNavigation(nav)
+    }
+
+    func toggleCalendarList(_ id: String?) {
+        guard let session = workspace?.session, navigation?.inCalendar == true, operation == nil, !editingLists else { return }
+        saveDetail { [weak self] saved in
+            guard let self, saved, let owner = self.workspace, owner.session == session,
+                  var nav = self.navigation, nav.inCalendar else { return }
+            let lists = AccountCalendarLists(owner, hidden: nav.hiddenCalendars)
+            let next = lists.toggling(id)
+            guard nav.hiddenCalendars != next else { return }
+            if let project = self.calendarTask?.projectID, next.contains(project) { self.calendarTask = nil }
+            nav.hiddenCalendars = next
+            self.updateNavigation(nav)
+        }
+    }
+
     func setWeekNumbers(_ visible: Bool, session: UUID) {
         guard workspace?.session == session, var next = navigation else { return }
         next.showWeekNumbers = visible
@@ -695,7 +715,8 @@ final class MacAccount: ObservableObject {
     private func calendarItem(_ key: RecordKey) -> AccountRecord? {
         guard key.kind == "task", key.scope == .personal, let owner = workspace,
               owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
-        let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline)
+        let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline,
+                                   hidden: nav.hiddenCalendars)
         return calendar.entries.first { $0.id == key && $0.preview == nil }?.record
             ?? trayItem(key, in: owner, options: nav.arrange)
     }
@@ -793,7 +814,7 @@ final class MacAccount: ObservableObject {
 
     private func trayItem(_ key: RecordKey, in owner: AccountWorkspace, options: AccountArrange.Options) -> AccountRecord? {
         guard options.visible else { return nil }
-        return AccountArrange(owner, options: options).groups.lazy
+        return AccountArrange(owner, options: options, hidden: navigation?.hiddenCalendars ?? []).groups.lazy
             .filter { $0.heading == nil || !options.folded.contains($0.id) }
             .flatMap(\.rows).first { $0.task.key == key && !$0.context }?.task
     }
@@ -803,7 +824,9 @@ final class MacAccount: ObservableObject {
               move.session == owner.session, calendarTask == nil else { return }
         do {
             guard canChangeLists, !savingDetail, let selected = nav.calendarDay else { throw ReplicaError.staleRecord }
-            let page = AccountCalendarPage(owner, containing: selected, clock: AccountClock(zone: device), timeline: nav.timeline)
+            if let list = move.task.projectID, nav.hiddenCalendars.contains(list) { throw ReplicaError.staleRecord }
+            let page = AccountCalendarPage(owner, containing: selected, clock: AccountClock(zone: device),
+                                           timeline: nav.timeline, hidden: nav.hiddenCalendars)
             switch target {
             case .tray:
                 guard nav.arrange.visible else { throw ReplicaError.staleRecord }

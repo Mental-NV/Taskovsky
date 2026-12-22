@@ -44,7 +44,7 @@ public struct AccountArrange: Sendable {
     public let selectedList: Choice?
     public let selectedTags: [Choice]
 
-    public init(_ workspace: AccountWorkspace, options: Options) {
+    public init(_ workspace: AccountWorkspace, options: Options, hidden: Set<String> = []) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -56,7 +56,9 @@ public struct AccountArrange: Sendable {
             if comparison != .orderedSame { return comparison == .orderedAscending }
             return a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16)
         }
-        let lists = records.filter { $0.key.kind == "project" && $0.payload["archived"] == .bool(false) }
+        let lists = records.filter {
+            $0.key.kind == "project" && $0.payload["archived"] == .bool(false) && !hidden.contains($0.key.id)
+        }
             .sorted(by: byName).map(choice)
         let tags = records.filter { $0.key.kind == "tag" }.sorted {
             if ($0.rank ?? 0) != ($1.rank ?? 0) { return ($0.rank ?? 0) < ($1.rank ?? 0) }

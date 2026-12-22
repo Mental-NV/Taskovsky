@@ -271,7 +271,8 @@ public struct AccountCalendarPage: Sendable {
     public let hasRecurringEvents: Bool
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
-                showFuture: Bool = false, timeline: AccountTimeline = .init()) {
+                showFuture: Bool = false, timeline: AccountTimeline = .init(),
+                hidden: Set<String> = [], includeCourses: Bool = true) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -283,9 +284,10 @@ public struct AccountCalendarPage: Sendable {
         self.days = days
         let end = days.last ?? start
         let projects = Set(records.compactMap { record in
-            record.key.kind == "project" && record.payload["archived"] == .bool(false) ? record.key.id : nil
+            record.key.kind == "project" && record.payload["archived"] == .bool(false) &&
+                !hidden.contains(record.key.id) ? record.key.id : nil
         })
-        let courses = preference("timetableDisplay")?["calendar"] != .bool(false)
+        let courses = includeCourses && preference("timetableDisplay")?["calendar"] != .bool(false)
         var entries = [Entry]()
         var recurring = false
         for record in records {
