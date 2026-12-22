@@ -9,6 +9,20 @@ struct AccountNavigation: Equatable, Codable {
     private let generation: String
     private(set) var project: String
     private(set) var closedView: ClosedTaskView?
+    private(set) var smartView: PersonalSmartView?
+    private var smartVisibility: Set<PersonalSmartView>?
+    var smartSidebar: [PersonalSmartView] {
+        let enabled = smartVisibility ?? [.today, .week]
+        return PersonalSmartView.allCases.filter { enabled.contains($0) }
+    }
+    var isProject: Bool { smartView == nil && closedView == nil && !inCalendar && searchQuery == nil }
+
+    mutating func setVisible(_ view: PersonalSmartView, show: Bool) {
+        var visible = Set(smartSidebar)
+        if show { visible.insert(view) } else { visible.remove(view) }
+        smartVisibility = visible
+    }
+
     private var foldedDates: Set<String>?
     private var foldedSections: [String: Set<String>]?
     var foldedCompletionDays: Set<String> { foldedDates ?? [] }
@@ -117,6 +131,7 @@ struct AccountNavigation: Equatable, Codable {
         searchQuery = query
         searchSelection = task
         if query != nil {
+            smartView = nil
             closedView = nil
             calendarVisible = false
             select(nil, in: [])
@@ -133,6 +148,7 @@ struct AccountNavigation: Equatable, Codable {
         }
         search(nil)
         closedView = nil
+        smartView = nil
         calendarVisible = true
         calendarDate = day.value
         select(nil, in: [])
@@ -164,11 +180,11 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func open(_ id: String) {
+        guard project != id || !isProject else { return }
         search(nil)
         calendarVisible = false
-        let leavingHistory = closedView != nil
+        smartView = nil
         closedView = nil
-        guard project != id || leavingHistory else { return }
         project = id
         foldCompleted = nil
         completionLimit = nil
@@ -176,7 +192,17 @@ struct AccountNavigation: Equatable, Codable {
         scroll(nil, by: 0)
     }
 
+    mutating func openSmart(_ view: PersonalSmartView) {
+        search(nil)
+        calendarVisible = false
+        closedView = nil
+        smartView = view
+        select(nil, in: [])
+        scroll(nil, by: 0)
+    }
+
     mutating func openHistory(_ view: ClosedTaskView) {
+        smartView = nil
         search(nil)
         calendarVisible = false
         closedView = view
@@ -237,7 +263,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     func taskSections(in projection: PersonalLists) -> [AccountTaskSection] {
-        guard closedView == nil, let order = projection.orders[project], order.showsSections else { return [] }
+        guard isProject, let order = projection.orders[project], order.showsSections else { return [] }
         let rows = showsCompleted
             ? projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).rows
             : projection.rows(in: project, folded: folded)
@@ -257,7 +283,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     func hasOlder(_ projection: PersonalLists) -> Bool {
-        guard showsCompleted, !completedFolded || projection.orders[project]?.showsSections == true,
+        guard isProject, showsCompleted, !completedFolded || projection.orders[project]?.showsSections == true,
               projection.completedCount(in: project) > (completionLimit ?? 5) else { return false }
         return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).hasMore
     }
@@ -266,12 +292,15 @@ struct AccountNavigation: Equatable, Codable {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
             let query = searchQuery, task = searchSelection, criteria = filters
-            if closedView != nil { project = inbox } else { open(inbox) }
+            if closedView != nil || smartView != nil { project = inbox } else { open(inbox) }
             if let retainedDay { showCalendar(retainedDay) }
             if let query { search(query, task: task, filters: criteria) }
         }
         let rows: [PersonalLists.Row]
-        if let closedView, let history = projection.history {
+        if smartView != nil && projection.smart == nil { open(inbox) }
+        if let smartView, let smart = projection.smart {
+            rows = smart.rows(smartView, includingCompleted: showsCompleted)
+        } else if let closedView, let history = projection.history {
             rows = history.rows(closedView, folded: foldedCompletionDays)
         } else if let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
@@ -303,9 +332,9 @@ struct AccountNavigation: Equatable, Codable {
 }
 
 struct AccountLayout {
-    static func sidebarContentHeight(_ lists: PersonalLists?) -> Double {
+    static func sidebarContentHeight(_ lists: PersonalLists?, smartCount: Int = 0) -> Double {
         // Count the rendered headings, including empty and same-named folders.
-        let rows = (lists?.entries.count ?? 0) + (lists?.history?.sidebar.count ?? 0)
+        let rows = smartCount + (lists?.entries.count ?? 0) + (lists?.history?.sidebar.count ?? 0)
         return Double(56 + 36 * rows + 30 * (lists?.sections.count ?? 0))
     }
 

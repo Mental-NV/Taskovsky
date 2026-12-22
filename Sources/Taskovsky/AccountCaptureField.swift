@@ -140,7 +140,7 @@ struct AccountCaptureField: NSViewRepresentable {
     var repetition: PersonalTaskRepeat? { draft.repetition }
     var allowsRepeat: Bool {
         guard board == nil, model?.workspace?.state.schema == 3 else { return false }
-        let target = composer?.selectedList ?? draft.destinations.first { !$0.isTag }
+        let target = composer?.selectedList ?? draft.destinations.first { !$0.isTag } ?? (composer == nil ? model?.inlineDefaultList : nil)
         return target?.isNoteList != true || repetition != nil
     }
 
@@ -159,7 +159,7 @@ struct AccountCaptureField: NSViewRepresentable {
         if value != draft { replace(with: value, selection: selection) }
     }
 
-    var today: () -> AccountDay = { CaptureMoment().today }
+    @Published var today: () -> AccountDay = { CaptureMoment().today }
     var russian = false
     weak var composer: AccountComposer?
     weak var board: AccountBoardCapture?
@@ -212,7 +212,8 @@ struct AccountCaptureField: NSViewRepresentable {
         menu = nil
         if allowsRepeat, let owner = model?.workspace {
             let current = today()
-            stagedDate = AccountCaptureDate(day: owner.captureDay(draft, today: current) ?? current, rule: repetition,
+            let inherited = composer == nil ? model?.smartCaptureDay : nil
+            stagedDate = AccountCaptureDate(day: inherited ?? owner.captureDay(draft, today: current) ?? current, rule: repetition,
                                             firstWeekday: owner.firstWeekday, additional: owner.additionalCalendar)
         }
         showingDate = true

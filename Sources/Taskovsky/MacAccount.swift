@@ -102,7 +102,7 @@ final class MacAccount: ObservableObject {
                 visibleRows = []
                 return
             }
-            let projection = PersonalLists(workspace)
+            let projection = PersonalLists(workspace, now: localNow())
             if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
             if let copyEditor, !copyEditor.belongs(to: workspace) { self.copyEditor = nil }
             if let archiveEditor, !archiveEditor.belongs(to: workspace) { self.archiveEditor = nil }
@@ -858,6 +858,31 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var localNow: () -> Date = Date.init
+
+    var smartSidebar: [PersonalSmartView] {
+        lists?.smart == nil ? [] : navigation?.smartSidebar ?? []
+    }
+
+    func setSmartVisibility(_ view: PersonalSmartView, show: Bool) {
+        guard canChangeLists, lists?.smart != nil, var next = navigation else { return }
+        next.setVisible(view, show: show)
+        updateNavigation(next)
+    }
+
+    func showSmart(_ view: PersonalSmartView) {
+        guard let owner = workspace, navigation?.smartView != view, canChangeLists,
+              smartSidebar.contains(view) else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, let lists = self.lists,
+                  self.smartSidebar.contains(view), var next = self.navigation else { return }
+            next.openSmart(view)
+            self.visibleRows = next.reconcile(lists, inbox: current.inbox)
+            self.updateNavigation(next)
+        }
+    }
+
     func showHistory(_ view: ClosedTaskView) {
         guard let owner = workspace, navigation?.closedView != view, canChangeLists else { return }
         saveDetail { [weak self] saved in
@@ -883,9 +908,21 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func checkSmartDay() {
+        guard !hasTaskDraft, let smart = lists?.smart else { return }
+        let current = AccountClock(zone: .current)
+        guard smart.today != current.local(localNow()).day || smart.zone != current.zone else { return }
+        refreshHistoryClock()
+    }
+
     func refreshHistoryClock(_ zone: TimeZone = .current) {
         guard let workspace, var next = navigation, workspace.state.schema == 3 else { return }
-        let projection = PersonalLists(workspace, clock: AccountClock(zone: zone))
+        if next.smartView != nil && hasTaskDraft {
+            // A day change can remove the selected item. Keep invalid text
+            // and its editor together until the user corrects or cancels it.
+            return
+        }
+        let projection = PersonalLists(workspace, clock: AccountClock(zone: zone), now: localNow())
         objectWillChange.send()
         lists = projection
         visibleRows = next.reconcile(projection, inbox: workspace.inbox)
@@ -904,7 +941,7 @@ final class MacAccount: ObservableObject {
         }
         guard let workspace, var next = navigation, let lists,
               lists.entries.contains(where: { $0.id == id }),
-              next.inCalendar || next.searchQuery != nil || next.closedView != nil || next.project != id else { return }
+              !next.isProject || next.project != id else { return }
         next.open(id)
         visibleRows = next.reconcile(lists, inbox: workspace.inbox)
         updateNavigation(next)
@@ -921,7 +958,7 @@ final class MacAccount: ObservableObject {
     }
 
     func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) {
-        guard navigation?.project == order.project.key.id, navigation?.closedView == nil else { return }
+        guard navigation?.project == order.project.key.id, navigation?.isProject == true else { return }
         cancelTaskDrag()
         changeLists { client, owner in
             try await client.changeOrder(session: owner.session, order, to: choice)
@@ -952,8 +989,10 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    func recordScroll(session: UUID, project: String, closedView: ClosedTaskView?, id: String, offset: Double) {
+    func recordScroll(session: UUID, project: String, closedView: ClosedTaskView?, smartView: PersonalSmartView? = nil,
+                      id: String, offset: Double) {
         guard workspace?.session == session, var next = navigation, next.project == project, next.closedView == closedView,
+              next.smartView == smartView,
               visibleRows.contains(where: { $0.id == id }) else { return }
         next.scroll(id, by: offset)
         updateNavigation(next)
@@ -1028,7 +1067,7 @@ final class MacAccount: ObservableObject {
 
     private func captureProject(_ source: AccountComposer.Source) -> String? {
         guard let navigation, let lists else { return nil }
-        if source == .global || navigation.inCalendar || navigation.searchQuery != nil || navigation.closedView != nil {
+        if source == .global || !navigation.isProject {
             return lists.defaultProjectID
         }
         return lists.entries.first { !$0.archived && $0.id == navigation.project }?.id
@@ -1074,7 +1113,7 @@ final class MacAccount: ObservableObject {
 
     func submitBoard(_ capture: AccountBoardCapture) {
         guard let workspace, !capture.saving, !adding, !creatingTag, let target = capture.current,
-              navigation?.closedView == nil, navigation?.project == target.project.key.id else { return }
+              navigation?.isProject == true, navigation?.project == target.project.key.id else { return }
         guard !workspace.state.paused, operation == nil else {
             capture.error = Self.describe(workspace.state.paused ? ReplicaError.paused : ServerError.inProgress)
             return
@@ -1220,14 +1259,30 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var inlineDefaultList: CaptureReference? {
+        guard navigation?.smartView != nil, let id = lists?.defaultProjectID else { return nil }
+        return workspace?.captureLists(russian: AccountComposer.russian).first { $0.key.id == id }
+    }
+
+    var smartCaptureDay: AccountDay? {
+        navigation?.smartView?.captureDay(capture, today: AccountClock(zone: .current).local(localNow()).day)
+    }
+
     func add() {
         if hasTaskDraft {
             saveDetail { [weak self] saved in if saved { self?.add() } }
             return
         }
         guard let workspace, operation == nil, !adding, !creatingTag,
-              navigation?.closedView == nil, navigation?.project == workspace.inbox else { return }
+              let navigation, navigation.smartView != nil || (navigation.isProject && navigation.project == workspace.inbox) else { return }
         let input = capture
+        var targets = input.destinations
+        if navigation.smartView != nil, !targets.contains(where: { !$0.isTag }) {
+            guard let destination = inlineDefaultList else { captureError = Self.describe(CaptureIssue.unavailableList); return }
+            targets.append(destination)
+        }
+        let moment = CaptureMoment(now: localNow())
+        let day = navigation.smartView?.captureDay(input, today: moment.today) ?? input.day
         guard !input.title.isEmpty else {
             captureError = Self.describe(WireError.unsupported("task"))
             return
@@ -1238,8 +1293,8 @@ final class MacAccount: ObservableObject {
             defer { adding = false }
             do {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
-                                                            priority: input.effectivePriority, day: input.day,
-                                                            references: input.destinations, ignoresDefaultDay: input.ignoresDefaultDay,
+                                                            priority: input.effectivePriority, day: day, moment: moment,
+                                                            references: targets, ignoresDefaultDay: input.ignoresDefaultDay,
                                                             excludedTags: input.excludedTags, alarm: input.alarm,
                                                             repetition: input.repetition)
                 guard self.workspace?.session == next.session else { return }
@@ -1435,7 +1490,7 @@ final class MacAccount: ObservableObject {
                 if let editor, taskMoveEditor === editor { taskMoveEditor = nil }
                 workspace = result.workspace
                 guard result.changed else { return }
-                if move.original.projectID != move.project, navigation?.closedView != nil || navigation?.project != move.project,
+                if move.original.projectID != move.project, navigation?.isProject != true || navigation?.project != move.project,
                    let destination = lists?.taskDestinations.first(where: { $0.id == move.project }) {
                     showTaskNotice(destination: MoveNotice(project: destination.id, name: destination.name))
                 }
@@ -1620,7 +1675,7 @@ final class MacAccount: ObservableObject {
                     guard workspace?.session == next.session else { return }
                     let follow = selected && selection == task.key
                     if occurrence.linked, next.state.records[task.key]?.isCompleted == true,
-                       var view = navigation, view.closedView == nil, view.project == task.projectID {
+                       var view = navigation, view.isProject, view.project == task.projectID {
                         view.revealCompleted()
                         updateNavigation(view)
                     }
@@ -1812,7 +1867,7 @@ final class MacAccount: ObservableObject {
                     showTaskNotice(undo: result.undo)
                 }
                 guard workspace?.session == next.session else { return }
-                if var nextView = navigation, nextView.closedView == nil, nextView.project == task.projectID, !task.isClosed {
+                if var nextView = navigation, nextView.isProject, nextView.project == task.projectID, !task.isClosed {
                     nextView.revealCompleted()
                     updateNavigation(nextView)
                 }
@@ -1824,7 +1879,7 @@ final class MacAccount: ObservableObject {
                         updateNavigation(view)
                     }
                     if undo != nil || editor != nil { selection = task.key }
-                } else if undo != nil, navigation?.project == task.projectID, navigation?.inCalendar == false,
+                } else if undo != nil, navigation?.smartView != nil || navigation?.project == task.projectID, navigation?.inCalendar == false,
                           navigation?.searchQuery == nil { selection = task.key }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
@@ -1875,7 +1930,7 @@ final class MacAccount: ObservableObject {
         guard canChangeLists, workspace?.session == drag.session, selection == drag.selection else { return }
         saveDetail { [weak self] saved in
             guard let self, saved, self.canChangeLists, self.workspace?.session == drag.session,
-                  self.navigation?.project == drag.tree.project, self.navigation?.closedView == nil,
+                  self.navigation?.project == drag.tree.project, self.navigation?.isProject == true,
                   self.selection == drag.selection, self.visibleRows.map(\.id) == drag.rows.map(\.id) else { return }
             self.operation = .changingTask
             self.revision += 1
@@ -2090,8 +2145,8 @@ final class MacAccount: ObservableObject {
     var hasTaskDraft: Bool { detailDraft != nil || relativeDraft != nil }
 
     func canInsert(_ task: AccountRecord, child: Bool) -> Bool {
-        guard let owner = workspace, let nav = navigation, nav.closedView == nil, !nav.inCalendar,
-              nav.searchQuery == nil, nav.project == task.projectID, lists?.boards[nav.project] == nil else { return false }
+        guard let owner = workspace, let nav = navigation, nav.isProject,
+              nav.project == task.projectID, lists?.boards[nav.project] == nil else { return false }
         return (try? PersonalRelativeTask(task, child: child, in: owner.state)) != nil
     }
 

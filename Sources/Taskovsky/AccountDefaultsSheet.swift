@@ -293,7 +293,7 @@ struct AccountQuickOptions: View {
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let draft = model.capture
-        let destination = draft.destinations.first { !$0.isTag }
+        let destination = draft.destinations.first { !$0.isTag } ?? model.inlineDefaultList
         let tags = draft.selectedTags(in: workspace)
         let priority = draft.effectivePriority ?? workspace.defaultPriority
         return Menu {

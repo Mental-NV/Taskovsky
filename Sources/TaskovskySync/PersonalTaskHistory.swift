@@ -39,9 +39,7 @@ public struct PersonalTaskHistory: Sendable {
         let eligible = Set(lists.filter { !$0.archived && $0.showInSmartLists }.map(\.id))
         let items = activeClosed.filter { $0.projectID.map(eligible.contains) == true }
         func row(_ record: AccountRecord) -> PersonalLists.Row {
-            let names = record.payload["tagIds"]?.array?.compactMap { $0.string.flatMap { tags[$0] } }
-            return PersonalLists.Row(record: record, depth: 0, parent: nil, expanded: nil,
-                                     tagSummary: names?.joined(separator: " · ") ?? "")
+            .flat(record, tags: tags)
         }
         abandoned = PersonalBoard.ordered(items.filter(\.isAbandoned), by: "sortOrder").map(row)
         trash = PersonalBoard.ordered(trashed, by: "sortOrder").map(row)

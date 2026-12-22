@@ -32,6 +32,11 @@ public struct PersonalLists: Sendable {
             }
             return record.payload["checklist"]?.array?.compactMap { $0["title"]?.string }.joined(separator: " · ") ?? ""
         }
+        static func flat(_ record: AccountRecord, tags: [String: String]) -> Self {
+            let names = record.payload["tagIds"]?.array?.compactMap { $0.string.flatMap { tags[$0] } }
+            return Self(record: record, depth: 0, parent: nil, expanded: nil, tagSummary: names?.joined(separator: " · ") ?? "")
+        }
+
         public var isNote: Bool { record.payload["itemType"] == .string("note") }
     }
 
@@ -51,6 +56,7 @@ public struct PersonalLists: Sendable {
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
     public let taskDestinations: [PersonalTaskDestination]
+    public let smart: PersonalSmartLists?
     public let history: PersonalTaskHistory?
     public let orders: [String: PersonalListOrder]
     public let boards: [String: PersonalBoard]
@@ -58,7 +64,7 @@ public struct PersonalLists: Sendable {
     private let tasks: [String: [AccountRecord]]
     private let completed: [String: [AccountRecord]]
 
-    public init(_ workspace: AccountWorkspace, clock: AccountClock = AccountClock(zone: .current)) {
+    public init(_ workspace: AccountWorkspace, clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) {
         let records = workspace.state.planningRecords.filter {
             !$0.deleted && $0.key.profile == workspace.profile && $0.key.scope == .personal
         }
@@ -128,6 +134,10 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
+        smart = workspace.state.schema == 3
+            ? PersonalSmartLists(active: active, lists: entries, tags: tagNames, clock: clock, today: clock.local(now).day,
+                                 overdueLast: preference?.payload["value"]?["overduePlacement"] == .string("bottom"))
+            : nil
         history = workspace.state.schema == 3
             ? PersonalTaskHistory(activeClosed: closed.values.flatMap { $0 }, trashed: records.filter(\.isTrashed),
                                   lists: entries, tags: tagNames, clock: clock)

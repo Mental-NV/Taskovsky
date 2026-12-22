@@ -63,7 +63,10 @@ struct AccountPanel: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
-        .onAppear { model.restore() }
+        .onAppear {
+            captureEditor.today = { [weak model = model] in CaptureMoment(now: model?.localNow() ?? Date()).today }
+            model.restore()
+        }
         .onChange(of: model.operation) { previous, current in
             if current == .authenticating || current == .checking {
                 focus = nil
@@ -84,19 +87,20 @@ struct AccountPanel: View {
             // ListViewport restores keyboard focus after applying the saved
             // scroll offset. Keep that row visible even if we started narrow.
             if let nav = model.navigation, model.selection != nil, !nav.inCalendar, nav.searchQuery == nil,
-               nav.closedView != nil || model.lists?.boards[nav.project] == nil {
+               !nav.isProject || model.lists?.boards[nav.project] == nil {
                 presentation.hideOverlay()
             } else {
                 presentation.show()
             }
         }
         .onChange(of: model.adding) { _, adding in
-            if !adding, model.navigation?.closedView == nil, model.lists?.boards[model.navigation?.project ?? ""] == nil,
+            if !adding, model.navigation?.closedView == nil,
+               model.navigation?.smartView != nil || model.lists?.boards[model.navigation?.project ?? ""] == nil,
                model.listCapture?.window?.isVisible != true,
                model.globalCapture?.window?.isVisible != true { focus = .title }
         }
         .onChange(of: phase) { _, phase in
-            if phase == .active { model.sync() }
+            if phase == .active { model.checkSmartDay(); model.sync() }
             else { sidebarOpen = false; model.cancelTaskDrag() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
@@ -104,6 +108,13 @@ struct AccountPanel: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             model.refreshHistoryClock()
+        }
+        .task(id: model.workspace?.state.schema) {
+            guard model.workspace?.state.schema == 3 else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                if phase == .active { model.checkSmartDay() }
+            }
         }
         .task(id: model.workspace?.session) {
             guard model.workspace != nil else { return }
@@ -390,6 +401,7 @@ struct AccountPanel: View {
             AccountCopySheet(model: model, editor: editor, width: min(550, max(330, size.width - 12)),
                              availableHeight: max(280, size.height - 65))
         }
+        .onChange(of: nav.smartView) { _, _ in sidebarOpen = false }
         .onChange(of: nav.closedView) { _, _ in sidebarOpen = false }
         .onChange(of: nav.project) { _, _ in sidebarOpen = false }
         .sheet(item: Binding(get: { model.listEditor }, set: { showing in
@@ -452,7 +464,7 @@ struct AccountPanel: View {
     }
 
     private func compactSidebar(height: Double) -> some View {
-        let contentHeight = AccountLayout.sidebarContentHeight(model.lists)
+        let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: model.smartSidebar.count)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
             AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
@@ -537,7 +549,8 @@ struct AccountPanel: View {
     }
 
     private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
-        let title = nav.closedView?.title(russian: locale.language.languageCode?.identifier == "ru")
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let title = nav.smartView?.title(russian: ru) ?? nav.closedView?.title(russian: ru)
             ?? model.lists?.entries.first { $0.id == nav.project }?.name ?? "Inbox"
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -555,10 +568,9 @@ struct AccountPanel: View {
                 Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).help(title)
                 Spacer(minLength: 0)
                 if workspace.state.schema == 3 {
-                    let ru = locale.language.languageCode?.identifier == "ru"
                     Menu {
                         if nav.closedView == nil {
-                            if let order = model.lists?.orders[nav.project] {
+                            if nav.isProject, let order = model.lists?.orders[nav.project] {
                                 AccountListOrderMenu(order: order) { model.changeOrder(order, to: $0) }
                                 Divider()
                             }
@@ -578,14 +590,14 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if nav.closedView == nil && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil {
+            if nav.smartView != nil || (nav.isProject && nav.project == workspace.inbox && model.lists?.boards[nav.project] == nil) {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
                     AccountCaptureField(model: model, editor: captureEditor)
                         .focused($focus, equals: .title)
                     if workspace.state.schema == 3 {
-                        CaptureDateButton(editor: captureEditor, day: workspace.captureDay(model.capture, today: captureEditor.today()),
+                        CaptureDateButton(editor: captureEditor, day: model.smartCaptureDay ?? workspace.captureDay(model.capture, today: CaptureMoment(now: model.localNow()).today),
                                           firstWeekday: workspace.firstWeekday)
                         AccountQuickOptions(model: model, workspace: workspace, editor: captureEditor)
                     }
@@ -607,7 +619,7 @@ struct AccountPanel: View {
                 .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
-            if nav.closedView == nil, let board = model.lists?.boards[nav.project] {
+            if nav.isProject, let board = model.lists?.boards[nav.project] {
                 AccountBoard(model: model, workspace: workspace, board: board.showingCompleted(nav.showsCompleted)) { presentation.show() }
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -615,7 +627,7 @@ struct AccountPanel: View {
                 let covered = !layout.docked && !presentation.hidden && model.selection != nil && model.relativeDraft == nil
                 AccountTaskList(model: model, workspace: workspace, navigation: nav,
                                 overlayEdge: covered ? layout.area - layout.detail : nil) { presentation.show() }
-                    .id([nav.project, nav.closedView?.rawValue ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id([nav.project, nav.closedView?.rawValue ?? "", nav.smartView?.rawValue ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if model.selection == nil || (!layout.docked && presentation.hidden) {
                 AccountTaskNotice(model: model)
@@ -680,7 +692,7 @@ struct AccountPanel: View {
                         AccountTaskDateButton(model: model, item: item).id(item.key)
                     } else if item.schema == 3 {
                         let clock = AccountClock(zone: .current)
-                        let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(Date()).day, russian: ru)
+                        let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
                         Text(caption ?? (ru ? "Дата не задана" : "No date set"))
                             .foregroundStyle(.secondary).lineLimit(1).accessibilityElement(children: .ignore)
                             .accessibilityLabel(caption ?? (ru ? "Дата не задана" : "No date set"))
@@ -917,6 +929,7 @@ struct AccountSettings: View {
                 }
             }
             if let workspace = model.workspace, workspace.state.schema == 3 {
+                AccountSmartSettings(model: model)
                 AccountCalendarSettings(model: model, workspace: workspace)
             }
         }.formStyle(.grouped).frame(minWidth: 400, minHeight: 320)

@@ -204,7 +204,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [NAV2-01](groups/NAV2.md#nav2-01) Distinguish dated, completed and abandoned smart-list results | ~ | · | · | · | · | [Personal closed views](phase-0.md#account-task-history), [Trash](phase-0.md#account-task-trash) |
+| [NAV2-01](groups/NAV2.md#nav2-01) Distinguish dated, completed and abandoned smart-list results | ~ | · | · | · | · | [Personal closed views](phase-0.md#account-task-history), [Trash](phase-0.md#account-task-trash), [dated lists](phase-0.md#dated-smart-lists) |
 | [NAV2-02](groups/NAV2.md#nav2-02) Pin and hide a smart list and restore its scoped sort | · | · | · | · | · | — |
 | [NAV2-03](groups/NAV2.md#nav2-03) Show only authorized tasks in Assigned to Me | · | · | · | · | · | — |
 | [NAV2-04](groups/NAV2.md#nav2-04) Replace the default capture list when hiding Inbox | · | · | · | · | · | — |

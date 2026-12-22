@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
@@ -20,7 +21,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -157,11 +158,34 @@ async function submit(mutations, invalid = false) {
     cursor = page.nextCursor;
     return page;
 }
+if (smart) {
+    const tonight = {...allDay, start: '2026-11-29'};
+    const tomorrow = {...allDay, start: '2026-11-30'};
+    changes.push(
+        put('preference', 'captureDefaults', {key: 'captureDefaults', value: {
+            projectId: 'A-empty', date: 'nextWeek', durationMinutes: null, timedReminder: null,
+            allDayReminder: null, tagIds: [], recognizeDate: true, overduePlacement: 'bottom'
+        }}),
+        task('S-next', 'Listen for the buoy', 1, {projectId: 'A-board', schedule: tomorrow,
+            content: '> **Protected** [bearing](./buoy)\r\n', tagIds: ['A-childTag'], progress: 35, priority: 3}),
+        task('S-desk', 'Check the desk', 2),
+        task('S-done', 'Pack the hydrophone', 3, {schedule: tomorrow}),
+        task('S-due', 'Collect the log', 4, {schedule: {...tonight, due: tonight.start, start: null}}),
+        task('S-span', 'Overnight passage', 5, {schedule: {...tonight, due: tomorrow.start}}),
+        task('S-edge', 'Check the mooring', 6, {schedule: {...allDay, start: '2026-12-05'}}),
+        task('S-later', 'Dispatch the chart', 7, {schedule: {...allDay, start: '2026-12-06'}}),
+        task('S-hidden', 'Personal notes', 8, {schedule: tomorrow, projectId: 'A-hidden'}),
+        task('S-archive', 'Retired buoy', 9, {schedule: tomorrow, projectId: 'A-archive'})
+    );
+}
 const initial = await submit(changes);
+
 const replay = await submit(changes);
 assert.deepEqual(replay.results, initial.results);
 assert.deepEqual(replay.changes, []);
 const revise = (m, fields, version = '1') => put(m.kind, m.entityId, {...m.payload, ...fields}, version);
+if (smart) await submit([revise(changes.find(m => m.entityId === 'S-done'),
+    {status: 'completed', completedAt: '2026-11-29T13:00:00Z'})]);
 const running = revise(timer, {phase: 'running', runId: randomUUID(), startedAt: stamp, changedAt: stamp});
 await submit([revise(archive, {archived: true}), revise(closed[0], {status: 'completed', completedAt: stamp}),
     revise(closed[1], {status: 'abandoned'}), revise(closed[2], {lifecycle: 'trash'}), running]);
@@ -423,6 +447,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});

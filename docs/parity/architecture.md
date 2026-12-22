@@ -57,6 +57,8 @@ The calendar grid owns a move or resize through a page change. [AccountHoursView
 
 Project upcoming saved occurrences on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
 
+[PersonalSmartLists](../../Sources/TaskovskySync/PersonalSmartLists.swift) projects the same personal planning records as the list hierarchy. Its flat rows share the tag and identity handling of personal history. The caller supplies the device clock and instant. [Mac navigation](../../Sources/Taskovsky/AccountNavigation.swift) keeps sidebar visibility and the selected route in the profile directory. Neither operation creates a viewSort. Day and zone changes rebuild the projection. A dirty editor stays on the current row until its text is saved or cancelled.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

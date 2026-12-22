@@ -27,6 +27,7 @@ struct AccountSidebar: View {
     private enum Target: Hashable {
         case record(RecordKey)
         case history(ClosedTaskView)
+        case smart(PersonalSmartView)
     }
     @Environment(\.locale) private var locale
     @FocusState private var focused: Target?
@@ -104,7 +105,8 @@ struct AccountSidebar: View {
         let lists = model.lists
         let projects = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
         let actions = lists?.history?.sidebar ?? []
-        let keys = projects.map(Target.record) + actions.map(Target.history)
+        let routes = model.smartSidebar
+        let keys = routes.map(Target.smart) + projects.map(Target.record) + actions.map(Target.history)
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -119,6 +121,11 @@ struct AccountSidebar: View {
                                 .accessibilityLabel("New list").help("New list").accessibilityIdentifier("NewListAction")
                         }
                     }.frame(height: 30).padding(.leading, 12)
+                    ForEach(routes, id: \.self) { view in
+                        routeButton(.smart(view), title: view.title(russian: locale.language.languageCode?.identifier == "ru"),
+                                    symbol: view.symbol, identifier: view.identifier, count: lists?.smart?.count(view) ?? 0,
+                                    selected: model.navigation?.smartView == view) { model.showSmart(view); close() }
+                    }
                     ForEach(lists?.ungrouped ?? []) { listButton($0) }
                     ForEach(lists?.sections ?? []) { section in
                         if let record = lists?.foldersByID[section.id] {
@@ -128,8 +135,9 @@ struct AccountSidebar: View {
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
                     ForEach(actions, id: \.self) { view in
-                        historyButton(view, count: lists?.history?.count(view) ?? 0)
-                            .id(Target.history(view))
+                        routeButton(.history(view), title: view.title(russian: locale.language.languageCode?.identifier == "ru"),
+                                    symbol: view.symbol, identifier: view.identifier, count: lists?.history?.count(view) ?? 0,
+                                    selected: model.navigation?.closedView == view) { model.showHistory(view); close() }
                     }
                 }.padding(6)
             }
@@ -148,7 +156,8 @@ struct AccountSidebar: View {
             .onAppear {
                 let active = model.navigation?.closedView.flatMap { actions.contains($0) ? Target.history($0) : nil }
                 let fallback = model.navigation.flatMap { lists?.projectsByID[$0.project]?.key }.map(Target.record)
-                if let id = active ?? fallback {
+                let smart = model.navigation?.smartView.flatMap { routes.contains($0) ? Target.smart($0) : nil }
+                if let id = smart ?? active ?? fallback {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -239,13 +248,24 @@ struct AccountSidebar: View {
         }
     }
 
-    private func historyButton(_ view: ClosedTaskView, count: Int) -> some View {
-        let title = view.title(russian: locale.language.languageCode?.identifier == "ru")
-        let selected = model.navigation?.closedView == view
-        let open = { model.showHistory(view); close() }
+    private func activate(_ open: @escaping () -> Void, press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.intersection([.command, .shift, .control, .option]).isEmpty,
+              let owner = model.workspace else { return .ignored }
+        // SwiftUI can deliver a focused key while updating the sidebar.
+        // Leave that update before publishing a new selection.
+        DispatchQueue.main.async {
+            guard owner.session == model.workspace?.session,
+                  owner.state.generation == model.workspace?.state.generation else { return }
+            open()
+        }
+        return .handled
+    }
+
+    private func routeButton(_ target: Target, title: String, symbol: String, identifier: String,
+                             count: Int, selected: Bool, open: @escaping () -> Void) -> some View {
         return Button(action: open) {
             HStack(spacing: 8) {
-                Image(systemName: view.symbol).frame(width: 18)
+                Image(systemName: symbol).frame(width: 18)
                 Text(title).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 0)
                 if count > 0 { Text(String(count)).foregroundStyle(.secondary).font(.callout) }
@@ -256,15 +276,15 @@ struct AccountSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(title)
-        .focusable(true, interactions: .edit).focused($focused, equals: .history(view))
-        .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
-        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(view.identifier)
+        .focusable(true, interactions: .edit).focused($focused, equals: target)
+        .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
+        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(identifier).id(target)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
     }
 
     private func projectButton(_ entry: PersonalLists.ListEntry, record: AccountRecord) -> some View {
-        let selected = model.navigation?.closedView == nil && model.navigation?.project == entry.id
+        let selected = model.navigation?.isProject == true && model.navigation?.project == entry.id
         let title = entry.name + (entry.archived ? " (archived)" : "")
         let open = { model.navigate(to: entry.id); close() }
         return Button(action: open) {
@@ -272,7 +292,7 @@ struct AccountSidebar: View {
         }
         .buttonStyle(.plain).help(title + " · " + entry.kind.label + " · " + entry.layout.label)
         .focusable(true, interactions: .edit).focused($focused, equals: .record(record.key))
-        .onKeyPress(keys: [.return, .space], phases: .down) { _ in open(); return .handled }
+        .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
         .accessibilityLabel(title).accessibilityIdentifier("project-" + entry.id)
         .accessibilityActions {
             if PersonalListMove.allows(record), model.canChangeLists {
@@ -364,8 +384,8 @@ struct AccountTaskList: View {
         let rows = model.visibleRows
         let first = rows.firstIndex { $0.record.isCompleted } ?? rows.count
         let count = model.lists?.completedCount(in: navigation.project) ?? 0
-        let sections = navigation.closedView == nil && model.lists?.orders[navigation.project]?.showsSections == true
-        let grouped = !sections && navigation.closedView == nil && navigation.showsCompleted && count > 0
+        let sections = navigation.isProject && model.lists?.orders[navigation.project]?.showsSections == true
+        let grouped = !sections && navigation.isProject && navigation.showsCompleted && count > 0
         let content = elements(rows, heading: grouped ? first : nil)
         let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
@@ -435,7 +455,7 @@ struct AccountTaskList: View {
                         focused = rows[index].record.key
                     }, save: { id, y in
                         model.recordScroll(session: workspace.session, project: navigation.project,
-                                           closedView: navigation.closedView, id: id, offset: y)
+                                           closedView: navigation.closedView, smartView: navigation.smartView, id: id, offset: y)
                     }))
             }
             .modifier(AccountBranchGesture(model: model, overlayEdge: overlayEdge) { id, direction in
@@ -469,7 +489,7 @@ struct AccountTaskList: View {
     private func taskRow(_ row: PersonalLists.Row) -> some View {
         let item = row.record
         let selected = navigation.selected == row.id
-        let moves = navigation.closedView == nil && !item.isClosed && workspace.canToggleCompletion(item)
+        let moves = navigation.isProject && !item.isClosed && workspace.canToggleCompletion(item)
         let hierarchy = moves && PersonalTaskBranch.supports(navigation.project, in: workspace.state)
         let checklist = moves && workspace.supportsChecklistTransfers && !selected && model.selection != nil &&
             model.checklistDrop.destination == model.selection &&
@@ -480,7 +500,7 @@ struct AccountTaskList: View {
         return HStack(spacing: 0) {
             if hierarchy || checklist {
                 AccountTaskGrip(model: model, task: item, checklist: checklist, hierarchy: hierarchy, hovered: hovered == item.key)
-            } else if navigation.closedView == nil && item.schema == 3 {
+            } else if navigation.isProject && item.schema == 3 {
                 Color.clear.frame(width: 20)
             }
             if let expanded = row.expanded {
@@ -532,7 +552,7 @@ struct AccountTaskList: View {
                             .accessibilityLabel(label).help(label).padding(.trailing, 4)
                     }
                     if !item.isTrashed, navigation.showsDetails, let schedule = item.schedule(clock: AccountClock(zone: zone)) {
-                        let today = AccountClock(zone: zone).local(Date()).day
+                        let today = AccountClock(zone: zone).local(model.localNow()).day
                         let ru = locale.language.languageCode?.identifier == "ru"
                         Text(schedule.listCaption(today: today, russian: ru))
                             .font(.system(size: 12)).lineLimit(1).layoutPriority(1)

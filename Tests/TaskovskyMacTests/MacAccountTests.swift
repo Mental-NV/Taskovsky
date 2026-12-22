@@ -840,6 +840,236 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    private func cycleSmartSidebar(_ model: MacAccount) async throws {
+        model.showSmart(.today)
+        var closed = 0
+        let host = NSHostingView(rootView: AccountSidebar(model: model, compact: true, requestRemoval: { _ in }) {
+            closed += 1
+        }.frame(width: 244, height: 660).background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 244, height: 660), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(210))
+        func monitor(_ view: NSView) -> CompactSidebarEscapeInput.InputView? {
+            if let result = view as? CompactSidebarEscapeInput.InputView { return result }
+            for child in view.subviews { if let result = monitor(child) { return result } }
+            return nil
+        }
+        let input = try XCTUnwrap(monitor(host))
+        let cycle = try XCTUnwrap(input.cycle)
+        func activate(_ reverse: Bool, _ text: String, _ code: UInt16) async throws {
+            cycle(reverse)
+            try await Task.sleep(for: .milliseconds(125))
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(125))
+        }
+        try await activate(false, "\r", 36)
+        XCTAssertEqual(model.navigation?.smartView, .tomorrow)
+        XCTAssertEqual(closed, 1)
+        if let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] {
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(filePath: path).appending(path: "smart-sidebar.png"), options: .withoutOverwriting)
+        }
+        try await activate(true, " ", 49)
+        XCTAssertEqual(model.navigation?.smartView, .today)
+        XCTAssertEqual(closed, 2)
+        input.dismiss?()
+        XCTAssertEqual(closed, 3)
+    }
+
+    func testUpcomingTaskMembershipMidnightCaptureAndLostReply() async throws {
+        let (root, initial, session) = try await populatedAccount(smart: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        let first = try XCTUnwrap(AccountDay("2026-11-29"))
+        let second = try XCTUnwrap(first.adding(days: 1))
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = .current
+        let midnight = try XCTUnwrap(local.date(from: DateComponents(year: 2026, month: 11, day: 30)))
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+            let model = MacAccount(client: client)
+            model.localNow = { midnight.addingTimeInterval(-1) }
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let daily = try XCTUnwrap(session.inboxTasks.first { $0.occurrence?.series.id == "A-daily" }?.key.id)
+        let weekly = try XCTUnwrap(session.inboxTasks.first { $0.occurrence?.series.id == "fd847120-5300-4c16-90fa-ac3d42c98d63" }?.key.id)
+        let old = ["A-range", "A-due", daily, "A-journal", "A-slot0", "A-slot1", weekly]
+        let inbox = Set(["A-Inbox", "A-due", "A-journal", "A-completed", daily, weekly, "S-desk", "S-done",
+                         "S-due", "S-span", "S-edge", "S-later"])
+        let undated = ["A-note", "A-root", "A-level1", "A-level2", "A-level3", "A-level4", "A-Inbox", "S-desk", "A-completed"]
+        let tomorrow = ["S-next", "S-done"]
+        let dated = ["S-due", "S-span"] + tomorrow + ["S-edge", "S-later"]
+        XCTAssertEqual(model.smartSidebar, [.today, .week])
+        XCTAssertEqual(Set(model.visibleRows.map(\.id)), inbox)
+        model.showSmart(.tomorrow)
+        XCTAssertNil(model.navigation?.smartView)
+        model.setSmartVisibility(.tomorrow, show: true)
+        model.setSmartVisibility(.all, show: true)
+        XCTAssertEqual(model.smartSidebar, [.all, .today, .tomorrow, .week])
+        try await render(Form { AccountSmartSettings(model: model) }.formStyle(.grouped),
+                         name: "smart-settings", widths: [400])
+        func checkHistory() {
+            model.showHistory(.completed)
+            XCTAssertEqual(model.visibleRows.map(\.id), ["S-done", "A-completed"])
+            model.showHistory(.abandoned)
+            XCTAssertEqual(model.visibleRows.map(\.id), ["A-abandoned"])
+            model.showHistory(.trash)
+            XCTAssertEqual(model.visibleRows.map(\.id), ["A-trash"])
+        }
+        try await cycleSmartSidebar(model)
+        checkHistory()
+        model.navigate(to: "A-board")
+        model.showSmart(.all)
+        XCTAssertEqual(Set(model.visibleRows.map(\.id)), Set(old + dated + undated))
+        XCTAssertEqual(model.lists?.smart?.count(.all), 20)
+        XCTAssertTrue(model.visibleRows.allSatisfy { $0.depth == 0 && $0.expanded == nil })
+        try await render(AccountPanel(model: model, openLocal: {}), name: "smart-all", widths: [1140, 581])
+        model.showSmart(.today)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-due", "S-span"] + old)
+        XCTAssertEqual(model.lists?.smart?.count(.today), 9)
+        model.showSmart(.week)
+        XCTAssertEqual(model.visibleRows.map(\.id), Array(dated.dropLast()) + old)
+        XCTAssertEqual(model.lists?.smart?.count(.week), 11)
+        model.showSmart(.tomorrow)
+        XCTAssertEqual(model.visibleRows.map(\.id), tomorrow)
+        XCTAssertEqual(model.lists?.smart?.count(.tomorrow), 1)
+        XCTAssertEqual(model.inlineDefaultList?.key.id, "A-empty")
+        XCTAssertEqual(model.smartCaptureDay, second)
+        model.changeCompletedView(.toggleVisibility)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-next"])
+        let item = try XCTUnwrap(model.visibleRows.first?.record)
+        model.selection = item.key
+        XCTAssertFalse(model.canInsert(item, child: true))
+        model.recordScroll(session: try XCTUnwrap(model.workspace?.session), project: "A-board", closedView: nil,
+                           smartView: .today, id: "S-next", offset: 5)
+        XCTAssertNil(model.navigation?.anchor)
+        model.changeTitle("  ", of: item)
+        model.showSmart(.week)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertEqual(model.navigation?.smartView, .tomorrow)
+        model.localNow = { midnight }
+        model.refreshHistoryClock()
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertNotNil(model.detailDraft?.error)
+        model.cancelDetail()
+        model.checkSmartDay()
+        XCTAssertEqual(model.lists?.smart?.today, second)
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.lists?.smart?.count(.tomorrow), 0)
+        model.changeCompletedView(.toggleVisibility)
+        model.showSmart(.today)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["S-span"] + tomorrow + old + ["S-due"])
+        model.showSmart(.week)
+        model.toggleListDetails()
+        XCTAssertEqual(model.visibleRows.map(\.id), Array(dated.dropFirst()) + old + ["S-due"])
+        XCTAssertEqual(model.lists?.smart?.count(.week), 12)
+        try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "smart-week", widths: [1140, 400], dark: true)
+        model.showSmart(.all)
+        XCTAssertEqual(Set(model.visibleRows.map(\.id)), Set(old + dated + undated))
+        model.navigate(to: session.inbox)
+        XCTAssertEqual(Set(model.visibleRows.map(\.id)), inbox)
+        checkHistory()
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.localNow = { midnight.addingTimeInterval(-1) }
+        model.checkSmartDay()
+        XCTAssertEqual(model.lists?.smart?.today, first)
+        model.showSmart(.tomorrow)
+        model.selection = item.key
+        try await render(AccountPanel(model: model, openLocal: {}), name: "smart-tomorrow", widths: [1140, 946, 581, 400])
+        model.changeCompletedView(.toggleVisibility)
+        model.toggleCompletion(item)
+        try await waitForIdle(model)
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        XCTAssertEqual(model.lists?.smart?.count(.tomorrow), 0)
+        let notice = try XCTUnwrap(model.completionNotice)
+        model.undoCompletion(notice)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.selection, item.key)
+        XCTAssertEqual(model.visibleRows.first?.record.payload, item.payload)
+        model.selection = nil
+        model.title = " "
+        model.add()
+        XCTAssertFalse(model.adding)
+        model.title = ""
+        let name = "Check the channel marker"
+        try await render(AccountPanel(model: model, openLocal: {}), name: "smart-capture", widths: [400]) { view, _ in
+            let field = try XCTUnwrap(self.editableFields(in: view).first { $0.delegate is AccountCaptureEditor })
+            let editor = try XCTUnwrap(field.delegate as? AccountCaptureEditor)
+            XCTAssertEqual(editor.today(), first)
+            let window = try XCTUnwrap(view.window)
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let input = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            input.insertText(name, replacementRange: input.selectedRange())
+            XCTAssertTrue(editor.openDate())
+            XCTAssertEqual(editor.stagedDate?.day, second)
+            editor.showingDate = false
+            editor.restoreFocus()
+            XCTAssertTrue(editor.control(field, textView: input, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+            try await self.waitForIdle(model)
+            try await Task.sleep(for: .milliseconds(90))
+        }
+        let added = try XCTUnwrap(model.visibleRows.first { $0.record.title == name }?.record, model.status)
+        XCTAssertEqual(added.projectID, "A-empty")
+        XCTAssertEqual(added.schedule(clock: AccountClock(zone: .gmt))?.start.day, second)
+        XCTAssertEqual(model.lists?.smart?.count(.tomorrow), 2)
+        model.selection = added.key
+        let reopened = try await launch()
+        XCTAssertEqual(reopened.navigation?.smartView, .tomorrow)
+        XCTAssertEqual(reopened.smartSidebar, [.all, .today, .tomorrow, .week])
+        XCTAssertEqual(reopened.selection, added.key)
+        XCTAssertEqual(reopened.navigation?.showsCompleted, false)
+        XCTAssertEqual(Set(reopened.visibleRows.map(\.id)), [added.key.id, item.key.id])
+        await http.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        XCTAssertFalse(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        await http.connect(dropping: false)
+        let final = try await launch()
+        final.syncNow()
+        try await waitForIdle(final)
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(final.workspace?.state.records[item.key]?.payload, item.payload)
+        XCTAssertEqual(final.workspace?.state.records[added.key]?.payload, added.payload)
+        XCTAssertEqual(final.selection, added.key)
+        let requests = await http.changes
+        XCTAssertGreaterThanOrEqual(requests.count, 2)
+        if requests.count >= 2 { XCTAssertEqual(requests[0], requests[1]) }
+        try await render(AccountPanel(model: final, openLocal: {}), name: "smart-saved", widths: [1140, 581])
+        final.showCalendar(on: first)
+        XCTAssertNil(final.navigation?.smartView)
+        final.showSmart(.today)
+        XCTAssertTrue(final.navigation?.inCalendar == false)
+        final.showResults("buoy")
+        XCTAssertNil(final.navigation?.smartView)
+        final.showSmart(.tomorrow)
+        XCTAssertNil(final.navigation?.searchQuery)
+        final.navigate(to: "A-board")
+        XCTAssertNil(final.navigation?.smartView)
+        XCTAssertTrue(final.visibleRows.contains { $0.id == "A-root" })
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
+    }
+
     func testClosedHistorySwitchFoldGuardRegroupAndRestore() async throws {
         let (directory, model, session) = try await populatedAccount(board: true)
         model.navigate(to: "A-board")
@@ -1339,14 +1569,15 @@ final class MacAccountTests: XCTestCase {
                                   timeline: Bool = false, arrange: Bool = false,
                                   placement: Bool = false, events: Bool = false,
                                   calendarPreferences: Bool = false, mini: Bool = false,
-                                  range: Bool = false, ending: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  range: Bool = false, ending: Bool = false,
+                                  smart: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")

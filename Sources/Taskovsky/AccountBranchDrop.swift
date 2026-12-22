@@ -58,7 +58,7 @@ final class AccountBranchDrop {
     func begin(_ item: AccountRecord, in model: MacAccount, at start: CGPoint? = nil) {
         cancel()
         guard model.canChangeLists, let owner = model.workspace, let nav = model.navigation,
-              nav.project == item.projectID, !nav.inCalendar, nav.searchQuery == nil, nav.closedView == nil,
+              nav.project == item.projectID, nav.isProject,
               model.lists?.boards[nav.project] == nil,
               let index = model.visibleRows.firstIndex(where: { $0.record.key == item.key }) else { return }
         let draft = model.detailDraft

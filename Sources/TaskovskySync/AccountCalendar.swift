@@ -91,19 +91,30 @@ public struct AccountClock: Sendable {
         }
         let seconds = Int(raw.rounded(.down))
         let shifted = seconds + AccountDay.unixEpoch * 86400 + zone.secondsFromGMT(for: instant)
-        let clipped = min(max(0, shifted), (AccountDay.last + 1) * 86400 - 1)
+        return display(shifted)
+    }
+
+    func display(_ wallSeconds: Int) -> Position {
+        let clipped = min(max(0, wallSeconds), (AccountDay.last + 1) * 86400 - 1)
         return Position(day: AccountDay(ordinal: clipped / 86400), second: clipped % 86400)
     }
 
     // AccountRecord has already validated each endpoint against its schema.
     func position(_ text: String, mode: String) -> Position {
+        display(wallSeconds(text, mode: mode))
+    }
+
+    // ScheduleWallTime.Ticks compares the actual wall offset even if the
+    // displayed date must be clipped at the beginning or end of the calendar.
+    func wallSeconds(_ text: String, mode: String) -> Int {
         let day = AccountDay(validDate: text)
-        if mode == "allDay" { return Position(day: day, second: 0) }
+        if mode == "allDay" { return day.ordinal * 86400 }
         let time = text.dropFirst(11).prefix(8).split(separator: ":")
         let second = Int(time[0])! * 3600 + Int(time[1])! * 60 + Int(time[2])!
-        guard mode == "instant" else { return Position(day: day, second: second) }
-        let utc = (day.ordinal - AccountDay.unixEpoch) * 86400 + second
-        return local(Date(timeIntervalSince1970: Double(utc)))
+        let raw = day.ordinal * 86400 + second
+        guard mode == "instant" else { return raw }
+        let utc = raw - AccountDay.unixEpoch * 86400
+        return raw + zone.secondsFromGMT(for: Date(timeIntervalSince1970: Double(utc)))
     }
 }
 
@@ -115,6 +126,7 @@ extension AccountRecord {
 }
 
 public struct AccountSchedule: Sendable {
+    let startSeconds: Int
     public let start: AccountClock.Position
     public let due: AccountClock.Position?
     public let dueOnly: Bool
@@ -123,7 +135,8 @@ public struct AccountSchedule: Sendable {
     init?(_ fields: WireValue, clock: AccountClock) {
         guard let mode = fields["mode"]?.string,
               let first = fields["start"]?.string ?? fields["due"]?.string else { return nil }
-        start = clock.position(first, mode: mode)
+        startSeconds = clock.wallSeconds(first, mode: mode)
+        start = clock.display(startSeconds)
         due = fields["due"]?.string.map { clock.position($0, mode: mode) }
         dueOnly = fields["start"]?.string == nil
         allDay = mode == "allDay"

@@ -3270,6 +3270,107 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(kept.drafts, 0)
     }
 
+    func testDatedSmartViewsUseLocalEndpointsAndStableFlatOrder() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func append(_ id: String, _ mode: String, _ start: String?, _ due: String?, project: String = "A-board",
+                        status: String = "open", order: String = "0") throws {
+                var image = try XCTUnwrap(images.first { $0["entityId"] == .string("A-Inbox") }?.object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                fields["projectId"] = .string(project)
+                fields["sortOrder"] = .string(order)
+                fields["status"] = .string(status)
+                if status == "completed" { fields["completedAt"] = .string("2026-11-29T08:00:00Z") }
+                fields["schedule"] = .object(["mode": .string(mode), "start": start.map(WireValue.string) ?? .null,
+                    "due": due.map(WireValue.string) ?? .null, "timeZone": mode == "instant" ? .string("America/New_York") : .null])
+                image["entityId"] = .string("S-" + id)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            try append("old", "allDay", "2026-11-27", nil)
+            try append("closed", "allDay", "2026-11-27", nil, status: "completed")
+            try append("midnight", "floating", "2026-11-28T15:00:00", "2026-11-29T00:00:00")
+            try append("span", "floating", "2026-11-28T15:00:00", "2026-11-29T00:00:01")
+            try append("B", "allDay", nil, "2026-11-29")
+            try append("A", "allDay", "2026-11-29", nil)
+            try append("Z", "allDay", "2026-11-29", nil, order: "-1")
+            try append("ship", "instant", "2026-11-29T22:15:00Z", nil)
+            try append("next", "floating", nil, "2026-11-30T00:15:00")
+            try append("limit", "allDay", "2026-12-05", nil)
+            try append("out", "allDay", "2026-12-06", nil)
+            try append("hidden", "allDay", "2026-11-29", nil, project: "A-hidden")
+            try append("archive", "allDay", "2026-11-29", nil, project: "A-archive")
+            try append("abandoned", "allDay", "2026-11-29", nil, status: "abandoned")
+            var defaults = try XCTUnwrap(PersonalListChange.captureDefaults(nil, target: "A-board").object)
+            var fields = try XCTUnwrap(defaults["value"]?.object)
+            fields["overduePlacement"] = .string("bottom")
+            defaults["value"] = .object(fields)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false), "payload": .object(defaults)]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let workspace = try await defaultsWorkspace(replica)
+        let moscow = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
+        let now = try XCTUnwrap(AccountDay("2026-11-29")).utcMidnight.addingTimeInterval(21 * 3600 - 1)
+        func snapshot(_ zone: TimeZone, _ at: Date) throws -> PersonalSmartLists {
+            try XCTUnwrap(PersonalLists(workspace, clock: AccountClock(zone: zone), now: at).smart)
+        }
+        func ids(_ smart: PersonalSmartLists, _ view: PersonalSmartView, show: Bool = true) -> [String] {
+            let rows = smart.rows(view, includingCompleted: show)
+            XCTAssertTrue(rows.allSatisfy { $0.parent == nil && $0.depth == 0 && $0.expanded == nil })
+            XCTAssertEqual(smart.count(view), rows.filter { !$0.record.isClosed }.count)
+            return rows.map(\.id).filter { $0.hasPrefix("S-") }.map { String($0.dropFirst(2)) }
+        }
+        let first = try snapshot(moscow, now)
+        let current = ["closed", "span", "Z", "A", "B"]
+        XCTAssertEqual(ids(first, .today), current + ["old", "midnight"])
+        XCTAssertEqual(ids(first, .today, show: false), Array(current.dropFirst()) + ["old", "midnight"])
+        XCTAssertEqual(ids(first, .tomorrow), ["next", "ship"])
+        XCTAssertEqual(ids(first, .week), current + ["next", "ship", "limit", "old", "midnight"])
+        XCTAssertEqual(ids(first, .all), ["closed", "old", "midnight", "span", "Z", "A", "B", "next", "ship", "limit", "out"])
+        XCTAssertTrue(first.rows(.all, includingCompleted: true).suffix(1).allSatisfy { $0.record.payload["schedule"] == .null })
+        let utc = try snapshot(.gmt, now)
+        XCTAssertEqual(ids(utc, .tomorrow), ["next"])
+        XCTAssertEqual(ids(utc, .today), current + ["ship", "old", "midnight"])
+        let midnight = try snapshot(moscow, now.addingTimeInterval(1))
+        XCTAssertEqual(ids(midnight, .tomorrow), [])
+        XCTAssertEqual(ids(midnight, .today), ["closed", "next", "ship", "old", "midnight", "span", "Z", "A", "B"])
+        XCTAssertTrue(ids(midnight, .week).contains("out"))
+        XCTAssertTrue(workspace.state.pending.isEmpty)
+    }
+
+    func testSmartListOrdersInstantsOutsideTheDisplayCalendarWithoutFoldingThemIntoTheLastDay() throws {
+        let clock = AccountClock(zone: try XCTUnwrap(TimeZone(secondsFromGMT: 3 * 3600)))
+        let last = try XCTUnwrap(AccountDay("9999-12-31"))
+        let a = clock.wallSeconds("9999-12-31T22:30:00Z", mode: "instant")
+        let b = clock.wallSeconds("9999-12-31T23:15:00Z", mode: "instant")
+        XCTAssertEqual(clock.display(a), clock.display(b))
+        XCTAssertEqual(clock.display(a).day, last)
+        XCTAssertLessThan(a, b)
+        XCTAssertFalse(PersonalSmartView.today.includes(a, on: last))
+        XCTAssertTrue(PersonalSmartView.tomorrow.includes(a, on: last))
+        XCTAssertTrue(PersonalSmartView.week.includes(b, on: last))
+        let west = AccountClock(zone: try XCTUnwrap(TimeZone(secondsFromGMT: -5 * 3600)))
+        let early = west.wallSeconds("0001-01-01T01:00:00Z", mode: "instant")
+        XCTAssertLessThan(early, 0)
+        XCTAssertEqual(west.display(early).day, AccountDay("0001-01-01"))
+    }
+
+    func testSmartInlineDayPrecedesAccountDefaultAndRespectsClear() throws {
+        let today = try XCTUnwrap(AccountDay("2028-02-28"))
+        let draft = CaptureDraft("Listen for the buoy")
+        XCTAssertNil(PersonalSmartView.all.captureDay(draft, today: today))
+        XCTAssertEqual(PersonalSmartView.today.captureDay(draft, today: today), today)
+        XCTAssertEqual(PersonalSmartView.week.captureDay(draft, today: today), today)
+        XCTAssertEqual(PersonalSmartView.tomorrow.captureDay(draft, today: today)?.value, "2028-02-29")
+        for view in PersonalSmartView.allCases {
+            XCTAssertNil(view.captureDay(draft.settingDay(nil), today: today))
+            XCTAssertEqual(view.captureDay(draft.settingDay(today), today: today), today)
+        }
+    }
+
     func testClosedViewsSeparateDatesVisibilityAndUnpagedChildMembership() async throws {
         let replica = try open()
         let input = try page { page in
