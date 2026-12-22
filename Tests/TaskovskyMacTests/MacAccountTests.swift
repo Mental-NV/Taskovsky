@@ -1338,14 +1338,15 @@ final class MacAccountTests: XCTestCase {
                                   linked: Bool = false, future: Bool = false,
                                   timeline: Bool = false, arrange: Bool = false,
                                   placement: Bool = false, events: Bool = false,
-                                  calendarPreferences: Bool = false, mini: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  calendarPreferences: Bool = false, mini: Bool = false,
+                                  range: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -5848,6 +5849,235 @@ final class MacAccountTests: XCTestCase {
         final.signOut()
         try await waitForIdle(final)
         XCTAssertNil(final.workspace)
+    }
+
+    func testTaskRangeClockEntryFocusCancelOfflineSaveReplayAndClearTime() async throws {
+        let (root, initial, session) = try await populatedAccount(range: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-29T10:00:00Z"))
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let night = try XCTUnwrap(model.visibleRows.first { $0.id == "R-night" }?.record)
+        model.selection = night.key
+        model.chooseTaskDate(night, now: date, zone: .gmt)
+        let editor = try XCTUnwrap(model.taskDateEditor)
+        XCTAssertFalse(editor.showsCalendar)
+        XCTAssertTrue(editor.showsTimes)
+        XCTAssertEqual(editor.next(.start, backwards: false), .startTime)
+        XCTAssertEqual(editor.next(.endTime, backwards: false), .time)
+        XCTAssertEqual(editor.next(.time, backwards: true), .endTime)
+        let panel = AccountTaskDatePanel(model: model, editor: editor).environment(\.locale, Locale(identifier: "en_US"))
+        try await render(panel, name: "range-saved", widths: [336], fittingHeight: 225...370)
+        let content = NSHostingView(rootView: panel.frame(width: 336, height: 610, alignment: .top)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 336, height: 610), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = content
+        window.isReleasedWhenClosed = false
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(260))
+        var recipient = window
+        func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: recipient.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            recipient.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(115))
+        }
+        func replaceSelection(_ text: String) throws {
+            let field = try XCTUnwrap(window.firstResponder as? NSTextView)
+            XCTAssertTrue(field.isFieldEditor)
+            XCTAssertEqual(field.selectedRange(), NSRange(location: 0, length: field.string.utf16.count))
+            field.insertText(text, replacementRange: field.selectedRange())
+        }
+        func capture(_ value: String) throws {
+            guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+            let rect = content.bounds
+            let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: rect))
+            content.cacheDisplay(in: rect, to: rep)
+            let bytes = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try bytes.write(to: URL(filePath: path).appending(path: "range-" + value + ".png"), options: .withoutOverwriting)
+        }
+        for _ in 0..<3 { try await key("\t", 48) }
+        try await key(" ", 49)
+        let end = try XCTUnwrap(editor.clockEntry)
+        XCTAssertEqual(end.field, .endTime)
+        XCTAssertEqual(end.text, "12:45 AM")
+        try capture("clock")
+        try replaceSelection("27:15")
+        try await key("\r", 36)
+        XCTAssertTrue(editor.clockEntry === end)
+        XCTAssertTrue(end.invalid)
+        XCTAssertFalse(editor.draft.editingEnd)
+        XCTAssertEqual(editor.draft.due?.second, 2700)
+        try capture("invalid")
+        model.saveTaskDate(editor, clear: true)
+        XCTAssertTrue(model.taskDateEditor === editor)
+        XCTAssertNil(model.operation)
+        try replaceSelection("01:15")
+        XCTAssertFalse(end.invalid)
+        try await key("\r", 36)
+        XCTAssertNil(editor.clockEntry)
+        XCTAssertEqual(editor.draft.due?.second, 4500)
+        XCTAssertTrue(editor.draft.editingEnd)
+        XCTAssertFalse(editor.showsCalendar)
+        try await key("\t", 48)
+        try await key("\t", 48, .shift)
+        try await key(" ", 49)
+        XCTAssertEqual(editor.clockEntry?.text, "1:15 AM")
+        try await key("\u{1b}", 53)
+        XCTAssertNil(editor.clockEntry)
+        try await key("\t", 48, .shift)
+        try await key("\t", 48, .shift)
+        try await key(" ", 49)
+        let start = try XCTUnwrap(editor.clockEntry)
+        XCTAssertEqual(start.field, .startTime)
+        XCTAssertEqual(start.text, "11:30 PM")
+        try replaceSelection("1:55 PM")
+        try await key("\u{1b}", 53)
+        XCTAssertNil(editor.clockEntry)
+        XCTAssertTrue(editor.draft.editingEnd)
+        XCTAssertEqual(editor.draft.start?.second, 84600)
+        try await key(" ", 49)
+        XCTAssertEqual(editor.clockEntry?.field, .startTime)
+        try await key("\u{1b}", 53)
+        try await key("\t", 48)
+        try await key(" ", 49)
+        XCTAssertTrue(editor.showsCalendar)
+        XCTAssertEqual(editor.pivot.value, "2026-11-30")
+        try capture("expanded")
+        try await key("\u{1b}", 53)
+        XCTAssertNil(model.taskDateEditor)
+        XCTAssertEqual(model.workspace?.state.records[night.key]?.payload, night.payload)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        window.orderOut(nil)
+        model.chooseTaskDate(night, now: date, zone: .gmt)
+        let save = try XCTUnwrap(model.taskDateEditor)
+        save.editTime(.startTime, ru: true)
+        let precise = try XCTUnwrap(save.clockEntry)
+        XCTAssertEqual(precise.text, "23:30")
+        precise.text = "23:30:17"
+        save.closeTime(precise, save: true)
+        XCTAssertEqual(save.draft.start?.second, 84617)
+        save.editTime(.time, ru: true)
+        let fine = try XCTUnwrap(save.clockEntry)
+        XCTAssertEqual(fine.text, "23:30:17")
+        fine.text = "23:30"
+        save.closeTime(fine, save: true)
+        save.editTime(.endTime, ru: false)
+        let adjusted = try XCTUnwrap(save.clockEntry)
+        adjusted.text = "1:15 AM"
+        save.closeTime(adjusted, save: true)
+        XCTAssertEqual(save.draft.due?.second, 4500)
+        save.closeTime(start, save: true)
+        XCTAssertEqual(save.draft.start?.second, 84600)
+        let ru = Locale(identifier: "ru_RU")
+        try await render(AccountTaskDatePanel(model: model, editor: save).environment(\.locale, ru), name: "range-timed",
+                         widths: [336], fittingHeight: 225...370, dark: true)
+        model.saveTaskDate(save)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskDateEditor)
+        let timed = try XCTUnwrap(model.workspace?.state.records[night.key])
+        var expected = try XCTUnwrap(night.payload.object)
+        let timing = WireValue.object(["mode": .string("floating"), "timeZone": .null,
+                                       "start": .string("2026-11-29T23:30:00"), "due": .string("2026-11-30T01:15:00")])
+        expected["schedule"] = timing
+        XCTAssertEqual(timed.payload, .object(expected))
+        XCTAssertEqual(model.workspace?.state.pending, [night.key])
+        let offline = try await launch()
+        let cached = try XCTUnwrap(offline.workspace)
+        XCTAssertEqual(cached.state.records[night.key]?.payload, timed.payload)
+        let day = try XCTUnwrap(AccountDay("2026-11-30"))
+        let agenda = AccountCalendarPage(cached, containing: day, clock: AccountClock(zone: .gmt), timeline: .init(.agenda))
+        let entry = try XCTUnwrap(agenda.entries.first { $0.id == night.key })
+        XCTAssertEqual(entry.schedule.start.second, 84600)
+        XCTAssertEqual(entry.schedule.due?.second, 4500)
+        XCTAssertEqual(entry.schedule.lastDay, day)
+        offline.showCalendar(on: day, timeline: .init(.agenda))
+        offline.openCalendarTask(timed)
+        XCTAssertEqual(offline.calendarTask?.key, night.key)
+        try await render(AccountPanel(model: offline, openLocal: {}), name: "range-agenda", widths: [1140, 510])
+        offline.navigate(to: session.inbox)
+        offline.selection = night.key
+        await http.connect(dropping: true)
+        offline.syncNow()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.workspace?.state.pending, [night.key])
+        await http.connect(dropping: false)
+        let online = try await launch()
+        online.syncNow()
+        try await waitForIdle(online)
+        let changes = await http.changes
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(Set(changes).count, 1)
+        let confirmed = try XCTUnwrap(online.workspace?.state.records[night.key])
+        XCTAssertEqual(confirmed.version, night.version + 1)
+        XCTAssertEqual(confirmed.payload, timed.payload)
+        online.selection = night.key
+        let frame = try XCTUnwrap(NSScreen.main).visibleFrame
+        let parent = NSWindow(contentRect: NSRect(x: frame.maxX - 250, y: frame.minY + 8, width: 244, height: 66),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.contentView = NSHostingView(rootView: AccountTaskDateButton(model: online, item: confirmed).padding(10))
+        parent.makeKeyAndOrderFront(nil)
+        defer { parent.close() }
+        try await Task.sleep(for: .milliseconds(120))
+        let visible = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
+        online.chooseTaskDate(confirmed, now: date, zone: .gmt)
+        let allDay = try XCTUnwrap(online.taskDateEditor)
+        XCTAssertTrue(allDay.showsTimes)
+        XCTAssertEqual(allDay.draft.due?.second, 4500)
+        func popup() -> NSWindow? {
+            NSApp.windows.first { $0.isVisible && !visible.contains(ObjectIdentifier($0)) &&
+                $0.frame.width >= 330 && $0.frame.height >= 220 }
+        }
+        for _ in 0..<70 where popup() == nil { try await Task.sleep(for: .milliseconds(15)) }
+        recipient = try XCTUnwrap(popup())
+        try await Task.sleep(for: .milliseconds(280))
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(recipient.frame))
+        for _ in 0..<3 { try await key("\t", 48) }
+        try await key(" ", 49)
+        XCTAssertEqual(allDay.clockEntry?.field, .endTime)
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(recipient.frame))
+        try await key("\u{1b}", 53)
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertNil(allDay.clockEntry)
+        XCTAssertTrue(online.taskDateEditor === allDay)
+        try await key("\t", 48)
+        try await key("\u{7f}", 51)
+        XCTAssertTrue(allDay.draft.allDay)
+        XCTAssertFalse(allDay.showsCalendar)
+        XCTAssertFalse(allDay.showsTimes)
+        XCTAssertEqual(allDay.next(.start, backwards: false), .end)
+        allDay.editTime(.endTime, ru: true)
+        XCTAssertNil(allDay.clockEntry)
+        try await render(AccountTaskDatePanel(model: online, editor: allDay).environment(\.locale, ru), name: "range-all",
+                         widths: [336], fittingHeight: 200...355, dark: true)
+        online.saveTaskDate(allDay)
+        try await waitForIdle(online)
+        online.syncNow()
+        try await waitForIdle(online)
+        let result = try XCTUnwrap(online.workspace?.state.records[night.key])
+        XCTAssertEqual(result.version, night.version + 2)
+        expected["schedule"] = .object(["mode": .string("allDay"), "timeZone": .null,
+                                        "start": .string("2026-11-29"), "due": .string("2026-11-30")])
+        XCTAssertEqual(result.payload, .object(expected))
+        XCTAssertTrue(online.workspace?.state.pending.isEmpty == true)
+        online.signOut()
+        try await waitForIdle(online)
+        signedOut = true
     }
 
     func testTaskDateYearBoundaryStagingLostReplyAndClear() async throws {

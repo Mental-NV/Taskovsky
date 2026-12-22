@@ -3,7 +3,7 @@ import TaskovskySync
 
 @MainActor @Observable final class AccountTaskDateEditor: Identifiable {
     enum Field: Hashable {
-        case date, duration, today, tomorrow, week, month, start, end, day, time, reminder, repetition, apply, clear
+        case date, duration, today, tomorrow, week, month, start, startTime, end, endTime, day, time, reminder, repetition, apply, clear
     }
     let task: AccountRecord
     let session: UUID
@@ -17,6 +17,39 @@ import TaskovskySync
     var months = false
     var error: String?
     var rangeError = false
+    var rangeDates = false
+    var showsCalendar: Bool { !draft.duration || rangeDates }
+    var showsTimes: Bool { !showsCalendar && !draft.allDay }
+    var clockEntry: AccountTimeEntry?
+    var returnToClock: Field?
+
+    func editTime(_ field: Field, ru: Bool) {
+        guard clockEntry == nil else { return }
+        var copy = draft
+        if field != .time {
+            guard showsTimes, field == .startTime || field == .endTime else { return }
+            copy.selectEnd(field == .endTime)
+        }
+        clockEntry = AccountTimeEntry(field: field, seconds: copy.current.second, ru: ru)
+    }
+
+    func closeTime(_ entry: AccountTimeEntry, save: Bool) {
+        guard entry === clockEntry else { return }
+        if save {
+            var next = draft
+            if entry.field != .time { next.selectEnd(entry.field == .endTime) }
+            guard let seconds = AccountWallTime.seconds(entry.text, twelveHour: !entry.ru),
+                  (try? next.setTime(second: seconds)) != nil else {
+                entry.invalid = true
+                return
+            }
+            draft = next
+            pivot = next.current.day
+        }
+        returnToClock = entry.field
+        clockEntry = nil
+    }
+
     enum Option { case zone, shift, duration, reminders }
     var reminderPage = false
     var repeatEditor: AccountRepeatEditor?
@@ -101,9 +134,13 @@ import TaskovskySync
 
     func next(_ field: Field?, backwards: Bool) -> Field {
         var order: [Field] = draft.note ? [] : [.date, .duration]
-        order += [.today, .tomorrow, .week, .month]
-        if draft.duration { order += [.start, .end] }
-        order += [.day, .time]
+        if draft.duration {
+            order += showsTimes ? [.start, .startTime, .end, .endTime] : [.start, .end]
+        } else {
+            order += [.today, .tomorrow, .week, .month]
+        }
+        if showsCalendar { order.append(.day) }
+        order.append(.time)
         order.append(.reminder)
         if canRepeat { order.append(.repetition) }
         order += [.apply, .clear]
@@ -116,6 +153,7 @@ import TaskovskySync
     }
 
     func page(_ delta: Int) {
+        rangeDates = draft.duration
         pivot = pivot.moving(months: months ? delta * 12 : delta)
     }
 
@@ -126,8 +164,10 @@ import TaskovskySync
     }
 
     func beginDuration(now: Date = Date()) {
+        guard !draft.duration else { return }
         do {
             try draft.beginDuration(now: clock.local(now))
+            rangeDates = true
             pivot = draft.current.day
             rangeError = false
         } catch { rangeError = true }
@@ -144,10 +184,12 @@ import TaskovskySync
 }
 
 enum TaskDateText {
-    static func time(_ seconds: Int, ru: Bool) -> String {
-        if ru { return String(format: "%02d:%02d", seconds / 3600, seconds / 60 % 60) }
+    static func time(_ seconds: Int, ru: Bool, precise: Bool = false) -> String {
         let hour = seconds / 3600
-        return String(format: "%d:%02d ", (hour + 11) % 12 + 1, seconds / 60 % 60) + (hour < 12 ? "AM" : "PM")
+        let minute = String(format: ":%02d", seconds / 60 % 60)
+        let suffix = precise && seconds % 60 != 0 ? String(format: ":%02d", seconds % 60) : ""
+        if ru { return String(format: "%02d", hour) + minute + suffix }
+        return String((hour + 11) % 12 + 1) + minute + suffix + (hour < 12 ? " AM" : " PM")
     }
 
     static func day(_ day: AccountDay, ru: Bool, year: Bool) -> String {
@@ -235,7 +277,6 @@ struct AccountTaskDatePanel: View {
     @Bindable var editor: AccountTaskDateEditor
     @Environment(\.locale) private var locale
     @FocusState private var focus: AccountTaskDateEditor.Field?
-    @State private var customTime = false
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var draft: PersonalTaskDate { editor.draft }
     private var pivot: AccountDay { editor.pivot }
@@ -248,7 +289,9 @@ struct AccountTaskDatePanel: View {
 
     var body: some View {
         Group {
-            if let form = editor.repeatEditor {
+            if let entry = editor.clockEntry {
+                AccountTimePanel(entry: entry) { editor.closeTime(entry, save: $0) }
+            } else if let form = editor.repeatEditor {
                 AccountRepeatPanel(editor: form, ru: ru, cancel: { editor.closeRepeat(form) }) {
                     editor.applyRepeat($0, from: form)
                 }
@@ -293,20 +336,18 @@ struct AccountTaskDatePanel: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
-                quick(.today, editor.today, "PickerToday", "calendar", ru ? "Сегодня" : "Today")
-                quick(.tomorrow, editor.today.adding(days: 1), "PickerTomorrow", "sunrise", ru ? "Завтра" : "Tomorrow")
-                quick(.week, editor.today.adding(days: 7), "PickerNextWeek", "calendar.badge.plus", ru ? "Через неделю" : "Next Week")
-                quick(.month, editor.today.moving(months: 1), "PickerNextMonth", "calendar.badge.clock", ru ? "Через месяц" : "Next Month")
-            }
             if draft.duration, let start = draft.start, let end = draft.due {
-                HStack(spacing: 2) {
-                    endpoint(start, end: false)
-                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
-                    endpoint(end, end: true)
+                endpoint(start, end: false)
+                endpoint(end, end: true)
+            } else {
+                HStack(spacing: 8) {
+                    quick(.today, editor.today, "PickerToday", "calendar", ru ? "Сегодня" : "Today")
+                    quick(.tomorrow, editor.today.adding(days: 1), "PickerTomorrow", "sunrise", ru ? "Завтра" : "Tomorrow")
+                    quick(.week, editor.today.adding(days: 7), "PickerNextWeek", "calendar.badge.plus", ru ? "Через неделю" : "Next Week")
+                    quick(.month, editor.today.moving(months: 1), "PickerNextMonth", "calendar.badge.clock", ru ? "Через месяц" : "Next Month")
                 }
             }
-            calendar
+            if editor.showsCalendar { calendar }
             Divider()
             timeMenu
             reminders
@@ -356,7 +397,8 @@ struct AccountTaskDatePanel: View {
             } else { return .ignored }
             return .handled
         }
-        .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+        // A Mac backward Delete sends DEL (0x7f). SwiftUI's .delete is BS (0x08).
+        .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7f}")]) { _ in
             if focus == .time { editor.draft.clearTime() }
             else if focus == .reminder { editor.draft.removeReminders() }
             else { return .ignored }
@@ -364,8 +406,13 @@ struct AccountTaskDatePanel: View {
         }
         .task {
             await Task.yield()
-            if editor.returnToRepeat && editor.canRepeat { focus = .repetition }
-            else { focus = editor.returnToReminder ? .reminder : editor.returnToTime ? .time : .day }
+            if let field = editor.returnToClock {
+                focus = field
+                editor.returnToClock = nil
+            } else if editor.returnToRepeat && editor.canRepeat { focus = .repetition }
+            else if editor.returnToReminder { focus = .reminder }
+            else if editor.returnToTime { focus = .time }
+            else { focus = editor.showsCalendar ? .day : .start }
             editor.returnToRepeat = false
             editor.returnToReminder = false
             editor.returnToTime = false
@@ -400,14 +447,32 @@ struct AccountTaskDatePanel: View {
     }
 
     private func endpoint(_ value: PersonalTaskDate.Position, end: Bool) -> some View {
-        let label = TaskDateText.day(value.day, ru: ru, year: false) + (draft.allDay ? "" : " " + TaskDateText.time(value.second, ru: ru))
-        return tab(label, id: end ? "RangeEnd" : "RangeStart", field: end ? .end : .start, active: draft.editingEnd == end) {
-            editor.draft.selectEnd(end)
-            editor.pivot = value.day
-            editor.months = false
+        let name = end ? (ru ? "Конец" : "End") : (ru ? "Начало" : "Start")
+        let day = TaskDateText.day(value.day, ru: ru, year: value.day.components.year != editor.today.components.year)
+        let time = TaskDateText.time(value.second, ru: ru)
+        let title = day + (draft.allDay || editor.showsTimes ? "" : " · " + time)
+        let label = TaskDateText.day(value.day, ru: ru, year: true) + (draft.allDay ? "" : " " + time)
+        let target: Field = end ? .endTime : .startTime
+        return HStack(spacing: 6) {
+            tab(name + "   " + title, id: end ? "RangeEnd" : "RangeStart", field: end ? .end : .start,
+                active: editor.showsCalendar && draft.editingEnd == end) {
+                editor.draft.selectEnd(end)
+                editor.rangeDates = true
+                editor.pivot = value.day
+                editor.months = false
+            }
+            .accessibilityLabel(name)
+            .accessibilityValue(label)
+            if editor.showsTimes {
+                tab(time, id: end ? "RangeEndTime" : "RangeStartTime", field: target, active: false) {
+                    editor.editTime(target, ru: ru)
+                }
+                .frame(width: 92).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityLabel(end ? (ru ? "Время окончания" : "End time") : (ru ? "Время начала" : "Start time"))
+                .accessibilityValue(time)
+            }
         }
-        .accessibilityLabel(end ? (ru ? "Конец" : "End") : (ru ? "Начало" : "Start"))
-        .accessibilityValue(label)
+        .frame(minHeight: editor.showsTimes ? 36 : 28)
     }
 
     private var calendar: some View {
@@ -437,12 +502,14 @@ struct AccountTaskDatePanel: View {
                     }
                 }.frame(height: 187)
             } else {
-                let names = symbols.shortStandaloneWeekdaySymbols ?? []
+                let names = symbols.standaloneWeekdaySymbols ?? []
                 let days = editor.days
                 Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {
                         ForEach(0..<7, id: \.self) { i in
-                            Text(verbatim: names[(editor.firstWeekday - 1 + i) % 7])
+                            let weekday = (editor.firstWeekday - 1 + i) % 7
+                            Text(verbatim: AccountCalendarWeekday.label(weekday, locale: locale))
+                                .accessibilityLabel(names[weekday])
                                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 19)
                         }
                     }
@@ -499,7 +566,7 @@ struct AccountTaskDatePanel: View {
                 Button(TaskDateText.time(hour * 3600, ru: ru)) { try? editor.draft.setTime(minute: hour * 60) }
                     .accessibilityIdentifier("PickerTime-\(hour)")
             }
-            Button(ru ? "Другое время…" : "Custom time…") { customTime = true }
+            Button(ru ? "Другое время…" : "Custom time…") { editor.editTime(.time, ru: ru) }
                 .accessibilityIdentifier("PickerCustomTime")
             Divider()
             if draft.zone != nil {
@@ -522,13 +589,6 @@ struct AccountTaskDatePanel: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .focusable(true, interactions: .edit).focused($focus, equals: .time)
         .accessibilityIdentifier("PickerTime").accessibilityValue(value)
-        .popover(isPresented: $customTime) {
-            AccountTaskTimePicker(minute: draft.current.second / 60, russian: ru) { minute in
-                if let minute { try? editor.draft.setTime(minute: minute) }
-                customTime = false
-                focus = .time
-            }
-        }
     }
 
     private var reminderSummary: String {
@@ -576,27 +636,5 @@ struct AccountTaskDatePanel: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .focusable(true, interactions: .edit).focused($focus, equals: .reminder)
         .accessibilityIdentifier("PickerReminder")
-    }
-}
-
-private struct AccountTaskTimePicker: View {
-    @State var minute: Int
-    let russian: Bool
-    let done: (Int?) -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            DatePicker(russian ? "Время" : "Time", selection: Binding(get: {
-                Date(timeIntervalSinceReferenceDate: Double(minute * 60))
-            }, set: { value in
-                let seconds = Int(value.timeIntervalSinceReferenceDate)
-                minute = ((seconds % 86400 + 86400) % 86400) / 60
-            }), displayedComponents: .hourAndMinute)
-                .environment(\.timeZone, .gmt)
-            HStack {
-                Button(russian ? "Отмена" : "Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
-                Button("OK") { done(minute) }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(16)
     }
 }

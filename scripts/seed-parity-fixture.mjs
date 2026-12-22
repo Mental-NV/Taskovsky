@@ -424,6 +424,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
     // Capturing in a populated lane renumbers the copied project's original

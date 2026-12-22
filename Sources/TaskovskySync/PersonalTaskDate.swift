@@ -180,8 +180,13 @@ public struct PersonalTaskDate: Sendable {
 
     public mutating func setTime(minute: Int) throws {
         guard (0..<1440).contains(minute) else { throw Issue.invalidRange }
+        try setTime(second: minute * 60)
+    }
+
+    public mutating func setTime(second: Int) throws {
+        guard (0..<86400).contains(second) else { throw Issue.invalidRange }
         allDay = false
-        set(Position(day: current.day, second: minute * 60))
+        set(Position(day: current.day, second: second))
     }
 
     public mutating func clearTime() {

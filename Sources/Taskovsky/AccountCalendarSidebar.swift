@@ -1,6 +1,19 @@
 import SwiftUI
 import TaskovskySync
 
+enum AccountCalendarWeekday {
+    static func label(_ weekday: Int, locale: Locale) -> String {
+        switch locale.language.languageCode?.identifier {
+        case "ru": return ["ВС,", "ПН.", "ВТ.", "СР.", "ЧТ.", "ПТ.", "СБ."][weekday]
+        case "en": return ["S", "M", "T", "W", "T", "F", "S"][weekday]
+        default:
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = locale
+            return calendar.veryShortStandaloneWeekdaySymbols[weekday]
+        }
+    }
+}
+
 struct AccountCalendarSidebar: View {
     let workspace: AccountWorkspace
     let selected: AccountDay
@@ -86,7 +99,7 @@ struct AccountCalendarSidebar: View {
             GridRow {
                 ForEach(0..<7, id: \.self) { i in
                     let weekday = (workspace.firstWeekday - 1 + i) % 7
-                    Text(calendar.shortStandaloneWeekdaySymbols[weekday])
+                    Text(verbatim: AccountCalendarWeekday.label(weekday, locale: locale))
                         .font(.system(size: 10)).foregroundStyle(.secondary)
                         .accessibilityLabel(calendar.standaloneWeekdaySymbols[weekday])
                         .frame(maxWidth: .infinity, minHeight: 18)

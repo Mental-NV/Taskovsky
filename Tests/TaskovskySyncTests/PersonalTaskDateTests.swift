@@ -63,6 +63,48 @@ final class PersonalTaskDateTests: XCTestCase {
         XCTAssertEqual(after.drafts, 0)
     }
 
+    func testWallClockTextPreservesSecondsAndValidatesEachComponent() throws {
+        for (text, value) in [("0:00", 0), ("23:59:59", 86399), ("09:30", 34200), ("  1:15  ", 4500),
+                              ("07:05:06", 25506), ("01:15", 4500)] {
+            XCTAssertEqual(AccountWallTime.seconds(text, twelveHour: false), value)
+            XCTAssertEqual(AccountWallTime.seconds(text, twelveHour: true), value)
+        }
+        for (text, value) in [("12:00 AM", 0), ("12:00 PM", 43200), ("12:00:37 am", 37),
+                              ("0:15 pm", 44100), ("1:15\u{202f}PM", 47700), ("11:59:59 PM", 86399)] {
+            XCTAssertEqual(AccountWallTime.seconds(text, twelveHour: true), value)
+            XCTAssertNil(AccountWallTime.seconds(text, twelveHour: false))
+        }
+        for text in ["", "27:15", "24:00", "12:60", "1:5", "1:05:1", "12:05:60", "13:15 PM",
+                     "9:30AM", "9:30  AM", "9:30.2", "7:15:00Z", "１:45", "+1:20", "12::30", "-1:15"] {
+            XCTAssertNil(AccountWallTime.seconds(text, twelveHour: true), text)
+            XCTAssertNil(AccountWallTime.seconds(text, twelveHour: false), text)
+        }
+    }
+
+    func testRangeSecondPrecisionRetainsOtherEndpointAndProtectedFields() throws {
+        let (owner, item) = try sample("floating", start: "2026-11-29T23:30:17", due: "2026-11-30T00:45:59")
+        var draft = try PersonalTaskDate(item, in: owner, today: day("2026-11-29"))
+        draft.selectEnd(true)
+        XCTAssertThrowsError(try draft.setTime(second: 86400))
+        XCTAssertThrowsError(try draft.setTime(second: -1))
+        XCTAssertEqual(draft.current.second, 2759)
+        try draft.setTime(second: 4537)
+        var fields = try XCTUnwrap(item.payload.object)
+        try draft.apply(to: item, fields: &fields)
+        var expected = try XCTUnwrap(item.payload.object)
+        var timing = try XCTUnwrap(expected["schedule"]?.object)
+        timing["due"] = .string("2026-11-30T01:15:37")
+        expected["schedule"] = .object(timing)
+        XCTAssertEqual(fields, expected)
+        draft.selectEnd(false)
+        try draft.setTime(second: 86399)
+        XCTAssertEqual(draft.current.day.value, "2026-11-29")
+        XCTAssertEqual(draft.due?.second, 4537)
+        draft.clearTime()
+        XCTAssertTrue(draft.allDay)
+        XCTAssertEqual(draft.due?.day.value, "2026-11-30")
+    }
+
     func testCalendarNavigationClampsMonthAndYearEdges() throws {
         XCTAssertEqual(try day("2028-03-31").moving(months: -1).value, "2028-02-29")
         XCTAssertEqual(try day("2028-02-29").moving(months: 12).value, "2029-02-28")

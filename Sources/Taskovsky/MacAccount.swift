@@ -1700,7 +1700,7 @@ final class MacAccount: ObservableObject {
     }
 
     func saveTaskDate(_ editor: AccountTaskDateEditor, clear: Bool = false) {
-        guard taskDateEditor === editor, operation == nil else { return }
+        guard taskDateEditor === editor, editor.clockEntry == nil, operation == nil else { return }
         guard let owner = workspace, owner.session == editor.session,
               owner.state.generation == editor.generation, selection == editor.task.key,
               owner.canEditTitle(editor.task) else {
