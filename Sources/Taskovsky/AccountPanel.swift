@@ -317,9 +317,15 @@ struct AccountPanel: View {
                                 setTimeline: { model.showCalendar(on: day, timeline: $0) },
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key, openTask: model.openCalendarTask,
-                                showFuture: nav.showFuture, setFuture: model.showCalendarFuture) {
+                                showFuture: nav.showFuture, setFuture: model.showCalendarFuture,
+                                arrange: nav.arrange, setArrange: model.setArrange,
+                                dropTask: { model.arrange($0, on: $1) }) {
                     model.showCalendar(on: $0)
                 }
+                .alert("Taskovsky", isPresented: Binding(get: { model.arrangeError != nil },
+                    set: { if !$0 { model.arrangeError = nil } })) {
+                    Button("OK") { model.arrangeError = nil }
+                } message: { Text(verbatim: model.arrangeError ?? "") }
                 .overlay(alignment: .trailing) {
                     if let task = model.calendarTask {
                         detail(task)

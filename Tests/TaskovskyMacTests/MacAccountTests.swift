@@ -18,6 +18,7 @@ private actor SearchReplayTransport: ServerTransport {
     init(origin: ServerOrigin) { http = DirectTransport(origin: origin) }
 
     func connect(dropping: Bool) { offline = false; loseReply = dropping }
+    func disconnect() { offline = true }
 
     func send(_ method: String, path: String, body: Data?, access: String?, expected: Int) async throws -> Data {
         var writing = false
@@ -1335,14 +1336,14 @@ final class MacAccountTests: XCTestCase {
                                   sections: Bool = false, groups: Bool = false,
                                   search: Bool = false, dates: Bool = false, repeating: Bool = false,
                                   linked: Bool = false, future: Bool = false,
-                                  timeline: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  timeline: Bool = false, arrange: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2061,6 +2062,206 @@ final class MacAccountTests: XCTestCase {
         XCTAssertFalse(MacWorkspaceMode.hasSavedAccount(root))
     }
 
+    func testArrangeCalendarFilterCancelScheduleClearAndOfflineRestart() async throws {
+        let (root, initial, session) = try await populatedAccount(arrange: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let clock = AccountClock(zone: .current)
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
+        let monday = try XCTUnwrap(sunday.adding(days: 1))
+        let desk = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "T-desk" })
+        let model = try await launch()
+        model.showCalendar(on: sunday)
+        var options = AccountArrange.Options()
+        options.visible = true
+        func rows(_ target: MacAccount) throws -> [String] {
+            let owner = try XCTUnwrap(target.workspace)
+            let current = try XCTUnwrap(target.navigation?.arrange)
+            return AccountArrange(owner, options: current).groups.flatMap(\.rows).map(\.id)
+        }
+        func shot(_ target: MacAccount, _ name: String, _ widths: [Int] = [1140, 510, 400]) async throws {
+            try await render(AccountPanel(model: target, openLocal: {}), name: "arrange-" + name, widths: widths)
+        }
+        model.setArrange(options)
+        XCTAssertTrue(try rows(model).contains("A-note"))
+        try await shot(model, "all")
+        try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "arrange-ru", widths: [510, 400], dark: true)
+        options.grouping = .tag
+        options.tags = ["A-tag"]
+        model.setArrange(options)
+        XCTAssertTrue(try rows(model).contains("T-desk"))
+        XCTAssertFalse(try rows(model).contains("A-Inbox"))
+        try await shot(model, "tag", [510])
+        options.grouping = .priority
+        model.setArrange(options)
+        try await shot(model, "priority", [510])
+        options.grouping = .list
+        options.list = "T-log"
+        model.setArrange(options)
+        XCTAssertTrue(try rows(model).isEmpty)
+        model.openCalendarTask(desk)
+        XCTAssertNil(model.selection)
+        try await shot(model, "empty", [510])
+        options.list = session.inbox
+        model.setArrange(options)
+        XCTAssertEqual(try rows(model), ["T-desk", "A-Inbox"])
+        model.openCalendarTask(desk)
+        XCTAssertEqual(model.selection, desk.key)
+        model.selection = nil
+        let lifted = try AccountArrange.Move(desk, in: XCTUnwrap(model.workspace), fromTray: true)
+        model.arrange(lifted, on: .timed(sunday, minute: 7))
+        XCTAssertNotNil(model.arrangeError)
+        model.arrangeError = nil
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        func gestures(_ target: MacAccount, clear: Bool) async throws {
+            let frame = try XCTUnwrap(NSScreen.main).visibleFrame
+            let parent = NSWindow(contentRect: NSRect(x: frame.minX, y: frame.minY, width: 1140, height: 760),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            parent.isReleasedWhenClosed = false
+            let view = NSHostingView(rootView: AccountPanel(model: target, openLocal: {}))
+            parent.contentView = view
+            parent.makeKeyAndOrderFront(nil)
+            defer { parent.close() }
+            try await Task.sleep(for: .milliseconds(260))
+            func capture(_ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let bytes = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try bytes.write(to: URL(filePath: path).appending(path: "arrange-" + name + ".png"), options: .withoutOverwriting)
+            }
+            func mouse(_ type: NSEvent.EventType, _ p: CGPoint) async throws {
+                let point = view.convert(CGPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y), to: nil)
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                            timestamp: ProcessInfo.processInfo.systemUptime,
+                                                            windowNumber: parent.windowNumber, context: nil,
+                                                            eventNumber: 1, clickCount: 1, pressure: 1))
+                parent.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(75))
+            }
+            func escape() async throws {
+                let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: parent.windowNumber, context: nil,
+                                                        characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                        isARepeat: false, keyCode: 53))
+                parent.sendEvent(key)
+                try await Task.sleep(for: .milliseconds(125))
+            }
+            func drag(_ start: CGPoint, _ end: CGPoint, _ name: String, cancel: Bool = false) async throws {
+                try await mouse(.leftMouseDown, start)
+                try await mouse(.leftMouseDragged, CGPoint(x: start.x + 12, y: start.y))
+                try await mouse(.leftMouseDragged, end)
+                try capture(name)
+                if cancel {
+                    try await escape()
+                    try await mouse(.leftMouseDragged, CGPoint(x: end.x, y: end.y + 11))
+                }
+                try await mouse(.leftMouseUp, end)
+                try await waitForIdle(target)
+                XCTAssertNil(target.arrangeError)
+                XCTAssertNil(target.selection)
+            }
+            let row = CGPoint(x: 981, y: 173)
+            let slot = CGPoint(x: 275, y: 195)
+            func picker(_ host: NSView) -> NSPopUpButton? {
+                if let field = host as? AccountChoiceField.Control,
+                   field.accessibilityIdentifier() == "CalendarArrangeList" { return field }
+                return host.subviews.lazy.compactMap { picker($0) }.first
+            }
+            if clear {
+                try capture("before-clear")
+                try await drag(CGPoint(x: slot.x, y: slot.y + 10), CGPoint(x: 980, y: 306), "clear-held")
+                XCTAssertEqual(try rows(target), ["T-desk", "A-Inbox"])
+                try await escape()
+                XCTAssertFalse(try XCTUnwrap(target.navigation?.arrange.visible))
+                let toggle = CGPoint(x: 902, y: 36)
+                try await mouse(.leftMouseDown, toggle)
+                try await mouse(.leftMouseUp, toggle)
+                XCTAssertEqual(target.navigation?.arrange, options)
+                try await escape()
+                XCTAssertFalse(try XCTUnwrap(target.navigation?.arrange.visible))
+            } else {
+                let filter = try XCTUnwrap(picker(view))
+                func selectList(_ name: String) async throws {
+                    XCTAssertTrue(filter.itemTitles.contains(name))
+                    filter.selectItem(withTitle: name)
+                    XCTAssertTrue(filter.sendAction(filter.action, to: filter.target))
+                    try await Task.sleep(for: .milliseconds(130))
+                }
+                try await selectList("Inspection log")
+                XCTAssertTrue(try rows(target).isEmpty)
+                try await selectList("Inbox")
+                XCTAssertEqual(try rows(target), ["T-desk", "A-Inbox"])
+                try capture("filtered")
+                try await drag(row, CGPoint(x: 47, y: 325), "outside")
+                XCTAssertTrue(target.workspace?.state.pending.isEmpty == true)
+                try await drag(row, slot, "schedule-held")
+                XCTAssertEqual(try rows(target), ["A-Inbox"])
+                try capture("placed")
+                try await drag(row, CGPoint(x: 403, y: 292), "cancel-held", cancel: true)
+                XCTAssertEqual(target.navigation?.arrange, options)
+                XCTAssertEqual(try rows(target), ["A-Inbox"])
+                XCTAssertEqual(target.workspace?.state.pending, [desk.key])
+            }
+        }
+        try await gestures(model, clear: false)
+        let stored = try XCTUnwrap(model.workspace?.state.records[desk.key])
+        let date = try XCTUnwrap(stored.schedule(clock: clock))
+        XCTAssertEqual(date.start.day, monday)
+        XCTAssertEqual(date.start.second, 8 * 3600 + 15 * 60)
+        XCTAssertNil(date.due)
+        XCTAssertEqual(stored.payload["schedule"]?["timeZone"], .string(clock.zone.identifier))
+        XCTAssertEqual(stored.content?.utf8.map { $0 }, desk.content?.utf8.map { $0 })
+        model.arrange(lifted, on: .allDay(sunday))
+        XCTAssertNotNil(model.arrangeError)
+        model.arrangeError = nil
+        XCTAssertEqual(model.workspace?.state.records[desk.key]?.payload, stored.payload)
+        let offline = try await launch()
+        XCTAssertEqual(offline.navigation?.arrange, options)
+        XCTAssertEqual(offline.navigation?.calendarDay, sunday)
+        XCTAssertEqual(try rows(offline), ["A-Inbox"])
+        XCTAssertEqual(offline.workspace?.state.records[desk.key]?.payload, stored.payload)
+        offline.arrange(lifted, on: .timed(sunday, minute: 60))
+        XCTAssertEqual(offline.workspace?.state.records[desk.key]?.payload, stored.payload)
+        try await shot(offline, "reopen")
+        await service.connect(dropping: false)
+        offline.syncNow()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.workspace?.state.records[desk.key]?.version, desk.version + 1)
+        XCTAssertTrue(offline.workspace?.state.pending.isEmpty == true)
+        await service.disconnect()
+        try await gestures(offline, clear: true)
+        let cleared = try await launch()
+        XCTAssertEqual(cleared.navigation?.arrange.list, session.inbox)
+        XCTAssertTrue(cleared.navigation?.arrange.visible == false)
+        XCTAssertEqual(cleared.workspace?.state.pending, [desk.key])
+        cleared.setArrange(options)
+        XCTAssertEqual(try rows(cleared), ["T-desk", "A-Inbox"])
+        XCTAssertEqual(try cleared.workspace?.state.records[desk.key]?.payload.encoded(), try desk.payload.encoded())
+        await service.connect(dropping: false)
+        cleared.syncNow()
+        try await waitForIdle(cleared)
+        let server = try XCTUnwrap(cleared.workspace)
+        XCTAssertTrue(server.state.pending.isEmpty)
+        XCTAssertEqual(server.state.drafts, 0)
+        XCTAssertEqual(server.state.records[desk.key]?.version, desk.version + 2)
+        XCTAssertEqual(try server.state.records.mapValues { try $0.payload.encoded() },
+                       try session.state.records.mapValues { try $0.payload.encoded() })
+        cleared.signOut()
+        try await waitForIdle(cleared)
+        signedOut = true
+    }
+
     func testOverviewCalendarSpilloverOrderDetailAndOfflineReopen() async throws {
         let (root, initial, session) = try await populatedAccount(timeline: true)
         var signedOut = false
@@ -2288,7 +2489,7 @@ final class MacAccountTests: XCTestCase {
             XCTAssertNil(model.detailDraft)
             try await Task.sleep(for: .milliseconds(120))
             try await send(parent, "\u{1b}", 53)
-            XCTAssertNil(model.selection)
+            guard model.selection == nil else { return XCTFail("Overflow detail remained open") }
             parent.setContentSize(NSSize(width: 510, height: 600))
             model.showCalendar(on: sunday, timeline: .init())
             try await Task.sleep(for: .milliseconds(210))
@@ -2305,6 +2506,7 @@ final class MacAccountTests: XCTestCase {
             XCTAssertEqual(model.selection, pier.key)
             try await send(parent, "\u{1b}", 53)
             XCTAssertNil(model.selection)
+            guard model.selection == nil else { return XCTFail("Calendar detail remained open") }
             try await click(440, 36)
             XCTAssertEqual(model.navigation?.calendarDay, AccountClock(zone: .current).local(Date()).day)
             try await click(152, 36)

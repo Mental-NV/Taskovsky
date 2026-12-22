@@ -73,6 +73,7 @@ final class MacAccount: ObservableObject {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
                 calendarTask = nil
+                arrangeError = nil
                 searchEditor = nil
                 cancelTaskDrag()
                 relativeDraft = nil
@@ -680,6 +681,7 @@ final class MacAccount: ObservableObject {
               owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
         let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline)
         return calendar.entries.first { $0.id == key && $0.preview == nil }?.record
+            ?? trayItem(key, in: owner, options: nav.arrange)
     }
 
     func openCalendarTask(_ task: AccountRecord) {
@@ -697,6 +699,42 @@ final class MacAccount: ObservableObject {
             if self.calendarTask != nil { self.calendarTask = nil }
             next.showCalendar(day ?? next.calendarDay ?? today, timeline: timeline)
             self.updateNavigation(next)
+        }
+    }
+
+    @Published var arrangeError: String?
+
+    func setArrange(_ options: AccountArrange.Options) {
+        guard var nav = navigation, nav.inCalendar, canChangeLists, calendarTask == nil else { return }
+        nav.arrange = options
+        updateNavigation(nav)
+    }
+
+    private func trayItem(_ key: RecordKey, in owner: AccountWorkspace, options: AccountArrange.Options) -> AccountRecord? {
+        guard options.visible else { return nil }
+        return AccountArrange(owner, options: options).groups.lazy
+            .filter { $0.heading == nil || !options.folded.contains($0.id) }
+            .flatMap(\.rows).first { $0.task.key == key && !$0.context }?.task
+    }
+
+    func arrange(_ move: AccountArrange.Move, on target: AccountArrange.Target, device: TimeZone = .current) {
+        guard let owner = workspace, let nav = navigation, nav.inCalendar, nav.arrange.visible,
+              move.session == owner.session, calendarTask == nil else { return }
+        do {
+            guard canChangeLists, !savingDetail, let selected = nav.calendarDay else { throw ReplicaError.staleRecord }
+            let page = AccountCalendarPage(owner, containing: selected, clock: AccountClock(zone: device), timeline: nav.timeline)
+            switch target {
+            case .tray:
+                guard page.entries.contains(where: { $0.id == move.task.key }) else { throw ReplicaError.staleRecord }
+            case .allDay(let day), .timed(let day, _):
+                guard page.days.contains(day), trayItem(move.task.key, in: owner, options: nav.arrange) != nil
+                else { throw ReplicaError.staleRecord }
+            }
+            let change = try move.dropping(on: target, in: owner, device: device)
+            writeTask(move.task, in: owner, change: change, arranging: true)
+        } catch {
+            arrangeError = error as? ReplicaError == .staleRecord
+                ? "The task changed. Start the drag again." : Self.describe(error)
         }
     }
 
@@ -1566,7 +1604,8 @@ final class MacAccount: ObservableObject {
     }
 
     private func writeTask(_ task: AccountRecord, in owner: AccountWorkspace, change: PersonalTaskChange,
-                           editor: AccountPropertiesEditor? = nil, date: AccountTaskDateEditor? = nil) {
+                           editor: AccountPropertiesEditor? = nil, date: AccountTaskDateEditor? = nil,
+                           arranging: Bool = false) {
         operation = .changingTask
         revision += 1
         Task {
@@ -1595,6 +1634,7 @@ final class MacAccount: ObservableObject {
                     ? "The task changed. Reopen it before trying again." : Self.describe(error)
                 if let editor { editor.issue = .other(message) }
                 else if let date { date.error = message }
+                else if arranging, workspace?.session == owner.session { arrangeError = message }
                 else { status = message }
             }
         }

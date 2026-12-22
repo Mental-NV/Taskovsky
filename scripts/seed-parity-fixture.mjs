@@ -13,7 +13,8 @@ const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
-const timelineTasks = process.argv[3] === '--timeline';
+const arrange = process.argv[3] === '--arrange';
+const timelineTasks = arrange || process.argv[3] === '--timeline';
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
@@ -283,7 +284,9 @@ if (timelineTasks) {
         task('T-radio', 'Test the harbor radio', -5, {schedule: floating('10:30', '11:30')}),
         task('T-tide', 'Report tide observations', -4, {schedule: {...allDay, start: '2026-11-29'}}),
         task('T-gauge', 'Read the December gauge', -3, {schedule: {...allDay, start: '2026-12-01'}}),
-        task('T-desk', 'Check the desk', -2)
+        task('T-desk', 'Check the desk', -2, arrange ? {
+            content: '**Notebook** · e\u0301 🌲\r\n> [Map](./pier)\r\n', tagIds: ['A-tag'], priority: 3
+        } : {})
     ]);
 }
 
@@ -396,6 +399,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'arrange'), '--arrange'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});

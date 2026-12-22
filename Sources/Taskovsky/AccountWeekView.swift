@@ -15,6 +15,12 @@ struct AccountWeekView: View {
     let openTask: (AccountRecord) -> Void
     let showFuture: Bool
     let setFuture: (Bool) -> Void
+    var arrange = AccountArrange.Options()
+    var setArrange: (AccountArrange.Options) -> Void = { _ in }
+    var dropTask: (AccountArrange.Move, AccountArrange.Target) -> Void = { _, _ in }
+    @StateObject var pointer = AccountArrangePointer()
+    @GestureState var tracking = false
+    @FocusState var arrangeFocused: Bool
     let select: (AccountDay) -> Void
     @Environment(\.locale) private var locale
     var ru: Bool { locale.language.languageCode?.identifier == "ru" }
@@ -22,9 +28,9 @@ struct AccountWeekView: View {
     @State private var jumping = false
     @State private var choosing = false
     @FocusState private var modeFocused: Bool
-    @FocusState private var focusedTask: RecordKey?
-    private let gutter = 56.0
-    private let hour = 44.0
+    @FocusState var focusedTask: RecordKey?
+    let gutter = 56.0
+    let hour = 44.0
     var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
@@ -37,15 +43,41 @@ struct AccountWeekView: View {
         VStack(spacing: 0) {
             controls(week, today: today)
             Divider()
-            switch timeline.mode {
-            case .month, .multiWeek:
-                month(week, today: today)
-            case .year:
-                year(week, today: today)
-            case .agenda:
-                agenda(week)
-            case .day, .week, .multiDay:
-                hours(week, today: today)
+            GeometryReader { area in
+                HStack(spacing: 0) {
+                    Group {
+                        switch timeline.mode {
+                        case .month, .multiWeek:
+                            month(week, today: today)
+                        case .year:
+                            year(week, today: today)
+                        case .agenda:
+                            agenda(week)
+                        case .day, .week, .multiDay:
+                            hours(week, today: today)
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .arrangeSurface(.grid, active: arrange.visible)
+                    if arrange.visible {
+                        Divider()
+                        tray(AccountArrange(workspace, options: arrange),
+                             width: max(148, min(242, area.size.width * 0.39)))
+                    }
+                }
+                .frame(width: area.size.width, height: area.size.height)
+                .overlay(alignment: .topLeading) {
+                    arrangeGuide(size: area.size).allowsHitTesting(false)
+                }
+                .coordinateSpace(name: "AccountArrange")
+                .onPreferenceChange(AccountArrangePointer.Frames.self) { pointer.frames = $0 }
+                .onChange(of: tracking) { _, value in if !value { pointer.reset() } }
+                .onChange(of: area.size) { _, _ in if tracking { pointer.cancel() } }
+                .onChange(of: arrange) { _, _ in if tracking { pointer.cancel() } }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    if tracking { pointer.cancel() }
+                }
             }
             Divider()
             Text(week.hasRecurringEvents
@@ -59,8 +91,16 @@ struct AccountWeekView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .accessibilityIdentifier("AccountCalendar")
+        .onKeyPress(.escape) {
+            guard arrange.visible, selected == nil, !jumping, !choosing else { return .ignored }
+            let cancel = tracking || pointer.drag != nil
+            Task { @MainActor in
+                if cancel { pointer.cancel() } else { closeArrange() }
+            }
+            return .handled
+        }
         .onKeyPress(keys: ["d", "1", "w", "2", "m", "3", "y", "4", "a", "5"]) { press in
-            guard press.modifiers.isEmpty, !jumping, !choosing, selected == nil else { return .ignored }
+            guard press.modifiers.isEmpty, !tracking, !jumping, !choosing, selected == nil else { return .ignored }
             let mode: AccountTimeline.Mode
             switch press.key {
             case "d", "1": mode = .day
@@ -119,10 +159,13 @@ struct AccountWeekView: View {
                 HStack(spacing: 5) {
                     ViewThatFits(in: .horizontal) {
                         Text(full).font(.system(size: 19, weight: .semibold)).fixedSize()
-                        Text(short).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(short).font(.system(size: 16, weight: .semibold)).fixedSize()
+                        Text(gregorian.shortStandaloneMonthSymbols[middle.month - 1] + "\n" + String(middle.year))
+                            .font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Image(systemName: "chevron.down").font(.caption)
-                }
+                }.frame(minHeight: 28)
             }.buttonStyle(.plain).accessibilityLabel(full)
                 .help(ru ? "Перейти к дате" : "Jump to date").accessibilityIdentifier("AccountCalendarJump")
                 .popover(isPresented: $jumping) {
@@ -132,6 +175,7 @@ struct AccountWeekView: View {
                     }
                 }
             Spacer(minLength: 0)
+            if workspace.state.schema == 3 { arrangeButton }
             modeButton
             if workspace.state.schema == 3 {
                 Menu {
@@ -229,16 +273,18 @@ struct AccountWeekView: View {
                     }
                 }.frame(height: content)
             }.frame(height: band)
+                .arrangeSurface(.band, active: arrange.visible)
         }
     }
 
-    private func columns(_ week: AccountWeek, width: Double) -> some View {
+    private func columns(_ week: AccountWeek, width: Double, timed: Bool = false) -> some View {
         HStack(spacing: 0) {
             ForEach(week.days, id: \.self) { day in
                 Rectangle()
                     .fill(day.weekday == 0 || day.weekday == 6 ? Color.primary.opacity(0.035) : Color.clear)
                     .frame(width: width)
                     .overlay(alignment: .leading) { Divider() }
+                    .arrangeSurface(timed ? .timed(day) : .allDay(day), active: arrange.visible)
             }
         }
     }
@@ -254,7 +300,7 @@ struct AccountWeekView: View {
                                 .id(index)
                         }
                     }
-                    columns(week, width: width).padding(.leading, gutter)
+                    columns(week, width: width, timed: true).padding(.leading, gutter)
                     ForEach(week.days, id: \.self) { day in
                         let x = gutter + width * Double(week.days.firstIndex(of: day) ?? 0)
                         ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour)) { cell in
@@ -277,6 +323,7 @@ struct AccountWeekView: View {
                 }
                 .clipped()
             }
+            .arrangeSurface(.hours, active: arrange.visible)
             .onAppear { scroller.scrollTo(7, anchor: .top) }
         }
     }
@@ -312,7 +359,7 @@ struct AccountWeekView: View {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
         } else {
             if item.id.kind == "task" {
-                Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
+                let button = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(title)
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.id)
                     .onKeyPress(keys: [.space, .return]) { _ in
@@ -321,6 +368,9 @@ struct AccountWeekView: View {
                     }
                     .accessibilityIdentifier("CalendarTask-" + item.id.id)
                     .accessibilityAddTraits(selected == item.id ? .isSelected : [])
+                if arrange.visible, open == nil, workspace.canEditTitle(item.record) {
+                    button.highPriorityGesture(dragTask(item.record, fromTray: false))
+                } else { button }
             } else { label.help(title) }
         }
     }

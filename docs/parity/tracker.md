@@ -124,7 +124,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week) and [timeline navigation](phase-0.md#calendar-timeline-navigation). Compare Windows input, geometry and scroll. |
 | [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | ~ | · | · | · | · | [Calendar overviews](phase-0.md#calendar-overviews). Compare live input, scroll and both Windows scales. |
-| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | · | · | · | · | · | — |
+| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | · | · | · | · | [Arrange scheduling](phase-0.md#arrange-scheduling). Compare scrolling, drag frames and both Windows scales. |
 | [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | · | · | · | · | · | — |
 | [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | · | · | · | · | · | — |
 | [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | · | · | · | · | · | — |

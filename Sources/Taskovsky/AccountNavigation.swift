@@ -29,6 +29,12 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    private var arrangement: AccountArrange.Options?
+    var arrange: AccountArrange.Options {
+        get { arrangement ?? .init() }
+        set { arrangement = newValue }
+    }
+
     var timeline: AccountTimeline {
         AccountTimeline(timelineMode.flatMap(AccountTimeline.Mode.init(rawValue:)) ?? .week,
                         days: timelineDays ?? 3, weeks: timelineWeeks ?? 2)

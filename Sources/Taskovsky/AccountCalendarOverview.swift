@@ -68,6 +68,7 @@ extension AccountWeekView {
                         }
                     }
                     .frame(width: width, height: height)
+                    .arrangeSurface(.allDay(day), active: arrange.visible)
                     .background {
                         (day == date ? Color.accentColor.opacity(0.08) :
                             day.weekday == 0 || day.weekday == 6 ? Color.primary.opacity(0.03) : Color.clear)

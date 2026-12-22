@@ -41,6 +41,8 @@ For an existing task, `startTaskRepeat` targets the task and predicts the linked
 
 [AccountTimeline](../../Sources/TaskovskySync/AccountCalendar.swift) calculates the date range and page step. [AccountMonthRow](../../Sources/TaskovskySync/AccountMonthRow.swift) assigns spans, calculates overflow and orders the dated entries for Agenda. Year and the grids reuse the same scheduled records and optional projections. The Mac stores the selected mode, day count and week count with the profile navigation file. Calendar detail has a transient selection separate from the task list. Resolve the key against the current visible range before opening. Reuse the personal detail editor, validation, draft and outbox for saves.
 
+[AccountArrange](../../Sources/TaskovskySync/AccountArrange.swift) builds the unscheduled groups and records the source image, session and generation at drag start. [AccountArrangePointer](../../Sources/Taskovsky/AccountArrangePointer.swift) confines hit testing to the account calendar and clips targets to the viewport. The Mac rechecks membership on release. Persist the placement with the personal date command and clear it with the same removal command as the editor. Save only tray choices in profile navigation.
+
 Keep future dates on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
 
 ## One action, one local commit
