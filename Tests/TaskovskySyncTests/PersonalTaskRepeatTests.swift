@@ -55,6 +55,78 @@ final class PersonalTaskRepeatTests: XCTestCase {
         XCTAssertEqual(try dates(timed, "2026-03-09", "2026-03-09", zone: XCTUnwrap(TimeZone(identifier: "America/New_York"))), [2])
     }
 
+    func testDraftMarksExcludeSelectedDayAndRespectCountUntilAndCalendarEdges() throws {
+        func day(_ value: String) throws -> AccountDay { try XCTUnwrap(AccountDay(value)) }
+        let start = try day("2026-11-29"), first = try day("2026-11-01"), last = try day("2026-12-12")
+        func marks(_ rule: PersonalTaskRepeat) -> [String] {
+            rule.previewDates(start: start, first: first, last: last).sorted().map(\.value)
+        }
+        let daily = try PersonalTaskRepeat(.daily, interval: 1, count: nil)
+        XCTAssertEqual(marks(daily).count, 13)
+        XCTAssertEqual(marks(try PersonalTaskRepeat(.daily, interval: 1, count: 2)), ["2026-11-30"])
+        XCTAssertTrue(marks(try PersonalTaskRepeat(.weekly, interval: 1, count: 1)).isEmpty)
+        let weekly = try PersonalTaskRepeat(.weekly, interval: 1, count: nil, until: day("2026-12-06"))
+        XCTAssertEqual(marks(weekly), ["2026-12-06"])
+        XCTAssertTrue(weekly.previewDates(start: last, first: first, last: last).isEmpty)
+        XCTAssertEqual(daily.previewDates(start: try day("0001-01-01"), first: first, last: last).count, 42)
+        XCTAssertEqual(daily.previewDates(start: try day("9999-12-30"), first: first.moving(months: 120000),
+                                          last: try day("9999-12-31")).count, 1)
+        XCTAssertThrowsError(try PersonalTaskRepeat(.daily, interval: 1, count: 2, until: last))
+        XCTAssertThrowsError(try PersonalTaskRepeat(.weekly, interval: 1, count: nil, until: last, firstWeekday: 0))
+    }
+
+    func testPatternEndingKeepsNominalCursorThroughGapAndEndsOnLastDay() throws {
+        let task = try XCTUnwrap(series("instant", "America/New_York", "2026-03-07T07:30:00Z",
+                                       "2026-03-07T08:15:00Z")["template"])
+        let until = try XCTUnwrap(AccountDay("2026-03-09"))
+        let rule = try PersonalTaskRepeat(.daily, interval: 1, count: nil, until: until,
+                                          anchorZone: "Europe/Moscow", firstWeekday: 1)
+        let value = try rule.create(task)
+        XCTAssertEqual(value["pattern"]?["anchorZone"], .string("America/New_York"))
+        XCTAssertEqual(value["pattern"]?["weekStart"], .integer(7))
+        XCTAssertEqual(value["cursorStart"], .string("2026-03-07T02:30:00"))
+        let gap = try check(value, 1, "2026-03-08T07:30:00Z", "2026-03-08T07:30:00Z")
+        XCTAssertEqual(gap["cursorStart"], .string("2026-03-08T02:30:00"))
+        let last = try check(gap, 2, "2026-03-09T06:30:00Z", "2026-03-09T07:15:00Z")
+        XCTAssertEqual(last["cursorStart"], .string("2026-03-09T02:30:00"))
+        let done = try check(last, 3)
+        XCTAssertEqual(done["cursorStart"], .null)
+        XCTAssertEqual(done["pattern"], value["pattern"])
+        XCTAssertThrowsError(try PersonalTaskRepeat.advance(done))
+        let moved = try PersonalTaskRepeat(.weekly, interval: 1, count: nil,
+                                          until: XCTUnwrap(AccountDay("2026-03-06")))
+        XCTAssertThrowsError(try moved.create(task))
+    }
+
+    func testRejectUnknownPatternOrCursorAndKeepWeeklyEndingWhenCadenceChanges() throws {
+        let task = try XCTUnwrap(series("allDay", nil, "2026-11-29", nil)["template"])
+        let until = try XCTUnwrap(AccountDay("2026-12-13"))
+        let weekly = try PersonalTaskRepeat(.weekly, interval: 1, count: nil, until: until,
+                                             anchorZone: "Europe/Moscow", firstWeekday: 2, weeklyDay: 7)
+        let series = try weekly.create(task)
+        XCTAssertEqual(PersonalTaskRepeat(series), weekly)
+        let next = try check(series, 1, "2026-12-06")
+        XCTAssertEqual(next["cursorStart"], .string("2026-12-06"))
+        let dates = PersonalTaskRepeat.futureSchedules(series, first: try XCTUnwrap(AccountDay("2026-11-01")),
+                                                        last: until, clock: AccountClock(zone: .gmt))
+        XCTAssertEqual(dates.map(\.index), [1, 2])
+        XCTAssertEqual(try weekly.changingCadence(.weekly, interval: 1), weekly)
+        XCTAssertEqual(try weekly.changingCadence(.daily, interval: 2).until, until)
+        var broken = try XCTUnwrap(series.object)
+        broken["cursorStart"] = .string("2026-11-30")
+        XCTAssertNil(PersonalTaskRepeat(.object(broken)))
+        XCTAssertThrowsError(try PersonalTaskRepeat.advance(.object(broken)))
+        broken["cursorStart"] = series["cursorStart"]
+        for (key, value) in [("weekdays", WireValue.array([.integer(1), .integer(7)])), ("anchor", .string("completion")),
+                             ("skipWeekends", .bool(true)), ("weekdays", .array([.integer(1)])), ("newField", .null)] {
+            var options = try XCTUnwrap(series["pattern"]?.object)
+            options[key] = value
+            broken["pattern"] = .object(options)
+            XCTAssertNil(PersonalTaskRepeat(.object(broken)))
+            XCTAssertNil(PersonalTaskRepeat.schedule(.object(broken), index: 0))
+        }
+    }
+
     func testCountsWeeklyRuleAndGregorianBounds() throws {
         let value = try series("allDay", nil, "2026-12-31", "2027-01-03", interval: 2, count: 2)
         XCTAssertEqual(value["span"], .integer(3))

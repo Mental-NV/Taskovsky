@@ -54,6 +54,13 @@ import TaskovskySync
     var reminderPage = false
     var repeatEditor: AccountRepeatEditor?
     var repetition: PersonalTaskRepeat?
+    var ending: AccountRepeatEnding?
+    var previews: Set<AccountDay> {
+        guard canRepeat, let rule = repetition, let start = draft.start?.day else { return [] }
+        let visible = days.compactMap { $0 }
+        guard let first = visible.first, let last = visible.last else { return [] }
+        return rule.previewDates(start: start, first: first, last: last)
+    }
     var canRepeat: Bool { !draft.note && !task.isClosed && draft.start != nil }
     var returnToRepeat = false
 
@@ -357,7 +364,7 @@ struct AccountTaskDatePanel: View {
                         Image(systemName: "repeat").frame(width: 18)
                         Text(ru ? "Повтор" : "Repeat")
                         Spacer(minLength: 4)
-                        Text(editor.repetition?.label(ru: ru) ?? (ru ? "Нет" : "None"))
+                        Text(editor.repetition?.cadence(ru: ru) ?? (ru ? "Нет" : "None"))
                             .font(.callout).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
@@ -365,6 +372,10 @@ struct AccountTaskDatePanel: View {
                 .buttonStyle(.plain).focusable(true, interactions: .edit).focused($focus, equals: .repetition)
                 .onKeyPress(keys: [.space, .return]) { _ in editor.chooseRepeat(); return .handled }
                 .disabled(!editor.canRepeat).accessibilityIdentifier("PickerRepeat")
+                if let rule = editor.repetition, let day = draft.start?.day {
+                    AccountRepeatEndingButton(rule: rule, day: day, firstWeekday: editor.firstWeekday, ru: ru,
+                                              form: $editor.ending) { editor.repetition = $0 }
+                }
             }
             if let error = editor.error {
                 Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -401,6 +412,7 @@ struct AccountTaskDatePanel: View {
         .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7f}")]) { _ in
             if focus == .time { editor.draft.clearTime() }
             else if focus == .reminder { editor.draft.removeReminders() }
+            else if focus == .repetition { editor.repetition = nil }
             else { return .ignored }
             return .handled
         }
@@ -504,6 +516,7 @@ struct AccountTaskDatePanel: View {
             } else {
                 let names = symbols.standaloneWeekdaySymbols ?? []
                 let days = editor.days
+                let previews = editor.previews
                 Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                     GridRow {
                         ForEach(0..<7, id: \.self) { i in
@@ -517,7 +530,7 @@ struct AccountTaskDatePanel: View {
                         GridRow {
                             ForEach(0..<7, id: \.self) { col in
                                 if let date = days[row * 7 + col] {
-                                    cell(date, label: String(date.components.day), month: false)
+                                    cell(date, label: String(date.components.day), month: false, scheduled: previews.contains(date))
                                 } else { Color.clear.frame(height: 28) }
                             }
                         }
@@ -529,10 +542,12 @@ struct AccountTaskDatePanel: View {
         .onKeyPress(keys: [.space, .return]) { _ in editor.select(pivot); return .handled }
     }
 
-    private func cell(_ date: AccountDay, label: String, month: Bool) -> some View {
+    private func cell(_ date: AccountDay, label: String, month: Bool, scheduled: Bool = false) -> some View {
         let selected = !month && (date == draft.start?.day || date == draft.due?.day)
         let inside = !month && draft.duration && date >= (draft.start?.day ?? date) && date <= (draft.due?.day ?? date)
         let border = date == pivot && focus == .day
+        let mark = scheduled ? (ru ? " · Запланированный повтор" : " · Scheduled occurrence") : ""
+        let fill = selected ? Color.accentColor : scheduled ? Color.primary.opacity(0.06) : Color.clear
         let secondary = month ? "" : editor.additionalCalendar.caption(date, russian: ru, picker: true)
         let twoLines = !month && editor.additionalCalendar != .none
         let shape = RoundedRectangle(cornerRadius: twoLines ? 9 : 22)
@@ -546,13 +561,13 @@ struct AccountTaskDatePanel: View {
                 .foregroundStyle(selected ? Color.white : date == editor.today ? Color.accentColor :
                                     month || date.components.month == pivot.components.month ? Color.primary : Color.secondary)
                 .frame(maxWidth: .infinity, minHeight: month ? 42 : twoLines ? 34 : 28)
-                .background(selected ? Color.accentColor : Color.clear, in: shape)
+                .background(fill, in: shape)
                 .background(inside ? Color.accentColor.opacity(0.1) : Color.clear)
                 .overlay { if border { shape.strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false)
-        .accessibilityLabel(date.value + (secondary.isEmpty ? "" : " · " + secondary)).accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(date.value + (secondary.isEmpty ? "" : " · " + secondary) + mark).accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier((month ? "PickerMonth-" : "PickerDay-") + date.value)
     }
 

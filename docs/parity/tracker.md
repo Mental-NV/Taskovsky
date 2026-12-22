@@ -133,7 +133,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) |
+| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) and [ending controls](phase-0.md#repeat-endings). Check both scales, localized input and weekly patterns on Windows. |
 | [REPEAT1-02](groups/REPEAT1.md#repeat1-02) Attach a repeat rule to an existing task | ~ | · | · | · | · | [Linked tasks and final completion](phase-0.md#linked-task-series) |
 | [REPEAT1-03](groups/REPEAT1.md#repeat1-03) Preview future occurrences while only the current alarm fires | ~ | · | · | · | · | [Future dates and alarms](phase-0.md#future-dates-and-alarms) |
 

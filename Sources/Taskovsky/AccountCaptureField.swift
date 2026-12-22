@@ -132,7 +132,10 @@ struct AccountCaptureField: NSViewRepresentable {
     @Published private(set) var menu: CaptureDraft.Menu?
     @Published private(set) var selected = 0
     @Published private(set) var anchor: CGFloat = 0
-    @Published var showingDate = false
+    @Published var showingDate = false {
+        didSet { if !showingDate { stagedDate = nil } }
+    }
+    private(set) var stagedDate: AccountCaptureDate?
     @Published var repeatEditor: AccountRepeatEditor?
     var repetition: PersonalTaskRepeat? { draft.repetition }
     var allowsRepeat: Bool {
@@ -207,6 +210,11 @@ struct AccountCaptureField: NSViewRepresentable {
     func openDate() -> Bool {
         guard model?.workspace?.state.schema == 3, input?.hasMarkedText() != true else { return false }
         menu = nil
+        if allowsRepeat, let owner = model?.workspace {
+            let current = today()
+            stagedDate = AccountCaptureDate(day: owner.captureDay(draft, today: current) ?? current, rule: repetition,
+                                            firstWeekday: owner.firstWeekday, additional: owner.additionalCalendar)
+        }
         showingDate = true
         if let field, field.currentEditor() === input { field.window?.makeFirstResponder(nil) }
         return true
@@ -572,8 +580,7 @@ struct CaptureDatePanel: View {
     let commit: (AccountDay?) -> Void
     let repeatOwner: AccountCaptureEditor?
     @State private var picked: AccountDay?
-    @State private var rule: PersonalTaskRepeat?
-    @State private var form: AccountRepeatEditor?
+    @State private var staged: AccountCaptureDate?
 
     init(day: AccountDay?, today: AccountDay, firstWeekday: Int, russian: Bool, cancel: @escaping () -> Void,
          commit: @escaping (AccountDay?) -> Void, repeatOwner: AccountCaptureEditor? = nil) {
@@ -584,27 +591,19 @@ struct CaptureDatePanel: View {
         self.cancel = cancel
         self.commit = commit
         self.repeatOwner = repeatOwner
-        _rule = State(initialValue: repeatOwner?.repetition)
+        _staged = State(initialValue: repeatOwner.map {
+            $0.stagedDate ?? AccountCaptureDate(day: day ?? today, rule: $0.repetition, firstWeekday: firstWeekday, additional: .none)
+        })
     }
 
     var body: some View {
-        let value = picked ?? day ?? today
+        let value = staged?.day ?? picked ?? day ?? today
         VStack(spacing: 4) {
             Text(value.value).font(.headline).monospacedDigit().accessibilityIdentifier("QuickDate")
-            AccountDatePicker(initial: value, firstWeekday: firstWeekday, label: russian ? "Дата" : "Date") { picked = $0 }
-            if repeatOwner != nil {
-                Button { form = AccountRepeatEditor(rule) } label: {
-                    Label(rule?.label(ru: russian) ?? (russian ? "Повтор…" : "Repeat…"), systemImage: "repeat")
-                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain).foregroundStyle(rule == nil ? Color.secondary : Color.accentColor)
-                .accessibilityIdentifier("PickerRepeat").padding(.horizontal, 8).padding(.bottom, 6)
-                .sheet(item: $form) { edit in
-                    AccountRepeatPanel(editor: edit, ru: russian, cancel: { form = nil }) {
-                        rule = $0
-                        form = nil
-                    }
-                }
+            if let staged {
+                AccountCaptureDateView(draft: staged, ru: russian, today: today)
+            } else {
+                AccountDatePicker(initial: value, firstWeekday: firstWeekday, label: russian ? "Дата" : "Date") { picked = $0 }
             }
             HStack {
                 Button(russian ? "Очистить" : "Clear") { commit(nil) }
@@ -616,13 +615,17 @@ struct CaptureDatePanel: View {
                 // Read the live selection when Return activates that closure.
                 Button(russian ? "Готово" : "Apply") {
                     let chosen = picked ?? day ?? today
-                    if let repeatOwner { repeatOwner.commitDate(chosen, repetition: rule) }
-                    else { commit(chosen) }
+                    if let repeatOwner, let staged {
+                        guard !staged.invalid, staged.form == nil, staged.ending == nil else { return }
+                        repeatOwner.commitDate(staged.day, repetition: staged.rule)
+                    } else { commit(chosen) }
                 }
+                .disabled(staged?.invalid == true)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("DateApply")
             }
         }
-        .padding(14).frame(minWidth: 294)
+        .padding(14).frame(minWidth: 294, maxWidth: staged == nil ? nil : 340)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }

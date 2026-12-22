@@ -9,7 +9,7 @@ extension PersonalTaskOccurrence {
 }
 
 extension PersonalTaskRepeat {
-    func label(ru: Bool, remaining: Int? = nil) -> String {
+    func cadence(ru: Bool) -> String {
         let weekly = frequency == .weekly
         let name: String
         if interval == 1 {
@@ -19,6 +19,12 @@ extension PersonalTaskRepeat {
         } else {
             name = "Every \(interval) " + (weekly ? "weeks" : "days")
         }
+        return name
+    }
+
+    func label(ru: Bool, remaining: Int? = nil) -> String {
+        let name = cadence(ru: ru)
+        if let until { return name + (ru ? " · До " : " · Until ") + until.value }
         if let remaining { return name + (ru ? " · Осталось: \(remaining)" : " · \(remaining) left") }
         if let count { return name + (ru ? " · Повторов: \(count)" : count == 1 ? " · 1 occurrence" : " · \(count) occurrences") }
         return name
@@ -29,14 +35,21 @@ extension PersonalTaskRepeat {
     enum Field { case interval, count }
     var frequency: PersonalTaskRepeat.Frequency? { didSet { if frequency != oldValue { invalid = nil } } }
     var interval: String { didSet { if interval != oldValue { invalid = nil } } }
-    var counted: Bool { didSet { if counted != oldValue { invalid = nil } } }
+    private let original: PersonalTaskRepeat?
+    var priorUntil: AccountDay? { original?.until }
+    var end: AccountRepeatEnding.Choice { didSet { if end != oldValue { invalid = nil } } }
+    var counted: Bool {
+        get { end == .count }
+        set { end = newValue ? .count : .never }
+    }
     var count: String { didSet { if count != oldValue { invalid = nil } } }
     private(set) var invalid: Field?
 
     init(_ rule: PersonalTaskRepeat?) {
         frequency = rule?.frequency
         interval = String(rule?.interval ?? 1)
-        counted = rule?.count != nil
+        original = rule
+        end = rule?.count != nil ? .count : rule?.until != nil ? .date : .never
         count = String(rule?.count ?? 2)
     }
 
@@ -47,7 +60,12 @@ extension PersonalTaskRepeat {
             return Int(text) ?? 0
         }
         do {
-            let rule = try PersonalTaskRepeat(frequency, interval: number(interval), count: counted ? number(count) : nil)
+            let rule: PersonalTaskRepeat
+            if end == .date, let original {
+                rule = try original.changingCadence(frequency, interval: number(interval))
+            } else {
+                rule = try PersonalTaskRepeat(frequency, interval: number(interval), count: counted ? number(count) : nil)
+            }
             invalid = nil
             accept(rule)
         } catch PersonalTaskRepeat.Issue.interval { invalid = .interval }
@@ -85,9 +103,12 @@ struct AccountRepeatPanel: View {
                     Text(ru ? (frequency == .weekly ? "нед." : "дн.") : unit + (editor.interval == "1" ? "" : "s"))
                 }
                 Divider()
-                Picker(ru ? "Окончание" : "Ends", selection: $editor.counted) {
-                    Text(ru ? "Никогда" : "Never").tag(false)
-                    Text(ru ? "Число повторов" : "After a fixed count").tag(true)
+                Picker(ru ? "Окончание" : "Ends", selection: $editor.end) {
+                    Text(ru ? "Никогда" : "Never").tag(AccountRepeatEnding.Choice.never)
+                    Text(ru ? "Число повторов" : "After a fixed count").tag(AccountRepeatEnding.Choice.count)
+                    if let day = editor.priorUntil {
+                        Text((ru ? "До " : "Until ") + day.value).tag(AccountRepeatEnding.Choice.date)
+                    }
                 }.accessibilityIdentifier("RepeatEnd")
                 if editor.counted {
                     HStack {

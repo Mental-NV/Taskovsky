@@ -1700,7 +1700,11 @@ final class MacAccount: ObservableObject {
     }
 
     func saveTaskDate(_ editor: AccountTaskDateEditor, clear: Bool = false) {
-        guard taskDateEditor === editor, editor.clockEntry == nil, operation == nil else { return }
+        guard taskDateEditor === editor, editor.clockEntry == nil, editor.ending == nil, operation == nil else { return }
+        if !clear, let until = editor.repetition?.until, let start = editor.draft.start?.day, start > until {
+            editor.error = Self.describe(PersonalTaskRepeat.Issue.ending)
+            return
+        }
         guard let owner = workspace, owner.session == editor.session,
               owner.state.generation == editor.generation, selection == editor.task.key,
               owner.canEditTitle(editor.task) else {
@@ -2455,6 +2459,8 @@ final class MacAccount: ObservableObject {
         case PersonalTaskText.Issue.recordTooLarge: return "This task exceeds 65,536 bytes. Shorten its title or description."
         case PersonalTaskText.Issue.protectedSource: return "This description contains protected Markdown."
         case PersonalTaskRepeat.Issue.unsupported: return "Choose a task list and a supported start date or remove the repeat rule."
+        case PersonalTaskRepeat.Issue.ending:
+            return AccountComposer.russian ? "Проверьте окончание повтора." : "Check the repeat ending."
         case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."

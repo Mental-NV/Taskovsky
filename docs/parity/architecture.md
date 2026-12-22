@@ -53,7 +53,9 @@ The account marker remembers the server’s support for `weekStartAllDays` and `
 
 The calendar grid owns a move or resize through a page change. [AccountHoursViewport](../../Sources/Taskovsky/AccountHoursViewport.swift) addresses the vertical clip view within the horizontal scroller. The profile stores a bounded vertical offset. The date command takes device wall components for pointer edits, resolves them once and rehydrates the editor’s saved zone. The replica checks the expected image inside the transaction.
 
-Keep future dates on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
+[Draft previews](../../Sources/Taskovsky/AccountCaptureDate.swift) use the selected civil date, interval and optional count or inclusive ending. The sheet owns the date and ending until Apply. The scheduled date pattern stores anchor zone and ISO week start. For daily and same-weekday intervals validate the full pattern and nominal cursor before projecting a head. Keep unsupported patterns intact. Update the cursor with the series and history in one transaction.
+
+Project upcoming saved occurrences on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
 
 ## One action, one local commit
 
