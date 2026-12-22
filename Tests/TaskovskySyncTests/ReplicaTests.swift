@@ -4249,6 +4249,115 @@ final class ReplicaTests: XCTestCase {
         for (key, original) in owner.records { XCTAssertEqual(restored.records[key]?.payload, original.payload) }
     }
 
+    func testListSectionCreateRenameAndReplayDoesNotRewriteTaskPayloads() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let before = try await replica.snapshot()
+        func order(_ state: ReplicaSnapshot) throws -> PersonalListOrder {
+            try XCTUnwrap(sectionLists(state, replica).orders["A-board"])
+        }
+        let start = try order(before)
+        var draft = try XCTUnwrap(PersonalListSection(start))
+        let inputs: [(String, PersonalListSection.Issue)] = [
+            (" \u{2003}", .empty), (" South ", .duplicate), (String(repeating: "🏁", count: 33), .invalidName)
+        ] + "#\\/:\"*?<>|".map { ("a" + String($0) + "b", .invalidName) }
+        for (text, issue) in inputs {
+            draft.name = text
+            XCTAssertEqual(draft.issue, issue)
+            do { try await replica.saveSection(draft); XCTFail() }
+            catch let failure as PersonalListSection.Issue { XCTAssertEqual(failure, issue) }
+        }
+        draft.name = String(repeating: "🏁", count: 32)
+        XCTAssertNil(draft.issue)
+        draft.name = " south "
+        try await replica.saveSection(draft)
+        let added = try await replica.snapshot()
+        XCTAssertEqual(added.pending, [draft.key])
+        XCTAssertEqual(added.records[draft.key]?.payload["sortOrder"], .string("268435458"))
+        XCTAssertEqual(added.records[draft.key]?.payload["name"], .string("south"))
+        var rename = try XCTUnwrap(PersonalListSection(order(added), editing: draft.key.id))
+        XCTAssertTrue(rename.unchanged)
+        try await replica.saveSection(rename)
+        rename.name = "Deck e\u{301}"
+        try await replica.saveSection(rename)
+        do { try await replica.saveSection(rename); XCTFail() } catch ReplicaError.staleRecord {}
+        let after = try await open().snapshot()
+        let newRow = try XCTUnwrap(after.records[draft.key])
+        XCTAssertEqual(newRow.payload["sortOrder"], .string("268435458"))
+        XCTAssertEqual(newRow.payload["name"]?.string?.utf8.map { $0 }, Array(rename.name.utf8))
+        for (key, row) in before.records {
+            XCTAssertEqual(try after.records[key]?.payload.encoded(), try row.payload.encoded())
+        }
+        let frozen = try await replica.prepare()
+        let mutations = try XCTUnwrap(WireValue.parse(frozen.body)["mutations"]?.array)
+        XCTAssertEqual(mutations.count, 1)
+        XCTAssertEqual(mutations.first?["baseVersion"], .null)
+        XCTAssertEqual(mutations.first?["entityId"], .string(draft.key.id))
+        let again = try await open().prepare()
+        XCTAssertEqual(frozen.body, again.body)
+    }
+
+    func testListSectionNeighborSaturationAndStaleGrouping() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let order = try XCTUnwrap(sectionLists(state, replica).orders["A-board"])
+        XCTAssertNil(PersonalListSection(order, editing: "S-empty", beside: "S-empty"))
+        XCTAssertNil(PersonalListSection(order, editing: "A-board"))
+        XCTAssertNil(PersonalListSection(order, beside: "S-missing"))
+        let oldList = try XCTUnwrap(sectionLists(state, replica, capable: false).orders["A-board"])
+        XCTAssertNil(PersonalListSection(oldList))
+        var add = try XCTUnwrap(PersonalListSection(order, beside: "S-south", after: false))
+        add.name = "Center"
+        try await replica.saveSection(add)
+        let changed = try await replica.snapshot()
+        let current = try XCTUnwrap(sectionLists(changed, replica).orders["A-board"])
+        XCTAssertEqual(current.columns.map(\.key.id), ["A-column", add.key.id, "S-south", "S-empty"])
+        XCTAssertEqual(current.columns.map { $0.payload["sortOrder"]?.string }, ["0", "134217728", "268435456", "536870912"])
+        let move = try XCTUnwrap(PersonalListSection(current, editing: "S-empty", beside: add.key.id))
+        try await replica.saveSection(move)
+        let moved = try await replica.snapshot()
+        let next = try XCTUnwrap(sectionLists(moved, replica).orders["A-board"])
+        XCTAssertEqual(next.columns.map(\.key.id), ["A-column", add.key.id, "S-empty", "S-south"])
+        var late = try XCTUnwrap(PersonalListSection(next, editing: "A-column"))
+        late.name = "Late rename"
+        try await replica.changeOrder(next, to: .group(.priority))
+        do { try await replica.saveSection(late); XCTFail() } catch ReplicaError.staleRecord {}
+        let final = try await replica.snapshot()
+        let grouped = try XCTUnwrap(sectionLists(final, replica).orders["A-board"])
+        XCTAssertNil(PersonalListSection(grouped))
+        XCTAssertEqual(grouped.columns.first?.payload, order.columns.first?.payload)
+    }
+
+    func testListSectionQuickAddUsesCurrentColumnOrExplicitListAndRejectsMissingHeading() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsListPresentation = true
+        let lists = PersonalLists(owner)
+        let order = try XCTUnwrap(lists.orders["A-board"])
+        let target = try XCTUnwrap(PersonalListSection.Capture(order, section: .column("S-south")))
+        XCTAssertNil(PersonalListSection.Capture(order, section: .pinned))
+        XCTAssertNil(PersonalListSection.Capture(order, section: .column("unknown")))
+        let inbox = try XCTUnwrap(lists.orders[replica.inbox])
+        let unavailable = PersonalListOrder(inbox.project, columns: order.columns, owner: owner)
+        let stale = try XCTUnwrap(PersonalListSection.Capture(unavailable, section: .column("S-south")))
+        do {
+            _ = try await replica.createInboxTask(title: "Missing", placement: .top, section: stale)
+            XCTFail("Accepted a column outside the current list")
+        } catch CaptureIssue.missingSection {}
+        let task = try await replica.createInboxTask(title: "Survey", placement: .top, section: target)
+        let other = try XCTUnwrap(owner.captureLists(russian: false).first { $0.key.id == "A-line" })
+        let redirected = try await replica.createInboxTask(title: "Elsewhere", references: [other], placement: .top,
+                                                           section: target)
+        let state = try await replica.snapshot()
+        XCTAssertEqual(state.pending, [task, redirected])
+        XCTAssertEqual(state.records[task]?.projectID, "A-board")
+        XCTAssertEqual(state.records[task]?.payload["columnId"], .string("S-south"))
+        XCTAssertEqual(state.records[redirected]?.projectID, "A-line")
+        XCTAssertEqual(state.records[redirected]?.payload["columnId"], .null)
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

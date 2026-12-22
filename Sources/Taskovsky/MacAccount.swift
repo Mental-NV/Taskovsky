@@ -92,6 +92,8 @@ final class MacAccount: ObservableObject {
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
                 tagEditor = nil
+                sectionEditor = nil
+                sectionCapture = nil
                 tagMerge = nil
                 tagRemoval = nil
                 taskTags = nil
@@ -203,6 +205,9 @@ final class MacAccount: ObservableObject {
                 oldValue?.route != navigation?.route || oldValue?.tag != navigation?.tag || oldValue?.closedView != navigation?.closedView ||
                 navigation?.searchQuery != nil || navigation?.inCalendar == true || navigation?.isProject == true &&
                 navigation.flatMap({ lists?.boards[$0.project] }) != nil) { selectionGroup = nil }
+            if sectionCapture != nil && (navigation?.isProject != true || navigation?.project != oldValue?.project) {
+                sectionCapture = nil
+            }
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
             if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
                 clearChecklistConversion()
@@ -304,7 +309,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1456,6 +1461,66 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    @Published private(set) var sectionEditor: AccountSectionEditor?
+
+    func editSection(_ order: PersonalListOrder, editing id: String? = nil, beside anchor: String? = nil,
+                     after: Bool = true) {
+        guard canChangeLists, let owner = workspace, navigation?.isProject == true,
+              navigation?.project == order.project.key.id,
+              let draft = PersonalListSection(order, editing: id, beside: anchor, after: after) else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == owner.session,
+                  self.workspace?.state.generation == owner.state.generation, self.navigation?.isProject == true,
+                  self.navigation?.project == order.project.key.id else { return }
+            self.cancelTaskDrag()
+            self.sectionEditor = AccountSectionEditor(draft, session: owner.session)
+        }
+    }
+
+    func cancelSection(_ editor: AccountSectionEditor) {
+        if sectionEditor === editor && operation == nil { sectionEditor = nil }
+    }
+
+    func finishSection(_ editor: AccountSectionEditor, blur: Bool = false) {
+        guard sectionEditor === editor, operation == nil, !adding, let owner = workspace,
+              owner.session == editor.session else { return }
+        let draft = editor.draft
+        if let issue = draft.issue {
+            if blur { sectionEditor = nil } else { editor.issue = issue }
+            return
+        }
+        if draft.unchanged { sectionEditor = nil; return }
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.saveSection(session: owner.session, draft: draft)
+                guard sectionEditor === editor, fresh.session == workspace?.session else { return }
+                sectionEditor = nil
+                workspace = fresh
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch let issue as PersonalListSection.Issue {
+                if blur { sectionEditor = nil } else { editor.issue = issue }
+            } catch {
+                editor.message = (error as? ReplicaError) == .staleRecord ? "This section changed. Open it again." : Self.describe(error)
+                if blur || navigation?.project != draft.order.project.key.id {
+                    status = editor.message ?? ""
+                    sectionEditor = nil
+                }
+            }
+        }
+    }
+
+    func moveSection(_ order: PersonalListOrder, id: String, beside anchor: String, after: Bool) {
+        guard navigation?.isProject == true, navigation?.project == order.project.key.id,
+              let draft = PersonalListSection(order, editing: id, beside: anchor, after: after) else { return }
+        changeLists(staleMessage: "This section changed. Open it again.") { client, owner in
+            try await client.saveSection(session: owner.session, draft: draft)
+        }
+    }
+
     func toggleSection(_ id: PersonalListOrder.Section) {
         guard canChangeLists else { return }
         saveDetail { [weak self] saved in
@@ -1755,6 +1820,27 @@ final class MacAccount: ObservableObject {
         return workspace?.captureTags.first { $0.key.id == id }
     }
 
+    struct SectionCapture {
+        let id = UUID()
+        let target: PersonalListSection.Capture
+    }
+    @Published private(set) var sectionCapture: SectionCapture?
+
+    func cancelListCapture() {
+        if sectionCapture != nil { sectionCapture = nil }
+        title = ""
+    }
+
+    func addInSection(_ id: PersonalListOrder.Section) {
+        guard allowsInlineCapture, canChangeLists, let nav = navigation, nav.isProject,
+              let order = lists?.orders[nav.project], let target = PersonalListSection.Capture(order, section: id) else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.navigation?.isProject == true, self.navigation?.project == nav.project,
+                  self.canChangeLists else { return }
+            self.sectionCapture = SectionCapture(target: target)
+        }
+    }
+
     var allowsInlineCapture: Bool {
         guard let navigation, let owner = workspace else { return false }
         if navigation.tag != nil { return inlineTag != nil }
@@ -1789,6 +1875,7 @@ final class MacAccount: ObservableObject {
             targets.append(destination)
         }
         let moment = CaptureMoment(now: localNow())
+        let section = sectionCapture
         let contextTag = inlineTag
         let day = navigation.smartView?.captureDay(input, today: moment.today) ?? input.day
         guard !input.title.isEmpty else {
@@ -1804,9 +1891,10 @@ final class MacAccount: ObservableObject {
                                                             priority: input.effectivePriority, day: day, moment: moment,
                                                             references: targets, ignoresDefaultDay: input.ignoresDefaultDay,
                                                             excludedTags: input.excludedTags, contextTag: contextTag, alarm: input.alarm,
-                                                            repetition: input.repetition)
+                                                            section: section?.target, repetition: input.repetition)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next
+                if sectionCapture?.id == section?.id { sectionCapture = nil }
                 if capture == input && title.utf8.elementsEqual(input.text.utf8) { title = "" }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
@@ -3025,6 +3113,7 @@ final class MacAccount: ObservableObject {
         case PersonalTaskRepeat.Issue.ending:
             return AccountComposer.russian ? "Проверьте окончание повтора." : "Check the repeat ending."
         case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."
+        case CaptureIssue.missingSection: return "The section no longer exists."
         case CaptureIssue.unavailableList: return "That list is unavailable. Choose another list."
         case CaptureIssue.deletedTag: return "A selected tag was deleted. Remove it from Quick Add."
         case CaptureIssue.invalidTag: return "Enter a valid tag name of up to 64 characters."

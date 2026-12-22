@@ -44,7 +44,7 @@ struct AccountPanel: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Field?
-    private enum Field { case server, email, password, cancel, title, taskTitle, taskBody, taskChecklist, taskMore, taskMove, check, dismiss, retry, drafts, sidebar }
+    private enum Field { case server, email, password, cancel, title, listMore, taskTitle, taskBody, taskChecklist, taskMore, taskMove, check, dismiss, retry, drafts, sidebar }
 
     private func confirmRemoval(_ folder: AccountRecord) {
         if let request = model.removalPrompt(for: folder) { prompt = .removeFolder(request) }
@@ -126,7 +126,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
+            if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
+            else if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }
             else if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
             else if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }
             else if let picker = model.taskTags { model.cancelTaskTags(picker) }
@@ -592,6 +593,10 @@ struct AccountPanel: View {
                         }
                         if nav.closedView == nil {
                             if nav.isProject, let order = model.lists?.orders[nav.project] {
+                                if order.supportsSections, order.group == .section {
+                                    Button(ru ? "Добавить раздел" : "Add Section") { model.editSection(order) }
+                                        .accessibilityIdentifier("ListAddSection")
+                                }
                                 AccountListOrderMenu(order: order) { model.changeOrder(order, to: $0) }
                                 Divider()
                             }
@@ -608,6 +613,7 @@ struct AccountPanel: View {
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .disabled(!model.canChangeLists)
+                    .focused($focus, equals: .listMore)
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
@@ -621,6 +627,7 @@ struct AccountPanel: View {
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
                     AccountCaptureField(model: model, editor: captureEditor)
                         .focused($focus, equals: .title)
+                        .onChange(of: model.sectionCapture?.id) { _, id in if id != nil { captureEditor.focusTitle() } }
                     if workspace.state.schema == 3 {
                         CaptureDateButton(editor: captureEditor, day: model.smartCaptureDay ?? workspace.captureDay(model.capture, today: CaptureMoment(now: model.localNow()).today),
                                           firstWeekday: workspace.firstWeekday)
@@ -643,6 +650,10 @@ struct AccountPanel: View {
                 }
                 .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
+            }
+            if let editor = model.sectionEditor, nav.isProject, editor.draft.order.project.key.id == nav.project {
+                AccountSectionNameField(model: model, editor: editor) { focus = .listMore }
+                    .id(editor.id)
             }
             if nav.isProject, let board = model.lists?.boards[nav.project] {
                 AccountBoard(model: model, workspace: workspace, board: board.showingCompleted(nav.showsCompleted)) { presentation.show() }

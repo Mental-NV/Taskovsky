@@ -333,7 +333,9 @@ struct AccountCaptureField: NSViewRepresentable {
         suggest()
     }
 
-    func controlTextDidEndEditing(_ notification: Notification) { menu = nil }
+    func controlTextDidEndEditing(_ notification: Notification) {
+        if menu != nil { menu = nil }
+    }
 
     func controlTextDidChange(_ notification: Notification) {
         guard !applying, let input, model != nil, field?.currentEditor() === input else { return }
@@ -401,9 +403,10 @@ struct AccountCaptureField: NSViewRepresentable {
         if menu != nil { menu = nil; return true }
         if let board { board.cancel(); return true }
         if let composer { composer.dismiss(); return true }
-        guard let input, field?.currentEditor() === input, let model, !model.title.isEmpty || model.capture != CaptureDraft() else { return false }
+        guard let input, field?.currentEditor() === input, let model,
+              model.sectionCapture != nil || model.capture != CaptureDraft() else { return false }
         reset()
-        model.title = ""
+        model.cancelListCapture()
         if let field { display(model.capture, in: field) }
         return true
     }

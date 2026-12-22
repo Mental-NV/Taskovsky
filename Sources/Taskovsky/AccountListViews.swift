@@ -527,7 +527,22 @@ struct AccountTaskList: View {
                         case .task(let row):
                             taskRow(row)
                         case .section(let group):
-                            AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
+                            HStack(spacing: 0) {
+                                AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
+                                if let order = model.lists?.orders[navigation.project], model.allowsInlineCapture,
+                                   let target = PersonalListSection.Capture(order, section: group.heading.id) {
+                                    Button { model.addInSection(group.heading.id) } label: {
+                                        Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).disabled(!model.canChangeLists)
+                                    .accessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Добавить задачу" : "Add task")
+                                    .accessibilityIdentifier("add-in-section-" + (target.column?.id ?? ""))
+                                }
+                                if case .column(let id) = group.heading.id, let order = model.lists?.orders[navigation.project],
+                                   order.supportsSections, order.group == .section {
+                                    AccountSectionMenu(model: model, order: order, id: id)
+                                }
+                            }
                         case .insertion(let draft, let depth):
                             AccountRelativeField(model: model, draft: draft, depth: depth)
                         case .day(let section):

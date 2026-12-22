@@ -426,7 +426,8 @@ extension ProfileReplica {
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          references: [CaptureReference] = [], placement: Placement? = nil,
                          ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], contextTag: CaptureReference? = nil, alarm: Bool? = nil,
-                         board: PersonalBoard.Target? = nil, repetition: PersonalTaskRepeat? = nil) throws -> RecordKey {
+                         board: PersonalBoard.Target? = nil, section: PersonalListSection.Capture? = nil,
+                         repetition: PersonalTaskRepeat? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
             let contract = try Contract.load(p.schema)
@@ -437,8 +438,15 @@ extension ProfileReplica {
                       board.project.key.profile == profile else { throw ReplicaError.staleRequest }
                 if !targets.contains(where: { !$0.isTag }) { targets.append(board.project) }
             }
+            if let section {
+                guard board == nil, p.schema == 3, section.project.key.profile == profile,
+                      section.project.generation == p.generation else { throw ReplicaError.staleRequest }
+                if !targets.contains(where: { !$0.isTag }) { targets.append(section.project) }
+            }
             let destination = try captureDestination(targets, generation: p.generation, contract: contract)
             let project = destination?.key.id ?? inbox
+            // An explicit list token can redirect capture away from the heading.
+            let column = section?.project.key.id == project ? section?.column : nil
             let note = destination?.payload["listType"] == .string("note")
             if repetition != nil && (p.schema != 3 || note || board != nil) { throw PersonalTaskRepeat.Issue.unsupported }
             let key = try RecordKey(profile: profile, scope: .personal, kind: repetition == nil ? "task" : "series",
@@ -490,6 +498,13 @@ extension ProfileReplica {
                 }
                 fields["pinned"] = .bool(false)
                 fields["progress"] = .integer(0)
+                if let column {
+                    let available = try visibleRecords(contract, kinds: "('column')")
+                    guard available.contains(where: { $0.key == column && $0.projectID == project && !$0.deleted }) else {
+                        throw CaptureIssue.missingSection
+                    }
+                    fields["columnId"] = .string(column.id)
+                }
                 var columns: PersonalBoard.Columns?
                 if let board, board.project.key == destination?.key {
                     let sections = PersonalBoard.Columns(try visibleRecords(contract, kinds: "('column')"), project: project)
@@ -506,7 +521,8 @@ extension ProfileReplica {
             }
             let payload = try repetition?.create(.object(fields)) ?? .object(fields)
             let mutation = try Mutation(key: key, schema: p.schema, base: nil, operation: .put, payload: payload)
-            let dependency = try destination.flatMap { try predecessor(of: $0.key) }.flatMap(UUID.init(uuidString:))
+            let dependency = try (column.flatMap { try predecessor(of: $0) } ??
+                destination.flatMap { try predecessor(of: $0.key) }).flatMap(UUID.init(uuidString:))
             try enqueue(mutation, base: nil, position: p, dependency: dependency)
             return key
         }
@@ -621,6 +637,18 @@ extension ProfileReplica {
             let base = order.original?.version
             let edit = try Mutation(key: order.key, schema: 3, base: base, operation: .put, payload: fields)
             try enqueue(edit, base: base, position: p, predecessor: predecessor(of: order.key))
+        }
+    }
+
+    func saveSection(_ draft: PersonalListSection) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, draft.key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            guard let plan = try draft.plan(in: readSnapshot()) else { return }
+            let dependency = try enqueueRankEdits(plan.edits, after: draft.order.project.key, position: p)
+            let mutation = try Mutation(key: draft.key, schema: 3, base: plan.base, operation: .put, payload: plan.payload)
+            try enqueue(mutation, base: plan.base, position: p, predecessor: predecessor(of: draft.key), dependency: dependency)
         }
     }
 

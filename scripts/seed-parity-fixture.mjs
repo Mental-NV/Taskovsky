@@ -17,6 +17,7 @@ const inboxReplacement = process.argv[3] === '--inbox';
 const tagPicker = process.argv[3] === '--tag-picker';
 const tagMerge = process.argv[3] === '--tag-merge';
 const tagRemoval = process.argv[3] === '--tag-removal';
+const sectionNames = process.argv[3] === '--section-names';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -26,7 +27,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -62,7 +63,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -162,6 +163,27 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (sectionNames) {
+    const projectId = 'H-log', atDesk = {projectId, columnId: 'H-desk'};
+    const initial = [
+        list(projectId, 'Inspection log', 9, {listType: 'task'}),
+        put('column', 'H-desk', {...named('Desk', 0), projectId}),
+        put('column', 'H-deck', {...named('Deck', 268435456), projectId}),
+        task('H-plan', 'Read the signed plan', 7, {...atDesk, priority: 3, content: '> **Protect** [plan](./log) e\u0301\r\n'}),
+        task('H-sign', 'Check signature', 2, {...atDesk, parentId: 'H-plan'}),
+        task('H-list', 'Verify supplies', 8, {projectId, columnId: 'H-deck'})
+    ];
+    const applied = await submit(initial);
+    const replay = await submit(initial);
+    assert.deepEqual(replay.results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
+    save('populated.json', fresh);
+    console.log('Verified Inspection log, two sections and three tasks.');
+    process.exit(0);
 }
 if (tagRemoval) {
     const tag = (id, name, rank, parentTagId = null, color = null) =>
@@ -552,6 +574,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'tag-picker'), '--tag-picker'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-merge'), '--tag-merge'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-removal'), '--tag-removal'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'section-names'), '--section-names'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

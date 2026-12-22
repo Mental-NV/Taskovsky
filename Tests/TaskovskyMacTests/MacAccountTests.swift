@@ -1910,14 +1910,15 @@ final class MacAccountTests: XCTestCase {
                                   range: Bool = false, ending: Bool = false,
                                   smart: Bool = false, pins: Bool = false,
                                   inboxReplacement: Bool = false, tagPicker: Bool = false,
-                                  tagMerge: Bool = false, tagRemoval: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  tagMerge: Bool = false, tagRemoval: Bool = false,
+                                  sectionNames: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -5995,6 +5996,13 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(history.payload["schedule"], pump.payload["schedule"])
         XCTAssertEqual(history.content, pump.content)
         try verify(after, "2026-11-27")
+        // A real restart discards this process's delayed sync. Drain it
+        // offline before reconnecting the shared transport in the new model.
+        model.syncNow()
+        try await waitForIdle(model)
+        let offlineWrites = await service.changes
+        XCTAssertTrue(offlineWrites.isEmpty)
+        XCTAssertEqual(model.workspace?.state.pending, [pump.key, occurrence.series])
         let restored = try await launch()
         try verify(XCTUnwrap(restored.workspace), "2026-11-27")
         await service.connect(dropping: true)
@@ -8015,6 +8023,206 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(clean)
     }
 
+    func testListSectionNameKeyboardRejectFoldRenameBoardAndRetry() async throws {
+        let (root, initial, session) = try await populatedAccount(sectionNames: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let list = "H-log"
+        model.navigate(to: list)
+        func order() throws -> PersonalListOrder { try XCTUnwrap(model.lists?.orders[list]) }
+        var rows = ["H-plan", "H-sign", "H-list"]
+        XCTAssertEqual(model.visibleRows.map(\.id), rows)
+        let view = NSHostingView(rootView: AccountPanel(model: model, openLocal: {}).background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = view
+        host.appearance = NSAppearance(named: .aqua)
+        host.makeKeyAndOrderFront(nil)
+        defer { host.close() }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(150))
+            try await waitForIdle(model)
+            view.layoutSubtreeIfNeeded()
+        }
+        func input(_ name: String) async throws {
+            try await settle()
+            let field = try XCTUnwrap(editableFields(in: view).first { $0.currentEditor() != nil })
+            let text = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            text.selectAll(nil)
+            text.insertText(name, replacementRange: text.selectedRange())
+            try await settle()
+            XCTAssertEqual(model.sectionEditor?.draft.name, name)
+        }
+        func press(_ text: String, _ code: UInt16) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: host.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            host.sendEvent(event)
+            try await settle()
+        }
+        func capture(_ name: String) async throws {
+            try await settle()
+            guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(filePath: path).appending(path: "heading-" + name + ".png"), options: .withoutOverwriting)
+        }
+        try await settle()
+        model.editSection(try order())
+        try await input("Discarded section")
+        try await capture("cancel")
+        try await press("\u{1b}", 53)
+        XCTAssertNil(model.sectionEditor)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.editSection(try order())
+        try await input("  ")
+        model.navigate(to: session.inbox)
+        try await settle()
+        XCTAssertNil(model.sectionEditor)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.navigate(to: list)
+        try await settle()
+        host.setContentSize(NSSize(width: 1024, height: 768))
+        model.editSection(try order())
+        try await settle()
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .empty)
+        try await input("Deck")
+        XCTAssertNil(model.sectionEditor?.issue)
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .duplicate)
+        try await capture("duplicate")
+        try await input("Bad/name")
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .invalidName)
+        host.setContentSize(NSSize(width: 400, height: 400))
+        host.appearance = NSAppearance(named: .darkAqua)
+        try await capture("invalid")
+        try await input(" Desk inspections ")
+        let added = try XCTUnwrap(model.sectionEditor?.draft.key)
+        try await capture("draft")
+        try await press("\r", 36)
+        XCTAssertNil(model.sectionEditor)
+        XCTAssertEqual(try order().columns.map(\.key.id), ["H-desk", "H-deck", added.id])
+        host.setContentSize(NSSize(width: 1024, height: 768))
+        try await capture("added")
+        model.moveSection(try order(), id: added.id, beside: "H-deck", after: false)
+        try await settle()
+        let ids = ["H-desk", added.id, "H-deck"]
+        XCTAssertEqual(try order().columns.map(\.key.id), ids)
+        model.editSection(try order(), editing: "H-desk")
+        try await input("  ")
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .empty)
+        XCTAssertEqual(try order().columns.first?.payload["name"], .string("Desk"))
+        try await capture("blank")
+        try await input("Dock inspections")
+        XCTAssertTrue(host.makeFirstResponder(nil))
+        try await settle()
+        XCTAssertNil(model.sectionEditor)
+        XCTAssertEqual(try order().columns.first?.payload["name"], .string("Dock inspections"))
+        model.addInSection(.column(added.id))
+        try await settle()
+        XCTAssertEqual(model.sectionCapture?.target.column, added)
+        let discarded = try XCTUnwrap(host.firstResponder as? NSTextView)
+        discarded.insertText("Cancelled inspection", replacementRange: discarded.selectedRange())
+        try await press("\u{1b}", 53)
+        XCTAssertEqual(model.title, "")
+        XCTAssertNil(model.sectionCapture)
+        model.addInSection(.column("H-desk"))
+        try await settle()
+        XCTAssertEqual(model.sectionCapture?.target.column?.id, "H-desk")
+        try await press("\u{1b}", 53)
+        XCTAssertNil(model.sectionCapture)
+        model.addInSection(.column(added.id))
+        try await settle()
+        let quick = try XCTUnwrap(host.firstResponder as? NSTextView)
+        quick.insertText("Read voltmeter", replacementRange: quick.selectedRange())
+        try await capture("capture")
+        XCTAssertEqual(model.title, "Read voltmeter")
+        try await press("\r", 36)
+        XCTAssertNil(model.sectionCapture)
+        XCTAssertEqual(model.title, "")
+        let meter = try XCTUnwrap(model.visibleRows.first { $0.record.title == "Read voltmeter" })
+        XCTAssertEqual(meter.record.taskSectionID, added.id)
+        rows.insert(meter.id, at: 2)
+        model.toggleSection(.column("H-desk"))
+        try await capture("folded")
+        XCTAssertEqual(model.visibleRows.map(\.id), [meter.id, "H-list"])
+        model.toggleSection(.column("H-desk"))
+        try await settle()
+        XCTAssertEqual(model.visibleRows.map(\.id), rows)
+        host.orderOut(nil)
+        func layout(_ view: PersonalListDraft.Layout) async throws {
+            model.editList(try XCTUnwrap(model.lists?.projectsByID[list]))
+            let edit = try XCTUnwrap(model.listEditor)
+            edit.draft.layout = view
+            model.saveList(edit)
+            try await waitForIdle(model)
+            XCTAssertNil(model.listEditor, model.status)
+        }
+        try await layout(.board)
+        let board = try XCTUnwrap(model.lists?.boards[list])
+        let names = ["Dock inspections", "Desk inspections", "Deck"]
+        XCTAssertEqual(board.lanes.map(\.id), ids)
+        XCTAssertEqual(board.lanes.compactMap(\.name), names)
+        XCTAssertEqual(Set(board.lanes.flatMap { $0.cards.map(\.id) }), Set(rows))
+        try await render(AccountPanel(model: model, openLocal: {}), name: "heading-board", widths: [1140, 581])
+        try await layout(.list)
+        XCTAssertEqual(try order().columns.map(\.key.id), ids)
+        XCTAssertEqual(model.visibleRows.map(\.id), rows)
+        model.toggleSection(.column("H-desk"))
+        try await waitForIdle(model)
+        let saved = try XCTUnwrap(model.workspace?.state)
+        XCTAssertEqual(Set(saved.pending.map(\.id)), [added.id, "H-desk", list, meter.id])
+        let retry = SearchReplayTransport(origin: origin)
+        let reopened = try await launch(retry)
+        XCTAssertEqual(reopened.visibleRows.map(\.id), [meter.id, "H-list"])
+        reopened.toggleSection(.column("H-desk"))
+        XCTAssertEqual(reopened.visibleRows.map(\.id), rows)
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "heading-offline", widths: [1440, 400])
+        try await waitForIdle(reopened)
+        await retry.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        let writes = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await http.changes
+        XCTAssertEqual(writes.first, replay.first)
+        let state = try XCTUnwrap(final.workspace?.state)
+        XCTAssertTrue(state.pending.isEmpty, final.status)
+        XCTAssertEqual(state.drafts, 0)
+        XCTAssertEqual(final.lists?.orders[list]?.columns.map(\.key.id), ids)
+        XCTAssertEqual(final.visibleRows.map(\.id), rows)
+        for (key, record) in session.state.records where key.id != "H-desk" {
+            XCTAssertEqual(try state.records[key]?.payload.encoded(), try record.payload.encoded(), key.id)
+        }
+        try await render(AccountPanel(model: final, openLocal: {}), name: "heading-synced", widths: [1024, 400])
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+    }
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {
         let owner = try await SharedSearchDevice.register()
         addTeardownBlock { try await owner.logout() }

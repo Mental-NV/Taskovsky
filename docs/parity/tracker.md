@@ -231,7 +231,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | · | · | · | · | [Personal section folds](phase-0.md#sorted-section-drops) |
+| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | · | · | · | · | [Personal section folds](phase-0.md#sorted-section-drops) · [Section names and capture](phase-0.md#section-names-and-capture) |
 | [VIEW1-02](groups/VIEW1.md#view1-02) Transfer or remove a section with contained tasks | · | · | · | · | · | — |
 | [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | ~ | · | · | · | · | [Title and custom order](phase-0.md#sorted-section-drops) · [Groups](phase-0.md#priority-and-date-drops) |
 | [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | · | · | · | · | · | — |

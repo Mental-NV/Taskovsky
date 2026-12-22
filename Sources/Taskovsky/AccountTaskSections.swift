@@ -54,7 +54,10 @@ struct AccountSectionHeading: View {
             }
             .padding(.horizontal, 10).frame(height: 40).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(title)
+        .buttonStyle(.plain)
+        .help(locale.language.languageCode?.identifier == "ru"
+              ? "Показано задач " + String(section.heading.rows.count)
+              : "Visible task count " + String(section.heading.rows.count))
         .focusable(true, interactions: .edit)
         .onKeyPress(keys: [.space, .return]) { _ in toggle(); return .handled }
         .accessibilityValue(section.folded ? "Collapsed" : "Expanded")
@@ -102,5 +105,112 @@ struct AccountListOrderMenu: View {
             if marked { Label(name, systemImage: "checkmark") }
             else { Text(name) }
         }.accessibilityIdentifier(id)
+    }
+}
+
+@MainActor @Observable final class AccountSectionEditor: Identifiable {
+    let id = UUID()
+    let session: UUID
+    var draft: PersonalListSection
+    var issue: PersonalListSection.Issue?
+    var message: String?
+
+    init(_ draft: PersonalListSection, session: UUID) {
+        self.draft = draft
+        self.session = session
+    }
+}
+
+struct AccountSectionNameField: View {
+    @ObservedObject var model: MacAccount
+    @Bindable var editor: AccountSectionEditor
+    let restore: () -> Void
+    @Environment(\.locale) private var locale
+    @FocusState private var active: Bool
+    @State private var returnToMenu = false
+
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    private var problem: String? {
+        switch editor.issue {
+        case .empty: ru ? "Название группы не может быть пустым." : "The section name can't be empty."
+        case .duplicate: ru ? "Название группы уже существует" : "The section already exists."
+        case .invalidName:
+            ru ? "Введите название без специальных символов, например # или /."
+               : "Choose a section name without punctuation such as # or /."
+        case nil: editor.message
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField(ru ? "Название раздела" : "Section name", text: Binding(get: { editor.draft.name }, set: { text in
+                guard text.utf16.count <= 64 else { return }
+                editor.draft.name = text
+                editor.issue = nil
+                editor.message = nil
+            }))
+            .fontWeight(.semibold).focused($active)
+            .accessibilityIdentifier("SectionName")
+            .onSubmit {
+                returnToMenu = true
+                model.finishSection(editor)
+            }
+            .onExitCommand {
+                returnToMenu = true
+                model.cancelSection(editor)
+            }
+            .onChange(of: active) { was, now in
+                if was && !now && model.operation == nil {
+                    returnToMenu = false
+                    model.finishSection(editor, blur: true)
+                }
+            }
+            if let problem {
+                Text(problem).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("SectionError")
+            }
+        }
+        .disabled(model.operation != nil)
+        .task { active = true }
+        .onDisappear {
+            if model.sectionEditor === editor, model.navigation?.isProject != true ||
+                model.navigation?.project != editor.draft.order.project.key.id {
+                model.finishSection(editor, blur: true)
+            } else if returnToMenu { restore() }
+        }
+    }
+}
+
+struct AccountSectionMenu: View {
+    @ObservedObject var model: MacAccount
+    let order: PersonalListOrder
+    let id: String
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        Menu {
+            Button(ru ? "Переименовать" : "Rename") { model.editSection(order, editing: id) }
+                .accessibilityIdentifier("SectionRename")
+            Button(ru ? "Добавить секцию вверху" : "Add Section Above") { model.editSection(order, beside: id, after: false) }
+                .accessibilityIdentifier("SectionAbove")
+            Button(ru ? "Добавить секцию внизу" : "Add Section Below") { model.editSection(order, beside: id) }
+                .accessibilityIdentifier("SectionBelow")
+            if let index = order.columns.firstIndex(where: { $0.key.id == id }) {
+                if index > 0 {
+                    Button(ru ? "Переместить вверх" : "Move up") {
+                        model.moveSection(order, id: id, beside: order.columns[index - 1].key.id, after: false)
+                    }.accessibilityIdentifier("SectionMoveUp")
+                }
+                if index + 1 < order.columns.count {
+                    Button(ru ? "Переместить вниз" : "Move down") {
+                        model.moveSection(order, id: id, beside: order.columns[index + 1].key.id, after: true)
+                    }.accessibilityIdentifier("SectionMoveDown")
+                }
+            }
+        } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle()) }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .disabled(!model.canChangeLists)
+        .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("section-more-" + id)
     }
 }

@@ -24,7 +24,7 @@ public struct PersonalListOrder: Sendable {
     public var showsSections: Bool { group == .due || group == .priority || group == .section && !columns.isEmpty }
     let generation: String
     let original: AccountRecord?
-    private let columns: [AccountRecord]
+    public let columns: [AccountRecord]
     private let descending: Bool
     private let ranks: [String: Int]
 
