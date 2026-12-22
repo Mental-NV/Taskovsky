@@ -9,6 +9,12 @@ struct AccountNavigation: Equatable, Codable {
     private let generation: String
     private(set) var project: String
     private(set) var closedView: ClosedTaskView?
+    private(set) var tag: String?
+    private var tagsFolded: Bool?
+    var tagsExpanded: Bool {
+        get { tagsFolded != true }
+        set { tagsFolded = !newValue }
+    }
     private(set) var smartView: PersonalSmartView?
     private var smartVisibility: Set<PersonalSmartView>?
     private var smartEntries: AccountSmartPreferences?
@@ -19,7 +25,7 @@ struct AccountNavigation: Equatable, Codable {
     var route: PersonalSmartRoute? {
         smartView.map(PersonalSmartRoute.tasks) ?? closedView.map(PersonalSmartRoute.closed)
     }
-    var isProject: Bool { smartView == nil && closedView == nil && !inCalendar && searchQuery == nil }
+    var isProject: Bool { tag == nil && smartView == nil && closedView == nil && !inCalendar && searchQuery == nil }
 
     private var foldedDates: Set<String>?
     private var foldedSections: [String: Set<String>]?
@@ -129,6 +135,7 @@ struct AccountNavigation: Equatable, Codable {
         searchQuery = query
         searchSelection = task
         if query != nil {
+            tag = nil
             smartView = nil
             closedView = nil
             calendarVisible = false
@@ -147,6 +154,7 @@ struct AccountNavigation: Equatable, Codable {
         search(nil)
         closedView = nil
         smartView = nil
+        tag = nil
         calendarVisible = true
         calendarDate = day.value
         select(nil, in: [])
@@ -183,9 +191,21 @@ struct AccountNavigation: Equatable, Codable {
         calendarVisible = false
         smartView = nil
         closedView = nil
+        tag = nil
         project = id
         foldCompleted = nil
         completionLimit = nil
+        select(nil, in: [])
+        scroll(nil, by: 0)
+    }
+
+    mutating func openTag(_ id: String) {
+        search(nil)
+        calendarVisible = false
+        closedView = nil
+        smartView = nil
+        tagsExpanded = true
+        tag = id
         select(nil, in: [])
         scroll(nil, by: 0)
     }
@@ -194,6 +214,7 @@ struct AccountNavigation: Equatable, Codable {
         search(nil)
         calendarVisible = false
         closedView = nil
+        tag = nil
         smartView = view
         select(nil, in: [])
         scroll(nil, by: 0)
@@ -203,6 +224,7 @@ struct AccountNavigation: Equatable, Codable {
         smartView = nil
         search(nil)
         calendarVisible = false
+        tag = nil
         closedView = view
         select(nil, in: [])
         scroll(nil, by: 0)
@@ -290,14 +312,19 @@ struct AccountNavigation: Equatable, Codable {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
             let query = searchQuery, task = searchSelection, criteria = filters
-            if closedView != nil || smartView != nil { project = inbox } else { open(inbox) }
+            if tag != nil || closedView != nil || smartView != nil { project = inbox } else { open(inbox) }
             if let retainedDay { showCalendar(retainedDay) }
             if let query { search(query, task: task, filters: criteria) }
         }
         let rows: [PersonalLists.Row]
         if smartView != nil && projection.smart == nil ||
             smartView == .assigned && projection.smart?.supportsAssignments != true { open(inbox) }
-        if let route, projection.smart != nil {
+        if let tag, !projection.tags.contains(where: { $0.key.id == tag }) {
+            open(smartPreferences.hidesInbox(inbox, in: projection) ? projection.defaultProjectID ?? inbox : inbox)
+        }
+        if let tag {
+            rows = projection.rows(tag: tag, includingCompleted: showsCompleted)
+        } else if let route, projection.smart != nil {
             rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
         } else if let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)

@@ -294,7 +294,7 @@ struct AccountQuickOptions: View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let draft = model.capture
         let destination = draft.destinations.first { !$0.isTag } ?? model.inlineDefaultList
-        let tags = draft.selectedTags(in: workspace)
+        let tags = draft.selectedTags(in: workspace, context: model.inlineTag)
         let priority = draft.effectivePriority ?? workspace.defaultPriority
         return Menu {
             Menu(ru ? "Список" : "List") {
@@ -328,7 +328,7 @@ struct AccountQuickOptions: View {
             }
             Menu(ru ? "Метки" : "Tags") {
                 ForEach(workspace.captureTags, id: \.key) { tag in
-                    Button { editor.applyToolbar(draft.togglingTag(tag, in: workspace)) } label: {
+                    Button { editor.applyToolbar(draft.togglingTag(tag, in: workspace, context: model.inlineTag)) } label: {
                         Label(tag.name, systemImage: tags.contains { $0.key == tag.key } ? "checkmark" : "tag")
                     }
                 }

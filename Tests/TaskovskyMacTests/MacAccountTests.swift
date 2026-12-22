@@ -3178,16 +3178,15 @@ final class MacAccountTests: XCTestCase {
         let (root, initial, session) = try await populatedAccount(placement: true)
         var signedOut = false
         defer { if !signedOut { initial.signOut() } }
-        let service = SearchReplayTransport(origin: session.profile.origin)
         let clock = AccountClock(zone: .current)
-        func launch() async throws -> MacAccount {
+        func launch(_ service: SearchReplayTransport) async throws -> MacAccount {
             let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
             let model = MacAccount(client: client)
             model.restore()
             try await waitForIdle(model)
             return model
         }
-        let model = try await launch()
+        let model = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
         let monday = try XCTUnwrap(sunday.adding(days: 1))
         let wednesday = try XCTUnwrap(sunday.adding(days: 3))
@@ -3256,7 +3255,10 @@ final class MacAccountTests: XCTestCase {
         let original = try XCTUnwrap(model.workspace)
         XCTAssertEqual(Set(original.state.pending), Set([pier.key, radio.key, tide.key, gauge.key]))
         host.parent.orderOut(nil)
-        let restored = try await launch()
+        // The original drag host remains alive. Keep its scheduled sync
+        // offline when the relaunched account reconnects.
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let restored = try await launch(service)
         XCTAssertEqual(restored.navigation?.calendarDay, monday)
         XCTAssertEqual(restored.navigation?.timeline.mode, .day)
         XCTAssertEqual(restored.navigation?.hourOffset, offset)
@@ -3264,11 +3266,16 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(try reopened.state.records.mapValues { try $0.payload.encoded() },
                        try original.state.records.mapValues { try $0.payload.encoded() })
         try await render(AccountPanel(model: restored, openLocal: {}), name: "placement-offline", widths: [1140, 400])
+        try await waitForIdle(restored)
         await service.connect(dropping: false)
         restored.syncNow()
         try await waitForIdle(restored)
         let server = try XCTUnwrap(restored.workspace)
-        XCTAssertTrue(server.state.pending.isEmpty)
+        let sent = await service.changes
+        let accepted = await service.replies
+        XCTAssertFalse(sent.isEmpty, restored.status)
+        XCTAssertEqual(accepted.count, sent.count, restored.status)
+        XCTAssertTrue(server.state.pending.isEmpty, restored.status)
         XCTAssertEqual(server.state.drafts, 0)
         for record in session.state.records.values {
             let current = try XCTUnwrap(server.state.records[record.key])
@@ -7284,6 +7291,167 @@ final class MacAccountTests: XCTestCase {
         offline.signOut()
         try await waitForIdle(offline)
         XCTAssertNil(offline.workspace)
+    }
+
+    func testNestedTagColorValidationCancellationAndUnionAfterOfflineReplay() async throws {
+        let device = try await SharedSearchDevice.register()
+        addTeardownBlock { try await device.logout() }
+        let root = try directory()
+        let origin = try ServerOrigin("http://127.0.0.1:55433")
+        let vault = DeviceKeychain(root: root)
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let first = SearchReplayTransport(origin: origin)
+        await first.connect(dropping: false)
+        let model = try await launch(first)
+        model.server = origin.value
+        model.email = device.email
+        model.password = device.password
+        model.authenticate(register: false)
+        try await waitForIdle(model)
+        let owner = try XCTUnwrap(model.workspace, model.status)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        await first.disconnect()
+        try await render(AccountPanel(model: model, openLocal: {}), name: "tags-empty", widths: [1024])
+        func add(_ name: String, parent: AccountRecord? = nil, color: String? = nil) async throws -> AccountRecord {
+            model.editTag(parent: parent)
+            let editor = try XCTUnwrap(model.tagEditor)
+            XCTAssertEqual(editor.draft.parent, parent?.key.id)
+            XCTAssertEqual(editor.draft.issue, .empty)
+            editor.draft.name = name
+            editor.draft.color = color
+            model.saveTag(editor)
+            try await waitForIdle(model)
+            XCTAssertNil(model.tagEditor, editor.error ?? model.status)
+            return try XCTUnwrap(model.workspace?.state.records[editor.draft.key])
+        }
+        let parent = try await add(" Harbor ")
+        let buoy = try await add("Buoys", parent: parent, color: "#4CA1FF")
+        let sounding = try await add("Soundings", parent: parent)
+        let top = try await add("Navigation")
+        XCTAssertEqual(model.lists?.tags.map(\.key), [parent.key, buoy.key, sounding.key, top.key])
+        model.editTag(parent: buoy)
+        XCTAssertNil(model.tagEditor)
+        model.editTag(parent)
+        let rootTag = try XCTUnwrap(model.tagEditor)
+        XCTAssertFalse(rootTag.draft.allowsParent)
+        rootTag.draft.parent = top.key.id
+        XCTAssertEqual(rootTag.draft.issue, .depth)
+        model.saveTag(rootTag)
+        XCTAssertTrue(model.tagEditor === rootTag)
+        model.cancelTag(rootTag)
+        model.editTag(buoy)
+        let change = try XCTUnwrap(model.tagEditor)
+        XCTAssertEqual(change.draft.color, "#4CA1FF")
+        XCTAssertEqual(change.draft.parents.map(\.key), [parent.key, top.key])
+        try await render(AccountTagSheet(model: model, editor: change), name: "tags-edit",
+                         widths: [364], fittingHeight: 160...310)
+        change.draft.name = "hArBoR"
+        XCTAssertEqual(change.draft.issue, .duplicate)
+        model.saveTag(change)
+        XCTAssertTrue(model.tagEditor === change)
+        try await render(AccountTagSheet(model: model, editor: change), name: "tags-duplicate",
+                         widths: [364], fittingHeight: 160...310)
+        change.draft.name = "No spaces"
+        XCTAssertEqual(change.draft.issue, .invalidName)
+        try await render(AccountTagSheet(model: model, editor: change).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "tags-invalid", widths: [364], fittingHeight: 160...340, dark: true)
+        change.draft.name = "Discarded"
+        func press(_ editor: AccountTagEditor, cancel: Bool) async throws {
+            let host = NSHostingView(rootView: AccountTagSheet(model: model, editor: editor))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(210))
+            XCTAssertTrue(editableFields(in: host).contains { $0.currentEditor() != nil })
+            let text = cancel ? "\u{1b}" : "\r"
+            let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil,
+                                                     characters: text, charactersIgnoringModifiers: text,
+                                                     isARepeat: false, keyCode: cancel ? 53 : 36))
+            window.sendEvent(key)
+            try await Task.sleep(for: .milliseconds(165))
+            try await waitForIdle(model)
+            XCTAssertNil(model.tagEditor, editor.error ?? (cancel ? "Escape" : "Return"))
+        }
+        try await press(change, cancel: true)
+        XCTAssertEqual(model.workspace?.state.records[buoy.key]?.payload, buoy.payload)
+        model.editTag(sounding)
+        let tint = try XCTUnwrap(model.tagEditor)
+        tint.draft.name = "Depths"
+        tint.draft.color = "#35D870"
+        try await press(tint, cancel: false)
+        XCTAssertEqual(model.workspace?.state.records[sounding.key]?.payload["sortOrder"], sounding.payload["sortOrder"])
+        model.showTag(buoy.key)
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        let context = try XCTUnwrap(model.inlineTag)
+        let tag = try XCTUnwrap(model.workspace?.captureTags.first { $0.key == parent.key })
+        let current = try XCTUnwrap(model.workspace)
+        model.capture = CaptureDraft("Check the desk").togglingTag(tag, in: current, context: context)
+        model.add()
+        try await waitForIdle(model)
+        let task = try XCTUnwrap(model.visibleRows.first?.record, model.status)
+        XCTAssertEqual(task.payload["tagIds"], .array([.string(buoy.key.id), .string(parent.key.id)]))
+        model.showTag(parent.key)
+        XCTAssertEqual(model.visibleRows.map(\.id), [task.key.id])
+        model.toggleTags()
+        XCTAssertTrue(model.navigation?.tagsExpanded == false)
+        model.toggleTags()
+        try await render(AccountPanel(model: model, openLocal: {}).frame(width: 1440, height: 1000),
+                         name: "tags-parent", widths: [1440], fittingHeight: 1000...1000)
+        let retry = SearchReplayTransport(origin: origin)
+        let restored = try await launch(retry)
+        XCTAssertEqual(restored.navigation?.tag, parent.key.id)
+        XCTAssertEqual(restored.visibleRows.map(\.id), [task.key.id])
+        try await render(AccountPanel(model: restored, openLocal: {}), name: "tags-offline", widths: [1024, 400], dark: true)
+        await retry.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let original = await retry.replies
+        XCTAssertEqual(original.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let firstAttempt = await retry.changes, replay = await http.changes
+        XCTAssertEqual(firstAttempt.first, replay.first)
+        let finished = try XCTUnwrap(final.workspace)
+        XCTAssertTrue(finished.state.pending.isEmpty, final.status)
+        XCTAssertEqual(finished.state.drafts, 0)
+        XCTAssertEqual(final.navigation?.tag, parent.key.id)
+        XCTAssertEqual(final.visibleRows.map(\.id), [task.key.id])
+        final.showTag(sounding.key)
+        XCTAssertTrue(final.visibleRows.isEmpty)
+        final.showTag(buoy.key)
+        XCTAssertEqual(final.visibleRows.map(\.id), [task.key.id])
+        let snapshot = try await device.read("snapshot")
+        let images = try XCTUnwrap(snapshot["entities"]?.array)
+        XCTAssertEqual(images.count, owner.state.records.count + 5)
+        for record in [parent, buoy, top, task] + Array(owner.state.records.values) {
+            let value = try XCTUnwrap(images.first { $0["entityId"] == .string(record.key.id) })
+            XCTAssertEqual(value["payload"], record.payload)
+        }
+        let edited = try XCTUnwrap(images.first { $0["entityId"] == .string(sounding.key.id) })
+        var fields = try XCTUnwrap(sounding.payload.object)
+        fields["name"] = .string("Depths")
+        fields["color"] = .string("#35D870")
+        XCTAssertEqual(edited["payload"], .object(fields))
+        try await render(AccountPanel(model: final, openLocal: {}), name: "tags-synced", widths: [1140, 581])
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
     }
 
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {

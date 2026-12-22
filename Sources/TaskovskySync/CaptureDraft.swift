@@ -78,16 +78,17 @@ public struct CaptureDraft: Equatable, Sendable {
     private var dateToken: Token? { tokens.first { $0.day != nil } }
     public var references: [CaptureReference] { tokens.compactMap { $0.reference } + toolbarTags }
 
-    public func selectedTags(in workspace: AccountWorkspace) -> [CaptureReference] {
+    public func selectedTags(in workspace: AccountWorkspace, context: CaptureReference? = nil) -> [CaptureReference] {
         let explicit = references.filter { $0.isTag }
         let included = Set(explicit.map { $0.key })
-        return workspace.inheritedTags.filter { !excludedTags.contains($0.key) && !included.contains($0.key) } + explicit
+        let inherited = context.map { [$0] } ?? workspace.inheritedTags
+        return inherited.filter { !excludedTags.contains($0.key) && !included.contains($0.key) } + explicit
     }
 
-    public func togglingTag(_ tag: CaptureReference, in workspace: AccountWorkspace) -> Self {
+    public func togglingTag(_ tag: CaptureReference, in workspace: AccountWorkspace, context: CaptureReference? = nil) -> Self {
         guard tag.isTag, tag.key.profile == workspace.profile, tag.generation == workspace.state.generation else { return self }
         var next = self
-        if selectedTags(in: workspace).contains(where: { $0.key == tag.key }) {
+        if selectedTags(in: workspace, context: context).contains(where: { $0.key == tag.key }) {
             next = removingReference(tag.key)
             next.toolbarTags.removeAll { $0.key == tag.key }
             next.excludedTags.insert(tag.key)

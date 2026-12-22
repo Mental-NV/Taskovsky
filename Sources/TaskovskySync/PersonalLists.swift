@@ -57,6 +57,8 @@ public struct PersonalLists: Sendable {
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
     public let taskDestinations: [PersonalTaskDestination]
+    public let tags: [AccountRecord]
+    private let taggedRows: [String: [Row]]
     public let smartOrders: [PersonalSmartRoute: PersonalSmartOrder]
     public let smart: PersonalSmartLists?
     public let history: PersonalTaskHistory?
@@ -136,6 +138,26 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
+        let labels = workspace.state.schema == 3
+            ? records.filter { $0.key.kind == "tag" }.sorted(by: PersonalTag.precedes) : []
+        let childrenByTag = Dictionary(grouping: labels, by: { $0.payload["parentTagId"]?.string })
+        tags = (childrenByTag[nil] ?? []).flatMap { [$0] + (childrenByTag[$0.key.id] ?? []) }
+        let parentByID = Dictionary(uniqueKeysWithValues: labels.compactMap { label in
+            label.payload["parentTagId"]?.string.map { (label.key.id, $0) }
+        })
+        let live = Set(entries.filter { !$0.archived }.map(\.id))
+        var membership = [String: [Row]]()
+        if !labels.isEmpty {
+            let tagged = active.filter { !$0.isAbandoned && $0.projectID.map(live.contains) == true &&
+                $0.payload["tagIds"]?.array?.isEmpty == false }
+            for item in tagged.sorted(by: PersonalTag.precedes) {
+                let direct = item.payload["tagIds"]?.array?.compactMap(\.string) ?? []
+                let ids = Set(direct).union(direct.compactMap { parentByID[$0] })
+                let row = Row.flat(item, tags: tagNames)
+                for id in ids { membership[id, default: []].append(row) }
+            }
+        }
+        taggedRows = membership
         var routeOrders = [PersonalSmartRoute: PersonalSmartOrder]()
         for route in PersonalSmartRoute.routes { routeOrders[route] = PersonalSmartOrder(route, in: workspace) }
         smartOrders = routeOrders
@@ -163,6 +185,11 @@ public struct PersonalLists: Sendable {
             rows = history?.rows(view, folded: groups ? foldedDates : []) ?? []
         }
         return order?.ordered(rows, projects: projectsByID, tags: tagNames) ?? rows
+    }
+
+    public func rows(tag: String, includingCompleted: Bool) -> [Row] {
+        let rows = taggedRows[tag] ?? []
+        return includingCompleted ? rows : rows.filter { !$0.record.isCompleted }
     }
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {

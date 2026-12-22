@@ -485,6 +485,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func saveTag(_ draft: PersonalTag) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.saveTag(draft)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func createCaptureTag(session id: UUID, generation: String, name: String) async throws
         -> (workspace: AccountWorkspace, tag: CaptureReference) {
         let session = try current(id)
@@ -525,14 +533,14 @@ public actor AccountClient {
     public func createInboxTask(session id: UUID, title: String, content: String = "",
                                 priority: CapturePriority? = nil, day: AccountDay? = nil,
                                 moment: CaptureMoment = CaptureMoment(), references: [CaptureReference] = [], ignoresDefaultDay: Bool = false,
-                                excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
+                                excludedTags: Set<RecordKey> = [], contextTag: CaptureReference? = nil, alarm: Bool? = nil,
                                 board: PersonalBoard.Target? = nil, repetition: PersonalTaskRepeat? = nil) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await session.replica.createInboxTask(title: title, content: content, priority: priority, day: day,
                                                      moment: moment, references: references, placement: session.supportsPlacement ? .top : nil,
-                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, alarm: alarm,
+                                                     ignoresDefaultDay: ignoresDefaultDay, excludedTags: excludedTags, contextTag: contextTag, alarm: alarm,
                                                      board: board, repetition: repetition)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

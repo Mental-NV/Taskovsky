@@ -3845,6 +3845,118 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testPersonalTagNameColorParentAndStaleEditGuards() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let root = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-tag" })
+        let child = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-childTag" })
+        let other = try XCTUnwrap(root.payload["name"]?.string)
+        var newTag = try XCTUnwrap(PersonalTag(before))
+        for name in ["", "   "] {
+            newTag.name = name
+            XCTAssertEqual(newTag.issue, .empty)
+        }
+        for name in ["a b", "a#b", "a:b", "a\"b", "a*b", "a?b", "a<b", "a>b", "a|b", "a/b", "a\\b", "a\tb",
+                     String(repeating: "🏔", count: 33)] {
+            newTag.name = name
+            XCTAssertEqual(newTag.issue, .invalidName, name)
+        }
+        newTag.name = other.uppercased()
+        XCTAssertEqual(newTag.issue, .duplicate)
+        newTag.name = String(repeating: "🏔", count: 32)
+        newTag.color = "tomato"
+        XCTAssertEqual(newTag.issue, .color)
+        newTag.color = "#00AafF"
+        newTag.parent = child.key.id
+        XCTAssertEqual(newTag.issue, .depth)
+        newTag.parent = newTag.key.id
+        XCTAssertEqual(newTag.issue, .depth)
+        newTag.parent = root.key.id
+        XCTAssertNil(newTag.issue)
+        try await replica.saveTag(newTag)
+        var old = try XCTUnwrap(PersonalTag(before, original: child))
+        old.name = "Harbor"
+        old.color = "#FF6161"
+        try await replica.saveTag(old)
+        old.name = "Another"
+        do { try await replica.saveTag(old); XCTFail() } catch ReplicaError.staleRecord {}
+        var conflict = try XCTUnwrap(PersonalTag(before, name: "haRboR"))
+        XCTAssertNil(conflict.issue)
+        do { try await replica.saveTag(conflict); XCTFail() } catch PersonalTag.Issue.duplicate {}
+        let after = try await defaultsWorkspace(open())
+        XCTAssertEqual(after.state.pending, [newTag.key, child.key])
+        XCTAssertEqual(after.state.records[child.key]?.payload["sortOrder"], child.payload["sortOrder"])
+        XCTAssertEqual(after.state.records[child.key]?.payload["parentTagId"], .string(root.key.id))
+        XCTAssertEqual(after.state.records[child.key]?.payload["color"], .string("#FF6161"))
+        let label = try XCTUnwrap(after.state.records[newTag.key])
+        XCTAssertEqual(label.payload["parentTagId"], .string(root.key.id))
+        XCTAssertEqual(label.payload["color"], .string("#00AafF"))
+        let previous = before.state.records.values.filter { $0.key.kind == "tag" }.compactMap(\.rank).max()
+        XCTAssertEqual(label.rank, try XCTUnwrap(previous) + 1)
+        let parent = try XCTUnwrap(PersonalTag(after, original: root))
+        XCTAssertFalse(parent.allowsParent)
+        conflict.parent = label.key.id
+        conflict.name = "Deep"
+        do { try await replica.saveTag(conflict); XCTFail() } catch PersonalTag.Issue.depth {}
+        for (key, image) in before.state.records where key != child.key {
+            XCTAssertEqual(try after.state.records[key]?.payload.encoded(), try image.payload.encoded())
+        }
+    }
+
+    func testPersonalTagOrdinalComparisonAvoidsExpansionOrNormalization() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        for name in ["Море", "Été", "SS", "S", "I", "ᾈ"] {
+            try await replica.saveTag(XCTUnwrap(PersonalTag(before, name: name)))
+        }
+        let after = try await defaultsWorkspace(replica)
+        for variant in ["мОРЕ", "été", "ss", "s", "i", "ᾀ"] {
+            XCTAssertEqual(PersonalTag(after, name: variant)?.issue, .duplicate, variant)
+        }
+        for distinct in ["E\u{301}té", "ß", "ſ", "ı"] {
+            XCTAssertNil(PersonalTag(after, name: distinct)?.issue, distinct)
+        }
+    }
+
+    func testPersonalTagContextReplacesDefaultsAndParentUnionKeepsOneTask() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("captureDefaults"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("captureDefaults"), "value": .object([
+                    "date": .string("none"), "projectId": .null, "durationMinutes": .null, "timedReminder": .null,
+                    "allDayReminder": .null, "recognizeDate": .bool(true), "tagIds": .array([.string("A-tag")])
+                ])])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let child = try XCTUnwrap(owner.captureTags.first { $0.key.id == "A-childTag" })
+        let root = try XCTUnwrap(owner.captureTags.first { $0.key.id == "A-tag" })
+        let draft = CaptureDraft("Gauge")
+        XCTAssertEqual(draft.selectedTags(in: owner), [root])
+        XCTAssertEqual(draft.selectedTags(in: owner, context: child), [child])
+        let clear = draft.togglingTag(child, in: owner, context: child)
+        XCTAssertTrue(clear.selectedTags(in: owner, context: child).isEmpty)
+        let first = try await replica.createInboxTask(title: "Only child", contextTag: child)
+        let both = try await replica.createInboxTask(title: "Both", references: [root], contextTag: child)
+        let neither = try await replica.createInboxTask(title: "No defaults", excludedTags: clear.excludedTags, contextTag: child)
+        let after = try await defaultsWorkspace(open())
+        XCTAssertEqual(after.state.records[first]?.payload["tagIds"], .array([.string(child.key.id)]))
+        XCTAssertEqual(after.state.records[both]?.payload["tagIds"], .array([.string(child.key.id), .string(root.key.id)]))
+        XCTAssertEqual(after.state.records[neither]?.payload["tagIds"], .array([]))
+        let lists = PersonalLists(after)
+        for tag in [child, root] {
+            let rows = lists.rows(tag: tag.key.id, includingCompleted: true)
+            XCTAssertEqual(rows.filter { $0.id == first.id }.count, 1)
+            XCTAssertEqual(rows.filter { $0.id == both.id }.count, 1)
+            XCTAssertFalse(rows.contains { $0.id == neither.id })
+        }
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

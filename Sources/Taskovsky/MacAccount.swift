@@ -91,6 +91,7 @@ final class MacAccount: ObservableObject {
                 taskCopyPrompt = nil
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
+                tagEditor = nil
                 inboxReplacement = nil
                 smartManager = nil
                 smartOrderEditor = nil
@@ -288,7 +289,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -872,6 +873,70 @@ final class MacAccount: ObservableObject {
 
     var localNow: () -> Date = Date.init
 
+    @Published private(set) var tagEditor: AccountTagEditor?
+
+    func toggleTags() {
+        guard canChangeLists, var next = navigation else { return }
+        next.tagsExpanded.toggle()
+        updateNavigation(next)
+    }
+
+    func showTag(_ key: RecordKey) {
+        guard canChangeLists, let owner = workspace, navigation?.tag != key.id else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == owner.session,
+                  self.workspace?.state.generation == owner.state.generation, let lists = self.lists,
+                  lists.tags.contains(where: { $0.key == key }), var next = self.navigation else { return }
+            next.openTag(key.id)
+            self.visibleRows = next.reconcile(lists, inbox: owner.inbox)
+            self.updateNavigation(next)
+        }
+    }
+
+    func editTag(_ tag: AccountRecord? = nil, parent: AccountRecord? = nil) {
+        guard canChangeLists, let owner = workspace else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation,
+                  let draft = PersonalTag(current, original: tag, parent: parent?.key.id) else { return }
+            if let parent, !draft.parents.contains(where: { $0.key == parent.key }) { return }
+            self.tagEditor = AccountTagEditor(draft)
+        }
+    }
+
+    func cancelTag(_ editor: AccountTagEditor) {
+        if tagEditor === editor && operation == nil { tagEditor = nil }
+    }
+
+    func saveTag(_ editor: AccountTagEditor) {
+        guard tagEditor === editor, editor.draft.session == workspace?.session, operation == nil, !adding,
+              editor.draft.issue == nil else { return }
+        let draft = editor.draft
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.saveTag(draft)
+                guard fresh.session == workspace?.session else { return }
+                workspace = fresh
+                tagEditor = nil
+                if draft.original == nil, var next = navigation {
+                    next.tagsExpanded = true
+                    updateNavigation(next)
+                }
+                if !fresh.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch ReplicaError.staleRecord {
+                editor.stale = true
+            } catch let issue as PersonalTag.Issue {
+                editor.issue = issue
+            } catch { editor.error = Self.describe(error) }
+        }
+    }
+
     @Published private(set) var inboxReplacement: AccountInboxReplacement?
 
     var hidesInbox: Bool {
@@ -1201,10 +1266,10 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    func recordScroll(session: UUID, project: String, closedView: ClosedTaskView?, smartView: PersonalSmartView? = nil,
+    func recordScroll(session: UUID, project: String, closedView: ClosedTaskView?, smartView: PersonalSmartView? = nil, tag: String? = nil,
                       id: String, offset: Double) {
         guard workspace?.session == session, var next = navigation, next.project == project, next.closedView == closedView,
-              next.smartView == smartView,
+              next.smartView == smartView, next.tag == tag,
               visibleRows.contains(where: { $0.id == id }) else { return }
         next.scroll(id, by: offset)
         updateNavigation(next)
@@ -1471,8 +1536,14 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var inlineTag: CaptureReference? {
+        guard let id = navigation?.tag else { return nil }
+        return workspace?.captureTags.first { $0.key.id == id }
+    }
+
     var allowsInlineCapture: Bool {
         guard let navigation, let owner = workspace else { return false }
+        if navigation.tag != nil { return inlineTag != nil }
         if let route = navigation.smartView { return route != .assigned }
         guard navigation.isProject, lists?.boards[navigation.project] == nil else { return false }
         if navigation.project == owner.inbox { return true }
@@ -1499,11 +1570,12 @@ final class MacAccount: ObservableObject {
               let navigation, allowsInlineCapture else { return }
         let input = capture
         var targets = input.destinations
-        if navigation.smartView != nil || navigation.project != workspace.inbox, !targets.contains(where: { !$0.isTag }) {
+        if !navigation.isProject || navigation.project != workspace.inbox, !targets.contains(where: { !$0.isTag }) {
             guard let destination = inlineDefaultList else { captureError = Self.describe(CaptureIssue.unavailableList); return }
             targets.append(destination)
         }
         let moment = CaptureMoment(now: localNow())
+        let contextTag = inlineTag
         let day = navigation.smartView?.captureDay(input, today: moment.today) ?? input.day
         guard !input.title.isEmpty else {
             captureError = Self.describe(WireError.unsupported("task"))
@@ -1517,7 +1589,7 @@ final class MacAccount: ObservableObject {
                 let next = try await client.createInboxTask(session: workspace.session, title: input.title,
                                                             priority: input.effectivePriority, day: day, moment: moment,
                                                             references: targets, ignoresDefaultDay: input.ignoresDefaultDay,
-                                                            excludedTags: input.excludedTags, alarm: input.alarm,
+                                                            excludedTags: input.excludedTags, contextTag: contextTag, alarm: input.alarm,
                                                             repetition: input.repetition)
                 guard self.workspace?.session == next.session else { return }
                 self.workspace = next

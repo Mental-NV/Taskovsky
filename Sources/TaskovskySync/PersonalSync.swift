@@ -225,6 +225,22 @@ extension ProfileReplica {
 
     /// The tag is its own user action. A subsequent title Undo or draft
     /// cancellation must leave the new tag available to other captures.
+    func saveTag(_ draft: PersonalTag) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard draft.key.profile == profile, position.schema == 3 else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            guard let payload = try draft.change(in: readSnapshot()) else { return }
+            let base = draft.original?.version
+            let mutation = try Mutation(key: draft.key, schema: 3, base: base, operation: .put, payload: payload)
+            let dependency = try draft.parent.flatMap { id in
+                let key = try RecordKey(profile: profile, scope: .personal, kind: "tag", id: id)
+                return try predecessor(of: key).flatMap(UUID.init(uuidString:))
+            }
+            try enqueue(mutation, base: base, position: position, predecessor: predecessor(of: draft.key), dependency: dependency)
+        }
+    }
+
     func createCaptureTag(name: String, generation: String) throws -> CaptureReference {
         try db.transaction {
             let p = try writablePosition()
@@ -355,7 +371,7 @@ extension ProfileReplica {
     func createInboxTask(title: String, content: String = "", priority: CapturePriority? = nil,
                          day: AccountDay? = nil, moment: CaptureMoment = CaptureMoment(),
                          references: [CaptureReference] = [], placement: Placement? = nil,
-                         ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], alarm: Bool? = nil,
+                         ignoresDefaultDay: Bool = false, excludedTags: Set<RecordKey> = [], contextTag: CaptureReference? = nil, alarm: Bool? = nil,
                          board: PersonalBoard.Target? = nil, repetition: PersonalTaskRepeat? = nil) throws -> RecordKey {
         try db.transaction {
             let p = try writablePosition()
@@ -397,7 +413,15 @@ extension ProfileReplica {
                 }
                 fields["columnId"] = .null
                 fields["parentId"] = .null
-                fields["tagIds"] = try captureTags(references, generation: p.generation, contract: contract, defaults: defaults, excluding: excludedTags)
+                // In a tag view the context replaces the inherited tag set,
+                // even when the user explicitly deselects that one tag.
+                var tags = references
+                if let contextTag {
+                    guard contextTag.isTag else { throw CaptureIssue.invalidTag }
+                    if !excludedTags.contains(contextTag.key) { tags.insert(contextTag, at: 0) }
+                }
+                fields["tagIds"] = try captureTags(tags, generation: p.generation, contract: contract,
+                                                   defaults: contextTag == nil ? defaults : nil, excluding: excludedTags)
                 fields["siblingOrder"] = .string("0")
                 fields["cardOrder"] = .string("0")
             }

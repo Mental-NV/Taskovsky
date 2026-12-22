@@ -104,7 +104,10 @@ struct AccountSidebar: View {
         let lists = model.lists
         let projects = lists?.entries.filter { model.visibleInSidebar($0.id) }.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
         let sections = model.smartSections
-        let keys = sections.top.map(Target.smart) + projects.map(Target.record) + sections.bottom.map(Target.smart)
+        let expanded = model.navigation?.tagsExpanded == true
+        let tags = expanded ? lists?.tags ?? [] : []
+        let keys = sections.top.map(Target.smart) + projects.map(Target.record)
+            + tags.map { Target.record($0.key) } + sections.bottom.map(Target.smart)
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -128,6 +131,11 @@ struct AccountSidebar: View {
                         ForEach(section.children) { listButton($0) }
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
+                    if model.workspace?.state.schema == 3 {
+                        tagHeader(expanded)
+                        if expanded, tags.isEmpty { emptyTags }
+                        ForEach(tags, id: \.key) { tagButton($0) }
+                    }
                     ForEach(sections.bottom, id: \.self) { routeButton($0) }
                 }.padding(6)
             }
@@ -146,7 +154,8 @@ struct AccountSidebar: View {
             .onAppear {
                 let active = model.navigation?.route.map(Target.smart).flatMap { keys.contains($0) ? $0 : nil }
                 let fallback = model.navigation.flatMap { lists?.projectsByID[$0.project]?.key }.map(Target.record)
-                if let id = active ?? fallback {
+                let tag = tags.first { $0.key.id == model.navigation?.tag }.map { Target.record($0.key) }
+                if let id = active ?? tag ?? fallback, keys.contains(id) {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -248,6 +257,65 @@ struct AccountSidebar: View {
             open()
         }
         return .handled
+    }
+
+    private var emptyTags: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        return Button { model.editTag() } label: {
+            Text(ru ? "Категоризуйте свои задачи с помощью меток. Быстро выберите метку, введя \"#\" при добавлении задачи."
+                 : "Categorize your tasks with tags. Quickly select a tag by typing \"#\" when adding a task")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 6)
+        }.buttonStyle(.plain).accessibilityIdentifier("EmptyTags").disabled(!model.canChangeLists)
+    }
+
+    private func tagHeader(_ expanded: Bool) -> some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        return HStack {
+            Button { model.toggleTags() } label: {
+                Label(ru ? "Метки" : "Tags", systemImage: expanded ? "chevron.down" : "chevron.right")
+                    .font(.headline)
+            }.buttonStyle(.plain).accessibilityIdentifier("TagNavigation")
+            Spacer()
+            Button { model.editTag() } label: { Image(systemName: "plus").frame(width: 26, height: 28) }
+                .buttonStyle(.plain).accessibilityLabel(ru ? "Добавить тег" : "Add Tag")
+                .accessibilityIdentifier("AddTag")
+        }.padding(.leading, 12).frame(height: 32).disabled(!model.canChangeLists)
+    }
+
+    private func tagButton(_ item: AccountRecord) -> some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let target = Target.record(item.key)
+        let selected = model.navigation?.tag == item.key.id
+        let title = item.tagName ?? ""
+        let child = item.tagParent != nil
+        let open = { model.showTag(item.key); close() }
+        return Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: "tag").frame(width: 18)
+                Text(verbatim: title).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 0)
+                if let color = item.tagColor {
+                    Circle().fill(Color(hex: color)).frame(width: 10, height: 10)
+                }
+            }
+            .padding(.leading, child ? 24 : 12).padding(.trailing, 10)
+            .font(.system(size: 14)).frame(height: 37)
+            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(title)
+        .focusable(true, interactions: .edit).focused($focused, equals: target)
+        .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
+        .modifier(AccountRowMenu(keyboard: true, commands: Group {
+            Button(ru ? "Изменить тег…" : "Edit Tag…") { model.editTag(item) }
+                .accessibilityIdentifier("SidebarEditTag").disabled(!model.canChangeLists)
+            Button(ru ? "Добавить вложенный тег…" : "Add subtag…") { model.editTag(parent: item) }
+                .accessibilityIdentifier("SidebarAddSubtag").disabled(child || !model.canChangeLists)
+        }))
+        .accessibilityIdentifier(item.key.id).accessibilityLabel(title).id(target)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityRemoveTraits(selected ? [] : .isSelected)
     }
 
     private func routeButton(_ route: PersonalSmartRoute) -> some View {
@@ -413,6 +481,10 @@ struct AccountTaskList: View {
                         Text(ru ? "Корзина пуста" : "Trash is empty")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
                     }
+                    if content.isEmpty, navigation.tag != nil {
+                        Text(ru ? "Нет подходящих задач" : "No matching tasks")
+                            .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
+                    }
                     if content.isEmpty, navigation.smartView == .assigned {
                         Text(ru ? "Нет назначенных задач" : "No assigned tasks")
                             .foregroundStyle(.secondary).frame(height: 40).accessibilityIdentifier("EmptyResults")
@@ -477,7 +549,8 @@ struct AccountTaskList: View {
                         focused = rows[index].record.key
                     }, save: { id, y in
                         model.recordScroll(session: workspace.session, project: navigation.project,
-                                           closedView: navigation.closedView, smartView: navigation.smartView, id: id, offset: y)
+                                           closedView: navigation.closedView, smartView: navigation.smartView,
+                                           tag: navigation.tag, id: id, offset: y)
                     }))
             }
             .modifier(AccountBranchGesture(model: model, overlayEdge: overlayEdge) { id, direction in

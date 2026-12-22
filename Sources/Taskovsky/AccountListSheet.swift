@@ -418,18 +418,28 @@ struct AccountListSheet: View {
         }
     }
 
+    private var swatches: some View {
+        AccountColorPalette(color: $editor.draft.color).focused($focus, equals: .color)
+    }
+}
+
+struct AccountColorPalette: View {
+    @Binding var color: String?
+    var ru = false
+    private var tint: Color { color.map { Color(hex: $0) } ?? .secondary }
+
     private static let colors: [(name: String, hex: String?)] = [
         ("No color", nil), ("Red", "#FF6161"), ("Orange", "#FFAC38"), ("Yellow", "#FFD324"),
         ("Lime", "#E6EA49"), ("Green", "#35D870"), ("Blue", "#4CA1FF"), ("Violet", "#6E75F4")
     ]
 
-    private var swatches: some View {
+    var body: some View {
         HStack(spacing: 0) {
-            Text("Color")
+            Text(ru ? "Цвет" : "Color")
             Spacer(minLength: 4)
             ForEach(Self.colors, id: \.name) { swatch in
-                let selected = editor.draft.color == swatch.hex
-                Button { editor.draft.color = swatch.hex } label: {
+                let selected = color == swatch.hex
+                Button { color = swatch.hex } label: {
                     ZStack {
                         if let hex = swatch.hex { Circle().fill(Color(hex: hex)).frame(width: 18, height: 18) }
                         else { Image(systemName: "nosign").font(.system(size: 17)).foregroundStyle(.secondary) }
@@ -445,15 +455,14 @@ struct AccountListSheet: View {
                 let bytes = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map {
                     Int((min(max($0, 0), 1) * 255).rounded())
                 }
-                editor.draft.color = String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
+                color = String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
             }), supportsOpacity: false)
             .labelsHidden().help("Custom color").fixedSize().padding(.leading, 6)
         }
-        .listChoice($editor.draft.color, values: Self.colors.map(\.hex))
-        .focused($focus, equals: .color)
+        .listChoice($color, values: Self.colors.map(\.hex))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Color")
-        .accessibilityValue(Self.colors.first { $0.hex == editor.draft.color }?.name ?? "Custom color")
+        .accessibilityLabel(ru ? "Цвет" : "Color")
+        .accessibilityValue(Self.colors.first { $0.hex == color }?.name ?? "Custom color")
     }
 }
 

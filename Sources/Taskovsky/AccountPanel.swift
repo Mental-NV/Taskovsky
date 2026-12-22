@@ -383,6 +383,7 @@ struct AccountPanel: View {
             .frame(width: 0, height: 0))
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
+        .modifier(AccountTagPresentation(model: model))
         .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
             set: { value in
                 if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
@@ -403,6 +404,7 @@ struct AccountPanel: View {
                              availableHeight: max(280, size.height - 65))
         }
         .onChange(of: nav.smartView) { _, _ in sidebarOpen = false }
+        .onChange(of: nav.tag) { _, _ in sidebarOpen = false }
         .onChange(of: nav.closedView) { _, _ in sidebarOpen = false }
         .onChange(of: nav.project) { _, _ in sidebarOpen = false }
         .sheet(item: Binding(get: { model.listEditor }, set: { showing in
@@ -467,8 +469,11 @@ struct AccountPanel: View {
     private func compactSidebar(height: Double) -> some View {
         let routes = model.smartSections
         let hidden = model.workspace.map { !model.visibleInSidebar($0.inbox) } ?? false
+        let tagCount = model.navigation?.tagsExpanded == true ? model.lists?.tags.count ?? 0 : 0
+        let hint = model.navigation?.tagsExpanded == true && tagCount == 0 ? 90 : 0
+        let tags = model.workspace?.state.schema == 3 ? 32 + 37 * tagCount + hint : 0
         let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: routes.top.count + routes.bottom.count)
-            - (hidden ? 36 : 0)
+            - (hidden ? 36 : 0) + Double(tags)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
             AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
@@ -554,7 +559,8 @@ struct AccountPanel: View {
 
     private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
         let ru = locale.language.languageCode?.identifier == "ru"
-        let title = nav.smartView?.title(russian: ru) ?? nav.closedView?.title(russian: ru)
+        let tagName = nav.tag.flatMap { id in model.lists?.tags.first { $0.key.id == id }?.tagName }
+        let title = tagName ?? nav.smartView?.title(russian: ru) ?? nav.closedView?.title(russian: ru)
             ?? (nav.project == workspace.inbox && ru ? "Входящие" : model.lists?.entries.first { $0.id == nav.project }?.name)
             ?? "Inbox"
         return VStack(alignment: .leading, spacing: 12) {
@@ -636,7 +642,7 @@ struct AccountPanel: View {
                 let covered = !layout.docked && !presentation.hidden && model.selection != nil && model.relativeDraft == nil
                 AccountTaskList(model: model, workspace: workspace, navigation: nav,
                                 overlayEdge: covered ? layout.area - layout.detail : nil) { presentation.show() }
-                    .id([nav.project, nav.closedView?.rawValue ?? "", nav.smartView?.rawValue ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id([nav.project, nav.closedView?.rawValue ?? "", nav.smartView?.rawValue ?? "", nav.tag ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if model.selection == nil || (!layout.docked && presentation.hidden) {
                 AccountTaskNotice(model: model)
