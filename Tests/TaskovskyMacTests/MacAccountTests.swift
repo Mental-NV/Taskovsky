@@ -840,6 +840,174 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
+    func testPinnedCompletedSortHideMoveRestoreAndIndependentProjectOrder() async throws {
+        let (root, initial, session) = try await populatedAccount(pins: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let completed = PersonalSmartRoute.closed(.completed), trash = PersonalSmartRoute.closed(.trash)
+        let model = try await launch()
+        XCTAssertEqual(model.smartSections.bottom, [completed, trash])
+        XCTAssertEqual(model.smartSections.top, [.tasks(.today), .tasks(.week)])
+        XCTAssertEqual(model.lists?.history?.count(.completed), 0)
+        model.pinSmart(completed, pinned: true)
+        model.showHistory(.completed)
+        XCTAssertEqual(model.smartSections.top.first, completed)
+        XCTAssertEqual(model.smartSections.bottom, [trash])
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        for (width, height) in [(1440, 900), (1024, 768)] {
+            let frame = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+            try await render(frame, name: "pinned-completed", widths: [width], fittingHeight: height...height)
+        }
+        model.editSmartOrder()
+        let cancel = try XCTUnwrap(model.smartOrderEditor)
+        cancel.draft.sort = .title
+        model.cancelSmartOrder(cancel)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.editSmartOrder()
+        let order = try XCTUnwrap(model.smartOrderEditor)
+        XCTAssertTrue(order.draft.rows.isEmpty)
+        order.draft.sort = .title
+        try await render(AccountSmartOrderPanel(model: model, editor: order), name: "pinned-options",
+                         widths: [364], fittingHeight: 160...320)
+        model.saveSmartOrder(order)
+        try await waitForIdle(model)
+        XCTAssertNil(model.smartOrderEditor, model.status)
+        XCTAssertEqual(model.smartOrder?.sort, .title)
+        let key = try XCTUnwrap(model.workspace?.state.pending.first)
+        XCTAssertEqual(key.kind, "viewSort")
+        XCTAssertEqual(model.workspace?.state.pending, [key])
+        let target = try XCTUnwrap(model.workspace?.state.records[key])
+        XCTAssertEqual(target.payload["view"], .string("completed"))
+        XCTAssertEqual(target.payload["targetId"], .null)
+        XCTAssertEqual(target.payload["direction"], .string("ascending"))
+        await http.connect(dropping: true)
+        model.syncNow()
+        try await waitForIdle(model)
+        XCTAssertEqual(model.workspace?.state.pending, [key])
+        let offline = try await launch()
+        XCTAssertEqual(offline.navigation?.route, completed)
+        XCTAssertEqual(offline.smartSections.top.first, completed)
+        XCTAssertEqual(offline.smartOrder?.sort, .title)
+        offline.pinSmart(completed, pinned: false)
+        XCTAssertEqual(offline.smartSections.bottom, [completed, trash])
+        offline.pinSmart(completed, pinned: true)
+        offline.pinSmart(trash, pinned: true)
+        XCTAssertEqual(Array(offline.smartSections.top.prefix(2)), [completed, trash])
+        func managerKey(_ editor: AccountSmartManager, text: String, code: UInt16) async throws {
+            let view = NSHostingView(rootView: AccountSmartManagerPanel(model: offline, editor: editor))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(210))
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(180))
+            XCTAssertNil(offline.smartManager)
+        }
+        offline.manageSmart(.sidebar)
+        let abandoned = try XCTUnwrap(offline.smartManager)
+        abandoned.draft[completed] = .hide
+        abandoned.draft.pins.remove(trash)
+        try await managerKey(abandoned, text: "\u{1b}", code: 53)
+        XCTAssertEqual(Array(offline.smartSections.top.prefix(2)), [completed, trash])
+        offline.manageSmart(.settings)
+        let manager = try XCTUnwrap(offline.smartManager)
+        manager.draft.move(trash, up: false)
+        XCTAssertEqual(manager.draft.routes.last, trash)
+        manager.selection = trash
+        manager.draft.move(trash, up: true)
+        manager.draft.move(trash, up: true)
+        manager.selection = completed
+        manager.draft[completed] = .hide
+        try await render(AccountSmartManagerPanel(model: offline, editor: manager), name: "pinned-management",
+                         widths: [364], fittingHeight: 320...540)
+        try await managerKey(manager, text: "\r", code: 36)
+        XCTAssertEqual(offline.smartSections.top, [trash, .tasks(.today), .tasks(.week)])
+        XCTAssertTrue(offline.smartSections.bottom.isEmpty)
+        XCTAssertEqual(offline.navigation?.route, completed)
+        XCTAssertEqual(offline.workspace?.state.pending, [key])
+        try await render(AccountPanel(model: offline, openLocal: {}), name: "pinned-hidden", widths: [1140, 581])
+        offline.displaySmart(completed, as: .show)
+        XCTAssertEqual(Array(offline.smartSections.top.prefix(2)), [trash, completed])
+        offline.displaySmart(.tasks(.today), as: .auto)
+        XCTAssertFalse(offline.smartSections.top.contains(.tasks(.today)))
+        offline.displaySmart(.tasks(.today), as: .show)
+        offline.displaySmart(completed, as: .auto)
+        XCTAssertEqual(offline.smartPreferences[completed], .show)
+        let restarted = try await launch()
+        XCTAssertEqual(restarted.navigation?.route, completed)
+        XCTAssertEqual(Array(restarted.smartSections.top.prefix(2)), [trash, completed])
+        XCTAssertEqual(restarted.smartOrder?.sort, .title)
+        await http.connect(dropping: false)
+        restarted.syncNow()
+        try await waitForIdle(restarted)
+        XCTAssertTrue(restarted.workspace?.state.pending.isEmpty == true, restarted.status)
+        let requests = await http.changes
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.first, requests.last)
+        try await render(AccountPanel(model: restarted, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "pinned-restored", widths: [1140, 400], dark: true)
+        await http.disconnect()
+        restarted.navigate(to: session.inbox)
+        restarted.title = "Anemometer"
+        restarted.add()
+        try await waitForIdle(restarted)
+        let fan = try XCTUnwrap(restarted.visibleRows.first { $0.record.title == "Anemometer" }?.record)
+        let desk = try XCTUnwrap(restarted.visibleRows.first { $0.id == "P-desk" }?.record)
+        for item in [fan, desk] {
+            restarted.toggleCompletion(item)
+            try await waitForIdle(restarted)
+        }
+        restarted.showHistory(.completed)
+        XCTAssertEqual(restarted.visibleRows.map(\.id), [fan.key.id, desk.key.id])
+        XCTAssertEqual(restarted.lists?.history?.count(.completed), 2)
+        restarted.selection = fan.key
+        restarted.editSmartOrder()
+        let manual = try XCTUnwrap(restarted.smartOrderEditor)
+        manual.selection = desk.key.id
+        manual.draft.move(desk.key.id, up: true)
+        try await render(AccountSmartOrderPanel(model: restarted, editor: manual), name: "pinned-manual",
+                         widths: [364], fittingHeight: 320...510)
+        restarted.saveSmartOrder(manual)
+        try await waitForIdle(restarted)
+        XCTAssertNil(restarted.smartOrderEditor, restarted.status)
+        XCTAssertEqual(restarted.visibleRows.map(\.id), [desk.key.id, fan.key.id])
+        XCTAssertEqual(restarted.selection, fan.key)
+        let final = try await launch()
+        XCTAssertEqual(final.smartOrder?.sort, .manual)
+        XCTAssertEqual(final.selection, fan.key)
+        XCTAssertEqual(final.visibleRows.map(\.id), [desk.key.id, fan.key.id])
+        await http.connect(dropping: false)
+        final.syncNow()
+        try await waitForIdle(final)
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.workspace?.state.records[key]?.version, 2)
+        let project = try XCTUnwrap(session.state.records.values.first { $0.key.kind == "viewSort" })
+        XCTAssertNotEqual(key, project.key)
+        XCTAssertEqual(final.workspace?.state.records[project.key]?.payload, project.payload)
+        XCTAssertEqual(final.workspace?.state.records[project.key]?.version, project.version)
+        try await render(AccountPanel(model: final, openLocal: {}), name: "pinned-saved", widths: [1140, 581])
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
+    }
+
     private func cycleSmartSidebar(_ model: MacAccount) async throws {
         model.showSmart(.today)
         var closed = 0
@@ -1570,14 +1738,14 @@ final class MacAccountTests: XCTestCase {
                                   placement: Bool = false, events: Bool = false,
                                   calendarPreferences: Bool = false, mini: Bool = false,
                                   range: Bool = false, ending: Bool = false,
-                                  smart: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  smart: Bool = false, pins: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2617,9 +2785,12 @@ final class MacAccountTests: XCTestCase {
         let (root, initial, session) = try await populatedAccount(events: true)
         var signedOut = false
         defer { if !signedOut { initial.signOut() } }
-        let service = SearchReplayTransport(origin: session.profile.origin)
         let poster = TestTaskNotifications()
-        func launch() async throws -> MacAccount {
+        // The drag window retains its old model, including its delayed sync.
+        // Reconnecting a later launch must not let an earlier one rotate the
+        // same refresh token or apply the pending events on its behalf.
+        func launch(_ connection: SearchReplayTransport? = nil) async throws -> MacAccount {
+            let service = connection ?? SearchReplayTransport(origin: session.profile.origin)
             let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
             let model = MacAccount(client: client, notifications: poster)
             model.restore()
@@ -2794,26 +2965,31 @@ final class MacAccountTests: XCTestCase {
         }
         moving.parent.orderOut(nil)
         XCTAssertEqual(offline.state.pending, [lamp.key, dayKey, key, key, key])
-        let retry = try await launch()
+        let dropped = SearchReplayTransport(origin: session.profile.origin)
+        let retry = try await launch(dropped)
         XCTAssertEqual(retry.workspace?.state.records[key]?.payload, moved.payload)
         retry.showCalendar(on: later, timeline: AccountTimeline(.week))
         try await render(AccountPanel(model: retry, openLocal: {}), name: "event-offline", widths: [1140, 400])
-        await service.connect(dropping: true)
+        await dropped.connect(dropping: true)
         retry.syncNow()
         try await waitForIdle(retry)
         XCTAssertEqual(retry.workspace?.state.pending, offline.state.pending)
+        let originalReplies = await dropped.replies
+        XCTAssertEqual(originalReplies.count, 1)
+        let service = SearchReplayTransport(origin: session.profile.origin)
         await service.connect(dropping: false)
-        let online = try await launch()
+        let online = try await launch(service)
         online.syncNow()
         try await waitForIdle(online)
         let server = try XCTUnwrap(online.workspace)
         XCTAssertTrue(server.state.pending.isEmpty, online.status)
         XCTAssertEqual(server.state.drafts, 0)
+        let original = await dropped.changes
         let writes = await service.changes
         let replies = await service.replies
-        XCTAssertGreaterThanOrEqual(writes.count, 4)
-        XCTAssertEqual(writes.first, writes.dropFirst().first)
-        XCTAssertEqual(replies.first?["results"], replies.dropFirst().first?["results"])
+        XCTAssertGreaterThanOrEqual(writes.count, 3)
+        XCTAssertEqual(original.first, writes.first)
+        XCTAssertEqual(originalReplies.first?["results"], replies.first?["results"])
         XCTAssertEqual(server.state.records[lamp.key]?.version, 2)
         XCTAssertEqual(server.state.records[dayKey]?.version, 1)
         XCTAssertEqual(server.state.records[key]?.version, 3)

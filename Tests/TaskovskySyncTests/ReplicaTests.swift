@@ -3270,6 +3270,97 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(kept.drafts, 0)
     }
 
+    func testSmartViewOrderKeepsHiddenManualRanksAndRejectsStaleSettings() async throws {
+        let replica = try open()
+        let key = try PersonalSmartRoute.closed(.completed).key(replica.profile)
+        XCTAssertEqual(key.id, digest("completed/"))
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var one = try XCTUnwrap(images.first { $0["entityId"] == .string("A-completed") }?.object)
+            var fields = try XCTUnwrap(one["payload"]?.object)
+            one["entityId"] = .string("C-next")
+            fields["title"] = .string("Anemometer")
+            fields["priority"] = .integer(5)
+            fields["completedAt"] = .string("2026-03-04T00:00:00Z")
+            one["payload"] = .object(fields)
+            images.append(.object(one))
+            images.append(.object(["entityId": .string(key.id), "kind": .string("viewSort"), "schemaVersion": .integer(3),
+                "version": .string("1"), "deleted": .bool(false), "payload": .object([
+                    "view": .string("completed"), "targetId": .null, "orderBy": .string("manual"),
+                    "direction": .string("ascending"), "groupBy": .string("none"),
+                    "manualOrder": .array([.string("A-completed"), .string("hidden"), .string("C-next")])])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let projection = PersonalLists(before)
+        let order = try XCTUnwrap(projection.smartOrders[.closed(.completed)])
+        let rows = projection.rows(order.route, includingCompleted: false, foldedDates: ["2026-03-04"])
+        XCTAssertEqual(rows.map(\.id), ["A-completed", "C-next"])
+        var draft = PersonalSmartOrder.Draft(order, rows: rows)
+        draft.move("C-next", up: false)
+        XCTAssertNil(try draft.change(in: before.state))
+        draft.move("C-next", up: true)
+        XCTAssertEqual(draft.sort, .manual)
+        XCTAssertEqual(draft.rows.map(\.id), ["C-next", "A-completed"])
+        let expected = WireValue.array([.string("C-next"), .string("hidden"), .string("A-completed")])
+        XCTAssertEqual(try draft.change(in: before.state)?["manualOrder"], expected)
+        try await replica.saveSmartOrder(draft)
+        let next = try await defaultsWorkspace(open())
+        XCTAssertEqual(next.state.pending, [key])
+        XCTAssertEqual(next.state.records[key]?.payload["manualOrder"], expected)
+        XCTAssertEqual(PersonalLists(next).rows(order.route, includingCompleted: true).map(\.id), ["C-next", "A-completed"])
+        for (id, prior) in before.state.records where id != key {
+            XCTAssertEqual(next.state.records[id]?.payload, prior.payload)
+        }
+        draft.reset()
+        do { try await replica.saveSmartOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        let after = try XCTUnwrap(PersonalLists(next).smartOrders[order.route])
+        var reset = PersonalSmartOrder.Draft(after, rows: draft.rows)
+        reset.reset()
+        XCTAssertEqual(try reset.change(in: next.state)?["manualOrder"], .array([]))
+        XCTAssertEqual(try reset.change(in: next.state)?["orderBy"], .string("default"))
+    }
+
+    func testSmartOrderSortsPriorityTitleTagsDueAndListsWithoutChangingProjectRows() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsListPresentation = true
+        let route = PersonalSmartRoute.tasks(.all)
+        let original = PersonalLists(owner)
+        let project = original.rows(in: "A-board", folded: []).map(\.id)
+        for sort in [PersonalSmartOrder.Sort.priority, .title, .tag, .due, .project] {
+            let source = PersonalLists(owner)
+            let order = try XCTUnwrap(source.smartOrders[route])
+            var draft = PersonalSmartOrder.Draft(order, rows: source.rows(route, includingCompleted: true))
+            draft.sort = sort
+            draft.descending = sort == .priority
+            try await replica.saveSmartOrder(draft)
+            owner = try await defaultsWorkspace(replica)
+            owner.supportsListPresentation = true
+            let lists = PersonalLists(owner)
+            let rows = lists.rows(route, includingCompleted: true)
+            XCTAssertEqual(lists.rows(in: "A-board", folded: []).map(\.id), project)
+            XCTAssertEqual(lists.smartOrders[route]?.sort, sort)
+            XCTAssertEqual(lists.smartOrders[.tasks(.week)]?.sort, .standard)
+            switch sort {
+            case .priority, .tag: XCTAssertEqual(rows.first?.id, "A-root")
+            case .title:
+                let titles = rows.compactMap { $0.record.title }
+                XCTAssertEqual(titles, titles.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) })
+            case .due:
+                let scheduled = try XCTUnwrap(rows.firstIndex { $0.id == "A-range" })
+                XCTAssertLessThan(try XCTUnwrap(rows.firstIndex { $0.id == "A-slot1" }), scheduled)
+                XCTAssertEqual(rows.last?.record.payload["schedule"], .null)
+            case .project:
+                let names = rows.map { lists.projectsByID[$0.record.projectID ?? ""]?.payload["name"]?.string ?? "" }
+                XCTAssertEqual(names, names.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) })
+            default: XCTFail()
+            }
+        }
+    }
+
     func testDatedSmartViewsUseLocalEndpointsAndStableFlatOrder() async throws {
         let replica = try open()
         let input = try page { page in

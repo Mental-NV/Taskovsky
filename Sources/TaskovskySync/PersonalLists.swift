@@ -56,6 +56,7 @@ public struct PersonalLists: Sendable {
     public let projectsByID: [String: AccountRecord]
     public let foldersByID: [String: AccountRecord]
     public let taskDestinations: [PersonalTaskDestination]
+    public let smartOrders: [PersonalSmartRoute: PersonalSmartOrder]
     public let smart: PersonalSmartLists?
     public let history: PersonalTaskHistory?
     public let orders: [String: PersonalListOrder]
@@ -134,6 +135,9 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
+        var routeOrders = [PersonalSmartRoute: PersonalSmartOrder]()
+        for route in PersonalSmartRoute.routes { routeOrders[route] = PersonalSmartOrder(route, in: workspace) }
+        smartOrders = routeOrders
         smart = workspace.state.schema == 3
             ? PersonalSmartLists(active: active, lists: entries, tags: tagNames, clock: clock, today: clock.local(now).day,
                                  overdueLast: preference?.payload["value"]?["overduePlacement"] == .string("bottom"))
@@ -144,6 +148,19 @@ public struct PersonalLists: Sendable {
             : nil
         let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         defaultCandidates = projects.filter(PersonalListChange.canCapture).compactMap { byID[$0.key.id] }
+    }
+
+    public func rows(_ route: PersonalSmartRoute, includingCompleted: Bool, foldedDates: Set<String> = []) -> [Row] {
+        let order = smartOrders[route]
+        let rows: [Row]
+        switch route {
+        case .tasks(let view):
+            rows = smart?.rows(view, includingCompleted: includingCompleted) ?? []
+        case .closed(let view):
+            let groups = order == nil || order?.sort == .standard
+            rows = history?.rows(view, folded: groups ? foldedDates : []) ?? []
+        }
+        return order?.ordered(rows, projects: projectsByID, tags: tagNames) ?? rows
     }
 
     public func rows(in project: String, folded: Set<String>) -> [Row] {

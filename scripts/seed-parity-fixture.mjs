@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const pins = process.argv[3] === '--pins';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -21,7 +22,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -57,7 +58,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-for (const index of [0, 1]) {
+if (!pins) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -157,6 +158,25 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (pins) {
+    const initial = [
+        list('P-log', 'Inspection log', 1, {listType: 'task'}),
+        put('preference', 'desktopFeatures', {key: 'desktopFeatures', value: {rail: ['focus', 'countdown']}}),
+        task('P-desk', 'Check the desk', 1),
+        put('viewSort', digest('project/P-log'), {view: 'project', targetId: 'P-log', orderBy: 'title',
+            direction: 'descending', groupBy: 'none', manualOrder: []})
+    ];
+    const applied = await submit(initial);
+    const replay = await submit(initial);
+    assert.deepEqual(replay.results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
+    save('populated.json', fresh);
+    console.log('Verified empty Completed, one Inbox task and an independent project sort.');
+    process.exit(0);
 }
 if (smart) {
     const tonight = {...allDay, start: '2026-11-29'};
@@ -447,6 +467,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'pins'), '--pins'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

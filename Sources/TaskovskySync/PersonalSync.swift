@@ -531,6 +531,19 @@ extension ProfileReplica {
         }
     }
 
+    func saveSmartOrder(_ draft: PersonalSmartOrder.Draft) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let order = draft.order
+            guard p.schema == 3, order.key.profile == profile else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            guard let fields = try draft.change(in: readSnapshot()) else { return }
+            let base = order.original?.version
+            let edit = try Mutation(key: order.key, schema: 3, base: base, operation: .put, payload: fields)
+            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: order.key))
+        }
+    }
+
     func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) throws {
         try db.transaction {
             let p = try writablePosition()

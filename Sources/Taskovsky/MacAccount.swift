@@ -91,6 +91,8 @@ final class MacAccount: ObservableObject {
                 taskCopyPrompt = nil
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
+                smartManager = nil
+                smartOrderEditor = nil
             }
             guard let workspace else {
                 picker = nil
@@ -276,7 +278,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -860,14 +862,91 @@ final class MacAccount: ObservableObject {
 
     var localNow: () -> Date = Date.init
 
+    @Published private(set) var smartManager: AccountSmartManager?
+    @Published private(set) var smartOrderEditor: AccountSmartOrderEditor?
+
+    var smartPreferences: AccountSmartPreferences { navigation?.smartPreferences ?? .init() }
+    var smartSections: (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) { smartPreferences.sections(lists) }
     var smartSidebar: [PersonalSmartView] {
-        lists?.smart == nil ? [] : navigation?.smartSidebar ?? []
+        smartSections.top.compactMap { if case .tasks(let view) = $0 { return view }; return nil }
     }
+    var smartOrder: PersonalSmartOrder? { navigation?.route.flatMap { lists?.smartOrders[$0] } }
 
     func setSmartVisibility(_ view: PersonalSmartView, show: Bool) {
+        displaySmart(.tasks(view), as: show ? .show : .hide)
+    }
+
+    func displaySmart(_ route: PersonalSmartRoute, as display: AccountSmartPreferences.Display) {
         guard canChangeLists, lists?.smart != nil, var next = navigation else { return }
-        next.setVisible(view, show: show)
+        next.smartPreferences[route] = display
         updateNavigation(next)
+    }
+
+    func pinSmart(_ route: PersonalSmartRoute, pinned: Bool) {
+        guard canChangeLists, lists?.smart != nil, var next = navigation else { return }
+        if pinned { next.smartPreferences.pins.insert(route) }
+        else { next.smartPreferences.pins.remove(route) }
+        updateNavigation(next)
+    }
+
+    func manageSmart(_ source: AccountSmartManager.Source) {
+        guard canChangeLists, let session = workspace?.session else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == session else { return }
+            self.smartManager = AccountSmartManager(self.smartPreferences, session: session, source: source)
+        }
+    }
+
+    func closeSmartManager(_ editor: AccountSmartManager, save: Bool) {
+        guard editor === smartManager else { return }
+        if save {
+            guard editor.session == workspace?.session, var next = navigation, workspace?.state.paused == false,
+                  editor.original == next.smartPreferences else { return }
+            next.smartPreferences = editor.draft
+            updateNavigation(next)
+        }
+        smartManager = nil
+    }
+
+    func editSmartOrder() {
+        guard canChangeLists, let session = workspace?.session, let route = navigation?.route else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == session,
+                  let order = self.smartOrder, order.route == route, let lists = self.lists,
+                  let nav = self.navigation else { return }
+            let rows = lists.rows(route, includingCompleted: nav.showsCompleted)
+            self.smartOrderEditor = AccountSmartOrderEditor(.init(order, rows: rows), session: session)
+        }
+    }
+
+    func cancelSmartOrder(_ editor: AccountSmartOrderEditor) {
+        if editor === smartOrderEditor, operation == nil { smartOrderEditor = nil }
+    }
+
+    func saveSmartOrder(_ editor: AccountSmartOrderEditor) {
+        guard editor === smartOrderEditor, operation == nil, !adding,
+              let owner = workspace, owner.session == editor.session, owner.state.paused == false,
+              editor.draft.order.route == navigation?.route else { return }
+        let draft = editor.draft
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.saveSmartOrder(session: owner.session, draft: draft)
+                guard workspace?.session == fresh.session else { return }
+                workspace = fresh
+                smartOrderEditor = nil
+                if !fresh.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch {
+                if error is PersonalSmartOrder.Issue {
+                    editor.error = AccountComposer.russian ? "Можно упорядочить до 1024 задач." : "Manual order supports up to 1,024 tasks."
+                } else { editor.error = Self.describe(error) }
+            }
+        }
     }
 
     func showSmart(_ view: PersonalSmartView) {

@@ -587,6 +587,15 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
+    public func saveSmartOrder(session id: UUID, draft: PersonalSmartOrder.Draft) async throws -> AccountWorkspace {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsListPresentation == draft.order.supportsLists else { throw ReplicaError.staleRecord }
+        try await session.replica.saveSmartOrder(draft)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func changeOrder(session id: UUID, _ order: PersonalListOrder,
                             to choice: PersonalListOrder.Choice) async throws -> AccountWorkspace {
         let session = try current(id)

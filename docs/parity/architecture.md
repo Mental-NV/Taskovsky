@@ -59,6 +59,8 @@ Project upcoming saved occurrences on [Calendar entries](../../Sources/Taskovsky
 
 [PersonalSmartLists](../../Sources/TaskovskySync/PersonalSmartLists.swift) projects the same personal planning records as the list hierarchy. Its flat rows share the tag and identity handling of personal history. The caller supplies the device clock and instant. [Mac navigation](../../Sources/Taskovsky/AccountNavigation.swift) keeps sidebar visibility and the selected route in the profile directory. Neither operation creates a viewSort. Day and zone changes rebuild the projection. A dirty editor stays on the current row until its text is saved or cancelled.
 
+[PersonalSmartOrder](../../Sources/TaskovskySync/PersonalSmartOrder.swift) derives the viewSort key from the route and trailing slash with a null target. Recheck the version, original payload, generation and account before save. A manual move checks each source row, merges visible ranks into existing slots and leaves hidden IDs in place. [Sidebar preferences](../../Sources/Taskovsky/AccountSmartPreferences.swift) migrate the earlier per-profile visibility set and keep pins and shortcut order out of the outbox.
+
 ## One action, one local commit
 
 1. Resolve the active profile, session counter, selected key and observed version. Validate role, capability, source revision, local state and dependencies. Recheck after any modal wait or actor suspension. Reject a stale drag or editor without dropping the draft.

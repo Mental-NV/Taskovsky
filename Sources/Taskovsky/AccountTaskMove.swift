@@ -147,10 +147,6 @@ struct AccountTaskContextMenu: ViewModifier {
     let item: AccountRecord
     let address: String?
     @Environment(\.locale) private var locale
-    @Environment(\.timeZone) private var zone
-    @State private var anchor = MenuAnchor()
-    @State private var showFallback = false
-
     @ViewBuilder private var commands: some View {
         AccountTaskRowActions(model: model, item: item)
         if let address {
@@ -161,12 +157,25 @@ struct AccountTaskContextMenu: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        content.modifier(AccountRowMenu(keyboard: !item.isTrashed, commands: commands))
+    }
+}
+
+struct AccountRowMenu<Commands: View>: ViewModifier {
+    let keyboard: Bool
+    let commands: Commands
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var zone
+    @State private var anchor = MenuAnchor()
+    @State private var showFallback = false
+
+    func body(content: Content) -> some View {
         content
             .contextMenu { commands }
             .background(AnchorView(anchor: anchor))
             .onKeyPress(phases: .down) { press in
                 let mods = press.modifiers.intersection([.command, .shift, .control, .option])
-                guard !item.isTrashed, (mods == .shift && press.key.character == "\u{f70d}") || (mods == .control && press.key == .return),
+                guard keyboard, (mods == .shift && press.key.character == "\u{f70d}") || (mods == .control && press.key == .return),
                       let view = anchor.view, view.window != nil else { return .ignored }
                 if #available(macOS 14.4, *) {
                     let menu = NSHostingMenu(rootView: commands.environment(\.locale, locale).environment(\.timeZone, zone))

@@ -382,6 +382,7 @@ struct AccountPanel: View {
         .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
             .frame(width: 0, height: 0))
         .accessibilityHidden(sidebarOpen)
+        .modifier(AccountSmartSheets(model: model))
         .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
             set: { value in
                 if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
@@ -464,7 +465,8 @@ struct AccountPanel: View {
     }
 
     private func compactSidebar(height: Double) -> some View {
-        let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: model.smartSidebar.count)
+        let routes = model.smartSections
+        let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: routes.top.count + routes.bottom.count)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
             AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
@@ -569,6 +571,10 @@ struct AccountPanel: View {
                 Spacer(minLength: 0)
                 if workspace.state.schema == 3 {
                     Menu {
+                        if nav.route != nil {
+                            Button(ru ? "Настройки вида…" : "View Options…") { model.editSmartOrder() }
+                                .accessibilityIdentifier("ListViewSettings").disabled(model.smartOrder == nil)
+                        }
                         if nav.closedView == nil {
                             if nav.isProject, let order = model.lists?.orders[nav.project] {
                                 AccountListOrderMenu(order: order) { model.changeOrder(order, to: $0) }

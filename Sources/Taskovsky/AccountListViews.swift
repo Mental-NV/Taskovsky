@@ -26,8 +26,7 @@ struct AccountSidebar: View {
     }
     private enum Target: Hashable {
         case record(RecordKey)
-        case history(ClosedTaskView)
-        case smart(PersonalSmartView)
+        case smart(PersonalSmartRoute)
     }
     @Environment(\.locale) private var locale
     @FocusState private var focused: Target?
@@ -104,9 +103,8 @@ struct AccountSidebar: View {
     var body: some View {
         let lists = model.lists
         let projects = lists?.entries.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
-        let actions = lists?.history?.sidebar ?? []
-        let routes = model.smartSidebar
-        let keys = routes.map(Target.smart) + projects.map(Target.record) + actions.map(Target.history)
+        let sections = model.smartSections
+        let keys = sections.top.map(Target.smart) + projects.map(Target.record) + sections.bottom.map(Target.smart)
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -121,11 +119,7 @@ struct AccountSidebar: View {
                                 .accessibilityLabel("New list").help("New list").accessibilityIdentifier("NewListAction")
                         }
                     }.frame(height: 30).padding(.leading, 12)
-                    ForEach(routes, id: \.self) { view in
-                        routeButton(.smart(view), title: view.title(russian: locale.language.languageCode?.identifier == "ru"),
-                                    symbol: view.symbol, identifier: view.identifier, count: lists?.smart?.count(view) ?? 0,
-                                    selected: model.navigation?.smartView == view) { model.showSmart(view); close() }
-                    }
+                    ForEach(sections.top, id: \.self) { routeButton($0) }
                     ForEach(lists?.ungrouped ?? []) { listButton($0) }
                     ForEach(lists?.sections ?? []) { section in
                         if let record = lists?.foldersByID[section.id] {
@@ -134,11 +128,7 @@ struct AccountSidebar: View {
                         ForEach(section.children) { listButton($0) }
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
-                    ForEach(actions, id: \.self) { view in
-                        routeButton(.history(view), title: view.title(russian: locale.language.languageCode?.identifier == "ru"),
-                                    symbol: view.symbol, identifier: view.identifier, count: lists?.history?.count(view) ?? 0,
-                                    selected: model.navigation?.closedView == view) { model.showHistory(view); close() }
-                    }
+                    ForEach(sections.bottom, id: \.self) { routeButton($0) }
                 }.padding(6)
             }
             .coordinateSpace(name: "AccountSidebar")
@@ -154,10 +144,9 @@ struct AccountSidebar: View {
                 return .handled
             }
             .onAppear {
-                let active = model.navigation?.closedView.flatMap { actions.contains($0) ? Target.history($0) : nil }
+                let active = model.navigation?.route.map(Target.smart).flatMap { keys.contains($0) ? $0 : nil }
                 let fallback = model.navigation.flatMap { lists?.projectsByID[$0.project]?.key }.map(Target.record)
-                let smart = model.navigation?.smartView.flatMap { routes.contains($0) ? Target.smart($0) : nil }
-                if let id = smart ?? active ?? fallback {
+                if let id = active ?? fallback {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -261,13 +250,27 @@ struct AccountSidebar: View {
         return .handled
     }
 
-    private func routeButton(_ target: Target, title: String, symbol: String, identifier: String,
-                             count: Int, selected: Bool, open: @escaping () -> Void) -> some View {
+    private func routeButton(_ route: PersonalSmartRoute) -> some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
+        let target = Target.smart(route)
+        let selected = model.navigation?.route == route
+        let count = route.count(in: model.lists)
+        let title = route.title(ru: ru)
+        let pinned = model.smartPreferences.pins.contains(route)
+        let open = {
+            switch route {
+            case .closed(let view): model.showHistory(view)
+            case .tasks(let view): model.showSmart(view)
+            }
+            close()
+        }
+        let pin = pinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
         return Button(action: open) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 18)
+                Image(systemName: route.symbol).frame(width: 18)
                 Text(title).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 0)
+                if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
                 if count > 0 { Text(String(count)).foregroundStyle(.secondary).font(.callout) }
             }
             .padding(.leading, 12).padding(.trailing, 10)
@@ -278,7 +281,12 @@ struct AccountSidebar: View {
         .buttonStyle(.plain).help(title)
         .focusable(true, interactions: .edit).focused($focused, equals: target)
         .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
-        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(identifier).id(target)
+        .modifier(AccountRowMenu(keyboard: true, commands: Group {
+            Button(pin) { model.pinSmart(route, pinned: !pinned) }.disabled(!model.canChangeLists)
+            Button(ru ? "Умные списки…" : "Smart lists…") { model.manageSmart(.sidebar) }.disabled(!model.canChangeLists)
+        }))
+        .accessibilityAction(named: Text(pin)) { model.pinSmart(route, pinned: !pinned) }
+        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(route.identifier).id(target)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
     }
@@ -356,7 +364,7 @@ struct AccountTaskList: View {
     }
 
     private func elements(_ rows: [PersonalLists.Row], heading: Int?) -> [Element] {
-        if navigation.closedView == .completed, let history = model.lists?.history {
+        if navigation.closedView == .completed, (model.smartOrder?.sort ?? .standard) == .standard, let history = model.lists?.history {
             var result: [Element] = []
             for section in history.sections {
                 result.append(.day(section))

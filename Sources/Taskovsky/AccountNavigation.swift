@@ -11,17 +11,15 @@ struct AccountNavigation: Equatable, Codable {
     private(set) var closedView: ClosedTaskView?
     private(set) var smartView: PersonalSmartView?
     private var smartVisibility: Set<PersonalSmartView>?
-    var smartSidebar: [PersonalSmartView] {
-        let enabled = smartVisibility ?? [.today, .week]
-        return PersonalSmartView.allCases.filter { enabled.contains($0) }
+    private var smartEntries: AccountSmartPreferences?
+    var smartPreferences: AccountSmartPreferences {
+        get { smartEntries ?? AccountSmartPreferences(legacy: smartVisibility) }
+        set { smartEntries = newValue; smartVisibility = nil }
+    }
+    var route: PersonalSmartRoute? {
+        smartView.map(PersonalSmartRoute.tasks) ?? closedView.map(PersonalSmartRoute.closed)
     }
     var isProject: Bool { smartView == nil && closedView == nil && !inCalendar && searchQuery == nil }
-
-    mutating func setVisible(_ view: PersonalSmartView, show: Bool) {
-        var visible = Set(smartSidebar)
-        if show { visible.insert(view) } else { visible.remove(view) }
-        smartVisibility = visible
-    }
 
     private var foldedDates: Set<String>?
     private var foldedSections: [String: Set<String>]?
@@ -298,10 +296,8 @@ struct AccountNavigation: Equatable, Codable {
         }
         let rows: [PersonalLists.Row]
         if smartView != nil && projection.smart == nil { open(inbox) }
-        if let smartView, let smart = projection.smart {
-            rows = smart.rows(smartView, includingCompleted: showsCompleted)
-        } else if let closedView, let history = projection.history {
-            rows = history.rows(closedView, folded: foldedCompletionDays)
+        if let route, projection.smart != nil {
+            rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
         } else if let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
         } else if projection.orders[project]?.showsSections == true {
@@ -332,9 +328,9 @@ struct AccountNavigation: Equatable, Codable {
 }
 
 struct AccountLayout {
-    static func sidebarContentHeight(_ lists: PersonalLists?, smartCount: Int = 0) -> Double {
+    static func sidebarContentHeight(_ lists: PersonalLists?, smartCount: Int? = nil) -> Double {
         // Count the rendered headings, including empty and same-named folders.
-        let rows = smartCount + (lists?.entries.count ?? 0) + (lists?.history?.sidebar.count ?? 0)
+        let rows = (lists?.entries.count ?? 0) + (smartCount ?? lists?.history?.sidebar.count ?? 0)
         return Double(56 + 36 * rows + 30 * (lists?.sections.count ?? 0))
     }
 
