@@ -28,8 +28,10 @@ struct AccountNavigation: Equatable, Codable {
     private var calendarDate: String?
     private var timelineMode: String?
     private var timelineDays: Int?
+    private var timelineWeeks: Int?
     var timeline: AccountTimeline {
-        AccountTimeline(timelineMode.flatMap(AccountTimeline.Mode.init(rawValue:)) ?? .week, days: timelineDays ?? 3)
+        AccountTimeline(timelineMode.flatMap(AccountTimeline.Mode.init(rawValue:)) ?? .week,
+                        days: timelineDays ?? 3, weeks: timelineWeeks ?? 2)
     }
 
     private var futureDates: Bool?
@@ -105,6 +107,7 @@ struct AccountNavigation: Equatable, Codable {
         if let timeline {
             timelineMode = timeline.mode.rawValue
             timelineDays = timeline.days
+            timelineWeeks = timeline.weeks
         }
         search(nil)
         closedView = nil

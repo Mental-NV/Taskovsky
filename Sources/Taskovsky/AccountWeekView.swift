@@ -10,13 +10,14 @@ struct AccountWeekView: View {
     var now: Date = Date()
     let timeline: AccountTimeline
     let setTimeline: (AccountTimeline) -> Void
+    let drill: (AccountDay, AccountTimeline) -> Void
     let selected: RecordKey?
     let openTask: (AccountRecord) -> Void
     let showFuture: Bool
     let setFuture: (Bool) -> Void
     let select: (AccountDay) -> Void
     @Environment(\.locale) private var locale
-    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     @State private var jumping = false
     @State private var choosing = false
@@ -24,7 +25,7 @@ struct AccountWeekView: View {
     @FocusState private var focusedTask: RecordKey?
     private let gutter = 56.0
     private let hour = 44.0
-    private var gregorian: Calendar {
+    var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
         return calendar
@@ -36,29 +37,15 @@ struct AccountWeekView: View {
         VStack(spacing: 0) {
             controls(week, today: today)
             Divider()
-            GeometryReader { proxy in
-                let available = max(1, proxy.size.width - gutter)
-                let capacity = min(week.days.count, max(1, Int(available / 110)))
-                let width = available / Double(capacity)
-                let position = week.days.firstIndex(of: date) ?? 0
-                let leading = week.days[max(0, position - capacity / 2)]
-                let anchor = UnitPoint(x: gutter / max(gutter, proxy.size.width - width), y: 0)
-                ScrollViewReader { scroller in
-                    ScrollView(.horizontal) {
-                        VStack(spacing: 0) {
-                            headers(week, today: today, width: width)
-                            allDay(week, width: width, height: proxy.size.height)
-                            Divider()
-                            timeline(week, width: width)
-                        }
-                        .frame(width: gutter + width * Double(week.days.count), height: proxy.size.height)
-                    }
-                    .coordinateSpace(name: "AccountWeek")
-                    .onChange(of: leading, initial: true) { _, day in
-                        scroller.scrollTo(day, anchor: anchor)
-                    }
-                    .onChange(of: proxy.size.width) { _, _ in scroller.scrollTo(leading, anchor: anchor) }
-                }
+            switch timeline.mode {
+            case .month, .multiWeek:
+                month(week, today: today)
+            case .year:
+                year(week, today: today)
+            case .agenda:
+                agenda(week)
+            case .day, .week, .multiDay:
+                hours(week, today: today)
             }
             Divider()
             Text(week.hasRecurringEvents
@@ -72,10 +59,17 @@ struct AccountWeekView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .accessibilityIdentifier("AccountCalendar")
-        .onKeyPress(keys: ["d", "1", "w", "2"]) { press in
+        .onKeyPress(keys: ["d", "1", "w", "2", "m", "3", "y", "4", "a", "5"]) { press in
             guard press.modifiers.isEmpty, !jumping, !choosing, selected == nil else { return .ignored }
-            let mode: AccountTimeline.Mode = press.key == "d" || press.key == "1" ? .day : .week
-            Task { @MainActor in setTimeline(AccountTimeline(mode, days: timeline.days)) }
+            let mode: AccountTimeline.Mode
+            switch press.key {
+            case "d", "1": mode = .day
+            case "w", "2": mode = .week
+            case "m", "3": mode = .month
+            case "y", "4": mode = .year
+            default: mode = .agenda
+            }
+            Task { @MainActor in setTimeline(timeline.selecting(mode)) }
             return .handled
         }
         .onChange(of: selected) { old, value in
@@ -84,6 +78,33 @@ struct AccountWeekView: View {
         .task {
             await Task.yield()
             if selected == nil { modeFocused = true }
+        }
+    }
+
+    private func hours(_ week: AccountCalendarPage, today: AccountDay) -> some View {
+        GeometryReader { proxy in
+            let available = max(1, proxy.size.width - gutter)
+            let capacity = min(week.days.count, max(1, Int(available / 110)))
+            let width = available / Double(capacity)
+            let position = week.days.firstIndex(of: date) ?? 0
+            let leading = week.days[max(0, position - capacity / 2)]
+            let anchor = UnitPoint(x: gutter / max(gutter, proxy.size.width - width), y: 0)
+            ScrollViewReader { scroller in
+                ScrollView(.horizontal) {
+                    VStack(spacing: 0) {
+                        headers(week, today: today, width: width)
+                        allDay(week, width: width, height: proxy.size.height)
+                        Divider()
+                        timeline(week, width: width)
+                    }
+                    .frame(width: gutter + width * Double(week.days.count), height: proxy.size.height)
+                }
+                .coordinateSpace(name: "AccountWeek")
+                .onChange(of: leading, initial: true) { _, day in
+                    scroller.scrollTo(day, anchor: anchor)
+                }
+                .onChange(of: proxy.size.width) { _, _ in scroller.scrollTo(leading, anchor: anchor) }
+            }
         }
     }
 
@@ -261,13 +282,19 @@ struct AccountWeekView: View {
     }
 
     @ViewBuilder
-    private func block(_ item: AccountWeek.Entry, width: Double, height: Double) -> some View {
+    func block(_ item: AccountWeek.Entry, width: Double, height: Double, showsTime: Bool = false,
+               open: ((AccountRecord) -> Void)? = nil) -> some View {
         let title = item.record.title ?? ""
         let color = item.id.kind == "event" ? Color.teal : Color.accentColor
         let future = item.preview != nil
         let label = HStack(spacing: 3) {
             if future && width >= 55 {
                 Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
+            }
+            if showsTime && !item.schedule.allDay {
+                Text(TaskDateText.time(item.schedule.start.second, ru: ru))
+                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize()
+                    .accessibilityIdentifier("CalendarMonthTime-" + item.id.id)
             }
             Text(verbatim: title).font(.system(size: 12, weight: .medium))
                 .lineLimit(height < 32 ? 1 : 2)
@@ -285,11 +312,11 @@ struct AccountWeekView: View {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
         } else {
             if item.id.kind == "task" {
-                Button { openTask(item.record) } label: { label.contentShape(Rectangle()) }
+                Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(title)
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.id)
                     .onKeyPress(keys: [.space, .return]) { _ in
-                        Task { @MainActor in openTask(item.record) }
+                        Task { @MainActor in (open ?? openTask)(item.record) }
                         return .handled
                     }
                     .accessibilityIdentifier("CalendarTask-" + item.id.id)
@@ -302,6 +329,10 @@ struct AccountWeekView: View {
 extension AccountTimeline.Mode {
     func name(ru: Bool) -> String {
         switch self {
+        case .month: ru ? "Месяц" : "Month"
+        case .multiWeek: ru ? "Несколько недель" : "Multi-week"
+        case .year: ru ? "Год" : "Year"
+        case .agenda: ru ? "Повестка дня" : "Agenda"
         case .week: ru ? "Неделя" : "Week"
         case .day: ru ? "День" : "Day"
         case .multiDay: ru ? "Несколько дней" : "Multi-day"
@@ -321,12 +352,21 @@ struct AccountTimelinePicker: View {
         VStack(spacing: 2) {
             mode(.day, id: "Day", keys: "D / 1")
             mode(.week, id: "Week", keys: "W / 2")
+            mode(.month, id: "Month", keys: "M / 3")
+            mode(.year, id: "Year", keys: "Y / 4")
+            mode(.agenda, id: "Agenda", keys: "A / 5")
             Divider()
             HStack(spacing: 5) {
                 mode(.multiDay, id: "MultiDay")
                 change(-1, "minus", ru ? "Меньше дней" : "Fewer days")
                 Text(String(timeline.days)).monospacedDigit().frame(minWidth: 18)
                 change(1, "plus", ru ? "Больше дней" : "More days")
+            }
+            HStack(spacing: 5) {
+                mode(.multiWeek, id: "MultiWeek")
+                change(-1, "minus", ru ? "Меньше недель" : "Fewer weeks", weeks: true)
+                Text(String(timeline.weeks)).monospacedDigit().frame(minWidth: 18)
+                change(1, "plus", ru ? "Больше недель" : "More weeks", weeks: true)
             }
         }
         .padding(9).frame(width: 254)
@@ -339,7 +379,7 @@ struct AccountTimelinePicker: View {
 
     private func mode(_ value: AccountTimeline.Mode, id: String, keys: String? = nil) -> some View {
         let current = value == timeline.mode
-        let target = AccountTimeline(value, days: timeline.days)
+        let target = timeline.selecting(value)
         return Button { choose(target) } label: {
             HStack(spacing: 7) {
                 Image(systemName: "checkmark").font(.callout.weight(.medium))
@@ -360,13 +400,15 @@ struct AccountTimelinePicker: View {
         .accessibilityIdentifier("CalendarView" + id)
     }
 
-    private func change(_ delta: Int, _ icon: String, _ label: String) -> some View {
-        let days = timeline.days + delta
-        return Button { choose(AccountTimeline(.multiDay, days: days)) } label: {
+    private func change(_ delta: Int, _ icon: String, _ label: String, weeks: Bool = false) -> some View {
+        let value = (weeks ? timeline.weeks : timeline.days) + delta
+        let next = weeks ? AccountTimeline(.multiWeek, days: timeline.days, weeks: value)
+                         : AccountTimeline(.multiDay, days: value, weeks: timeline.weeks)
+        return Button { choose(next) } label: {
             Image(systemName: icon).frame(width: 13, height: 16)
         }
-        .disabled(!(1...14).contains(days)).accessibilityLabel(label)
-        .accessibilityIdentifier(delta > 0 ? "CalendarMoreMultiDay" : "CalendarLessMultiDay")
+        .disabled(!(weeks ? 2...6 : 1...14).contains(value)).accessibilityLabel(label)
+        .accessibilityIdentifier((delta > 0 ? "CalendarMore" : "CalendarLess") + (weeks ? "MultiWeek" : "MultiDay"))
     }
 }
 

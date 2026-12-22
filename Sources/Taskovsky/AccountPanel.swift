@@ -315,6 +315,7 @@ struct AccountPanel: View {
             if nav.inCalendar, let day = nav.calendarDay {
                 AccountWeekView(workspace: workspace, date: day, timeline: nav.timeline,
                                 setTimeline: { model.showCalendar(on: day, timeline: $0) },
+                                drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key, openTask: model.openCalendarTask,
                                 showFuture: nav.showFuture, setFuture: model.showCalendarFuture) {
                     model.showCalendar(on: $0)

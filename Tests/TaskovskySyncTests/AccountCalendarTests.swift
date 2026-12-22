@@ -2,18 +2,48 @@ import Foundation
 import XCTest
 @testable import TaskovskySync
 
+private func schedule(_ mode: String, _ start: String?, _ due: String? = nil,
+                      device: String = "America/New_York") throws -> AccountSchedule {
+    let value: WireValue = .object([
+        "mode": .string(mode), "start": start.map(WireValue.string) ?? .null,
+        "due": due.map(WireValue.string) ?? .null,
+        "timeZone": mode == "instant" ? .string("Asia/Tokyo") : .null
+    ])
+    try Contract.load(3).validate("Schedule", value)
+    return try XCTUnwrap(AccountSchedule(value, clock: AccountClock(zone: XCTUnwrap(TimeZone(identifier: device)))))
+}
+
 final class AccountCalendarTests: XCTestCase {
     private func day(_ date: String) throws -> AccountDay { try XCTUnwrap(AccountDay(date)) }
 
-    private func schedule(_ mode: String, _ start: String?, _ due: String? = nil,
-                          device: String = "America/New_York") throws -> AccountSchedule {
-        let value: WireValue = .object([
-            "mode": .string(mode), "start": start.map(WireValue.string) ?? .null,
-            "due": due.map(WireValue.string) ?? .null,
-            "timeZone": mode == "instant" ? .string("Asia/Tokyo") : .null
-        ])
-        try Contract.load(3).validate("Schedule", value)
-        return try XCTUnwrap(AccountSchedule(value, clock: AccountClock(zone: XCTUnwrap(TimeZone(identifier: device)))))
+    func testOverviewRangeEdgesSpilloverAndPageSteps() throws {
+        let year = AccountTimeline(.year), agenda = AccountTimeline(.agenda)
+        let month = AccountTimeline(.month), multi = AccountTimeline(.multiWeek)
+        let today = try XCTUnwrap(AccountDay("2026-11-29"))
+        let days = month.dates(at: today, firstWeekday: 1)
+        XCTAssertEqual(days.count, 35)
+        XCTAssertEqual(days.first?.value, "2026-11-01")
+        XCTAssertEqual(days.last?.value, "2026-12-05")
+        XCTAssertEqual(month.dates(at: today, firstWeekday: 2).first?.value, "2026-10-26")
+        XCTAssertEqual(month.dates(at: today, firstWeekday: 2).count, 42)
+        XCTAssertEqual(multi.dates(at: today, firstWeekday: 1).first, today)
+        XCTAssertEqual(multi.next(today)?.value, "2026-12-13")
+        XCTAssertEqual(multi.previous(today)?.value, "2026-11-15")
+        XCTAssertEqual(AccountTimeline(.multiWeek, weeks: 8).weeks, 6)
+        XCTAssertEqual(AccountTimeline(.multiWeek, weeks: 1).weeks, 2)
+        XCTAssertEqual(agenda.next(today)?.value, "2026-11-30")
+        XCTAssertEqual(agenda.dates(at: today, firstWeekday: 2).last?.value, "2026-12-31")
+        let leap = try XCTUnwrap(AccountDay("2028-02-29"))
+        XCTAssertEqual(year.next(leap)?.value, "2029-02-28")
+        XCTAssertEqual(year.dates(at: leap, firstWeekday: 1).count, 366)
+        XCTAssertEqual(month.next(try XCTUnwrap(AccountDay("2028-01-31"))), leap)
+        for mode in [year, month, agenda, multi] {
+            let first = try XCTUnwrap(AccountDay("0001-01-01")), last = try XCTUnwrap(AccountDay("9999-12-31"))
+            XCTAssertNil(mode.previous(first))
+            XCTAssertNil(mode.next(last))
+            XCTAssertEqual(mode.dates(at: first, firstWeekday: 1).first, first)
+            XCTAssertEqual(mode.dates(at: last, firstWeekday: 2).last, last)
+        }
     }
 
     func testTimelineModeAnchorsLengthAndCalendarBoundaries() throws {
@@ -33,8 +63,8 @@ final class AccountCalendarTests: XCTestCase {
         XCTAssertEqual(multi.next(sunday)?.value, "2026-12-02")
         XCTAssertEqual(multi.previous(sunday)?.value, "2026-11-26")
         XCTAssertEqual(AccountTimeline(.multiDay, days: 7).dates(at: sunday, firstWeekday: 2).first, sunday)
-        XCTAssertEqual(AccountTimeline(.multiDay, days: 0).length, 1)
-        XCTAssertEqual(AccountTimeline(.multiDay, days: 15).length, 14)
+        XCTAssertEqual(AccountTimeline(.multiDay, days: 0).days, 1)
+        XCTAssertEqual(AccountTimeline(.multiDay, days: 15).days, 14)
         let first = try XCTUnwrap(AccountDay("0001-01-01")), last = try XCTUnwrap(AccountDay("9999-12-31"))
         for range in [day, week, multi] {
             XCTAssertNil(range.previous(first))
@@ -131,6 +161,27 @@ extension ReplicaTests {
         let monday = try XCTUnwrap(week.timed[week.days[0]])
         XCTAssertEqual(monday.map { $0.id.id }, ["A-slot0", "A-slot1"])
         XCTAssertEqual(monday.map { $0.schedule.start.second }, [32400, 34200])
+        for mode in [AccountTimeline.Mode.month, .multiWeek, .year, .agenda] {
+            let page = AccountCalendarPage(original, containing: date, clock: clock, timeline: .init(mode))
+            let previews = AccountCalendarPage(original, containing: date, clock: clock,
+                                               showFuture: true, timeline: .init(mode))
+            XCTAssertTrue(page.entries.allSatisfy { $0.preview == nil })
+            XCTAssertTrue(previews.entries.contains { $0.preview != nil })
+            XCTAssertEqual(previews.entries.filter { $0.preview == nil }.map(\.id), page.entries.map(\.id))
+            XCTAssertTrue(page.spans.isEmpty && page.timed.isEmpty)
+        }
+        let overnight = try schedule("floating", "2026-03-02T21:00:00", "2026-03-03T05:00:00")
+        let long = try schedule("floating", "2026-03-02T21:00:00", "2026-03-03T05:00:01")
+        let early = AccountCalendarPage.Entry(record: monday[0].record, schedule: overnight)
+        let late = AccountCalendarPage.Entry(record: monday[1].record, schedule: long)
+        let range = week.spans[0].entry
+        let bars = AccountMonthRow(days: week.days, entries: [early, range, late], capacity: 3)
+        XCTAssertEqual(bars.visible.map(\.id), [late.id, range.id, early.id])
+        XCTAssertEqual(bars.visible.map(\.columns), [0...1, 0...2, 0...0])
+        let spill = AccountMonthRow(days: Array(week.days.dropFirst()), entries: [early, range, late], capacity: 1)
+        XCTAssertTrue(spill.visible.isEmpty)
+        XCTAssertEqual(spill.overflow[0], 2)
+        XCTAssertEqual(Set(spill.items[0]?.map(\.id) ?? []), Set([range.id, early.id, late.id]))
         let shifted = AccountWeek(original, containing: date,
                                   clock: AccountClock(zone: try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))))
         XCTAssertEqual(shifted.timed[week.days[1]]?.map { $0.schedule.start.second }, [14400, 16200])

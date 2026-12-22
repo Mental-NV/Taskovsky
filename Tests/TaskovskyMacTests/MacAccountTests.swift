@@ -726,6 +726,11 @@ final class MacAccountTests: XCTestCase {
             guard width == 1140 else { return }
             let first = try XCTUnwrap(entries.entries.first)
             let field = try XCTUnwrap(self.editableFields(in: panel).first { $0.accessibilityIdentifier() == "ChecklistTitle-" + first.id })
+            // The converted row requests focus after the SwiftUI task yields,
+            // then AppKit installs its field editor on the next main queue turn.
+            for _ in 0..<50 where field.currentEditor() == nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
             XCTAssertNotNil(field.currentEditor())
             XCTAssertEqual(field.currentEditor()?.selectedRange.location, 0)
         }
@@ -2056,6 +2061,102 @@ final class MacAccountTests: XCTestCase {
         XCTAssertFalse(MacWorkspaceMode.hasSavedAccount(root))
     }
 
+    func testOverviewCalendarSpilloverOrderDetailAndOfflineReopen() async throws {
+        let (root, initial, session) = try await populatedAccount(timeline: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let clock = AccountClock(zone: .gmt)
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
+        let monday = try XCTUnwrap(sunday.adding(days: 1))
+        let tuesday = try XCTUnwrap(sunday.adding(days: 2))
+        let gauge = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "T-gauge" })
+        let desk = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "T-desk" })
+        let month = AccountTimeline(.month), weeks = AccountTimeline(.multiWeek, weeks: 4)
+        func page() throws -> AccountCalendarPage {
+            let nav = try XCTUnwrap(model.navigation)
+            return AccountCalendarPage(try XCTUnwrap(model.workspace), containing: try XCTUnwrap(nav.calendarDay),
+                                       clock: clock, showFuture: nav.showFuture, timeline: nav.timeline)
+        }
+        func shot(_ name: String, _ widths: [Int] = [1140, 510, 400]) async throws {
+            try await render(AccountPanel(model: model, openLocal: {}), name: "overview-" + name, widths: widths)
+        }
+        model.showCalendar(on: sunday, timeline: month)
+        let grid = try page()
+        XCTAssertEqual(grid.days.first?.value, "2026-11-01")
+        XCTAssertEqual(grid.days.last?.value, "2026-12-05")
+        let full = try XCTUnwrap(grid.monthRows(capacity: 3).last)
+        XCTAssertEqual(full.visible.map(\.id.id), ["T-pier", "T-radio", "T-tide", "T-gauge"])
+        XCTAssertEqual(full.visible.map(\.row), [0, 1, 2, 0])
+        XCTAssertTrue(full.overflow.isEmpty)
+        let small = try XCTUnwrap(grid.monthRows(capacity: 2).last)
+        XCTAssertEqual(small.visible.map(\.id.id), ["T-pier", "T-gauge"])
+        XCTAssertEqual(small.overflow, [0: 2])
+        XCTAssertEqual(small.items[0]?.map(\.id.id), ["T-tide", "T-pier", "T-radio"])
+        try await shot("month")
+        model.openCalendarTask(desk)
+        XCTAssertNil(model.selection)
+        model.openCalendarTask(gauge)
+        XCTAssertEqual(model.selection, gauge.key)
+        model.changeTitle("  ", of: gauge)
+        model.showCalendar(on: tuesday, timeline: .init(.year))
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertEqual(model.navigation?.timeline, month)
+        XCTAssertEqual(model.navigation?.calendarDay, sunday)
+        model.cancelDetail()
+        model.selection = nil
+        model.showCalendar(timeline: .init(.year))
+        let occupied = try page().occupiedDays()
+        XCTAssertTrue(occupied.contains(sunday))
+        XCTAssertTrue(occupied.contains(tuesday))
+        XCTAssertFalse(occupied.contains(monday))
+        try await shot("year")
+        model.showCalendar(timeline: weeks)
+        XCTAssertEqual(try page().days.first, sunday)
+        XCTAssertEqual(try page().days.last?.value, "2026-12-26")
+        try await shot("weeks")
+        model.showCalendar(on: weeks.next(sunday))
+        XCTAssertEqual(try page().days.last?.value, "2027-01-23")
+        model.showCalendar(on: weeks.previous(try XCTUnwrap(model.navigation?.calendarDay)))
+        XCTAssertEqual(model.navigation?.calendarDay, sunday)
+        model.showCalendar(timeline: weeks.selecting(.agenda))
+        let agenda = try page().agenda(selected: sunday)
+        XCTAssertEqual(agenda.first(where: { $0.id == sunday })?.entries.map(\.id.id), ["T-tide", "T-pier", "T-radio"])
+        XCTAssertFalse(agenda.contains { $0.id == monday })
+        XCTAssertFalse(agenda.flatMap(\.entries).contains { $0.id == desk.key })
+        try await shot("agenda")
+        model.openCalendarTask(gauge)
+        XCTAssertEqual(model.selection, gauge.key)
+        try await shot("detail", [1140])
+        model.selection = nil
+        XCTAssertEqual(model.navigation?.calendarDay, sunday)
+        model.showCalendar(on: monday)
+        XCTAssertEqual(try page().agenda(selected: monday).first(where: { $0.id == monday })?.entries.count, 0)
+        try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "overview-empty", widths: [510, 400], dark: true)
+        let restored = try await launch()
+        XCTAssertEqual(restored.navigation?.timeline, weeks.selecting(.agenda))
+        XCTAssertEqual(restored.navigation?.calendarDay, monday)
+        XCTAssertNil(restored.selection)
+        let replica = try XCTUnwrap(restored.workspace)
+        XCTAssertTrue(replica.state.pending.isEmpty)
+        XCTAssertEqual(replica.state.drafts, 0)
+        XCTAssertEqual(try session.state.records.mapValues { try $0.payload.encoded() },
+                       try replica.state.records.mapValues { try $0.payload.encoded() })
+        restored.signOut()
+        try await waitForIdle(restored)
+        signedOut = true
+    }
+
     func testTimelineModeNavigationTaskDetailInvalidExitAndOfflineReopen() async throws {
         let (root, initial, session) = try await populatedAccount(timeline: true)
         var signedOut = false
@@ -2122,7 +2223,10 @@ final class MacAccountTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(220))
             }
             for (key, code, mode) in [("d", UInt16(2), AccountTimeline.Mode.day),
-                                      ("w", 13, .week), ("1", 18, .day), ("2", 19, .week)] {
+                                      ("w", 13, .week), ("1", 18, .day), ("2", 19, .week),
+                                      ("m", 46, .month), ("y", 16, .year), ("a", 0, .agenda),
+                                      ("3", 20, .month), ("4", 21, .year), ("5", 23, .agenda),
+                                      ("2", 19, .week)] {
                 try await send(parent, key, code)
                 XCTAssertEqual(model.navigation?.timeline.mode, mode)
                 XCTAssertEqual(model.navigation?.calendarDay, sunday)
@@ -2153,6 +2257,41 @@ final class MacAccountTests: XCTestCase {
                 }
                 try await Task.sleep(for: .milliseconds(260))
             }
+            try await send(parent, "y", 16)
+            try await click(94, 92)
+            XCTAssertEqual(model.navigation?.timeline.mode, .month)
+            XCTAssertEqual(model.navigation?.calendarDay?.value, "2026-01-01")
+            model.showCalendar(on: sunday, timeline: .init(.year))
+            try await Task.sleep(for: .milliseconds(210))
+            try await click(199, 118)
+            XCTAssertEqual(model.navigation?.timeline.mode, .week)
+            XCTAssertEqual(model.navigation?.calendarDay?.value, "2026-01-01")
+            parent.setContentSize(NSSize(width: 510, height: 550))
+            model.showCalendar(on: sunday, timeline: .init(.month))
+            try await Task.sleep(for: .milliseconds(240))
+            func snapshot(_ window: NSWindow, _ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+                let view = try XCTUnwrap(window.contentView)
+                let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let bytes = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try bytes.write(to: URL(filePath: path).appending(path: name + ".png"), options: .withoutOverwriting)
+            }
+            try snapshot(parent, "overview-overflow-day")
+            try await click(99, 511)
+            for _ in 0..<40 where popup() == nil { try await Task.sleep(for: .milliseconds(15)) }
+            let overflow = try XCTUnwrap(popup())
+            try snapshot(overflow, "overview-overflow-list")
+            try await click(105, 78, overflow)
+            XCTAssertEqual(model.selection?.id, "T-radio")
+            XCTAssertFalse(overflow.isVisible)
+            XCTAssertNil(model.detailDraft)
+            try await Task.sleep(for: .milliseconds(120))
+            try await send(parent, "\u{1b}", 53)
+            XCTAssertNil(model.selection)
+            parent.setContentSize(NSSize(width: 510, height: 600))
+            model.showCalendar(on: sunday, timeline: .init())
+            try await Task.sleep(for: .milliseconds(210))
             try await click(485, 36)
             XCTAssertEqual(model.navigation?.calendarDay?.value, "2026-12-06")
             try await click(386, 36)
@@ -2186,16 +2325,22 @@ final class MacAccountTests: XCTestCase {
             try await click(315, 36)
             let choices = try XCTUnwrap(popup())
             let bounds = try XCTUnwrap(choices.contentView?.bounds)
-            try await click(bounds.midX - 60, bounds.midY - 32, choices)
+            try await click(bounds.midX + 99, bounds.midY + 96, choices)
+            XCTAssertEqual(model.navigation?.timeline, AccountTimeline(.multiWeek, weeks: 3))
+            try await click(315, 36)
+            try await click(bounds.midX + 35, bounds.midY + 96, XCTUnwrap(popup()))
+            XCTAssertEqual(model.navigation?.timeline, AccountTimeline(.multiWeek))
+            try await click(315, 36)
+            try await click(bounds.midX - 60, bounds.midY - 96, XCTUnwrap(popup()))
             XCTAssertEqual(model.navigation?.timeline.mode, .day)
             XCTAssertEqual(model.navigation?.calendarDay, tuesday)
             try await click(315, 36)
             let increase = try XCTUnwrap(popup())
-            try await click(bounds.midX + 99, bounds.midY + 34, increase)
+            try await click(bounds.midX + 99, bounds.midY + 64, increase)
             XCTAssertEqual(model.navigation?.timeline, AccountTimeline(.multiDay, days: 4))
             try await click(315, 36)
             let decrease = try XCTUnwrap(popup())
-            try await click(bounds.midX + 35, bounds.midY + 34, decrease)
+            try await click(bounds.midX + 35, bounds.midY + 64, decrease)
             XCTAssertEqual(model.navigation?.timeline, multi)
             XCTAssertEqual(model.navigation?.calendarDay, tuesday)
             model.showCalendar(on: sunday, timeline: AccountTimeline())
@@ -2224,10 +2369,10 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(try view(model).spans.map(\.entry.record.key.id), ["T-tide", "T-gauge"])
         try await shot(model, "multi")
         try await render(AccountTimelinePicker(timeline: multi, choose: { _ in }, close: {}),
-                         name: "timeline-choices", widths: [254], fittingHeight: 100...180)
+                         name: "timeline-choices", widths: [254], fittingHeight: 230...285)
         try await render(AccountTimelinePicker(timeline: .init(.multiDay, days: 14), choose: { _ in }, close: {})
             .environment(\.locale, Locale(identifier: "ru_RU")),
-                         name: "timeline-choices-ru", widths: [254], fittingHeight: 100...180, dark: true)
+                         name: "timeline-choices-ru", widths: [254], fittingHeight: 230...285, dark: true)
         model.showCalendar(on: multi.next(sunday))
         XCTAssertEqual(model.navigation?.calendarDay?.value, "2026-12-02")
         XCTAssertTrue(try view(model).spans.isEmpty)
@@ -4208,6 +4353,7 @@ final class MacAccountTests: XCTestCase {
             try await render(AccountWeekView(workspace: XCTUnwrap(model.workspace),
                                              date: XCTUnwrap(nav.calendarDay), clock: clock, now: now,
                                              timeline: nav.timeline, setTimeline: { model.showCalendar(timeline: $0) },
+                                             drill: { model.showCalendar(on: $0, timeline: $1) },
                                              selected: model.calendarTask?.key, openTask: model.openCalendarTask,
                                              showFuture: nav.showFuture, setFuture: model.showCalendarFuture,
                                              select: { model.showCalendar(on: $0) }),

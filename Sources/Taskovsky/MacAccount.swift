@@ -679,11 +679,7 @@ final class MacAccount: ObservableObject {
         guard key.kind == "task", key.scope == .personal, let owner = workspace,
               owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
         let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline)
-        if let item = calendar.spans.first(where: { $0.id == key }) { return item.entry.record }
-        for entries in calendar.timed.values {
-            if let item = entries.first(where: { $0.id == key }) { return item.record }
-        }
-        return nil
+        return calendar.entries.first { $0.id == key && $0.preview == nil }?.record
     }
 
     func openCalendarTask(_ task: AccountRecord) {

@@ -169,43 +169,88 @@ extension AccountWorkspace {
     }
 }
 
-/// Navigation and visible dates for the three hourly Calendar modes.
-/// Week is anchored to the account preference. Multi-day starts at the
-/// selected date, even if its width happens to be seven.
+extension AccountDay {
+    public var monthStart: Self { adding(days: 1 - components.day) ?? self }
+    public var monthEnd: Self {
+        guard components.year != 9999 || components.month != 12 else { return Self(ordinal: Self.last) }
+        return monthStart.moving(months: 1).adding(days: -1) ?? self
+    }
+
+    public func weekStart(_ firstWeekday: Int) -> Self {
+        let first = (1...7).contains(firstWeekday) ? firstWeekday - 1 : 0
+        return adding(days: -((weekday - first + 7) % 7)) ?? Self(ordinal: 0)
+    }
+
+    func shifted(months: Int) -> Self? {
+        let p = components
+        let target = (p.year - 1) * 12 + p.month - 1 + months
+        guard (0..<(9999 * 12)).contains(target) else { return nil }
+        return moving(months: months)
+    }
+}
+
+/// Date ranges and navigation strides for the account Calendar.
 public struct AccountTimeline: Equatable, Sendable {
-    public enum Mode: String, Sendable { case day, week, multiDay }
+    public enum Mode: String, Sendable { case day, week, multiDay, month, multiWeek, year, agenda }
 
     public let mode: Mode
     public let days: Int
+    public let weeks: Int
 
-    public init(_ mode: Mode = .week, days: Int = 3) {
+    public init(_ mode: Mode = .week, days: Int = 3, weeks: Int = 2) {
         self.mode = mode
         self.days = min(14, max(1, days))
+        self.weeks = min(6, max(2, weeks))
     }
 
-    public var length: Int {
+    public func selecting(_ mode: Mode) -> Self { Self(mode, days: days, weeks: weeks) }
+
+    /// The inclusive window for ordinary grid entries and future dates.
+    /// Agenda includes all stored entries and bounds only the previews.
+    public func dates(at date: AccountDay, firstWeekday: Int) -> [AccountDay] {
+        let start: AccountDay
+        let end: AccountDay
         switch mode {
-        case .day: 1
+        case .month:
+            start = date.monthStart.weekStart(firstWeekday)
+            end = date.monthEnd.weekStart(firstWeekday).adding(days: 6) ?? AccountDay(ordinal: AccountDay.last)
+        case .year:
+            start = date.monthStart.moving(months: 1 - date.components.month)
+            end = start.moving(months: 11).monthEnd
+        case .agenda:
+            start = (date.adding(days: -10) ?? AccountDay(ordinal: 0)).monthStart
+            end = (date.adding(days: 10) ?? AccountDay(ordinal: AccountDay.last)).monthEnd
+        case .week, .multiWeek, .day, .multiDay:
+            start = mode == .week || mode == .multiWeek ? date.weekStart(firstWeekday) : date
+            end = start.adding(days: stride - 1) ?? AccountDay(ordinal: AccountDay.last)
+        }
+        return (start.ordinal...end.ordinal).map(AccountDay.init(ordinal:))
+    }
+
+    private var stride: Int {
+        switch mode {
         case .week: 7
         case .multiDay: days
+        case .multiWeek: weeks * 7
+        case .day, .agenda, .month, .year: 1
         }
     }
 
-    public func dates(at date: AccountDay, firstWeekday: Int) -> [AccountDay] {
-        let first = (1...7).contains(firstWeekday) ? firstWeekday - 1 : 0
-        let offset = mode == .week ? (date.weekday - first + 7) % 7 : 0
-        let start = date.adding(days: -offset) ?? AccountDay(ordinal: 0)
-        return (0..<length).compactMap { start.adding(days: $0) }
+    private func page(_ date: AccountDay, by direction: Int) -> AccountDay? {
+        switch mode {
+        case .year: date.shifted(months: direction * 12)
+        case .month: date.shifted(months: direction)
+        default: date.adding(days: direction * stride)
+        }
     }
-
-    public func previous(_ date: AccountDay) -> AccountDay? { date.adding(days: -length) }
-    public func next(_ date: AccountDay) -> AccountDay? { date.adding(days: length) }
+    public func previous(_ date: AccountDay) -> AccountDay? { page(date, by: -1) }
+    public func next(_ date: AccountDay) -> AccountDay? { page(date, by: 1) }
 }
 
-/// The personal task and event timeline, with Week as its default.
-/// Repeating events must be expanded with their exclusions before display.
-/// Never substitute the template for an occurrence.
-public struct AccountWeek: Sendable {
+/// Keep the default Week entry point for callers that only show a timeline.
+public typealias AccountWeek = AccountCalendarPage
+
+public struct AccountCalendarPage: Sendable {
     /// Only a Calendar entry may reference a future date. Never
     /// include it in planning records, alarm rules or the outbox.
     public struct Preview: Sendable {
@@ -229,6 +274,7 @@ public struct AccountWeek: Sendable {
     }
 
     public let days: [AccountDay]
+    public let entries: [Entry]
     public let spans: [Span]
     public let timed: [AccountDay: [Entry]]
     public let hasRecurringEvents: Bool
@@ -282,7 +328,7 @@ public struct AccountWeek: Sendable {
             default: continue
             }
             guard let schedule = record.schedule(clock: clock),
-                  schedule.start.day <= end, schedule.lastDay >= start else { continue }
+                  timeline.mode == .agenda || (schedule.start.day <= end && schedule.lastDay >= start) else { continue }
             entries.append(Entry(record: record, schedule: schedule))
         }
         hasRecurringEvents = recurring
@@ -291,6 +337,14 @@ public struct AccountWeek: Sendable {
             if a.schedule.lastDay != b.schedule.lastDay { return a.schedule.lastDay > b.schedule.lastDay }
             if a.id.kind != b.id.kind { return a.id.kind < b.id.kind }
             return a.id.id.utf8.lexicographicallyPrecedes(b.id.id.utf8)
+        }
+        self.entries = entries
+        switch timeline.mode {
+        case .month, .multiWeek, .year, .agenda:
+            spans = []
+            timed = [:]
+            return
+        case .day, .multiDay, .week: break
         }
         var occupiedThrough = [Int]()
         var spans = [Span](), timed = [AccountDay: [Entry]]()
