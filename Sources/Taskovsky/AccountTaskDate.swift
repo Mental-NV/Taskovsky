@@ -10,6 +10,7 @@ import TaskovskySync
     let generation: String
     let today: AccountDay
     let firstWeekday: Int
+    let additionalCalendar: AccountAlternateCalendar
     let clock: AccountClock
     var draft: PersonalTaskDate
     var pivot: AccountDay
@@ -86,6 +87,7 @@ import TaskovskySync
         self.clock = clock
         today = clock.local(now).day
         firstWeekday = owner.firstWeekday
+        additionalCalendar = owner.additionalCalendar
         let initial = try PersonalTaskDate(task, in: owner, today: today)
         draft = initial
         pivot = initial.current.day
@@ -464,19 +466,26 @@ struct AccountTaskDatePanel: View {
         let selected = !month && (date == draft.start?.day || date == draft.due?.day)
         let inside = !month && draft.duration && date >= (draft.start?.day ?? date) && date <= (draft.due?.day ?? date)
         let border = date == pivot && focus == .day
+        let secondary = month ? "" : editor.additionalCalendar.caption(date, russian: ru, picker: true)
+        let twoLines = !month && editor.additionalCalendar != .none
+        let shape = RoundedRectangle(cornerRadius: twoLines ? 9 : 22)
         return Button { editor.select(date); focus = .day } label: {
-            Text(verbatim: label)
-                .font(.callout.monospacedDigit())
+            VStack(spacing: 0) {
+                Text(verbatim: label).font(.callout.monospacedDigit())
+                if !secondary.isEmpty {
+                    Text(verbatim: secondary).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
                 .foregroundStyle(selected ? Color.white : date == editor.today ? Color.accentColor :
                                     month || date.components.month == pivot.components.month ? Color.primary : Color.secondary)
-                .frame(maxWidth: .infinity, minHeight: month ? 42 : 28)
-                .background(selected ? Color.accentColor : Color.clear, in: Capsule())
+                .frame(maxWidth: .infinity, minHeight: month ? 42 : twoLines ? 34 : 28)
+                .background(selected ? Color.accentColor : Color.clear, in: shape)
                 .background(inside ? Color.accentColor.opacity(0.1) : Color.clear)
-                .overlay { if border { Capsule().strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) } }
+                .overlay { if border { shape.strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false)
-        .accessibilityLabel(date.value).accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(date.value + (secondary.isEmpty ? "" : " · " + secondary)).accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier((month ? "PickerMonth-" : "PickerDay-") + date.value)
     }
 

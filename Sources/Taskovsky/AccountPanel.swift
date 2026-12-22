@@ -319,6 +319,7 @@ struct AccountPanel: View {
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
                                 setFuture: model.showCalendarFuture, newEvent: model.newCalendarEvent,
+                                showWeekNumbers: nav.showWeekNumbers,
                                 arrange: nav.arrange, setArrange: model.setArrange,
                                 dropTask: { model.arrange($0, on: $1) }, hourOffset: nav.hourOffset,
                                 saveOffset: { model.saveCalendarOffset($0, session: workspace.session) }) {
@@ -895,6 +896,9 @@ struct AccountSettings: View {
                 } else {
                     Text("Sign in from the Taskovsky window.")
                 }
+            }
+            if let workspace = model.workspace, workspace.state.schema == 3 {
+                AccountCalendarSettings(model: model, workspace: workspace)
             }
         }.formStyle(.grouped).frame(minWidth: 400, minHeight: 320)
             .sheet(item: Binding(get: { model.defaultsEditor?.source == .settings ? model.defaultsEditor : nil },

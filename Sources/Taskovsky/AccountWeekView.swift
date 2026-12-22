@@ -16,6 +16,12 @@ struct AccountWeekView: View {
     let showFuture: Bool
     let setFuture: (Bool) -> Void
     var newEvent: (() -> Void)?
+    var showWeekNumbers = false
+    func weekName(_ day: AccountDay) -> String {
+        let minimum = Calendar.autoupdatingCurrent.minimumDaysInFirstWeek
+        let week = day.weekNumber(firstWeekday: workspace.firstWeekday, minimumDays: minimum)
+        return (ru ? "Н" : "W") + String(week)
+    }
     var arrange = AccountArrange.Options()
     var setArrange: (AccountArrange.Options) -> Void = { _ in }
     var dropTask: (AccountArrange.Move, AccountArrange.Target) -> Void = { _, _ in }
@@ -261,7 +267,12 @@ struct AccountWeekView: View {
 
     private func headers(_ week: AccountWeek, today: AccountDay, width: Double) -> some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: gutter, height: 40).fixedWeekGutter()
+            Group {
+                if showWeekNumbers, let start = week.days.first {
+                    Text(weekName(start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("CalendarWeekNumber")
+                } else { Color.clear }
+            }.frame(width: gutter, height: 40).fixedWeekGutter()
             ForEach(week.days, id: \.self) { day in
                 Button { select(day) } label: {
                     HStack(spacing: 3) {

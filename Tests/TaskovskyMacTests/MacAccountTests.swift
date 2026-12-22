@@ -1337,14 +1337,15 @@ final class MacAccountTests: XCTestCase {
                                   search: Bool = false, dates: Bool = false, repeating: Bool = false,
                                   linked: Bool = false, future: Bool = false,
                                   timeline: Bool = false, arrange: Bool = false,
-                                  placement: Bool = false, events: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  placement: Bool = false, events: Bool = false,
+                                  calendarPreferences: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2125,6 +2126,121 @@ final class MacAccountTests: XCTestCase {
             XCTAssertNil(target.arrangeError)
             XCTAssertNil(target.selection)
         }
+    }
+
+    func testCalendarPreferencesReopenAndReplayWithoutChangingScheduledDates() async throws {
+        let (root, initial, session) = try await populatedAccount(calendarPreferences: true)
+        var signedOut = false
+        defer { if !signedOut { initial.signOut() } }
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        func launch() async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let day = try XCTUnwrap(AccountDay("2026-03-21"))
+        let nowruz = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "C-nowruz" })
+        let model = try await launch()
+        let original = try XCTUnwrap(model.workspace)
+        XCTAssertTrue(original.supportsAllWeekStarts)
+        XCTAssertTrue(original.supportsAlternateCalendar)
+        XCTAssertFalse(try XCTUnwrap(model.navigation).showWeekNumbers)
+        XCTAssertEqual(original.firstWeekday, 1)
+        XCTAssertEqual(original.additionalCalendar, .none)
+        model.setCalendarPreference(.startWeek(7), in: original)
+        try await waitForIdle(model)
+        let local = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(local.firstWeekday, 7)
+        model.setCalendarPreference(.additional(.persian), in: local)
+        try await waitForIdle(model)
+        model.setWeekNumbers(true, session: UUID())
+        XCTAssertFalse(try XCTUnwrap(model.navigation).showWeekNumbers)
+        model.setWeekNumbers(true, session: local.session)
+        let changed = try XCTUnwrap(model.workspace)
+        XCTAssertEqual(changed.state.pending.map(\.id).sorted(), ["alternateCalendar", "weekStart"])
+        XCTAssertEqual(changed.additionalCalendar, .persian)
+        for ru in [false, true] {
+            let settings = Form { AccountCalendarSettings(model: model, workspace: changed) }
+                .formStyle(.grouped).environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(settings, name: ru ? "preferences-settings-ru" : "preferences-settings",
+                             widths: [400], dark: ru)
+        }
+        func check(_ model: MacAccount, _ name: String, ru: Bool) async throws {
+            let workspace = try XCTUnwrap(model.workspace)
+            let locale = Locale(identifier: ru ? "ru_RU" : "en_US")
+            XCTAssertEqual(workspace.firstWeekday, 7)
+            XCTAssertTrue(try XCTUnwrap(model.navigation).showWeekNumbers)
+            XCTAssertEqual(workspace.additionalCalendar, .persian)
+            XCTAssertTrue(workspace.supportsAllWeekStarts)
+            XCTAssertTrue(workspace.supportsAlternateCalendar)
+            model.navigate(to: workspace.inbox)
+            model.selection = nowruz.key
+            model.chooseTaskDate(nowruz, now: day.utcMidnight, zone: .gmt)
+            let editor = try XCTUnwrap(model.taskDateEditor)
+            XCTAssertEqual(editor.additionalCalendar, .persian)
+            XCTAssertEqual(editor.days[0]?.value, "2026-02-28")
+            XCTAssertEqual(editor.days[1]?.value, "2026-03-01")
+            XCTAssertEqual(editor.days[21], day)
+            XCTAssertEqual(editor.additionalCalendar.caption(day, russian: false, picker: true), "Far")
+            let panel = AccountTaskDatePanel(model: model, editor: editor).environment(\.locale, locale)
+            try await render(panel, name: "preferences-picker-" + name, widths: [336], fittingHeight: 116...540, dark: ru)
+            model.cancelTaskDate(editor)
+            model.showCalendar(on: day, timeline: AccountTimeline(.week))
+            let week = AccountWeek(workspace, containing: day, clock: AccountClock(zone: .gmt))
+            XCTAssertEqual(week.days.first, day)
+            XCTAssertEqual(week.days.last?.value, "2026-03-27")
+            let view = AccountPanel(model: model, openLocal: {}).environment(\.locale, locale)
+            try await render(view, name: "preferences-week-" + name, widths: [1140, 510], dark: ru)
+            model.showCalendar(on: day, timeline: AccountTimeline(.month))
+            let grid = AccountTimeline(.month).dates(at: day, firstWeekday: 7)
+            XCTAssertEqual(grid.first?.value, "2026-02-28")
+            XCTAssertEqual(grid[21], day)
+            try await render(view, name: "preferences-month-" + name, widths: [1140, 510, 400], dark: ru)
+            XCTAssertEqual(try nowruz.payload.encoded(), try model.workspace?.state.records[nowruz.key]?.payload.encoded())
+        }
+        try await check(model, "local", ru: false)
+        try await waitForIdle(model)
+        let offline = try await launch()
+        XCTAssertEqual(offline.navigation?.calendarDay, day)
+        XCTAssertEqual(offline.navigation?.timeline.mode, .month)
+        try await check(offline, "reopen", ru: true)
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.workspace?.state.pending, changed.state.pending)
+        await service.connect(dropping: true)
+        offline.syncNow()
+        try await waitForIdle(offline)
+        XCTAssertEqual(offline.workspace?.state.pending, changed.state.pending)
+        await service.connect(dropping: false)
+        let online = try await launch()
+        online.syncNow()
+        try await waitForIdle(online)
+        let saved = try XCTUnwrap(online.workspace)
+        XCTAssertTrue(saved.state.pending.isEmpty, online.status)
+        XCTAssertEqual(saved.state.drafts, 0)
+        XCTAssertEqual(saved.firstWeekday, 7)
+        XCTAssertEqual(saved.additionalCalendar, .persian)
+        XCTAssertTrue(try XCTUnwrap(online.navigation).showWeekNumbers)
+        let writes = await service.changes
+        let replies = await service.replies
+        XCTAssertEqual(writes.count, 2)
+        XCTAssertEqual(writes.first, writes.last)
+        XCTAssertEqual(replies.first?["results"], replies.last?["results"])
+        let mutations = try XCTUnwrap(WireValue.parse(XCTUnwrap(writes.first))["mutations"]?.array)
+        XCTAssertEqual(mutations.compactMap { $0["entityId"]?.string }, ["weekStart", "alternateCalendar"])
+        for task in session.state.records.values where task.key.id != "weekStart" {
+            XCTAssertEqual(try task.payload.encoded(), try saved.state.records[task.key]?.payload.encoded())
+            XCTAssertEqual(task.version, saved.state.records[task.key]?.version)
+        }
+        online.setWeekNumbers(false, session: saved.session)
+        XCTAssertTrue(online.workspace?.state.pending.isEmpty == true)
+        let final = try await launch()
+        XCTAssertFalse(try XCTUnwrap(final.navigation).showWeekNumbers)
+        XCTAssertEqual(final.workspace?.additionalCalendar, .persian)
+        final.signOut()
+        try await waitForIdle(final)
+        signedOut = true
     }
 
     func testCalendarEventEditCreateAlertMoveAndReplay() async throws {

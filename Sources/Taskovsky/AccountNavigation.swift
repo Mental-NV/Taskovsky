@@ -30,6 +30,11 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineDays: Int?
     private var timelineWeeks: Int?
     var hourOffset: Double?
+    private var weekNumbers: Bool?
+    var showWeekNumbers: Bool {
+        get { weekNumbers == true }
+        set { weekNumbers = newValue }
+    }
     private var arrangement: AccountArrange.Options?
     var arrange: AccountArrange.Options {
         get { arrangement ?? .init() }

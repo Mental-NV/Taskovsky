@@ -15,7 +15,8 @@ const search = process.argv[3] === '--search';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
-const timelineTasks = events || arrange || process.argv[3] === '--timeline';
+const calendarPreferences = process.argv[3] === '--calendar-preferences';
+const timelineTasks = calendarPreferences || events || arrange || process.argv[3] === '--timeline';
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
@@ -291,6 +292,12 @@ if (timelineTasks) {
     ]);
 }
 
+if (calendarPreferences) {
+    await submit([task('C-nowruz', 'Inspect Nowruz inventory', -9, {
+        schedule: {...allDay, start: '2026-03-21'}
+    })]);
+}
+
 if (events) {
     await submit([put('event', 'E-lamp', {
         title: 'Inspect the signal lamp', sortOrder: '0',
@@ -409,6 +416,7 @@ if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'placement'), '--timeline'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'calendar-preferences'), '--calendar-preferences'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'events'), '--events'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'arrange'), '--arrange'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});

@@ -3,7 +3,7 @@ import Foundation
 /// Gregorian dates on the wire are civil days, including dates that never
 /// occurred in a particular device zone. The ordinal starts on 0001-01-01.
 public struct AccountDay: Hashable, Comparable, Sendable {
-    fileprivate let ordinal: Int
+    let ordinal: Int
     private static let monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
     private static func first(_ year: Int) -> Int {
         let n = year - 1
@@ -157,16 +157,6 @@ public struct AccountSchedule: Sendable {
 
     public var inAllDayLane: Bool {
         allDay || (due?.total ?? start.total) - start.total > 86400
-    }
-}
-
-extension AccountWorkspace {
-    public var firstWeekday: Int {
-        let names = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"]
-        guard let key = try? RecordKey(profile: profile, scope: .personal, kind: "preference", id: "weekStart"),
-              let record = state.records[key], !record.deleted, let value = record.payload["value"]?.string,
-              let index = names.firstIndex(of: value) else { return 1 }
-        return index + 1
     }
 }
 

@@ -258,6 +258,25 @@ extension ProfileReplica {
         return record
     }
 
+    func setCalendarPreference(_ choice: AccountCalendarPreference, in owner: AccountWorkspace) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, owner.profile == profile, p.generation == owner.state.generation,
+                  !owner.state.paused else { throw ReplicaError.staleRequest }
+            let value = try choice.value(allDays: owner.supportsAllWeekStarts, additional: owner.supportsAlternateCalendar)
+            let key = try RecordKey(profile: profile, scope: .personal, kind: "preference", id: choice.key)
+            let state = try readSnapshot()
+            guard try state.records[key]?.payload.encoded() == owner.preferencePayload(choice.key)?.encoded() else {
+                throw ReplicaError.staleRecord
+            }
+            if state.records[key]?.payload["value"] == value { return }
+            let payload = WireValue.object(["key": .string(choice.key), "value": value])
+            let base = state.records[key]?.version
+            let mutation = try Mutation(key: key, schema: p.schema, base: base, operation: .put, payload: payload)
+            try enqueue(mutation, base: base, position: p, predecessor: predecessor(of: key))
+        }
+    }
+
     func saveCaptureDefaults(_ draft: CaptureDefaults) throws {
         try db.transaction {
             let p = try writablePosition()

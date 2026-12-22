@@ -353,7 +353,8 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    private func changeLists(_ apply: @escaping @Sendable (AccountClient, AccountWorkspace) async throws -> AccountWorkspace) {
+    private func changeLists(staleMessage: String = "This list or folder changed. Reopen its menu.",
+                             _ apply: @escaping @Sendable (AccountClient, AccountWorkspace) async throws -> AccountWorkspace) {
         guard canChangeLists, let owner = workspace else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace,
@@ -373,7 +374,7 @@ final class MacAccount: ObservableObject {
                 } catch {
                     guard self.workspace?.session == owner.session else { return }
                     if let problem = error as? ReplicaError, problem == .staleRecord || problem == .staleRequest {
-                        self.status = "This list or folder changed. Reopen its menu."
+                        self.status = staleMessage
                     } else { self.status = Self.describe(error) }
                 }
             }
@@ -667,6 +668,20 @@ final class MacAccount: ObservableObject {
                         selected: navigation.searchSelection, filters: editor.filters)
         }
         searchEditor = nil
+    }
+
+    func setWeekNumbers(_ visible: Bool, session: UUID) {
+        guard workspace?.session == session, var next = navigation else { return }
+        next.showWeekNumbers = visible
+        updateNavigation(next)
+    }
+
+    func setCalendarPreference(_ choice: AccountCalendarPreference, in owner: AccountWorkspace) {
+        guard workspace?.session == owner.session else { return }
+        changeLists(staleMessage: AccountComposer.russian
+                    ? "Настройки календаря изменились." : "Calendar settings changed. Check the current value.") { client, _ in
+            try await client.setCalendarPreference(choice, in: owner)
+        }
     }
 
     func showCalendarFuture(_ visible: Bool) {

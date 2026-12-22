@@ -127,7 +127,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | · | · | · | · | [Arrange scheduling](phase-0.md#arrange-scheduling). Compare scrolling, drag frames and both Windows scales. |
 | [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | ~ | · | · | · | · | [Task moves and resizes](phase-0.md#task-moves-and-resizes). Compare live drag frames, edge timing and non-task paths. |
 | [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | ~ | · | · | · | · | [Single calendar events](phase-0.md#single-calendar-events). Compare dialog placement, keyboard return and reminders on both platforms. |
-| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | · | · | · | · | · | — |
+| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | ~ | · | · | · | · | [Calendar preferences](phase-0.md#calendar-preferences). Compare the running clients and mini calendar at both scales. |
 
 ## REPEAT1
 

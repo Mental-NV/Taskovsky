@@ -51,13 +51,22 @@ extension AccountWeekView {
                     let first = p.day == 1
                     let name = first ? TaskDateText.day(day, ru: ru, year: false) : String(p.day)
                     VStack(spacing: 0) {
-                        Text(name).font(.body.weight(.medium))
-                            .foregroundStyle(day == today ? Color.white : day == date ? Color.accentColor :
-                                timeline.mode == .month && p.month != date.components.month ? Color.secondary : Color.primary)
-                            .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
-                            .background(day == today ? Color.accentColor : Color.clear, in: Capsule())
-                            .frame(maxWidth: .infinity, minHeight: 28)
-                            .accessibilityIdentifier((first ? "CalendarMonthBoundary-" : "CalendarDay-") + day.value)
+                        let second = i == 0 && showWeekNumbers
+                            ? weekName(row.days.last ?? day) : workspace.additionalCalendar.caption(day, russian: ru)
+                        HStack(spacing: 1) {
+                            Text(name).font(.body.weight(.medium))
+                                .foregroundStyle(day == today ? Color.white : day == date ? Color.accentColor :
+                                    timeline.mode == .month && p.month != date.components.month ? Color.secondary : Color.primary)
+                                .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
+                                .background(day == today ? Color.accentColor : Color.clear, in: Capsule())
+                                .accessibilityIdentifier((first ? "CalendarMonthBoundary-" : "CalendarDay-") + day.value)
+                            if !second.isEmpty {
+                                Spacer(minLength: 0)
+                                Text(verbatim: second).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.75).padding(.trailing, 5)
+                                    .accessibilityIdentifier("CalendarSecondary-" + day.value)
+                            }
+                        }.frame(maxWidth: .infinity, minHeight: 28)
                         Spacer(minLength: 0)
                         if let more = row.overflow[i], let items = row.items[i] {
                             AccountCalendarOverflow(day: day, count: more, ru: ru, openTask: openTask) { open in

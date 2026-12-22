@@ -12,6 +12,8 @@ public struct AccountWorkspace: Sendable {
     public internal(set) var supportsPlacement = false
     public internal(set) var supportsChecklistTransfers = false
     public internal(set) var supportsCaptureDateMode = false
+    public internal(set) var supportsAllWeekStarts = false
+    public internal(set) var supportsAlternateCalendar = false
 
     public var defaultPriority: CapturePriority {
         guard let key = try? RecordKey(profile: profile, scope: .personal, kind: "preference", id: "defaultPriority"),
@@ -82,6 +84,8 @@ public actor AccountClient {
         var supportsPlacement = false
         var supportsChecklistTransfers = false
         var supportsCaptureDateMode = false
+        var supportsAllWeekStarts = false
+        var supportsAlternateCalendar = false
         var needsLogin = false
         var secretToSave: String?
         var key: String {
@@ -100,7 +104,8 @@ public actor AccountClient {
                                        supportsTeamFilters: supportsTeamFilters,
                                        supportsListPresentation: supportsListPresentation,
                                        supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
-                                       supportsCaptureDateMode: supportsCaptureDateMode)
+                                       supportsCaptureDateMode: supportsCaptureDateMode,
+                                       supportsAllWeekStarts: supportsAllWeekStarts, supportsAlternateCalendar: supportsAlternateCalendar)
         }
     }
 
@@ -124,6 +129,8 @@ public actor AccountClient {
         let origin = try ServerOrigin(raw)
         let device = try installation.device(for: origin, create: false)
         let session = try open(account, origin: origin, device: device, http: transport(origin), resuming: true)
+        session.supportsAllWeekStarts = marker["weekStartAllDays"] == .bool(true)
+        session.supportsAlternateCalendar = marker["alternateCalendar"] == .bool(true)
         session.supportsCaptureDateMode = marker["captureDateMode"] == .bool(true)
         session.supportsTeamFilters = marker["teamFilters"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
@@ -206,6 +213,8 @@ public actor AccountClient {
         let account = WireValue.object(["accountId": .string(owner.account.uuidString.lowercased()),
                                         "inboxId": .string(session.replica.inbox), "email": .string(session.email)])
         let marker = try WireValue.object(["origin": .string(owner.origin.value), "account": account,
+                              "weekStartAllDays": .bool(session.supportsAllWeekStarts),
+                              "alternateCalendar": .bool(session.supportsAlternateCalendar),
                               "captureDateMode": .bool(session.supportsCaptureDateMode),
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "teamFilters": .bool(session.supportsTeamFilters),
@@ -223,6 +232,8 @@ public actor AccountClient {
         guard let values = flags.array, values.allSatisfy({ $0.string != nil }) else { throw ServerError.invalidResponse }
         let joined = try SharedReview.joined(overview)
         try Task.checkCancellation()
+        session.supportsAllWeekStarts = values.contains(.string("weekStartAllDays"))
+        session.supportsAlternateCalendar = values.contains(.string("alternateCalendar"))
         session.supportsCaptureDateMode = values.contains(.string("captureDateMode"))
         session.supportsTeamFilters = values.contains(.string("teamFilters"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
@@ -476,6 +487,15 @@ public actor AccountClient {
         let tag = try await session.replica.createCaptureTag(name: name, generation: generation)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return (try await session.view(), tag)
+    }
+
+    public func setCalendarPreference(_ choice: AccountCalendarPreference, in owner: AccountWorkspace) async throws -> AccountWorkspace {
+        let session = try current(owner.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        _ = try choice.value(allDays: session.supportsAllWeekStarts, additional: session.supportsAlternateCalendar)
+        try await session.replica.setCalendarPreference(choice, in: owner)
+        guard active?.id == owner.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
     }
 
     public func saveCaptureDefaults(_ draft: CaptureDefaults) async throws -> AccountWorkspace {
