@@ -485,6 +485,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func saveTaskTags(_ draft: PersonalTaskTags) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.saveTaskTags(draft)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveTag(_ draft: PersonalTag) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

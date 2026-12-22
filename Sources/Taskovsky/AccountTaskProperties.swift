@@ -203,6 +203,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         var trash: (() -> Void)?
         var abandon: (() -> Void)?
         var properties: (() -> Void)?
+        var tags: ((String?) -> Void)?
         var move: ((String?) -> Void)?
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { isEnabled }
@@ -219,6 +220,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         @objc func addChild() { child?() }
         @objc func copyTask() { duplicate?() }
         @objc func togglePin() { pin?() }
+        @objc func showTags(_ sender: NSMenuItem) { tags?(sender.representedObject as? String) }
         @objc func showProperties() { properties?() }
         @objc func chooseDestination(_ sender: NSMenuItem) { move?(sender.representedObject as? String) }
 
@@ -298,6 +300,25 @@ struct AccountTaskMenu: NSViewRepresentable {
                                       action: #selector(Control.linkParent), keyEquivalent: "")
             parent.setAccessibilityIdentifier("ReadingLinkParent")
             parent.target = control
+        }
+        if model.workspace?.state.schema == 3 && model.workspace?.canEditTitle(task) == true {
+            control.tags = { model.chooseTaskTags(task, toggle: $0) }
+            let tags = menu.addItem(withTitle: ru ? "Метки" : "Tags", action: nil, keyEquivalent: "")
+            tags.setAccessibilityIdentifier("ReadingTags")
+            let choices = NSMenu()
+            let checked = Set(task.personalTagIDs)
+            for tag in model.lists?.tags ?? [] {
+                let item = choices.addItem(withTitle: tag.tagName ?? "", action: #selector(Control.showTags(_:)), keyEquivalent: "")
+                item.setAccessibilityIdentifier("ReadingTag-" + tag.key.id)
+                item.state = checked.contains(tag.key.id) ? .on : .off
+                item.representedObject = tag.key.id
+                item.target = control
+            }
+            let edit = choices.addItem(withTitle: ru ? "Изменить метки…" : "Edit tags…",
+                                       action: #selector(Control.showTags(_:)), keyEquivalent: "")
+            edit.setAccessibilityIdentifier("EditReadingTags")
+            edit.target = control
+            tags.submenu = choices
         }
         let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
                                      action: #selector(Control.copyTask), keyEquivalent: "")

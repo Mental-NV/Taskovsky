@@ -126,7 +126,9 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let date = model.taskDateEditor { model.cancelTaskDate(date) }
+            if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }
+            else if let picker = model.taskTags { model.cancelTaskTags(picker) }
+            else if let date = model.taskDateEditor { model.cancelTaskDate(date) }
             else if let picker = model.parentPicker { model.cancelParent(picker) }
             else if let prompt = model.taskRemovalPrompt { model.cancelTaskRemoval(prompt) }
             else if let editor = model.completionDateEditor { model.cancelCompletionDate(editor) }
@@ -384,6 +386,7 @@ struct AccountPanel: View {
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
         .modifier(AccountTagPresentation(model: model))
+        .modifier(AccountTaskTagsPresentation(model: model))
         .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
             set: { value in
                 if value == nil, let editor = model.defaultsEditor, editor.source == .inline { model.closeDefaults(editor) }
@@ -435,7 +438,7 @@ struct AccountPanel: View {
             .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
             .frame(width: layout.area, alignment: .leading)
             .overlay(alignment: .trailing) {
-                if layout.docked || (!presentation.hidden && item != nil && model.relativeDraft == nil) {
+                if layout.docked || (!presentation.hidden && item != nil && model.relativeDraft == nil && model.selectionGroup == nil) {
                     detail(item).frame(width: layout.detail).background(.background)
                         .disabled(model.relativeDraft != nil)
                         .accessibilityElement(children: .contain)
@@ -605,7 +608,11 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
-            if model.allowsInlineCapture {
+            if let group = model.selectionGroup, !layout.docked {
+                AccountBatchTags(model: model, count: group.keys.count, compact: true)
+                    .padding(.horizontal, 8).frame(minHeight: 39)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+            } else if model.allowsInlineCapture {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
@@ -639,7 +646,7 @@ struct AccountPanel: View {
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                let covered = !layout.docked && !presentation.hidden && model.selection != nil && model.relativeDraft == nil
+                let covered = !layout.docked && !presentation.hidden && model.selection != nil && model.relativeDraft == nil && model.selectionGroup == nil
                 AccountTaskList(model: model, workspace: workspace, navigation: nav,
                                 overlayEdge: covered ? layout.area - layout.detail : nil) { presentation.show() }
                     .id([nav.project, nav.closedView?.rawValue ?? "", nav.smartView?.rawValue ?? "", nav.tag ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -691,7 +698,9 @@ struct AccountPanel: View {
 
     private func detail(_ item: AccountRecord?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let item, case .shared = item.key.scope {
+            if let group = model.selectionGroup {
+                AccountBatchTags(model: model, count: group.keys.count)
+            } else if let item, case .shared = item.key.scope {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 let list = model.visibleRows.first { $0.record.key == item.key }?.joinedList
                 HStack {

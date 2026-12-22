@@ -14,6 +14,7 @@ const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const pins = process.argv[3] === '--pins';
 const inboxReplacement = process.argv[3] === '--inbox';
+const tagPicker = process.argv[3] === '--tag-picker';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -23,7 +24,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -59,7 +60,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -160,8 +161,18 @@ async function submit(mutations, invalid = false) {
     cursor = page.nextCursor;
     return page;
 }
-if (pins || inboxReplacement) {
-    const initial = inboxReplacement ? [list('I-desk', 'Dispatch desk', 1, {listType: 'task'})] : [
+if (pins || inboxReplacement || tagPicker) {
+    const survey = {projectId: 'B-survey', columnId: 'B-watch', tagIds: ['B-buoys']};
+    const initial = tagPicker ? [
+        list('B-survey', 'Survey notes', 1, {listType: 'task'}),
+        put('column', 'B-watch', {...named('On watch'), projectId: 'B-survey'}),
+        put('tag', 'B-buoys', {...named('Buoys'), color: '#4CA1FF', parentTagId: null}),
+        put('tag', 'B-sound', {...named('Soundings', 10), color: null, parentTagId: 'B-buoys'}),
+        task('B-green', 'Check the green buoy', 0, {...survey,
+            content: '> **Protected** [bearing](./buoy) e\u0301\r\n', priority: 3, progress: 35}),
+        task('B-red', 'Read the red buoy', 1, {...survey,
+            checklist: [{id: 'B-log', title: 'Enter bearing', completed: false, sortOrder: '0'}]})
+    ] : inboxReplacement ? [list('I-desk', 'Dispatch desk', 1, {listType: 'task'})] : [
         list('P-log', 'Inspection log', 1, {listType: 'task'}),
         put('preference', 'desktopFeatures', {key: 'desktopFeatures', value: {rail: ['focus', 'countdown']}}),
         task('P-desk', 'Check the desk', 1),
@@ -176,7 +187,7 @@ if (pins || inboxReplacement) {
     assert.equal(fresh.nextPageToken, null);
     for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
     save('populated.json', fresh);
-    console.log(inboxReplacement ? 'Verified Inbox and Dispatch desk.' :
+    console.log(tagPicker ? 'Verified Survey notes and two tagged cards.' : inboxReplacement ? 'Verified Inbox and Dispatch desk.' :
         'Verified empty Completed, one Inbox task and an independent project sort.');
     process.exit(0);
 }
@@ -471,6 +482,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'pins'), '--pins'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inbox'), '--inbox'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'tag-picker'), '--tag-picker'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

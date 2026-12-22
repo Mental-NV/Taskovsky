@@ -39,6 +39,13 @@ public struct PersonalTag: Sendable {
         self.parent = original?.payload["parentTagId"]?.string ?? parent
     }
 
+    static func ordered(in state: ReplicaSnapshot) -> [AccountRecord] {
+        guard state.schema == 3 else { return [] }
+        let labels = state.records.values.filter { $0.key.kind == "tag" && !$0.deleted }.sorted(by: precedes)
+        let children = Dictionary(grouping: labels, by: { $0.payload["parentTagId"]?.string })
+        return (children[nil] ?? []).flatMap { [$0] + (children[$0.key.id] ?? []) }
+    }
+
     static func precedes(_ a: AccountRecord, _ b: AccountRecord) -> Bool {
         let x = a.rank ?? 0, y = b.rank ?? 0
         return x == y ? a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16) : x < y

@@ -225,6 +225,23 @@ extension ProfileReplica {
 
     /// The tag is its own user action. A subsequent title Undo or draft
     /// cancellation must leave the new tag available to other captures.
+    func saveTaskTags(_ draft: PersonalTaskTags) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard position.schema == 3, draft.items.allSatisfy({ $0.key.profile == profile }) else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            for (record, payload) in try draft.changes(in: readSnapshot()) {
+                let edit = try Mutation(key: record.key, schema: 3, base: record.version, operation: .put, payload: payload)
+                guard let project = record.projectID else { throw ReplicaError.staleRecord }
+                let list = try RecordKey(profile: profile, scope: .personal, kind: "project", id: project)
+                try enqueue(edit, base: record.version, position: position, predecessor: predecessor(of: record.key),
+                            dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
+            }
+        }
+    }
+
     func saveTag(_ draft: PersonalTag) throws {
         try db.transaction {
             let position = try writablePosition()

@@ -3957,6 +3957,126 @@ final class ReplicaTests: XCTestCase {
         }
     }
 
+    func testTaskTagPickerSearchStageOrderAndFreshness() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let key = try await replica.createInboxTask(title: "Entry")
+        let start = try await defaultsWorkspace(replica)
+        let item = try XCTUnwrap(start.state.records[key])
+        var draft = try XCTUnwrap(PersonalTaskTags(start, selection: [item]))
+        XCTAssertFalse(draft.batch)
+        XCTAssertFalse(draft.canCreate("    "))
+        XCTAssertFalse(draft.offersCreation(" tRaVeL "))
+        XCTAssertFalse(draft.canCreate(" tRaVeL "))
+        XCTAssertTrue(draft.offersCreation(" deCk "))
+        XCTAssertTrue(draft.canCreate(" deCk "))
+        XCTAssertFalse(draft.canCreate("de:ck"))
+        XCTAssertEqual(draft.matches(" raV ").map(\.key.id), ["A-tag"])
+        XCTAssertEqual(draft.matches("PRi").map(\.key.id), ["A-childTag"])
+        draft.toggle("A-childTag")
+        draft.toggle("A-tag")
+        draft.toggle("unknown")
+        XCTAssertEqual(draft.checked, ["A-childTag", "A-tag"])
+        XCTAssertEqual(try draft.changes(in: start.state).first?.1["tagIds"], .array([.string("A-tag"), .string("A-childTag")]))
+        try await replica.saveTaskTags(draft)
+        let after = try await defaultsWorkspace(open())
+        var expected = try XCTUnwrap(item.payload.object)
+        expected["tagIds"] = .array([.string("A-tag"), .string("A-childTag")])
+        XCTAssertEqual(after.state.records[key]?.payload, .object(expected))
+        do { try await replica.saveTaskTags(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        let fresh = try XCTUnwrap(after.state.records[key])
+        let same = try XCTUnwrap(PersonalTaskTags(after, selection: [fresh]))
+        XCTAssertTrue(try same.changes(in: after.state).isEmpty)
+        let original = try XCTUnwrap(same.tags.first { $0.key.id == "A-tag" })
+        var edit = try XCTUnwrap(PersonalTag(after, original: original))
+        edit.name = "Renamed"
+        try await replica.saveTag(edit)
+        do { try await replica.saveTaskTags(same); XCTFail() } catch ReplicaError.staleRecord {}
+    }
+
+    func testTaskTagPickerBatchAddsMissingThenRemovesAllWithoutChangingOtherFields() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let first = try await replica.createInboxTask(title: "First")
+        let second = try await replica.createInboxTask(title: "Second")
+        let before = try await defaultsWorkspace(replica)
+        let a = try XCTUnwrap(before.state.records[first])
+        let b = try XCTUnwrap(before.state.records[second])
+        XCTAssertNil(PersonalTaskTags(before, selection: []))
+        XCTAssertNil(PersonalTaskTags(before, selection: [a, a]))
+        var single = try XCTUnwrap(PersonalTaskTags(before, selection: [a]))
+        single.toggle("A-childTag")
+        try await replica.saveTaskTags(single)
+        let partial = try await defaultsWorkspace(replica)
+        let changed = try XCTUnwrap(partial.state.records[first])
+        var batch = try XCTUnwrap(PersonalTaskTags(partial, selection: [changed, b]))
+        XCTAssertTrue(batch.batch)
+        XCTAssertTrue(batch.canCreate(""))
+        XCTAssertFalse(batch.canCreate("Travel"))
+        XCTAssertFalse(batch.checked.contains("A-childTag"))
+        batch.toggle("A-childTag")
+        XCTAssertEqual(try batch.changes(in: partial.state).map { $0.0.key }, [second])
+        try await replica.saveTaskTags(batch)
+        let both = try await defaultsWorkspace(replica)
+        var remove = try XCTUnwrap(PersonalTaskTags(both, selection: [first, second].compactMap { both.state.records[$0] }))
+        XCTAssertTrue(remove.checked.contains("A-childTag"))
+        XCTAssertEqual(remove.matches("✓").map(\.key.id), ["A-childTag"])
+        remove.toggle("A-childTag")
+        try await replica.saveTaskTags(remove)
+        let restored = try await defaultsWorkspace(open())
+        XCTAssertEqual(restored.state.records[first]?.payload, a.payload)
+        XCTAssertEqual(restored.state.records[second]?.payload, b.payload)
+        var stale = try XCTUnwrap(PersonalTaskTags(restored, selection: [a, b]))
+        stale.toggle("A-tag")
+        try await replica.saveTaskTitle(b, generation: restored.state.generation, title: "Later")
+        do { try await replica.saveTaskTags(stale); XCTFail() } catch ReplicaError.staleRecord {}
+        let untouched = try await defaultsWorkspace(open())
+        XCTAssertEqual(untouched.state.records[first]?.payload, a.payload)
+        XCTAssertEqual(untouched.state.records[second]?.title, "Later")
+    }
+
+    func testTaskTagPickerLimitAndRichTextSurviveRejectedBatch() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var full = try XCTUnwrap(images.first { $0["entityId"] == .string("A-root") }?.object)
+            var fields = try XCTUnwrap(full["payload"]?.object)
+            let ids = (1...64).map { "TestTag-\($0)" }
+            for (index, id) in ids.enumerated() {
+                images.append(.object(["entityId": .string(id), "kind": .string("tag"), "schemaVersion": .integer(3),
+                    "version": .string("1"), "deleted": .bool(false), "payload": .object([
+                        "name": .string(id), "sortOrder": .string(String(index + 50)), "color": .null, "parentTagId": .null
+                    ])]))
+            }
+            fields["tagIds"] = .array(ids.map(WireValue.string))
+            full["entityId"] = .string("TestFull")
+            full["payload"] = .object(fields)
+            images.append(.object(full))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let full = try XCTUnwrap(before.state.records.values.first { $0.key.id == "TestFull" })
+        let task = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-root" })
+        var group = try XCTUnwrap(PersonalTaskTags(before, selection: [task, full]))
+        group.toggle("A-tag")
+        do { try await replica.saveTaskTags(group); XCTFail() } catch PersonalTaskTags.Issue.tooMany {}
+        let after = try await defaultsWorkspace(open())
+        XCTAssertTrue(after.state.pending.isEmpty)
+        for record in [full, task] {
+            XCTAssertEqual(try after.state.records[record.key]?.payload.encoded(), try record.payload.encoded())
+        }
+        var replace = try XCTUnwrap(PersonalTaskTags(after, selection: [full]))
+        replace.toggle("TestTag-64")
+        replace.toggle("A-tag")
+        try await replica.saveTaskTags(replace)
+        let settled = try await defaultsWorkspace(open())
+        var expected = try XCTUnwrap(full.payload.object)
+        let remaining = (1...63).map { WireValue.string("TestTag-\($0)") }
+        expected["tagIds"] = .array(remaining + [.string("A-tag")])
+        XCTAssertEqual(try settled.state.records[full.key]?.payload.encoded(), try WireValue.object(expected).encoded())
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

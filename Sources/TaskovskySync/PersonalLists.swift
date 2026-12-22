@@ -138,10 +138,8 @@ public struct PersonalLists: Sendable {
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived
         entries = ungrouped + sections.flatMap(\.children) + archived
-        let labels = workspace.state.schema == 3
-            ? records.filter { $0.key.kind == "tag" }.sorted(by: PersonalTag.precedes) : []
-        let childrenByTag = Dictionary(grouping: labels, by: { $0.payload["parentTagId"]?.string })
-        tags = (childrenByTag[nil] ?? []).flatMap { [$0] + (childrenByTag[$0.key.id] ?? []) }
+        let labels = PersonalTag.ordered(in: workspace.state)
+        tags = labels
         let parentByID = Dictionary(uniqueKeysWithValues: labels.compactMap { label in
             label.payload["parentTagId"]?.string.map { (label.key.id, $0) }
         })

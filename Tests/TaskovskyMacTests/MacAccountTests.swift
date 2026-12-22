@@ -1909,14 +1909,14 @@ final class MacAccountTests: XCTestCase {
                                   calendarPreferences: Bool = false, mini: Bool = false,
                                   range: Bool = false, ending: Bool = false,
                                   smart: Bool = false, pins: Bool = false,
-                                  inboxReplacement: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  inboxReplacement: Bool = false, tagPicker: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -7452,6 +7452,272 @@ final class MacAccountTests: XCTestCase {
         final.signOut()
         try await waitForIdle(final)
         XCTAssertNil(final.workspace)
+    }
+
+    func testTaskTagPickerDetailCreateBatchAddBoardSelectiveRemovalAndRestart() async throws {
+        let (root, initial, session) = try await populatedAccount(tagPicker: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let list = "B-survey"
+        model.navigate(to: list)
+        if model.navigation?.showsDetails != true { model.toggleListDetails() }
+        XCTAssertEqual(model.visibleRows.map(\.id), ["B-green", "B-red"])
+        let first = try XCTUnwrap(model.visibleRows.first?.record)
+        let second = try XCTUnwrap(model.visibleRows.last?.record)
+        let buoy = "B-buoys"
+        XCTAssertFalse(first.supportsDescriptionEdit)
+        XCTAssertEqual(second.payload["checklist"]?.array?.count, 1)
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), ["Buoys", "Buoys"])
+        model.selection = first.key
+        func more() async throws {
+            let menu = AccountTaskMenu(model: model, task: first)
+            let host = NSHostingView(rootView: menu)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 42, height: 32),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(150))
+            func control(_ view: NSView) -> AccountTaskMenu.Control? {
+                if let button = view as? AccountTaskMenu.Control { return button }
+                return view.subviews.lazy.compactMap(control).first
+            }
+            let options = try XCTUnwrap(control(host)?.menu)
+            let choices = try XCTUnwrap(options.items.first { $0.accessibilityIdentifier() == "ReadingTags" }?.submenu)
+            XCTAssertEqual(choices.items.first?.state, .on)
+            XCTAssertEqual(choices.items[1].state, .off)
+            let index = try XCTUnwrap(choices.items.firstIndex { $0.accessibilityIdentifier() == "EditReadingTags" })
+            choices.performActionForItem(at: index)
+        }
+        try await more()
+        let cancel = try XCTUnwrap(model.taskTags)
+        cancel.query = " Bu "
+        XCTAssertEqual(cancel.draft.matches(cancel.query).map(\.key.id), [buoy])
+        cancel.draft.toggle(buoy)
+        XCTAssertTrue(cancel.draft.checked.isEmpty)
+        try await render(AccountTaskTags(model: model, picker: cancel), name: "membership-search",
+                         widths: [336], fittingHeight: 220...370) { host, _ in
+            XCTAssertTrue(self.editableFields(in: host).contains { $0.currentEditor() != nil })
+        }
+        func pressSpace() async throws {
+            let host = NSHostingView(rootView: AccountTaskTags(model: model, picker: cancel))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(210))
+            XCTAssertTrue(editableFields(in: host).contains { $0.currentEditor() != nil })
+            for (code, text) in [(48, "\t"), (49, " ")] {
+                let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: UInt16(code)))
+                window.sendEvent(key)
+                try await Task.sleep(for: .milliseconds(130))
+            }
+            XCTAssertEqual(cancel.draft.checked, [buoy], String(describing: window.firstResponder))
+            XCTAssertEqual(model.workspace?.state.records[first.key]?.payload, first.payload)
+        }
+        try await pressSpace()
+        try await render(AccountTaskTags(model: model, picker: cancel), name: "membership-search-checked",
+                         widths: [336], fittingHeight: 220...370, dark: true)
+        cancel.query = "Buoys"
+        XCTAssertFalse(cancel.draft.offersCreation(cancel.query))
+        cancel.query = "Signal flags"
+        model.createTaskTag(cancel)
+        XCTAssertNil(cancel.creation)
+        cancel.query = "DeckLights"
+        model.createTaskTag(cancel)
+        model.cancelTag(try XCTUnwrap(cancel.creation))
+        let cancelHost = NSHostingView(rootView: AccountTaskTags(model: model, picker: cancel))
+        let cancelWindow = NSWindow(contentRect: NSRect(origin: .zero, size: cancelHost.fittingSize),
+                                    styleMask: [.titled], backing: .buffered, defer: false)
+        cancelWindow.isReleasedWhenClosed = false
+        cancelWindow.contentView = cancelHost
+        cancelWindow.makeKeyAndOrderFront(nil)
+        try await Task.sleep(for: .milliseconds(210))
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: cancelWindow.windowNumber, context: nil,
+                                                    characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                    isARepeat: false, keyCode: 53))
+        cancelWindow.sendEvent(escape)
+        try await Task.sleep(for: .milliseconds(120))
+        cancelWindow.close()
+        XCTAssertNil(model.taskTags)
+        model.applyTaskTags(cancel)
+        XCTAssertNil(model.taskTags)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.workspace?.state.records[first.key]?.payload, first.payload)
+        model.chooseTaskTags(first, toggle: "B-sound")
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.first?.tagSummary, "Buoys · Soundings")
+        model.chooseTaskTags(try XCTUnwrap(model.visibleRows.first?.record), toggle: "B-sound")
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.first?.tagSummary, "Buoys")
+        model.chooseTaskTags(first)
+        let back = try XCTUnwrap(model.taskTags)
+        back.query = "Lookout"
+        model.createTaskTag(back)
+        let lookout = try XCTUnwrap(back.creation)
+        model.saveTag(lookout)
+        try await waitForIdle(model)
+        XCTAssertEqual(back.draft.checked, [buoy, lookout.draft.key.id])
+        model.cancelTaskTags(back)
+        XCTAssertEqual(model.workspace?.state.records[lookout.draft.key]?.tagName, "Lookout")
+        XCTAssertEqual(model.workspace?.state.records[first.key]?.payload, first.payload)
+        model.chooseTaskTags(first)
+        let detail = try XCTUnwrap(model.taskTags)
+        detail.query = " DeckLights "
+        model.createTaskTag(detail)
+        let create = try XCTUnwrap(detail.creation)
+        XCTAssertEqual(create.draft.name, "DeckLights")
+        model.saveTag(create)
+        try await waitForIdle(model)
+        let deck = create.draft.key.id
+        XCTAssertTrue(model.taskTags === detail)
+        XCTAssertNil(detail.creation)
+        XCTAssertEqual(detail.query, "")
+        XCTAssertEqual(detail.draft.checked, [buoy, deck])
+        XCTAssertEqual(model.workspace?.state.records[first.key]?.payload, first.payload)
+        try await render(AccountTaskTags(model: model, picker: detail), name: "membership-created",
+                         widths: [336], fittingHeight: 220...370, dark: true)
+        model.applyTaskTags(detail)
+        model.applyTaskTags(detail)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskTags, detail.error ?? model.status)
+        let both = "Buoys · DeckLights"
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), [both, "Buoys"])
+        func shiftDown() async throws {
+            let rows = AccountTaskList(model: model, workspace: try XCTUnwrap(model.workspace),
+                                       navigation: try XCTUnwrap(model.navigation), showDetail: {})
+            let host = NSHostingView(rootView: rows)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 340),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(245))
+            let down = String(Unicode.Scalar(NSDownArrowFunctionKey)!)
+            let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift,
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil,
+                                                     characters: down, charactersIgnoringModifiers: down,
+                                                     isARepeat: false, keyCode: 125))
+            window.sendEvent(key)
+            try await Task.sleep(for: .milliseconds(120))
+        }
+        try await shiftDown()
+        XCTAssertEqual(model.selectionGroup?.keys, [first.key, second.key])
+        try await render(AccountPanel(model: model, openLocal: {}), name: "membership-selection", widths: [1440, 1024, 400, 340])
+        model.chooseGroupTags()
+        let partial = try XCTUnwrap(model.taskTags)
+        partial.query = "Deck"
+        XCTAssertEqual(partial.draft.checked, [buoy])
+        XCTAssertEqual(partial.draft.matches(partial.query).map(\.key.id), [deck])
+        try await render(AccountTaskTags(model: model, picker: partial), name: "membership-partial",
+                         widths: [336], fittingHeight: 220...370)
+        partial.draft.toggle(deck)
+        model.applyTaskTags(partial)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), [both, both])
+        model.chooseGroupTags()
+        let all = try XCTUnwrap(model.taskTags)
+        XCTAssertEqual(all.draft.checked, [buoy, deck])
+        try await render(AccountTaskTags(model: model, picker: all), name: "membership-all",
+                         widths: [336], fittingHeight: 220...370, dark: true)
+        all.query = "Beacon"
+        model.createTaskTag(all)
+        let beacon = try XCTUnwrap(all.creation)
+        model.saveTag(beacon)
+        try await waitForIdle(model)
+        XCTAssertNil(model.taskTags, all.error ?? model.status)
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), [both + " · Beacon", both + " · Beacon"])
+        model.chooseGroupTags()
+        let clear = try XCTUnwrap(model.taskTags)
+        clear.draft.toggle(beacon.draft.key.id)
+        model.applyTaskTags(clear)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), [both, both])
+        model.extendSelection(to: first.key, range: false)
+        XCTAssertNil(model.selectionGroup)
+        XCTAssertEqual(model.selection, second.key)
+        model.selection = nil
+        func layout(_ view: PersonalListDraft.Layout, in model: MacAccount) async throws {
+            let row = try XCTUnwrap(model.lists?.projectsByID[list])
+            model.editList(row)
+            let edit = try XCTUnwrap(model.listEditor)
+            edit.draft.layout = view
+            model.saveList(edit)
+            try await waitForIdle(model)
+            XCTAssertNil(model.listEditor, model.status)
+            XCTAssertEqual(model.lists?.boards[list] != nil, view == .board)
+        }
+        try await layout(.board, in: model)
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), [both, both])
+        try await render(AccountPanel(model: model, openLocal: {}), name: "membership-board", widths: [1140, 581])
+        try await layout(.list, in: model)
+        model.selection = first.key
+        model.chooseTaskTags(try XCTUnwrap(model.visibleRows.first?.record))
+        let remove = try XCTUnwrap(model.taskTags)
+        remove.query = "Deck"
+        remove.draft.toggle(deck)
+        model.applyTaskTags(remove)
+        try await waitForIdle(model)
+        model.selection = nil
+        XCTAssertEqual(model.visibleRows.map(\.tagSummary), ["Buoys", both])
+        let retry = SearchReplayTransport(origin: origin)
+        let restored = try await launch(retry)
+        XCTAssertEqual(restored.visibleRows.map(\.tagSummary), ["Buoys", both])
+        try await render(AccountPanel(model: restored, openLocal: {}), name: "membership-removed", widths: [1140, 400], dark: true)
+        await retry.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let sent = await retry.changes, replay = await http.changes
+        XCTAssertNotNil(sent.first)
+        XCTAssertEqual(sent.first, replay.first)
+        let state = try XCTUnwrap(final.workspace?.state)
+        XCTAssertTrue(state.pending.isEmpty, final.status)
+        XCTAssertEqual(state.drafts, 0)
+        XCTAssertEqual(final.visibleRows.map(\.tagSummary), ["Buoys", both])
+        for item in session.state.records.values {
+            var fields = try XCTUnwrap(item.payload.object)
+            if item.key == second.key { fields["tagIds"] = .array([.string(buoy), .string(deck)]) }
+            XCTAssertEqual(try state.records[item.key]?.payload.encoded(), try WireValue.object(fields).encoded())
+        }
+        try await layout(.board, in: final)
+        try await render(AccountPanel(model: final, openLocal: {}), name: "membership-synced", widths: [1140, 400])
+        try await layout(.list, in: final)
+        final.syncNow()
+        try await waitForIdle(final)
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+        XCTAssertEqual(initial.workspace?.session, session.session)
     }
 
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {

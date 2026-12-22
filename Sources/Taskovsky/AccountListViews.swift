@@ -584,7 +584,7 @@ struct AccountTaskList: View {
 
     private func taskRow(_ row: PersonalLists.Row) -> some View {
         let item = row.record
-        let selected = navigation.selected == row.id
+        let selected = model.selectionGroup?.keys.contains(item.key) ?? (navigation.selected == row.id)
         let moves = navigation.isProject && !item.isClosed && workspace.canToggleCompletion(item)
         let hierarchy = moves && PersonalTaskBranch.supports(navigation.project, in: workspace.state)
         let checklist = moves && workspace.supportsChecklistTransfers && !selected && model.selection != nil &&
@@ -615,7 +615,12 @@ struct AccountTaskList: View {
                 AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id).frame(width: 32)
             }
             Button {
-                model.selection = item.key
+                let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+                if model.selection != nil, modifiers.contains(.shift) || modifiers.contains(.command) {
+                    model.extendSelection(to: item.key, range: modifiers.contains(.shift))
+                } else {
+                    model.selection = item.key
+                }
                 focused = item.key
                 showDetail()
             } label: {
@@ -673,6 +678,28 @@ struct AccountTaskList: View {
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],
                         phases: [.down, .repeat]) { press in
                 let modifiers = press.modifiers.intersection([.shift, .command, .option, .control])
+                if modifiers == .shift, press.key == .upArrow || press.key == .downArrow,
+                   let index = model.visibleRows.firstIndex(where: { $0.record.key == item.key }) {
+                    let target = index + (press.key == .upArrow ? -1 : 1)
+                    if model.visibleRows.indices.contains(target) {
+                        let next = model.visibleRows[target]
+                        // SwiftUI delivers these arrow events during a view update.
+                        // Publish the selection after it finishes, in the same list.
+                        Task { @MainActor in
+                            guard model.workspace?.session == workspace.session,
+                                  model.navigation?.project == navigation.project, model.navigation?.tag == navigation.tag,
+                                  model.navigation?.route == navigation.route, model.navigation?.inCalendar == false,
+                                  model.navigation?.searchQuery == nil, model.visibleRows.indices.contains(target),
+                                  model.visibleRows[target].record.key == next.record.key else { return }
+                            if model.selection == nil { model.selection = item.key }
+                            model.extendSelection(to: next.record.key, range: true)
+                            reveal = next.id
+                            focused = next.record.key
+                            showDetail()
+                        }
+                    }
+                    return .handled
+                }
                 if press.key == .return, modifiers == [] || modifiers == .shift, model.canInsert(item, child: false) {
                     if press.phase == .down {
                         // At level five Shift-Return follows the pinned sibling fallback.

@@ -65,6 +65,8 @@ Project upcoming saved occurrences on [Calendar entries](../../Sources/Taskovsky
 
 Inbox remains a project. Its Smart Lists entry cannot be pinned and has no viewSort identity. The replacement sheet uses [makeDefault](../../Sources/TaskovskySync/PersonalSync.swift) with the expected Inbox ID. Persist the local hide and navigate only after the account transaction succeeds. A stale target or concurrent default change leaves the shortcut visible. Project quick capture resolves the active list by ID unless a destination is already explicit.
 
+[PersonalTaskTags](../../Sources/TaskovskySync/PersonalTaskTags.swift) retains the original records and current checks. The local write verifies each task image, tag and destination, then enqueues only changed payloads in one transaction. Each task still has its own server receipt. [AccountTaskTags](../../Sources/Taskovsky/AccountTaskTags.swift) presents single and batch choices and reuses the nested tag editor. Multi-selection stays local to the visible rows.
+
 [PersonalTag](../../Sources/TaskovskySync/PersonalTag.swift) checks name, color, depth and the original image, then repeats validation against the current personal snapshot before enqueue. A new child waits on its parent. [AccountTagSheet](../../Sources/Taskovsky/AccountTagSheet.swift) keeps edits local until Save and shares the list color palette. The sidebar stores the selected ID and fold state in account navigation. The task projection indexes membership by the union of a task’s direct tags and their parents.
 
 ## One action, one local commit

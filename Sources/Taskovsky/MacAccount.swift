@@ -92,6 +92,8 @@ final class MacAccount: ObservableObject {
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
                 tagEditor = nil
+                taskTags = nil
+                selectionGroup = nil
                 inboxReplacement = nil
                 smartManager = nil
                 smartOrderEditor = nil
@@ -186,9 +188,19 @@ final class MacAccount: ObservableObject {
     private var detailDelay: Task<Void, Never>?
     private var detailCompletions = [(Bool) -> Void]()
     private(set) var lists: PersonalLists?
-    private(set) var visibleRows = [PersonalLists.Row]()
+    private(set) var visibleRows = [PersonalLists.Row]() {
+        didSet {
+            if let group = selectionGroup, !group.keys.isSubset(of: Set(visibleRows.map { $0.record.key })) {
+                selectionGroup = nil
+            }
+        }
+    }
     @Published private(set) var navigation: AccountNavigation? {
         didSet {
+            if selectionGroup != nil && (oldValue?.selected != navigation?.selected || oldValue?.project != navigation?.project ||
+                oldValue?.route != navigation?.route || oldValue?.tag != navigation?.tag || oldValue?.closedView != navigation?.closedView ||
+                navigation?.searchQuery != nil || navigation?.inCalendar == true || navigation?.isProject == true &&
+                navigation.flatMap({ lists?.boards[$0.project] }) != nil) { selectionGroup = nil }
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
             if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
                 clearChecklistConversion()
@@ -210,6 +222,7 @@ final class MacAccount: ObservableObject {
             return visibleRows.first { $0.id == navigation?.selected }?.record.key
         }
         set {
+            selectionGroup = nil
             if selection == newValue { return }
             if hasTaskDraft {
                 saveDetail { [weak self] saved in if saved { self?.selection = newValue } }
@@ -289,7 +302,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -873,6 +886,100 @@ final class MacAccount: ObservableObject {
 
     var localNow: () -> Date = Date.init
 
+    struct SelectionGroup {
+        var anchor: RecordKey
+        var keys: Set<RecordKey>
+    }
+
+    @Published private(set) var selectionGroup: SelectionGroup?
+    @Published private(set) var taskTags: AccountTaskTagPicker?
+
+    func extendSelection(to target: RecordKey, range: Bool) {
+        guard canChangeLists, !savingDetail, target.scope == .personal, let owner = workspace,
+              let anchor = selectionGroup?.anchor ?? selection, anchor.scope == .personal else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == owner.session,
+                  self.workspace?.state.generation == owner.state.generation,
+                  (self.selectionGroup?.anchor ?? self.selection) == anchor else { return }
+            let keys = self.visibleRows.map { $0.record.key }
+            guard let start = keys.firstIndex(of: anchor), let end = keys.firstIndex(of: target) else { return }
+            var next = self.selectionGroup ?? SelectionGroup(anchor: anchor, keys: [anchor])
+            if range {
+                next.keys = Set(keys[min(start, end)...max(start, end)])
+            } else if !next.keys.insert(target).inserted {
+                next.keys.remove(target)
+                if next.anchor == target, let first = keys.first(where: next.keys.contains) { next.anchor = first }
+            }
+            guard next.keys.allSatisfy({ $0.scope == .personal }) else { return }
+            if next.keys.count < 2 { self.selection = next.keys.first }
+            else {
+                if self.selection != next.anchor { self.selection = next.anchor }
+                self.selectionGroup = next
+            }
+        }
+    }
+
+    func chooseTaskTags(_ task: AccountRecord, toggle: String? = nil) {
+        guard selectionGroup == nil else { return }
+        afterTaskText(task) { [weak self] item, current in
+            guard let self, self.selection == item.key, let draft = PersonalTaskTags(current, selection: [item]) else { return }
+            let picker = AccountTaskTagPicker(draft)
+            self.taskTags = picker
+            if let toggle {
+                picker.draft.toggle(toggle)
+                self.applyTaskTags(picker)
+            }
+        }
+    }
+
+    var groupTags: PersonalTaskTags? {
+        guard let owner = workspace, let group = selectionGroup else { return nil }
+        let items = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
+        guard items.count == group.keys.count else { return nil }
+        return PersonalTaskTags(owner, selection: items)
+    }
+
+    func chooseGroupTags() {
+        guard canChangeLists, !savingDetail, let draft = groupTags else { return }
+        taskTags = AccountTaskTagPicker(draft)
+    }
+
+    func createTaskTag(_ picker: AccountTaskTagPicker) {
+        guard taskTags === picker, operation == nil, !picker.stale, picker.creation == nil,
+              picker.draft.canCreate(picker.query), let current = workspace,
+              let draft = PersonalTag(current, name: picker.query.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        picker.creation = AccountTagEditor(draft)
+    }
+
+    func cancelTaskTags(_ picker: AccountTaskTagPicker) {
+        if taskTags === picker && operation == nil && picker.creation == nil { taskTags = nil }
+    }
+
+    func applyTaskTags(_ picker: AccountTaskTagPicker) {
+        guard taskTags === picker, picker.draft.session == workspace?.session, operation == nil, !adding,
+              !picker.stale, picker.creation == nil else { return }
+        let draft = picker.draft
+        operation = .changingTask
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.saveTaskTags(draft)
+                guard fresh.session == workspace?.session else { return }
+                workspace = fresh
+                taskTags = nil
+                if !fresh.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch ReplicaError.staleRecord {
+                picker.stale = true
+            } catch PersonalTaskTags.Issue.tooMany {
+                picker.tooMany = true
+            } catch { picker.error = Self.describe(error) }
+        }
+    }
+
     @Published private(set) var tagEditor: AccountTagEditor?
 
     func toggleTags() {
@@ -905,23 +1012,37 @@ final class MacAccount: ObservableObject {
     }
 
     func cancelTag(_ editor: AccountTagEditor) {
-        if tagEditor === editor && operation == nil { tagEditor = nil }
+        guard operation == nil else { return }
+        if tagEditor === editor { tagEditor = nil }
+        if taskTags?.creation === editor { taskTags?.creation = nil }
     }
 
     func saveTag(_ editor: AccountTagEditor) {
-        guard tagEditor === editor, editor.draft.session == workspace?.session, operation == nil, !adding,
+        guard tagEditor === editor || taskTags?.creation === editor,
+              editor.draft.session == workspace?.session, operation == nil, !adding,
               editor.draft.issue == nil else { return }
         let draft = editor.draft
         operation = .changingLists
         revision += 1
         job = Task {
-            defer { operation = nil }
+            var apply: AccountTaskTagPicker?
+            defer {
+                operation = nil
+                if let apply { applyTaskTags(apply) }
+            }
             do {
                 let fresh = try await client.saveTag(draft)
                 guard fresh.session == workspace?.session else { return }
                 workspace = fresh
                 tagEditor = nil
-                if draft.original == nil, var next = navigation {
+                if let picker = taskTags, picker.creation === editor {
+                    picker.creation = nil
+                    do {
+                        try picker.draft.includeCreated(draft.key, in: fresh)
+                        picker.query = ""
+                        if picker.draft.batch { apply = picker }
+                    } catch { picker.stale = true }
+                } else if draft.original == nil, var next = navigation {
                     next.tagsExpanded = true
                     updateNavigation(next)
                 }
