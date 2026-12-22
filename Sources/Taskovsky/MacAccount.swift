@@ -92,6 +92,7 @@ final class MacAccount: ObservableObject {
                 taskRemovalPrompt = nil
                 defaultsEditor = nil
                 tagEditor = nil
+                tagMerge = nil
                 taskTags = nil
                 selectionGroup = nil
                 inboxReplacement = nil
@@ -302,7 +303,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -977,6 +978,58 @@ final class MacAccount: ObservableObject {
             } catch PersonalTaskTags.Issue.tooMany {
                 picker.tooMany = true
             } catch { picker.error = Self.describe(error) }
+        }
+    }
+
+    @Published private(set) var tagMerge: AccountTagMerge?
+
+    func canMergeTag(_ source: AccountRecord) -> Bool {
+        guard canChangeLists, let owner = workspace, let draft = PersonalTagMerge(source, in: owner) else { return false }
+        return !draft.candidates.isEmpty
+    }
+
+    func chooseTagMerge(_ source: AccountRecord) {
+        guard canMergeTag(source), let owner = workspace else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, let active = self.workspace, owner.session == active.session,
+                  owner.state.generation == active.state.generation, let draft = PersonalTagMerge(source, in: active),
+                  !draft.candidates.isEmpty else { return }
+            self.tagMerge = AccountTagMerge(draft)
+        }
+    }
+
+    func cancelTagMerge(_ prompt: AccountTagMerge) {
+        if tagMerge === prompt && operation == nil { tagMerge = nil }
+    }
+
+    func confirmTagMerge(_ prompt: AccountTagMerge) {
+        guard tagMerge === prompt, operation == nil, !adding, !prompt.stale, let target = prompt.draft.destination,
+              prompt.draft.session == workspace?.session else { return }
+        let draft = prompt.draft
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.mergeTag(draft)
+                guard fresh.session == workspace?.session else { return }
+                let follow = navigation?.tag == draft.source.key.id
+                workspace = fresh
+                tagMerge = nil
+                if follow, var next = navigation, let lists {
+                    next.openTag(target.key.id)
+                    visibleRows = next.reconcile(lists, inbox: fresh.inbox)
+                    updateNavigation(next)
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch ReplicaError.staleRecord {
+                prompt.stale = true
+            } catch PersonalTagMerge.Issue.target {
+                prompt.stale = true
+            } catch PersonalTagMerge.Issue.tooManyMembers {
+                prompt.tooMany = true
+            } catch { prompt.error = Self.describe(error) }
         }
     }
 

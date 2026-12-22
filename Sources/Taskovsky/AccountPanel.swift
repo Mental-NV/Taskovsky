@@ -126,7 +126,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }
+            if let prompt = model.tagMerge { model.cancelTagMerge(prompt) }
+            else if let editor = model.taskTags?.creation ?? model.tagEditor { model.cancelTag(editor) }
             else if let picker = model.taskTags { model.cancelTaskTags(picker) }
             else if let date = model.taskDateEditor { model.cancelTaskDate(date) }
             else if let picker = model.parentPicker { model.cancelParent(picker) }
@@ -386,6 +387,7 @@ struct AccountPanel: View {
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
         .modifier(AccountTagPresentation(model: model))
+        .modifier(AccountMergePresentation(model: model))
         .modifier(AccountTaskTagsPresentation(model: model))
         .sheet(item: Binding(get: { model.defaultsEditor?.source == .inline ? model.defaultsEditor : nil },
             set: { value in

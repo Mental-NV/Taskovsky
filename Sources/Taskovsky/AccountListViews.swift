@@ -312,6 +312,8 @@ struct AccountSidebar: View {
                 .accessibilityIdentifier("SidebarEditTag").disabled(!model.canChangeLists)
             Button(ru ? "Добавить вложенный тег…" : "Add subtag…") { model.editTag(parent: item) }
                 .accessibilityIdentifier("SidebarAddSubtag").disabled(child || !model.canChangeLists)
+            Button(ru ? "Объединить теги…" : "Merge tags…") { model.chooseTagMerge(item) }
+                .accessibilityIdentifier("SidebarMergeTags").disabled(!model.canMergeTag(item))
         }))
         .accessibilityIdentifier(item.key.id).accessibilityLabel(title).id(target)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -4077,6 +4077,109 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(try settled.state.records[full.key]?.payload.encoded(), try WireValue.object(expected).encoded())
     }
 
+    private func tagMergeFixture(members: Int = 0) throws -> Data {
+        try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func tag(_ id: String, _ parent: String? = nil, rank: String = "60") -> WireValue {
+                .object(["entityId": .string(id), "kind": .string("tag"), "schemaVersion": .integer(3),
+                         "version": .string("1"), "deleted": .bool(false), "payload": .object([
+                            "name": .string(id), "sortOrder": .string(rank), "color": .null,
+                            "parentTagId": parent.map(WireValue.string) ?? .null
+                         ])])
+            }
+            images.append(tag("MergeSrc", rank: "40"))
+            images.append(tag("MergeDest", rank: "50"))
+            for index in 0..<members { images.append(tag("Member-\(index)", "MergeSrc")) }
+            page["entities"] = .array(images)
+        }
+    }
+
+    func testTagMergeRequiresEligibleDestinationAndPreservesTargetOrderOnConflict() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(members: 2), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let source = try XCTUnwrap(before.state.records.values.first { $0.key.id == "MergeSrc" })
+        let child = try XCTUnwrap(before.state.records.values.first { $0.key.id == "Member-0" })
+        var draft = try XCTUnwrap(PersonalTagMerge(source, in: before))
+        for id in ["MergeSrc", "Member-0", "A-childTag", "absent"] {
+            draft.target = id
+            XCTAssertNil(draft.destination)
+            do { try await replica.mergeTag(draft); XCTFail() } catch PersonalTagMerge.Issue.target {}
+        }
+        draft.target = "A-tag"
+        try await replica.mergeTag(draft)
+        do { try await replica.mergeTag(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        let queued = try await defaultsWorkspace(open())
+        XCTAssertEqual(queued.state.pending, [source.key])
+        XCTAssertTrue(queued.state.records[source.key]?.deleted == true)
+        XCTAssertEqual(queued.state.records[child.key]?.tagParent, "A-tag")
+        let current = try XCTUnwrap(queued.state.records[child.key])
+        var edit = try XCTUnwrap(PersonalTag(queued, original: current))
+        edit.name = "Later"
+        try await replica.saveTag(edit)
+        let batch = try await replica.prepare()
+        let operations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(operations.count, 1)
+        XCTAssertEqual(operations.first?["operation"], .string("mergeTag"))
+        XCTAssertEqual(operations.first?["payload"], .object(["targetId": .string("A-tag")]))
+        XCTAssertEqual(operations.first?["baseVersion"], .string("1"))
+        let replay = try await open().prepare()
+        XCTAssertEqual(replay.body, batch.body)
+        let receipt = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let data = try response(batch, results: [receipt], groups: [], through: before.state.sequence, more: false)
+        _ = try await replica.apply(data, to: batch)
+        let restored = try await open().snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 2)
+        for (key, original) in before.state.records { XCTAssertEqual(restored.records[key]?.payload, original.payload) }
+        let parked = try await replica.parkedDrafts()
+        XCTAssertTrue(parked.contains { $0.savedFields.contains("mergeTag") && $0.savedFields.contains("A-tag") })
+    }
+
+    func testTagMergeMaximumGroupPromotesChildrenOnlyWhenDestinationIsEmpty() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(members: 64), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let source = try XCTUnwrap(before.state.records.values.first { $0.key.id == "MergeSrc" })
+        var draft = try XCTUnwrap(PersonalTagMerge(source, in: before))
+        draft.target = "MergeDest"
+        do { try await replica.mergeTag(draft); XCTFail() } catch PersonalTagMerge.Issue.tooManyMembers {}
+        let rolled = try await open().snapshot()
+        XCTAssertTrue(rolled.pending.isEmpty)
+        XCTAssertEqual(rolled.records.values.filter { $0.tagParent == "MergeSrc" }.count, 64)
+        let edge = try open(account: UUID())
+        try await edge.stage(tagMergeFixture(members: 63), schema: 3)
+        let owner = try await defaultsWorkspace(edge)
+        let root = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "MergeSrc" })
+        var allowed = try XCTUnwrap(PersonalTagMerge(root, in: owner))
+        allowed.target = "MergeDest"
+        try await edge.mergeTag(allowed)
+        let after = try await edge.snapshot()
+        XCTAssertEqual(after.pending, [root.key])
+        XCTAssertEqual(after.records.values.filter { $0.key.id.hasPrefix("Member-") && $0.tagParent == nil }.count, 63)
+    }
+
+    func testTagMergeMigrationReopensNinthFormatWithoutChangingFrozenRequest() async throws {
+        let replica = try open()
+        try await replica.stage(tagMergeFixture(), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let source = try XCTUnwrap(before.state.records.values.first { $0.key.id == "MergeSrc" })
+        var edit = try XCTUnwrap(PersonalTag(before, original: source))
+        edit.name = "Signal"
+        try await replica.saveTag(edit)
+        let batch = try await replica.prepare()
+        try await replica.convertToNinthFormat()
+        let restored = try open()
+        let retry = try await restored.prepare()
+        XCTAssertEqual(batch.body, retry.body)
+        var stale = try XCTUnwrap(PersonalTagMerge(source, in: before))
+        stale.target = "MergeDest"
+        do { try await restored.mergeTag(stale); XCTFail() } catch ReplicaError.staleRecord {}
+        let current = try await restored.snapshot()
+        XCTAssertEqual(current.records[source.key]?.tagName, "Signal")
+        XCTAssertEqual(current.pending, [source.key])
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -4921,7 +5024,17 @@ private extension ProfileReplica {
         return result
     }
 
+    func convertToNinthFormat() throws {
+        try db.transaction {
+            for table in ["outbox", "drafts"] {
+                try db.run("ALTER TABLE \(table) DROP COLUMN tag_merge")
+            }
+            try db.run("PRAGMA user_version=9")
+        }
+    }
+
     func convertToEighthFormat() throws {
+        try convertToNinthFormat()
         try db.transaction {
             for table in ["outbox", "drafts"] {
                 try db.run("ALTER TABLE \(table) DROP COLUMN repeat_command")

@@ -155,6 +155,13 @@ public struct PersonalLists: Sendable {
                 for id in ids { membership[id, default: []].append(row) }
             }
         }
+        for order in records where order.key.kind == "viewSort" && order.payload["view"] == .string("tag") {
+            guard let id = order.payload["targetId"]?.string, order.key.id == digest("tag/" + id),
+                  order.payload["groupBy"] == .string("none"), let rows = membership[id],
+                  let name = order.payload["orderBy"]?.string, let sort = PersonalSmartOrder.Sort(rawValue: name),
+                  sort != .project || workspace.supportsListPresentation else { continue }
+            membership[id] = PersonalSmartOrder.ordered(rows, projects: projectsByID, tags: tagNames, sort: sort, original: order)
+        }
         taggedRows = membership
         var routeOrders = [PersonalSmartRoute: PersonalSmartOrder]()
         for route in PersonalSmartRoute.routes { routeOrders[route] = PersonalSmartOrder(route, in: workspace) }

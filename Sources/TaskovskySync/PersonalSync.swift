@@ -242,6 +242,24 @@ extension ProfileReplica {
         }
     }
 
+    func mergeTag(_ draft: PersonalTagMerge) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            let key = draft.source.key
+            guard key.profile == profile, position.schema == 3 else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            let effects = try draft.effects(in: state)
+            guard let source = state.records[key], let destination = draft.destination else { throw ReplicaError.staleRecord }
+            let request = WireValue.object(["targetId": .string(destination.key.id)])
+            let mutation = try Mutation(key: key, schema: 3, base: source.version, operation: .mergeTag, payload: request)
+            let dependency = try predecessor(of: destination.key).flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: source.version, position: position, predecessor: predecessor(of: key),
+                        desired: .null, dependency: dependency, tagMerge: request.encoded())
+            try predict(effects, for: mutation, position: position)
+        }
+    }
+
     func saveTag(_ draft: PersonalTag) throws {
         try db.transaction {
             let position = try writablePosition()
@@ -856,21 +874,28 @@ extension ProfileReplica {
 
     private func enqueue(_ mutation: Mutation, base: Int64?, position p: Position, predecessor: String? = nil,
                          desired: WireValue? = nil, dependency: UUID? = nil, source: String? = nil,
-                         checklistMove: Data? = nil, repeatCommand: Data? = nil) throws {
+                         checklistMove: Data? = nil, repeatCommand: Data? = nil, tagMerge: Data? = nil) throws {
         let key = mutation.key
         let image = try desiredImage(key: key, payload: desired ?? mutation.payload, version: base ?? 1, schema: p.schema)
         try db.run("""
-            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move,repeat_command)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO outbox(uid,generation,kind,id,base,desired,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
             """, [.text(mutation.id.uuidString.lowercased()), .text(p.generation), .text(key.kind), .text(key.id),
                   base.map(Value.number) ?? .null, .blob(image), predecessor.map(Value.text) ?? .null,
                   dependency.map { .text($0.uuidString.lowercased()) } ?? .null, source.map(Value.text) ?? .null,
-                  checklistMove.map(Value.blob) ?? .null, repeatCommand.map(Value.blob) ?? .null])
+                  checklistMove.map(Value.blob) ?? .null, repeatCommand.map(Value.blob) ?? .null,
+                  tagMerge.map(Value.blob) ?? .null])
     }
 
     private static func submission(_ key: RecordKey, base: Int64?, payload: WireValue, schema: Int64,
                                    dependency: UUID?, source: String?, checklistMove: Data? = nil,
-                                   repeatCommand: Data? = nil, id: UUID) throws -> Mutation {
+                                   repeatCommand: Data? = nil, tagMerge: Data? = nil, id: UUID) throws -> Mutation {
+        if let tagMerge {
+            guard source == nil, repeatCommand == nil, checklistMove == nil, key.kind == "tag",
+                  payload == .null else { throw ReplicaError.incompatibleDatabase }
+            return try Mutation(key: key, schema: schema, base: base, operation: .mergeTag,
+                                payload: WireValue.parse(tagMerge), id: id)
+        }
         if let repeatCommand {
             guard source == nil, dependency == nil, checklistMove == nil, ["series", "task"].contains(key.kind) else {
                 throw ReplicaError.incompatibleDatabase
@@ -920,7 +945,7 @@ extension ProfileReplica {
             }
             if !p.draining {
                 let rows = try db.rows("""
-                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move,repeat_command FROM outbox
+                    SELECT uid,generation,base,desired,frozen,predecessor,dependency,series_source,checklist_move,repeat_command,tag_merge FROM outbox
                     WHERE accepted_sequence IS NULL ORDER BY ordinal LIMIT 100
                     """)
                 var size = try body().count
@@ -935,7 +960,7 @@ extension ProfileReplica {
                     // The service only checks the new destination at the time
                     // the preference is set. Wait for the list or replacement
                     // first so its rejection can still stop the dependent write.
-                    if let owner = row[6].text, ["preference", "project"].contains(record.key.kind),
+                    if let owner = row[6].text, ["preference", "project"].contains(record.key.kind) || row[10].data != nil,
                        try !db.rows("SELECT 1 FROM outbox WHERE uid=?", [.text(owner)]).isEmpty { break }
                     if !verified.isEmpty, record.key.kind != "attachment" { break }
                     if record.key.kind == "attachment", row[4] == .null {
@@ -958,7 +983,8 @@ extension ProfileReplica {
                     }
                     let mutation = try Self.submission(record.key, base: row[2].number, payload: record.payload,
                                                        schema: p.schema, dependency: dependency, source: row[7].text,
-                                                       checklistMove: row[8].data, repeatCommand: row[9].data, id: id)
+                                                       checklistMove: row[8].data, repeatCommand: row[9].data,
+                                                       tagMerge: row[10].data, id: id)
                     let bytes = row[4].data ?? mutation.bytes
                     guard mutation.bytes == bytes else { throw ReplicaError.incompatibleDatabase }
                     size += bytes.count + (pending.isEmpty ? 0 : 1)

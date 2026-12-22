@@ -15,6 +15,7 @@ const search = process.argv[3] === '--search';
 const pins = process.argv[3] === '--pins';
 const inboxReplacement = process.argv[3] === '--inbox';
 const tagPicker = process.argv[3] === '--tag-picker';
+const tagMerge = process.argv[3] === '--tag-merge';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
 const arrange = process.argv[3] === '--arrange';
@@ -24,7 +25,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -60,7 +61,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker) for (const index of [0, 1]) {
+if (!pins && !inboxReplacement && !tagPicker && !tagMerge) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -160,6 +161,47 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (tagMerge) {
+    const source = 'M-harbor', target = 'M-nav', child = 'M-buoys', other = 'M-lookout';
+    const tag = (id, name, rank, parentTagId = null, color = null) =>
+        put('tag', id, {...named(name, rank), parentTagId, color});
+    const order = id => put('viewSort', digest('tag/' + id), {view: 'tag', targetId: id, orderBy: 'title',
+        direction: 'ascending', groupBy: 'none', manualOrder: []});
+    const scope = {projectIds: [], folderIds: [], tagIds: [source, other], types: [], tagged: false, untagged: false};
+    const options = {range: 'custom', from: '2026-11-01', to: '2026-11-30', lists: [account.inboxId], folders: [],
+        tags: [source, other, target], statuses: ['open', 'completed'], priorities: [3, 5], group: 'tag',
+        fields: ['title', 'progress', 'detail'], habits: false, events: true};
+    const initial = [
+        tag(source, 'Harbor', 0), tag(child, 'Buoys', 10, source, '#4CA1FF'),
+        tag(target, 'Navigation', 20), tag('M-sound', 'Soundings', 30, target), tag(other, 'Lookout', 40),
+        task('M-green', 'Survey the green buoy', 1, {tagIds: [child, source, other], priority: 3,
+            content: '> **Record** [bearing](./buoy) e\u0301\r\n'}),
+        task('M-red', 'Survey the red buoy', 2, {tagIds: [source, other, target]}),
+        task('M-spare', 'Check the desk', 3, {tagIds: [child]}),
+        put('series', 'M-daily', {projectId: account.inboxId, template: task('template', 'Daily watch', 6,
+            {schedule: allDay, tagIds: [source, other]}).payload, originStart: day, mode: 'allDay', timeZone: null,
+            span: null, frequency: 'daily', interval: 1, count: 5, nextIndex: 0, finished: false}),
+        put('savedFilter', 'M-filter', {...named('Beacon survey'), match: 'all',
+            conditions: [{any: [{tagId: source}, {tagId: other}]}]}),
+        put('preference', 'captureDefaults', {key: 'captureDefaults', value: {projectId: null, date: 'none',
+            durationMinutes: null, timedReminder: null, allDayReminder: null, tagIds: [source, other], recognizeDate: true}}),
+        put('preference', 'summaryTemplates', {key: 'summaryTemplates', value: {
+            templates: [{id: randomUUID(), name: 'Monthly review', options}]}}),
+        put('matrixSettings', 'matrix', {showCompleted: false, quadrants: [5, 3, 1, 0].map((p, i) =>
+            ({level: i + 1, name: '', emoji: '', priority: [p], dates: [], sort: 'date', manualOrder: [], ...(i === 2 ? {scope} : {})}))}),
+        order(source), order(target)
+    ];
+    const applied = await submit(initial);
+    const replay = await submit(initial);
+    assert.deepEqual(replay.results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    for (const m of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === m.entityId).payload, m.payload);
+    save('populated.json', fresh);
+    console.log('Verified Harbor, Navigation, two tag views and their references.');
+    process.exit(0);
 }
 if (pins || inboxReplacement || tagPicker) {
     const survey = {projectId: 'B-survey', columnId: 'B-watch', tagIds: ['B-buoys']};
@@ -483,6 +525,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'pins'), '--pins'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inbox'), '--inbox'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-picker'), '--tag-picker'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'tag-merge'), '--tag-merge'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'smart'), '--smart'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});

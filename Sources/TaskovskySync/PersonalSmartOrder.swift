@@ -55,7 +55,13 @@ public struct PersonalSmartOrder: Sendable {
     }
 
     func ordered(_ rows: [PersonalLists.Row], projects: [String: AccountRecord], tags: [String: String]) -> [PersonalLists.Row] {
+        Self.ordered(rows, projects: projects, tags: tags, sort: sort, original: original, today: route == .tasks(.today))
+    }
+
+    static func ordered(_ rows: [PersonalLists.Row], projects: [String: AccountRecord], tags: [String: String],
+                        sort: Sort, original: AccountRecord?, today: Bool = false) -> [PersonalLists.Row] {
         guard sort != .standard else { return rows }
+        let descending = original?.payload["direction"] == .string("descending")
         let manual = original?.payload["manualOrder"]?.array?.compactMap(\.string) ?? []
         let ranks = Dictionary(manual.enumerated().map { ($1, Int64($0)) }, uniquingKeysWith: min)
         func text(_ item: AccountRecord) -> String? {
@@ -94,7 +100,7 @@ public struct PersonalSmartOrder: Sendable {
             }
             if (a.value == nil) != (b.value == nil) { return b.value == nil }
             if let left = a.value, let right = b.value, left != right { return (left < right) != descending }
-            if route == .tasks(.today), sort == .due, let left = a.row.record.rank,
+            if today, sort == .due, let left = a.row.record.rank,
                let right = b.row.record.rank, left != right { return left < right }
             return a.row.id.utf16.lexicographicallyPrecedes(b.row.id.utf16)
         }.map(\.row)

@@ -215,7 +215,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [ORG2-01](groups/ORG2.md#org2-01) Create and edit a nested colored tag | ~ | · | · | · | · | [Nested personal tags](phase-0.md#nested-personal-tags) |
 | [ORG2-02](groups/ORG2.md#org2-02) Assign and create tags through pickers and batch selection | ~ | · | · | · | · | [Task tag pickers](phase-0.md#task-tag-pickers) |
-| [ORG2-03](groups/ORG2.md#org2-03) Merge two tags without stale references | · | · | · | · | · | — |
+| [ORG2-03](groups/ORG2.md#org2-03) Merge two tags without stale references | ~ | · | · | · | · | [Merge personal tags](phase-0.md#merge-personal-tags) |
 | [ORG2-04](groups/ORG2.md#org2-04) Delete or reorder a tag in the sidebar | · | · | · | · | · | — |
 
 ## REPEAT2

@@ -493,6 +493,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func mergeTag(_ draft: PersonalTagMerge) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.mergeTag(draft)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveTag(_ draft: PersonalTag) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

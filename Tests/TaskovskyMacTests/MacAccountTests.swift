@@ -1909,14 +1909,15 @@ final class MacAccountTests: XCTestCase {
                                   calendarPreferences: Bool = false, mini: Bool = false,
                                   range: Bool = false, ending: Bool = false,
                                   smart: Bool = false, pins: Bool = false,
-                                  inboxReplacement: Bool = false, tagPicker: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  inboxReplacement: Bool = false, tagPicker: Bool = false,
+                                  tagMerge: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -7720,6 +7721,139 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(initial.workspace?.session, session.session)
     }
 
+    func testTagMergeCancelConfirmNestedReferencesAndOfflineReplay() async throws {
+        let (root, initial, session) = try await populatedAccount(tagMerge: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let source = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "M-harbor" })
+        let target = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "M-nav" })
+        model.showTag(source.key)
+        model.chooseTagMerge(source)
+        let cancel = try XCTUnwrap(model.tagMerge)
+        XCTAssertEqual(cancel.draft.candidates.map(\.key.id), ["M-nav", "M-lookout"])
+        model.confirmTagMerge(cancel)
+        XCTAssertTrue(model.tagMerge === cancel)
+        try await render(AccountTagMergeSheet(model: model, prompt: cancel), name: "merge-disabled",
+                         widths: [364], fittingHeight: 160...310)
+        func exercise(_ prompt: AccountTagMerge, accept: Bool) async throws {
+            let panel = AccountTagMergeSheet(model: model, prompt: prompt)
+            let host = NSHostingView(rootView: panel)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(260))
+            let field = try XCTUnwrap(window.firstResponder as? AccountChoiceField.Control)
+            XCTAssertEqual(field.accessibilityIdentifier(), "MergeTarget")
+            XCTAssertEqual(field.numberOfItems, 3)
+            func press(_ code: UInt16, _ characters: String) async throws {
+                let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: window.windowNumber, context: nil,
+                                                        characters: characters, charactersIgnoringModifiers: characters,
+                                                        isARepeat: false, keyCode: code))
+                window.sendEvent(key)
+                try await Task.sleep(for: .milliseconds(120))
+            }
+            if accept {
+                try await press(125, "\u{f701}")
+                XCTAssertTrue(prompt.draft.destination != nil)
+                XCTAssertEqual(prompt.draft.target, target.key.id)
+                try await press(126, "\u{f700}")
+                XCTAssertFalse(prompt.draft.destination != nil)
+                try await press(125, "\u{f701}")
+                XCTAssertTrue(prompt.draft.destination != nil)
+                try await press(36, "\r")
+            } else {
+                try await press(53, "\u{1b}")
+            }
+            try await waitForIdle(model)
+            XCTAssertNil(model.tagMerge)
+        }
+        cancel.draft.target = "M-nav"
+        try await render(AccountTagMergeSheet(model: model, prompt: cancel), name: "merge-ready",
+                         widths: [364], fittingHeight: 160...310)
+        try await exercise(cancel, accept: false)
+        model.confirmTagMerge(cancel)
+        XCTAssertEqual(model.navigation?.tag, source.key.id)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        model.chooseTagMerge(source)
+        let prompt = try XCTUnwrap(model.tagMerge)
+        try await render(AccountTagMergeSheet(model: model, prompt: prompt).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "merge-russian", widths: [364], fittingHeight: 160...335, dark: true)
+        try await exercise(prompt, accept: true)
+        let saved = try XCTUnwrap(model.workspace?.state)
+        XCTAssertEqual(saved.pending, [source.key])
+        XCTAssertTrue(saved.records[source.key]?.deleted == true)
+        XCTAssertEqual(model.navigation?.tag, target.key.id)
+        let pending = try XCTUnwrap(model.lists?.tags.first { $0.key.id == "M-buoys" })
+        XCTAssertEqual(pending.tagParent, target.key.id)
+        XCTAssertEqual(model.visibleRows.filter { $0.id == "M-green" }.count, 1)
+        XCTAssertEqual(model.visibleRows.filter { $0.id == "M-red" }.count, 1)
+        let titles = ["Check the desk", "Daily watch", "Survey the green buoy", "Survey the red buoy"]
+        XCTAssertEqual(model.visibleRows.compactMap { $0.record.title }, titles)
+        try await render(AccountPanel(model: model, openLocal: {}), name: "merge-local", widths: [1440, 400])
+        let retry = SearchReplayTransport(origin: origin)
+        let reopened = try await launch(retry)
+        let local = try XCTUnwrap(reopened.workspace)
+        XCTAssertEqual(reopened.navigation?.tag, target.key.id)
+        XCTAssertEqual(try local.state.records.mapValues { try $0.payload.encoded() },
+                       try saved.records.mapValues { try $0.payload.encoded() })
+        try await render(AccountPanel(model: reopened, openLocal: {}), name: "merge-offline", widths: [1024, 581], dark: true)
+        try await waitForIdle(reopened)
+        await retry.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        let writes = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let operations = try XCTUnwrap(WireValue.parse(XCTUnwrap(writes.first))["mutations"]?.array)
+        XCTAssertEqual(operations.count, 1)
+        XCTAssertEqual(operations.first?["operation"], .string("mergeTag"))
+        XCTAssertEqual(operations.first?["entityId"], .string(source.key.id))
+        XCTAssertEqual(operations.first?["payload"], .object(["targetId": .string(target.key.id)]))
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await http.changes
+        XCTAssertEqual(writes.first, replay.first)
+        let state = try XCTUnwrap(final.workspace?.state)
+        XCTAssertTrue(state.pending.isEmpty, final.status)
+        XCTAssertEqual(state.drafts, 0)
+        XCTAssertEqual(final.navigation?.tag, target.key.id)
+        for (key, record) in local.state.records {
+            XCTAssertEqual(try (state.records[key]?.payload ?? .null).encoded(), try record.payload.encoded(), key.id)
+        }
+        try await render(AccountPanel(model: final, openLocal: {}), name: "merge-saved", widths: [1140, 400])
+        XCTAssertEqual(final.visibleRows.compactMap { $0.record.title }, titles)
+        let finalRows = final.visibleRows.map(\.id)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertNil(final.workspace)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+        let (_, clean, snapshot) = try await populatedAccount(tagMerge: true)
+        clean.showTag(target.key)
+        XCTAssertEqual(clean.navigation?.tag, target.key.id)
+        XCTAssertNil(snapshot.state.records[source.key])
+        XCTAssertEqual(clean.visibleRows.map(\.id), finalRows)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testJoinedSearchSelectionOfflineNamedFacetAndRevocation() async throws {
         let owner = try await SharedSearchDevice.register()
         addTeardownBlock { try await owner.logout() }
@@ -8220,7 +8354,8 @@ final class MacAccountTests: XCTestCase {
         ])])
         let draft = try ParkedDraft(row: [.text(UUID().uuidString), .text(UUID().uuidString), .text("task"),
                                          .text("A-Inbox"), .number(9), .blob(try image.encoded()), .null,
-                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null, .null, .null])
+                                         .text("sync_generation_changed"), .null, .null, .null, .null, .null, .null, .null, .null, .null, .null])
+        XCTAssertFalse(draft.savedFields.contains("mergeTag"))
         XCTAssertEqual(Array(draft.content.utf8), Array(raw.utf8))
         XCTAssertTrue(draft.savedFields.contains("Preserve me"))
         XCTAssertNil(draft.createdAt)

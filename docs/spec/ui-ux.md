@@ -36,6 +36,8 @@ Today and Next 7 Days appear above the personal lists in a v3 account. Use [Smar
 
 To edit one task, choose More → Tags → Edit tags…. Type to filter, check tags and choose Apply. Use Back to discard the checks. Creating a tag opens Add Tag and checks the new name when saved. To tag multiple rows, Shift-click a range, press Shift-Up or Shift-Down, or Command-click individual rows. Choose Tags in the selection panel or above the list in a compact window. Each choice takes effect immediately on the selected items. Show Details displays the tag names under list titles. Check the same names on board cards.
 
+Choose Merge tags… from a tag’s shortcut menu. Pick a destination before confirming. Cancel and Escape leave both tags unchanged. Merging the currently displayed tag takes you to the destination. Existing flat tag sorts apply when browsing that tag.
+
 In Tags, click + to create a tag. Use a tag’s shortcut menu to edit it or add a subtag. The name field takes focus first. Choose a color or clear it and select a parent when available. Return saves a valid name and Escape cancels. Select the parent to see tasks from it and its children. Quick Add in a tag view includes the current tag unless you remove it in the Tags menu.
 
 Assigned to Me appears when populated by default. In Smart Lists choose Show to keep it visible while empty. Each row identifies the joined list. Select the row to read its title and text. Close the detail to return to the list. Reassignment and membership changes take effect after sync. Losing the selected task clears its detail even when another list contains an identical ID.
