@@ -251,12 +251,78 @@ public struct PersonalTaskDate: Sendable {
         due = prior["due"]?.string.map { clock.position($0, mode: "instant") }
     }
 
-    func schedule() throws -> WireValue {
+    /// CalendarTask.Reschedule uses device wall dates for gestures, even
+    /// when a task retains a different time zone for its date editor.
+    mutating func place(_ task: AccountRecord, at target: AccountArrange.Target,
+                        resize: Bool, device: TimeZone) throws {
+        let clock = AccountClock(zone: device)
+        guard let old = task.schedule(clock: clock) else { throw Issue.invalidRange }
+        let dateLane: Bool, keepTime: Bool
+        let destination: Position
+        switch target {
+        case .tray: throw Issue.invalidRange
+        case .allDay(let day), .calendarDay(let day):
+            destination = Position(day: day, second: 0)
+            dateLane = true
+            keepTime = target == .calendarDay(day)
+        case .timed(let day, let minute):
+            guard minute >= 0, minute <= (resize ? 1440 : 1425), minute.isMultiple(of: 15) else {
+                throw Issue.invalidRange
+            }
+            destination = try Self.adding(minute * 60, to: Position(day: day, second: 0))
+            dateLane = false
+            keepTime = false
+        }
+        let dateOnly = dateLane && (!keepTime || old.allDay)
+        var first = destination
+        var end: Position?
+        var dueOnly = old.dueOnly
+        if resize {
+            dueOnly = false
+            first = old.start
+            let last = keepTime && !old.allDay
+                ? Position(day: destination.day, second: (old.due ?? old.start).second) : destination
+            if dateLane {
+                end = max(last, first)
+            } else {
+                let minimum = (try? Self.adding(900, to: first)) ??
+                    Position(day: AccountDay(ordinal: AccountDay.last), second: 86399)
+                end = max(last, minimum)
+            }
+        } else {
+            if keepTime && !old.allDay {
+                first = Position(day: destination.day, second: old.start.second)
+            }
+            if dueOnly {
+                end = first
+            } else if let last = old.due {
+                var span = dateOnly ? old.start.day.days(until: last.day) * 86400 : last.total - old.start.total
+                if !dateOnly && old.allDay && span == 0 { span = 1800 }
+                end = try Self.adding(span, to: first)
+            }
+        }
+        allDay = dateOnly
+        if !allDay && original["mode"] != .string("floating") && zone == nil { zone = device.identifier }
+        start = dueOnly ? nil : first
+        due = end
+        editingEnd = dueOnly
+        duration = !note && start != nil && end != nil && start != end
+        reminders.removeAll { $0["anchor"] == .string("start") ? dueOnly : end == nil }
+        // Format once at the target, then rehydrate in the editor's zone.
+        // Keep the resolved instants when the stored zone has a repeated hour.
+        prior = try schedule(using: clock)
+        let savedClock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
+        guard let saved = AccountSchedule(prior, clock: savedClock) else { throw Issue.invalidRange }
+        start = saved.dueOnly ? nil : saved.start
+        due = saved.due
+    }
+
+    func schedule(using display: AccountClock? = nil) throws -> WireValue {
         let mode = self.mode.rawValue
-        let clock = AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
+        let clock = display ?? AccountClock(zone: zone.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         func endpoint(_ key: String, _ value: Position?) throws -> WireValue {
             guard let value else { return .null }
-            if prior["mode"] == .string(mode), zone == prior["timeZone"]?.string,
+            if display == nil, prior["mode"] == .string(mode), zone == prior["timeZone"]?.string,
                let saved = prior[key]?.string, clock.position(saved, mode: mode) == value { return .string(saved) }
             if allDay { return .string(value.day.value) }
             if mode == "instant" {

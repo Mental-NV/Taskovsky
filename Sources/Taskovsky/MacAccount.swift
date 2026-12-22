@@ -704,6 +704,12 @@ final class MacAccount: ObservableObject {
 
     @Published var arrangeError: String?
 
+    func saveCalendarOffset(_ y: Double, session: UUID) {
+        guard workspace?.session == session, var nav = navigation, nav.inCalendar, y.isFinite else { return }
+        nav.hourOffset = max(0, y)
+        updateNavigation(nav)
+    }
+
     func setArrange(_ options: AccountArrange.Options) {
         guard var nav = navigation, nav.inCalendar, canChangeLists, calendarTask == nil else { return }
         nav.arrange = options
@@ -718,17 +724,26 @@ final class MacAccount: ObservableObject {
     }
 
     func arrange(_ move: AccountArrange.Move, on target: AccountArrange.Target, device: TimeZone = .current) {
-        guard let owner = workspace, let nav = navigation, nav.inCalendar, nav.arrange.visible,
+        guard let owner = workspace, let nav = navigation, nav.inCalendar,
               move.session == owner.session, calendarTask == nil else { return }
         do {
             guard canChangeLists, !savingDetail, let selected = nav.calendarDay else { throw ReplicaError.staleRecord }
             let page = AccountCalendarPage(owner, containing: selected, clock: AccountClock(zone: device), timeline: nav.timeline)
             switch target {
             case .tray:
-                guard page.entries.contains(where: { $0.id == move.task.key }) else { throw ReplicaError.staleRecord }
-            case .allDay(let day), .timed(let day, _):
-                guard page.days.contains(day), trayItem(move.task.key, in: owner, options: nav.arrange) != nil
-                else { throw ReplicaError.staleRecord }
+                guard nav.arrange.visible else { throw ReplicaError.staleRecord }
+            case .allDay(let day), .calendarDay(let day), .timed(let day, _):
+                // Grabbing the interior of a span can put its new start
+                // before this page. At least the grabbed day must be visible.
+                if !page.days.contains(day) {
+                    guard !move.fromTray, !move.resize, let first = page.days.first, day < first,
+                          let schedule = move.task.schedule(clock: AccountClock(zone: device)),
+                          day.days(until: first) <= schedule.start.day.days(until: schedule.lastDay)
+                    else { throw ReplicaError.staleRecord }
+                }
+                guard !move.fromTray || trayItem(move.task.key, in: owner, options: nav.arrange) != nil else {
+                    throw ReplicaError.staleRecord
+                }
             }
             let change = try move.dropping(on: target, in: owner, device: device)
             writeTask(move.task, in: owner, change: change, arranging: true)

@@ -18,6 +18,11 @@ struct AccountWeekView: View {
     var arrange = AccountArrange.Options()
     var setArrange: (AccountArrange.Options) -> Void = { _ in }
     var dropTask: (AccountArrange.Move, AccountArrange.Target) -> Void = { _, _ in }
+    var hourOffset: Double?
+    var saveOffset: (Double) -> Void = { _ in }
+    var gesturesEnabled: Bool {
+        workspace.state.schema == 3 && !workspace.state.paused && timeline.mode != .year && timeline.mode != .agenda
+    }
     @StateObject var pointer = AccountArrangePointer()
     @GestureState var tracking = false
     @FocusState var arrangeFocused: Bool
@@ -59,7 +64,8 @@ struct AccountWeekView: View {
                     }
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    .arrangeSurface(.grid, active: arrange.visible)
+                    .arrangeSurface(.grid, active: gesturesEnabled)
+                    .highPriorityGesture(dragTask(), including: gesturesEnabled && selected == nil ? .all : .subviews)
                     if arrange.visible {
                         Divider()
                         tray(AccountArrange(workspace, options: arrange),
@@ -73,6 +79,15 @@ struct AccountWeekView: View {
                 .coordinateSpace(name: "AccountArrange")
                 .onPreferenceChange(AccountArrangePointer.Frames.self) { pointer.frames = $0 }
                 .onChange(of: tracking) { _, value in if !value { pointer.reset() } }
+                .onChange(of: date) { _, next in pointer.dateChanged(next) }
+                .onChange(of: timeline) { _, _ in if tracking { pointer.cancel() } }
+                .task(id: pointer.drag?.id) {
+                    guard let id = pointer.drag?.id else { return }
+                    while !Task.isCancelled, pointer.drag?.id == id {
+                        try? await Task.sleep(for: .milliseconds(40))
+                        if !Task.isCancelled { pointer.tick(id, view: self) }
+                    }
+                }
                 .onChange(of: area.size) { _, _ in if tracking { pointer.cancel() } }
                 .onChange(of: arrange) { _, _ in if tracking { pointer.cancel() } }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
@@ -92,7 +107,7 @@ struct AccountWeekView: View {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .accessibilityIdentifier("AccountCalendar")
         .onKeyPress(.escape) {
-            guard arrange.visible, selected == nil, !jumping, !choosing else { return .ignored }
+            guard arrange.visible || tracking, selected == nil, !jumping, !choosing else { return .ignored }
             let cancel = tracking || pointer.drag != nil
             Task { @MainActor in
                 if cancel { pointer.cancel() } else { closeArrange() }
@@ -273,7 +288,7 @@ struct AccountWeekView: View {
                     }
                 }.frame(height: content)
             }.frame(height: band)
-                .arrangeSurface(.band, active: arrange.visible)
+                .arrangeSurface(.band, active: gesturesEnabled)
         }
     }
 
@@ -284,53 +299,51 @@ struct AccountWeekView: View {
                     .fill(day.weekday == 0 || day.weekday == 6 ? Color.primary.opacity(0.035) : Color.clear)
                     .frame(width: width)
                     .overlay(alignment: .leading) { Divider() }
-                    .arrangeSurface(timed ? .timed(day) : .allDay(day), active: arrange.visible)
+                    .arrangeSurface(timed ? .timed(day) : .allDay(day), active: gesturesEnabled)
             }
         }
     }
 
     private func timeline(_ week: AccountWeek, width: Double) -> some View {
-        ScrollViewReader { scroller in
-            ScrollView {
-                ZStack(alignment: .topLeading) {
-                    VStack(spacing: 0) {
-                        ForEach(0..<24, id: \.self) { index in
-                            Rectangle().fill(Color.primary.opacity(0.11))
-                                .frame(height: 0.5).frame(height: hour, alignment: .top)
-                                .id(index)
-                        }
-                    }
-                    columns(week, width: width, timed: true).padding(.leading, gutter)
-                    ForEach(week.days, id: \.self) { day in
-                        let x = gutter + width * Double(week.days.firstIndex(of: day) ?? 0)
-                        ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour)) { cell in
-                            let unit = (width - 4) / Double(cell.count)
-                            block(cell.item, width: max(1, unit - 1), height: cell.height)
-                                .offset(x: x + 2 + unit * Double(cell.column), y: cell.top)
-                        }
+        ScrollView {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ForEach(0..<24, id: \.self) { index in
+                        Rectangle().fill(Color.primary.opacity(0.11))
+                            .frame(height: 0.5).frame(height: hour, alignment: .top)
+                            .id(index)
                     }
                 }
-                .frame(height: 24 * hour)
-                .overlay(alignment: .leading) {
-                    VStack(spacing: 0) {
-                        ForEach(0..<24, id: \.self) { index in
-                            Text(String(format: "%02d:00", index)).font(.caption).monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .frame(width: gutter, height: hour, alignment: .top)
-                        }
+                columns(week, width: width, timed: true).padding(.leading, gutter)
+                ForEach(week.days, id: \.self) { day in
+                    let x = gutter + width * Double(week.days.firstIndex(of: day) ?? 0)
+                    ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour)) { cell in
+                        let unit = (width - 4) / Double(cell.count)
+                        block(cell.item, width: max(1, unit - 1), height: cell.height, instance: day, timed: true)
+                            .offset(x: x + 2 + unit * Double(cell.column), y: cell.top)
                     }
-                    .fixedWeekGutter()
                 }
-                .clipped()
             }
-            .arrangeSurface(.hours, active: arrange.visible)
-            .onAppear { scroller.scrollTo(7, anchor: .top) }
+            .frame(height: 24 * hour)
+            .overlay(alignment: .leading) {
+                VStack(spacing: 0) {
+                    ForEach(0..<24, id: \.self) { index in
+                        Text(String(format: "%02d:00", index)).font(.caption).monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: gutter, height: hour, alignment: .top)
+                    }
+                }
+                .fixedWeekGutter()
+            }
+            .clipped()
+            .background(AccountHoursViewport(pointer: pointer, initial: hourOffset ?? 7 * hour, save: saveOffset))
         }
+        .arrangeSurface(.hours, active: gesturesEnabled)
     }
 
     @ViewBuilder
     func block(_ item: AccountWeek.Entry, width: Double, height: Double, showsTime: Bool = false,
-               open: ((AccountRecord) -> Void)? = nil) -> some View {
+               open: ((AccountRecord) -> Void)? = nil, instance: AccountDay? = nil, timed: Bool = false) -> some View {
         let title = item.record.title ?? ""
         let color = item.id.kind == "event" ? Color.teal : Color.accentColor
         let future = item.preview != nil
@@ -368,8 +381,14 @@ struct AccountWeekView: View {
                     }
                     .accessibilityIdentifier("CalendarTask-" + item.id.id)
                     .accessibilityAddTraits(selected == item.id ? .isSelected : [])
-                if arrange.visible, open == nil, workspace.canEditTitle(item.record) {
-                    button.highPriorityGesture(dragTask(item.record, fromTray: false))
+                if gesturesEnabled, open == nil, workspace.canEditTitle(item.record) {
+                    button.arrangeSurface(.source(item.id, instance, timed), active: true)
+                        .overlay(alignment: timed ? .bottom : .trailing) {
+                            AccountResizeCursor(timed: timed)
+                                .frame(width: timed ? nil : 5, height: timed ? 5 : nil)
+                                .allowsHitTesting(false)
+                                .accessibilityIdentifier("CalendarResize-" + item.id.id)
+                        }
                 } else { button }
             } else { label.help(title) }
         }

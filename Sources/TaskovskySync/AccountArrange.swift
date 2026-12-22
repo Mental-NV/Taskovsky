@@ -146,16 +146,16 @@ public struct AccountArrange: Sendable {
 
 extension AccountArrange {
     public enum Target: Equatable, Sendable {
-        case allDay(AccountDay)
+        case allDay(AccountDay), calendarDay(AccountDay)
         case timed(AccountDay, minute: Int)
         case tray
 
         /// TimelineGeometry.GetRoundOffset prefers the later quarter on a tie.
-        public static func slot(_ day: AccountDay, y: Double, hour: Double) -> Self? {
+        public static func slot(_ day: AccountDay, y: Double, hour: Double, resize: Bool = false) -> Self? {
             guard hour.isFinite, hour > 0, y.isFinite, y >= 0, y < hour * 24 else { return nil }
             let quarter = hour / 4
             guard quarter > 0 else { return nil }
-            let index = min(95, ((y + 0.0005) / quarter).rounded())
+            let index = min(resize && day.adding(days: 1) != nil ? 96 : 95, ((y + 0.0005) / quarter).rounded())
             return .timed(day, minute: Int(index) * 15)
         }
     }
@@ -167,29 +167,40 @@ extension AccountArrange {
         public let session: UUID
         public let generation: String
         public let fromTray: Bool
+        public let resize: Bool
 
-        public init(_ task: AccountRecord, in owner: AccountWorkspace, fromTray: Bool) throws {
-            guard task.schema == 3, task.payload["status"] == .string("open"), owner.canEditTitle(task),
+        public init(_ task: AccountRecord, in owner: AccountWorkspace, fromTray: Bool, resize: Bool = false) throws {
+            guard !(fromTray && resize), task.schema == 3, task.payload["status"] == .string("open"), owner.canEditTitle(task),
                   (task.payload["schedule"] == .null) == fromTray,
                   owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
             self.task = task
             self.session = owner.session
             self.generation = owner.state.generation
             self.fromTray = fromTray
+            self.resize = resize
         }
 
         public func dropping(on target: Target, in owner: AccountWorkspace, device: TimeZone) throws -> PersonalTaskChange {
             guard owner.session == session, owner.state.generation == generation, owner.canEditTitle(task),
                   owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
+            if !fromTray {
+                if target == .tray {
+                    guard !resize else { throw PersonalTaskDate.Issue.invalidRange }
+                    return .clearDate
+                }
+                guard let day = task.schedule(clock: AccountClock(zone: device))?.start.day else {
+                    throw PersonalTaskDate.Issue.invalidRange
+                }
+                var date = try PersonalTaskDate(task, in: owner, today: day)
+                try date.place(task, at: target, resize: resize, device: device)
+                return .date(date)
+            }
             switch target {
-            case .tray:
-                guard !fromTray else { throw PersonalTaskDate.Issue.invalidRange }
-                return .clearDate
-            case .allDay(let day):
-                guard fromTray else { throw PersonalTaskDate.Issue.invalidRange }
+            case .tray: throw PersonalTaskDate.Issue.invalidRange
+            case .allDay(let day), .calendarDay(let day):
                 return .date(try PersonalTaskDate(task, in: owner, today: day))
             case .timed(let day, let minute):
-                guard fromTray, (0..<1440).contains(minute), minute.isMultiple(of: 15) else { throw PersonalTaskDate.Issue.invalidRange }
+                guard (0..<1440).contains(minute), minute.isMultiple(of: 15) else { throw PersonalTaskDate.Issue.invalidRange }
                 var date = try PersonalTaskDate(task, in: owner, today: day)
                 date.setMode(.instant, device: device)
                 try date.setTime(minute: minute)

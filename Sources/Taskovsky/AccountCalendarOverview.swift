@@ -68,7 +68,7 @@ extension AccountWeekView {
                         }
                     }
                     .frame(width: width, height: height)
-                    .arrangeSurface(.allDay(day), active: arrange.visible)
+                    .arrangeSurface(.allDay(day), active: gesturesEnabled)
                     .background {
                         (day == date ? Color.accentColor.opacity(0.08) :
                             day.weekday == 0 || day.weekday == 6 ? Color.primary.opacity(0.03) : Color.clear)
@@ -83,7 +83,7 @@ extension AccountWeekView {
                 }
             }
             ForEach(row.visible) { span in
-                block(span.entry, width: CGFloat(span.columns.count) * width - 4, height: 20, showsTime: true)
+                block(span.entry, width: CGFloat(span.columns.count) * width - 4, height: 20, showsTime: true, instance: row.id)
                     .offset(x: CGFloat(span.columns.lowerBound) * width + 2, y: CGFloat(span.row) * 22 + 28)
             }
         }

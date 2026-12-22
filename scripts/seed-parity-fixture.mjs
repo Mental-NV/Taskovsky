@@ -399,6 +399,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'placement'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'arrange'), '--arrange'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});

@@ -156,7 +156,7 @@ extension AccountWeekView {
                     return .handled
                 }
                 .accessibilityIdentifier("CalendarTask-" + row.id)
-                .highPriorityGesture(dragTask(task, fromTray: true), including: allowed ? .all : .subviews)
+                .highPriorityGesture(dragTask(task), including: allowed ? .all : .subviews)
             }
         }.padding(.leading, CGFloat(min(5, row.depth) * 14))
     }

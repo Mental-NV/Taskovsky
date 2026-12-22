@@ -43,6 +43,8 @@ For an existing task, `startTaskRepeat` targets the task and predicts the linked
 
 [AccountArrange](../../Sources/TaskovskySync/AccountArrange.swift) builds the unscheduled groups and records the source image, session and generation at drag start. [AccountArrangePointer](../../Sources/Taskovsky/AccountArrangePointer.swift) confines hit testing to the account calendar and clips targets to the viewport. The Mac rechecks membership on release. Persist the placement with the personal date command and clear it with the same removal command as the editor. Save only tray choices in profile navigation.
 
+The calendar grid owns a move or resize through a page change. [AccountHoursViewport](../../Sources/Taskovsky/AccountHoursViewport.swift) addresses the vertical clip view within the horizontal scroller. The profile stores a bounded vertical offset. The date command takes device wall components for pointer edits, resolves them once and rehydrates the editor’s saved zone. The replica checks the expected image inside the transaction.
+
 Keep future dates on [Calendar entries](../../Sources/TaskovskySync/AccountCalendar.swift) alone. Seek to the first overlapping end date, then stop after the last visible start date. A preview has no completion capability. The alert planner reads current planning records independently of Calendar visibility. Skip linked records whose physical schedule does not match the current series. The delivery remembers whether it came from a series to prevent a stale action after a link change.
 
 ## One action, one local commit

@@ -319,7 +319,8 @@ struct AccountPanel: View {
                                 selected: model.calendarTask?.key, openTask: model.openCalendarTask,
                                 showFuture: nav.showFuture, setFuture: model.showCalendarFuture,
                                 arrange: nav.arrange, setArrange: model.setArrange,
-                                dropTask: { model.arrange($0, on: $1) }) {
+                                dropTask: { model.arrange($0, on: $1) }, hourOffset: nav.hourOffset,
+                                saveOffset: { model.saveCalendarOffset($0, session: workspace.session) }) {
                     model.showCalendar(on: $0)
                 }
                 .alert("Taskovsky", isPresented: Binding(get: { model.arrangeError != nil },

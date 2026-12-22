@@ -29,6 +29,7 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    var hourOffset: Double?
     private var arrangement: AccountArrange.Options?
     var arrange: AccountArrange.Options {
         get { arrangement ?? .init() }
