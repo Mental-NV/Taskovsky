@@ -1171,7 +1171,7 @@ final class MacAccount: ObservableObject {
 
     func visibleInSidebar(_ id: String) -> Bool {
         guard let lists, workspace?.inbox == id else { return true }
-        return smartPreferences.showsInbox(id, in: lists)
+        return smartPreferences.showsInbox(id, in: lists, includingNotes: listDisplay.counts != .tasks)
     }
 
     func displayInbox(_ display: AccountSmartPreferences.Display, in manager: AccountSmartManager? = nil) {
@@ -1274,8 +1274,19 @@ final class MacAccount: ObservableObject {
     @Published private(set) var smartManager: AccountSmartManager?
     @Published private(set) var viewOrderEditor: AccountViewOrderEditor?
 
+    var listDisplay: AccountListDisplay { navigation?.listDisplay ?? .init() }
+
+    func setListDisplay(_ display: AccountListDisplay, session: UUID) {
+        guard let workspace, workspace.session == session, workspace.state.schema == 3,
+              var next = navigation, next.belongs(to: workspace) else { return }
+        next.listDisplay = display
+        updateNavigation(next)
+    }
+
     var smartPreferences: AccountSmartPreferences { navigation?.smartPreferences ?? .init() }
-    var smartSections: (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) { smartPreferences.sections(lists) }
+    var smartSections: (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) {
+        smartPreferences.sections(lists, includingNotes: listDisplay.counts != .tasks)
+    }
     var smartSidebar: [PersonalSmartView] {
         smartSections.top.compactMap { if case .tasks(let view) = $0 { return view }; return nil }
     }
@@ -3192,6 +3203,12 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    private static let offlineStatus = "Offline · server unavailable"
+
+    func displayStatus(russian: Bool) -> String {
+        russian && status == Self.offlineStatus ? "Нет связи с сервером" : status
+    }
+
     static func describe(_ error: Error) -> String {
         switch error {
         case WireError.unsupported("origin"): return "Enter a server origin. HTTP is available only on loopback."
@@ -3260,7 +3277,7 @@ final class MacAccount: ObservableObject {
         case ServerError.credentials: return "Could not access Keychain."
         case ServerError.reauthenticate: return "Sign in again to sync. Your local changes are saved."
         case ServerError.invalidResponse, WireError.malformed: return "Unexpected server response."
-        case is URLError: return "Offline · server unavailable"
+        case is URLError: return offlineStatus
         default: return "Could not complete the operation. Please try again."
         }
     }

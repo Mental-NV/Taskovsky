@@ -110,6 +110,7 @@ struct AccountSidebar: View {
 
     var body: some View {
         let lists = model.lists
+        let ru = locale.language.languageCode?.identifier == "ru"
         let projects = lists?.entries.filter { model.visibleInSidebar($0.id) }.compactMap { lists?.projectsByID[$0.id]?.key } ?? []
         let sections = model.smartSections
         let expanded = model.navigation?.tagsExpanded == true
@@ -120,14 +121,14 @@ struct AccountSidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text("Lists").font(.headline)
+                        Text(ru ? "Списки" : "Lists").font(.headline)
                         Spacer()
                         if model.workspace?.state.schema == 3 {
                             Button { model.newList() } label: { Image(systemName: "plus").frame(width: 26, height: 28) }
                                 .buttonStyle(.plain).focusable(true, interactions: .edit)
                                 .onKeyPress(keys: [.space, .return]) { _ in model.newList(); return .handled }
                                 .disabled(!model.canCreateList)
-                                .accessibilityLabel("New list").help("New list").accessibilityIdentifier("NewListAction")
+                                .accessibilityLabel(ru ? "Новый список" : "New list").help(ru ? "Новый список" : "New list").accessibilityIdentifier("NewListAction")
                         }
                     }.frame(height: 30).padding(.leading, 12)
                     ForEach(sections.top, id: \.self) { routeButton($0) }
@@ -351,7 +352,7 @@ struct AccountSidebar: View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let target = Target.smart(route)
         let selected = model.navigation?.route == route
-        let count = route.count(in: model.lists)
+        let count = model.listDisplay.count(route, in: model.lists)
         let title = route.title(ru: ru)
         let pinned = model.smartPreferences.pins.contains(route)
         let open = {
@@ -383,7 +384,7 @@ struct AccountSidebar: View {
             Button(ru ? "Умные списки…" : "Smart lists…") { model.manageSmart(.sidebar) }.disabled(!model.canChangeLists)
         }))
         .accessibilityAction(named: Text(pin)) { model.pinSmart(route, pinned: !pinned) }
-        .accessibilityLabel(title).accessibilityValue(String(count)).accessibilityIdentifier(route.identifier).id(target)
+        .accessibilityLabel(title).accessibilityValue(count > 0 ? String(count) : "").accessibilityIdentifier(route.identifier).id(target)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
     }
@@ -422,7 +423,8 @@ struct AccountSidebar: View {
             Text(title).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             if entry.pinned { Image(systemName: "pin.fill").font(.caption) }
-            if entry.count > 0 { Text(String(entry.count)).foregroundStyle(.secondary).font(.callout) }
+            let count = model.listDisplay.count(entry)
+            if count > 0 { Text(String(count)).foregroundStyle(.secondary).font(.callout) }
         }
         .padding(.leading, entry.folderName != nil ? 30 : 12).padding(.trailing, 10)
         .font(.system(size: 14)).frame(height: 36)
@@ -719,6 +721,7 @@ struct AccountTaskList: View {
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title ?? "").lineLimit(1).truncationMode(.tail)
+                            .strikethrough(item.isClosed && navigation.listDisplay.strikeClosed)
                             .foregroundStyle(item.isClosed ? .secondary : .primary)
                         if let joined = row.joinedList {
                             Text(verbatim: joined).lineLimit(1).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -803,6 +806,12 @@ struct AccountTaskList: View {
         .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .leading) {
+            if let color = navigation.listDisplay.color(item, in: model.lists, isProject: navigation.isProject) {
+                Rectangle().fill(Color(hex: color)).frame(width: 3).padding(.vertical, 4)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .onHover { inside in
             if inside { hovered = item.key }
             else if hovered == item.key { hovered = nil }

@@ -124,6 +124,8 @@ Open [Task defaults](../../Sources/Taskovsky/AccountDefaultsSheet.swift) in acco
 
 In an active personal list, press ⌘N for New Task. Use File → Quick Add or choose Quick Add in ⌘K for a separate draft. Press Tab or ⇧Return to add a plain-text description. ⇧Tab returns to the title. Return in the collapsed title adds a task. Once expanded, Return from the title takes you to the description. Press ⌘Return to add from either field or ⇧⌘Return to add and start another. Escape dismisses suggestions first, then hides the window. Open the same command to resume. Cancel and the red close button discard that draft.
 
+In an account with v3 lists, open **Settings → Display** to show or hide list colors, count tasks and notes, count tasks only or hide sidebar counts. Choose **Strikethrough** for closed titles. Each change applies immediately. Open All to see a colored stripe beside items from a colored list. The stripe is absent inside the list itself.
+
 More → Show Details also shows the first body line or checklist titles and the current tag names. Hide Details restores the title-only view. This display choice is local to the account profile.
 
 In the account Inbox, press Return to save a task once the suggestions are closed. A clock marks pending changes. Select an entry to read its text, including raw Markdown. Check connection tests readiness separately from Sync now. Account switching and sign-out require confirmation. When changes are parked, [Parked drafts](../../Sources/Taskovsky/ParkedDraftSheet.swift) shows the saved content and an expandable view of the stored fields. Select and copy text or close with Escape. Opening a draft does not submit it. Advanced capture and full planning views remain separate from the account Inbox.

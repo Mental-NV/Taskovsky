@@ -37,6 +37,7 @@ public struct PersonalSmartLists: Sendable {
     private let assigned: [PersonalLists.Row]
     private let entries: [Entry]
     private let counts: [PersonalSmartView: Int]
+    private let noteCounts: [PersonalSmartView: Int]
 
     init(active: [AccountRecord], lists: [PersonalLists.ListEntry], tags: [String: String],
          clock: AccountClock, today: AccountDay, owner: AccountWorkspace? = nil, overdueLast: Bool) {
@@ -44,6 +45,7 @@ public struct PersonalSmartLists: Sendable {
         zone = clock.zone
         let eligible = Set(lists.filter { !$0.archived && $0.showInSmartLists }.map(\.id))
         var counts = [PersonalSmartView: Int]()
+        var notes = [PersonalSmartView: Int]()
         var items = [Entry]()
         for task in active where !task.isAbandoned && task.projectID.map(eligible.contains) == true {
             let schedule = task.schedule(clock: clock)
@@ -51,6 +53,7 @@ public struct PersonalSmartLists: Sendable {
             if !task.isCompleted {
                 for view in PersonalSmartView.allCases where view.includes(start, on: today) {
                     counts[view, default: 0] += 1
+                    if task.isNote { notes[view, default: 0] += 1 }
                 }
             }
             let delayed = overdueLast && !task.isCompleted && schedule.map { $0.start.day < today && $0.lastDay < today } == true
@@ -59,11 +62,13 @@ public struct PersonalSmartLists: Sendable {
         supportsAssignments = owner?.supportsTeamFilters == true && owner?.state.paused == false
         if let owner, supportsAssignments {
             assigned = owner.state.assignedRows(owner.profile)
-            counts[.assigned] = assigned.filter { !$0.record.isClosed }.count
+            counts[.assigned] = assigned.count { !$0.record.isClosed }
+            notes[.assigned] = assigned.count { !$0.record.isClosed && $0.isNote }
         } else {
             assigned = []
         }
         self.counts = counts
+        noteCounts = notes
         entries = items.sorted { a, b in
             if let left = a.start, let right = b.start, left != right { return left < right }
             if (a.start == nil) != (b.start == nil) { return b.start == nil }
@@ -72,7 +77,9 @@ public struct PersonalSmartLists: Sendable {
         }
     }
 
-    public func count(_ view: PersonalSmartView) -> Int { counts[view] ?? 0 }
+    public func count(_ view: PersonalSmartView, includingNotes: Bool = true) -> Int {
+        (counts[view] ?? 0) - (includingNotes ? 0 : noteCounts[view] ?? 0)
+    }
 
     public func rows(_ view: PersonalSmartView, includingCompleted: Bool) -> [PersonalLists.Row] {
         if view == .assigned { return includingCompleted ? assigned : assigned.filter { !$0.record.isClosed } }

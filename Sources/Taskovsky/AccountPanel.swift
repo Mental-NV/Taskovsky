@@ -704,11 +704,11 @@ struct AccountPanel: View {
                     }) { Image(systemName: "xmark") }
                     .buttonStyle(.plain).accessibilityLabel("Dismiss connection status")
                 } else {
-                    Text(model.relativeDraft?.error ?? model.status).lineLimit(3)
+                    Text(model.relativeDraft?.error ?? model.displayStatus(russian: ru)).lineLimit(3)
                         .foregroundStyle(model.relativeDraft?.error == nil ? Color.primary : Color.red)
                         .accessibilityIdentifier("SyncStatus")
                     Spacer()
-                    actionButton(.check, action: model.check) { Text("Check connection") }
+                    actionButton(.check, action: model.check) { Text(ru ? "Проверить подключение" : "Check connection") }
                         .disabled(model.operation != nil || model.syncing)
                 }
             }.font(.callout)
@@ -992,6 +992,7 @@ struct AccountSettings: View {
                 }
             }
             if let workspace = model.workspace, workspace.state.schema == 3 {
+                AccountDisplaySettings(model: model, session: workspace.session)
                 AccountSmartSettings(model: model)
                 AccountCalendarSettings(model: model, workspace: workspace)
             }

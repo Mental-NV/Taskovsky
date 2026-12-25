@@ -27,9 +27,9 @@ struct AccountSmartPreferences: Equatable, Codable {
         inboxDisplay == .hide && lists.smart != nil && lists.defaultProjectID != nil && lists.defaultProjectID != id
     }
 
-    func showsInbox(_ id: String, in lists: PersonalLists) -> Bool {
+    func showsInbox(_ id: String, in lists: PersonalLists, includingNotes: Bool = true) -> Bool {
         if inboxDisplay == .auto, lists.smart != nil {
-            return lists.entries.contains { $0.id == id && $0.showInSmartLists && $0.count > 0 }
+            return lists.entries.contains { $0.id == id && $0.showInSmartLists && (includingNotes ? $0.count : $0.taskCount) > 0 }
         }
         return !hidesInbox(id, in: lists)
     }
@@ -74,11 +74,11 @@ struct AccountSmartPreferences: Equatable, Codable {
         order = list.compactMap(\.routeValue)
     }
 
-    func sections(_ lists: PersonalLists?) -> (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) {
+    func sections(_ lists: PersonalLists?, includingNotes: Bool = true) -> (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) {
         guard let lists, lists.smart != nil else { return ([], []) }
         let visible = routes.filter {
             if $0 == .tasks(.assigned), lists.smart?.supportsAssignments != true { return false }
-            return self[$0] == .show || self[$0] == .auto && $0.count(in: lists) > 0
+            return self[$0] == .show || self[$0] == .auto && $0.count(in: lists, includingNotes: includingNotes) > 0
         }
         let pinned = visible.filter(pins.contains)
         let others = visible.filter { !pins.contains($0) }
@@ -116,10 +116,10 @@ extension PersonalSmartRoute {
         return false
     }
 
-    func count(in lists: PersonalLists?) -> Int {
+    func count(in lists: PersonalLists?, includingNotes: Bool = true) -> Int {
         switch self {
-        case .tasks(let route): lists?.smart?.count(route) ?? 0
-        case .closed(let route): lists?.history?.count(route) ?? 0
+        case .tasks(let route): lists?.smart?.count(route, includingNotes: includingNotes) ?? 0
+        case .closed(let route): lists?.history?.count(route, includingNotes: includingNotes) ?? 0
         }
     }
 

@@ -19,8 +19,15 @@ public struct PersonalTaskHistory: Sendable {
     public let trash: [PersonalLists.Row]
     private let total: Int
 
-    public func count(_ view: ClosedTaskView) -> Int {
-        switch view {
+    public func count(_ view: ClosedTaskView, includingNotes: Bool = true) -> Int {
+        if !includingNotes {
+            return switch view {
+            case .completed: sections.reduce(0) { $0 + $1.rows.count { !$0.isNote } }
+            case .abandoned: abandoned.count { !$0.isNote }
+            case .trash: trash.count { !$0.isNote }
+            }
+        }
+        return switch view {
         case .completed: total
         case .abandoned: abandoned.count
         case .trash: trash.count

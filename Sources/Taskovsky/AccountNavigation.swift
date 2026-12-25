@@ -17,6 +17,11 @@ struct AccountNavigation: Equatable, Codable {
     }
     private(set) var smartView: PersonalSmartView?
     private var smartVisibility: Set<PersonalSmartView>?
+    private var display: AccountListDisplay?
+    var listDisplay: AccountListDisplay {
+        get { display ?? .init() }
+        set { display = newValue }
+    }
     private var smartEntries: AccountSmartPreferences?
     var smartPreferences: AccountSmartPreferences {
         get { smartEntries ?? AccountSmartPreferences(legacy: smartVisibility) }

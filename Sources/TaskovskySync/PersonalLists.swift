@@ -16,6 +16,7 @@ public struct PersonalLists: Sendable {
         public let folder: String?
         public let folderName: String?
         public let count: Int
+        public let taskCount: Int
     }
 
     public struct Row: Identifiable, Sendable {
@@ -112,7 +113,7 @@ public struct PersonalLists: Sendable {
                                   layout: project.payload["layout"]?.string.flatMap(PersonalListDraft.Layout.init) ?? .list,
                                   showInSmartLists: project.payload["showInSmartLists"] != .bool(false), archived: inactive,
                                   pinned: pinned, folder: folder, folderName: folder.flatMap { names[$0] },
-                                  count: tasks[id]?.count ?? 0)
+                                  count: tasks[id]?.count ?? 0, taskCount: tasks[id]?.count { !$0.isNote } ?? 0)
             if id == workspace.inbox { top.insert(entry, at: 0) }
             else if inactive { archived.append(entry) }
             else if pinned { top.append(entry) }

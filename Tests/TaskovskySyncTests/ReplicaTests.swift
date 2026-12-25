@@ -3643,6 +3643,33 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(PersonalLists(restored).history?.count(.completed), 1)
     }
 
+    func testSidebarCountsCanExcludeNotesWithoutFilteringTasksOrHistory() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var note = try XCTUnwrap(images.first { $0["entityId"] == .string("A-note") }?.object)
+            var fields = try XCTUnwrap(note["payload"]?.object)
+            fields["lifecycle"] = .string("trash")
+            note["entityId"] = .string("trashed-note")
+            note["payload"] = .object(fields)
+            images.append(.object(note))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let lists = PersonalLists(try await defaultsWorkspace(replica))
+        let project = try XCTUnwrap(lists.entries.first { $0.id == "A-board" })
+        XCTAssertGreaterThan(project.count, project.taskCount)
+        let smart = try XCTUnwrap(lists.smart)
+        let open = smart.rows(.all, includingCompleted: false)
+        XCTAssertTrue(open.contains { $0.id == "A-note" })
+        XCTAssertEqual(smart.count(.all, includingNotes: false), open.count { !$0.isNote })
+        XCTAssertEqual(smart.count(.all), open.count)
+        let history = try XCTUnwrap(lists.history)
+        XCTAssertEqual(history.count(.trash, includingNotes: false), history.trash.count { !$0.isNote })
+        XCTAssertGreaterThan(history.count(.trash), history.count(.trash, includingNotes: false))
+        XCTAssertTrue(history.trash.contains { $0.id == "trashed-note" })
+    }
+
     func testCompletedPagesRetainAnOlderSelectionAndKeepOpenRowsSeparate() async throws {
         let replica = try open()
         let input = try page { page in

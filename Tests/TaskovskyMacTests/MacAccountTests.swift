@@ -1009,6 +1009,138 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
+    func testListDisplaySettingsPersistPerProfileWithoutMutatingTheList() async throws {
+        let (root, first, owner) = try await populatedAccount(display: true)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        XCTAssertEqual(first.workspace?.session, owner.session)
+        let offline = SearchReplayTransport(origin: origin)
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in offline })
+            model.restore()
+            try await waitForIdle(model)
+            XCTAssertEqual(model.workspace?.profile, owner.profile)
+            return model
+        }
+        func frame(_ model: MacAccount, _ name: String, _ width: Int = 1440, _ height: Int = 900, ru: Bool = false) async throws {
+            let view = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(view, name: "display-" + name, widths: [width], fittingHeight: height...height, dark: ru)
+        }
+        func settings(_ model: MacAccount, _ name: String, ru: Bool = false) async throws {
+            let session = try XCTUnwrap(model.workspace?.session)
+            let view = Form { AccountDisplaySettings(model: model, session: session) }.formStyle(.grouped)
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+                .frame(width: ru ? 400 : 600, height: 430)
+            try await render(view, name: "display-" + name, widths: [ru ? 400 : 600], fittingHeight: 430...430, dark: ru)
+        }
+        let model = try await launch()
+        let session = try XCTUnwrap(model.workspace?.session)
+        let lists = try XCTUnwrap(model.lists)
+        let pier = try XCTUnwrap(lists.entries.first { $0.id == "V-pier" })
+        let defaults = AccountListDisplay()
+        let saved = AccountListDisplay(showsColor: true, counts: .tasks, strikeClosed: true)
+        let hidden = AccountListDisplay(showsColor: false, counts: .hidden, strikeClosed: false)
+        XCTAssertEqual(model.listDisplay, defaults)
+        XCTAssertEqual(defaults.count(pier), 2)
+        XCTAssertEqual(defaults.count(.tasks(.all), in: lists), 3)
+        model.setListDisplay(hidden, session: UUID())
+        XCTAssertEqual(model.listDisplay, defaults)
+        model.setSmartVisibility(.all, show: true)
+        model.showSmart(.all)
+        let items = model.visibleRows.map(\.id)
+        XCTAssertEqual(Set(items), ["V-note", "V-desk", "V-check", "V-open"])
+        let task = try XCTUnwrap(model.visibleRows.first { $0.id == "V-check" })
+        XCTAssertEqual(defaults.color(task.record, in: lists, isProject: false), "#52A6E3")
+        XCTAssertNil(defaults.color(task.record, in: lists, isProject: true))
+        try await settings(model, "default")
+        try await frame(model, "all", 1024, 768)
+        model.setListDisplay(hidden, session: session)
+        XCTAssertEqual(model.listDisplay.count(pier), 0)
+        XCTAssertEqual(model.listDisplay.count(.closed(.completed), in: lists), 0)
+        XCTAssertNil(model.listDisplay.color(task.record, in: lists, isProject: false))
+        XCTAssertEqual(model.visibleRows.map(\.id), items)
+        try await frame(model, "hidden", 1024, 768)
+        try await chooseDisplay(model, session: session)
+        XCTAssertEqual(model.listDisplay, saved)
+        XCTAssertEqual(model.listDisplay.count(pier), 1)
+        XCTAssertEqual(model.listDisplay.count(.tasks(.all), in: lists), 2)
+        XCTAssertEqual(model.visibleRows.map(\.id), items)
+        model.navigate(to: "V-station")
+        model.toggleListDetails()
+        XCTAssertEqual(model.visibleRows.first?.preview, "Read the signed plan.")
+        try await frame(model, "station")
+        let restored = try await launch()
+        XCTAssertEqual(restored.navigation?.project, "V-station")
+        XCTAssertEqual(restored.navigation?.showsDetails, true)
+        XCTAssertEqual(restored.listDisplay, saved)
+        XCTAssertFalse(restored.navigationError)
+        XCTAssertEqual(restored.visibleRows.first?.id, "V-check")
+        restored.setListDisplay(hidden, session: session)
+        XCTAssertEqual(restored.listDisplay, saved)
+        try await frame(restored, "reopened", 1024, 768)
+        try await settings(restored, "restored")
+        try await settings(restored, "restored-ru", ru: true)
+        restored.showSmart(.all)
+        XCTAssertEqual(restored.visibleRows.map(\.id), items)
+        try await frame(restored, "mixed")
+        try await frame(restored, "mixed-ru", 1024, 768, ru: true)
+        try await frame(restored, "mixed-ru", 400, 400, ru: true)
+        let snapshot = try XCTUnwrap(restored.workspace).state
+        XCTAssertTrue(snapshot.pending.isEmpty)
+        XCTAssertEqual(snapshot.records.count, 7)
+        for (key, before) in owner.state.records {
+            XCTAssertEqual(snapshot.records[key]?.version, before.version)
+            XCTAssertEqual(try snapshot.records[key]?.payload.encoded(), try before.payload.encoded())
+        }
+        let writes = await offline.changes
+        XCTAssertTrue(writes.isEmpty)
+        await offline.connect(dropping: false)
+        restored.signOut()
+        try await waitForIdle(restored)
+        let (_, clean, independent) = try await populatedAccount(display: true)
+        XCTAssertEqual(independent.profile, owner.profile)
+        XCTAssertEqual(clean.listDisplay, defaults)
+        XCTAssertFalse(try XCTUnwrap(clean.navigation).showsDetails)
+        XCTAssertTrue(independent.state.pending.isEmpty)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
+    private func chooseDisplay(_ model: MacAccount, session: UUID) async throws {
+        let panel = Form { AccountDisplaySettings(model: model, session: session) }.formStyle(.grouped)
+            .environment(\.locale, Locale(identifier: "en_US"))
+        let host = NSHostingView(rootView: panel)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 430),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        // Radio centers in the 600 × 430 point Settings form. AppKit
+        // dispatches the events into the SwiftUI pickers.
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 430 - y),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(type == .leftMouseDown ? 50 : 170))
+            }
+        }
+        try await click(474, 140)
+        XCTAssertTrue(model.listDisplay.strikeClosed)
+        try await click(458, 64)
+        XCTAssertTrue(model.listDisplay.showsColor)
+        try await click(380, 102)
+        XCTAssertEqual(model.listDisplay.counts, .tasks)
+    }
+
     func testCompletedPagesOfflineFooterSelectionAndRestart() async throws {
         let (root, first, owner) = try await populatedAccount(completedPages: true)
         let origin = owner.profile.origin
@@ -2251,14 +2383,14 @@ final class MacAccountTests: XCTestCase {
                                   sectionTransfer: Bool = false,
                                   sectionRemoval: Bool = false,
                                   sectionRestore: Bool = false, scopedOrder: Bool = false,
-                                  completedPages: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  completedPages: Bool = false, display: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
