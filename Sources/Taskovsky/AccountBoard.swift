@@ -9,11 +9,10 @@ import TaskovskySync
     @Published private var drafts = [PersonalBoard.Target: CaptureDraft]()
     @Published var error: String?
     @Published var saving = false
+    @Published var titleFocused = false
     @Published var dateFocusRequest = 0
     @Published private(set) var returnTo: String?
     let editor = AccountCaptureEditor()
-
-    var hasOpenDrafts: Bool { current != nil || !drafts.isEmpty }
 
     var draft: CaptureDraft {
         get { current.flatMap { drafts[$0] } ?? CaptureDraft() }
@@ -41,11 +40,6 @@ import TaskovskySync
         returnTo = current.column?.id ?? ""
         self.current = nil
     }
-
-    func reconcile(_ targets: [PersonalBoard.Target]) {
-        if let current, !targets.contains(current) { cancel() }
-        drafts = drafts.filter { targets.contains($0.key) }
-    }
 }
 
 struct BoardEditing: PreferenceKey {
@@ -58,7 +52,9 @@ struct AccountBoard: View {
     let workspace: AccountWorkspace
     let board: PersonalBoard
     let showDetail: () -> Void
-    @StateObject private var capture = AccountBoardCapture()
+    @State private var openInput: PersonalBoard.Target?
+    @State private var focusRequest = 0
+    @State private var editing = false
     @FocusState private var addFocus: String?
     @FocusState private var menuFocus: String?
     @FocusState private var cardFocus: RecordKey?
@@ -73,15 +69,15 @@ struct AccountBoard: View {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(board.lanes) { lane in
                         VStack(alignment: .leading, spacing: 8) {
-                            header(lane).id(lane.target)
-                            if capture.current == lane.target {
-                                BoardInput(model: model, capture: capture, editor: capture.editor,
-                                           workspace: workspace, id: lane.id)
-                            }
+                            BoardLaneHeading(model: model, workspace: workspace, lane: lane,
+                                             opened: openInput == lane.target, focusRequest: focusRequest,
+                                             close: { openInput = nil; addFocus = lane.id },
+                                             heading: header(lane))
+                                .id(lane.target)
                             ForEach(lane.cards) { card($0).id($0.record.key) }
                         }
                         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
-                        .frame(width: 282, alignment: .leading)
+                        .frame(width: model.boardDisplay.size.width, alignment: .leading)
                         .frame(minHeight: 280, alignment: .topLeading)
                         .boardFrame(.lane(lane.target))
                         .overlay {
@@ -99,19 +95,19 @@ struct AccountBoard: View {
                 .padding(.bottom, 8)
                 .background(AccountBoardScroll(drop: drop))
             }
-            .modifier(AccountBoardGesture(model: model, board: board, capturing: capture.hasOpenDrafts))
+            .modifier(AccountBoardGesture(model: model, board: board, capturing: editing))
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
-                if capture.current == nil, let selected = model.selection { reader.scrollTo(selected) }
+                if openInput == nil, let selected = model.selection { reader.scrollTo(selected) }
             }
             .onChange(of: model.selection) { _, selected in
-                if capture.current == nil, let selected { reader.scrollTo(selected) }
+                if openInput == nil, let selected { reader.scrollTo(selected) }
             }
             .onChange(of: model.parentRowFocus) { _, request in
                 guard let request else { return }
                 reader.scrollTo(request.key)
                 cardFocus = request.key
             }
-            .onChange(of: capture.current) { _, target in
+            .onChange(of: openInput) { _, target in
                 if let target { reader.scrollTo(target) }
             }
         }
@@ -124,9 +120,10 @@ struct AccountBoard: View {
             drop.cancel()
             return .handled
         }
-        .preference(key: BoardEditing.self, value: capture.hasOpenDrafts)
-        .onChange(of: capture.returnTo) { _, target in addFocus = target }
-        .onChange(of: board.lanes.map(\.target)) { _, targets in capture.reconcile(targets) }
+        .onPreferenceChange(BoardEditing.self) { editing = $0 }
+        .onChange(of: board.lanes.map(\.target)) { _, targets in
+            if let openInput, !targets.contains(openInput) { self.openInput = nil }
+        }
     }
 
     @ViewBuilder private func header(_ lane: PersonalBoard.Lane) -> some View {
@@ -145,26 +142,28 @@ struct AccountBoard: View {
             Text(name).font(.headline).lineLimit(1).help(name)
                 .accessibilityIdentifier("lane-heading-" + lane.id)
                 .overlay {
-                    if lane.target.column != nil && !capture.hasOpenDrafts && model.canChangeLists {
+                    if lane.target.column != nil && !editing && model.canChangeLists {
                         BoardHeadingInput(title: name) { model.renameColumn(lane) }
                     }
                 }
             Text(String(lane.cards.count)).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button { capture.open(lane.target) } label: {
-                Image(systemName: "plus").frame(width: 24, height: 24).contentShape(Rectangle())
+            if !model.boardDisplay.showsInput {
+                Button { openInput = lane.target; focusRequest += 1 } label: {
+                    Image(systemName: "plus").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(true, interactions: .edit).focused($addFocus, equals: lane.id)
+                .onKeyPress(keys: [.space, .return]) { _ in openInput = lane.target; focusRequest += 1; return .handled }
+                .accessibilityLabel(add + " · " + name).help(add)
+                .accessibilityIdentifier("board-add-" + lane.id)
+                .disabled(workspace.state.paused || model.adding || model.operation != nil)
             }
-            .buttonStyle(.plain)
-            .focusable(true, interactions: .edit).focused($addFocus, equals: lane.id)
-            .onKeyPress(keys: [.space, .return]) { _ in capture.open(lane.target); return .handled }
-            .accessibilityLabel(add + " · " + name).help(add)
-            .accessibilityIdentifier("board-add-" + lane.id)
-            .disabled(workspace.state.paused || model.adding || model.operation != nil)
             if let key = lane.target.column {
                 Menu {
                     Button(russian ? "Переименовать" : "Rename") { model.renameColumn(lane) }
                         .accessibilityIdentifier("SectionRename")
-                        .disabled(capture.hasOpenDrafts)
+                        .disabled(editing)
                     SectionTransferCommand(model: model, key: key, fromList: false)
                     SectionRemovalCommand(model: model, key: key, fromList: false)
                 } label: {
@@ -197,25 +196,26 @@ struct AccountBoard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if row.isNote { Image(systemName: "note.text").foregroundStyle(.secondary) }
-                        Text(item.title ?? "").lineLimit(4).multilineTextAlignment(.leading)
+                        Text(item.title ?? "").multilineTextAlignment(.leading)
+                            .strikethrough(item.isClosed && model.listDisplay.strikeClosed)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         if workspace.state.pending.contains(item.occurrence?.series ?? item.key) {
                             Image(systemName: "clock").accessibilityLabel("Waiting to sync")
                         }
                     }
-                    if details {
-                        if !row.preview.isEmpty {
-                            Text(row.preview).font(.callout).lineLimit(2).foregroundStyle(.secondary)
-                        }
-                        if !row.tagSummary.isEmpty {
-                            Text(row.tagSummary).font(.callout).lineLimit(1).foregroundStyle(.secondary)
-                        }
-                        if let schedule = item.schedule(clock: clock) {
-                            let today = clock.local(Date()).day
-                            Text(schedule.listCaption(today: today, russian: russian)).font(.callout)
-                                .foregroundStyle(schedule.listDate.day < today ? Color.red : Color.accentColor)
-                        }
+                    if details, !row.preview.isEmpty {
+                        Text(row.preview).font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                    }
+                    if !row.tagSummary.isEmpty {
+                        BoardBadges(tags: item.personalTagIDs.compactMap { id in
+                            model.lists?.tags.first { $0.key.id == id }
+                        }, maxWidth: model.boardDisplay.size.width - 56)
+                    }
+                    if let schedule = item.schedule(clock: clock) {
+                        Text(model.boardDisplay.caption(schedule, today: clock.local(model.localNow()).day, locale: locale))
+                            .font(.callout).lineLimit(1).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("board-date-caption-" + row.id)
                     }
                 }
                 .padding(.vertical, 10).padding(.leading, row.isNote ? 10 : 0).padding(.trailing, 10)
@@ -227,8 +227,12 @@ struct AccountBoard: View {
             .accessibilityIdentifier("board-card-" + row.id)
             .focusable(true, interactions: .edit).focused($cardFocus, equals: item.key)
             .onKeyPress(keys: [.space, .return]) { _ in
-                model.selection = item.key
-                showDetail()
+                Task { @MainActor in
+                    guard model.workspace?.session == workspace.session, model.currentBoard == item.projectID,
+                          model.visibleRows.contains(where: { $0.record.key == item.key }) else { return }
+                    model.selection = item.key
+                    showDetail()
+                }
                 return .handled
             }
         }
@@ -271,12 +275,49 @@ struct BoardHeadingInput: NSViewRepresentable {
     }
 }
 
+/// Each column owns its field and draft even when the field is hidden.
+/// Empty permanent inputs never take focus from the selected card.
+private struct BoardLaneHeading<Heading: View>: View {
+    @ObservedObject var model: MacAccount
+    let workspace: AccountWorkspace
+    let lane: PersonalBoard.Lane
+    let opened: Bool
+    let focusRequest: Int
+    let close: () -> Void
+    let heading: Heading
+    @StateObject private var capture = AccountBoardCapture()
+
+    var body: some View {
+        let always = model.boardDisplay.showsInput
+        VStack(alignment: .leading, spacing: 8) {
+            heading
+            if (opened || always) && capture.current == lane.target {
+                BoardInput(model: model, capture: capture, editor: capture.editor,
+                           workspace: workspace, id: lane.id, focusOnOpen: opened && !always)
+                    .onChange(of: focusRequest) { _, _ in
+                        if opened { capture.editor.focusTitle() }
+                    }
+            }
+        }
+        .preference(key: BoardEditing.self, value: opened || capture.draft != CaptureDraft() || capture.saving)
+        .onAppear { if capture.current == nil { capture.open(lane.target) } }
+        .onChange(of: capture.current) { _, target in
+            if target == nil {
+                if opened { close() }
+                capture.open(lane.target)
+                if always { capture.editor.focusTitle() }
+            }
+        }
+    }
+}
+
 private struct BoardInput: View {
     @ObservedObject var model: MacAccount
     @ObservedObject var capture: AccountBoardCapture
     @ObservedObject var editor: AccountCaptureEditor
     let workspace: AccountWorkspace
     let id: String
+    let focusOnOpen: Bool
     @FocusState private var dateFocused: Bool
 
     var body: some View {
@@ -300,7 +341,10 @@ private struct BoardInput: View {
             }
             .padding(6)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(capture.titleFocused || dateFocused ? Color.accentColor : Color.primary.opacity(0.15))
+            }
             .disabled(workspace.state.paused || capture.saving || model.operation == .upgrading)
             if let error = capture.error { Text(error).font(.callout).foregroundStyle(.red) }
             if let menu = editor.menu {
@@ -310,7 +354,7 @@ private struct BoardInput: View {
         }
         .task(id: capture.saving) {
             await Task.yield()
-            if !Task.isCancelled, !capture.saving { editor.focusTitle() }
+            if !Task.isCancelled, !capture.saving, focusOnOpen { editor.focusTitle() }
         }
         .onExitCommand { _ = editor.cancel() }
     }

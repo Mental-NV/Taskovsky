@@ -103,6 +103,7 @@ final class MacAccount: ObservableObject {
                 inboxReplacement = nil
                 smartManager = nil
                 viewOrderEditor = nil
+                boardOptions = nil
             }
             guard let workspace else {
                 picker = nil
@@ -311,7 +312,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1294,6 +1295,36 @@ final class MacAccount: ObservableObject {
 
     @Published private(set) var smartManager: AccountSmartManager?
     @Published private(set) var viewOrderEditor: AccountViewOrderEditor?
+
+    @Published private(set) var boardOptions: BoardOptionsOwner?
+    var boardDisplay: AccountBoardDisplay { navigation?.boardDisplay ?? .init() }
+    var currentBoard: String? {
+        guard workspace?.state.schema == 3, let nav = navigation, nav.isProject,
+              lists?.boards[nav.project] != nil else { return nil }
+        return nav.project
+    }
+
+    func editBoardOptions() {
+        guard canChangeLists, let session = workspace?.session, let project = currentBoard else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canChangeLists, self.workspace?.session == session,
+                  self.currentBoard == project else { return }
+            self.cancelTaskDrag()
+            self.boardOptions = BoardOptionsOwner(session: session, project: project)
+        }
+    }
+
+    func setBoardDisplay(_ display: AccountBoardDisplay, owner: BoardOptionsOwner) {
+        guard boardOptions?.id == owner.id, currentBoard == owner.project,
+              let workspace, workspace.session == owner.session,
+              var next = navigation, next.belongs(to: workspace) else { return }
+        next.boardDisplay = display
+        updateNavigation(next)
+    }
+
+    func closeBoardOptions(_ owner: BoardOptionsOwner) {
+        if boardOptions?.id == owner.id { boardOptions = nil }
+    }
 
     var listDisplay: AccountListDisplay { navigation?.listDisplay ?? .init() }
 

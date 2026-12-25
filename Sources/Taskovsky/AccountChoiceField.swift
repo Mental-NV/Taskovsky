@@ -5,9 +5,11 @@ struct AccountChoiceField: NSViewRepresentable {
     let label: String
     let values: [(String, String)]
     @Binding var selection: String
+    var allowsBoundaryKeys = false
     @Environment(\.isEnabled) private var enabled
 
     final class Control: NSPopUpButton {
+        var allowsBoundaryKeys = false
         var changed: ((String) -> Void)?
         override var acceptsFirstResponder: Bool { true }
         override var canBecomeKeyView: Bool { isEnabled }
@@ -15,14 +17,22 @@ struct AccountChoiceField: NSViewRepresentable {
             if let id = selectedItem?.representedObject as? String { changed?(id) }
         }
         override func keyDown(with event: NSEvent) {
-            if [125, 126].contains(event.keyCode),
-               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
-                let next = indexOfSelectedItem + (event.keyCode == 125 ? 1 : -1)
-                if itemArray.indices.contains(next) {
-                    selectItem(at: next)
-                    selectValue()
-                }
-            } else { super.keyDown(with: event) }
+            guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            let next: Int
+            switch event.keyCode {
+            case 125: next = indexOfSelectedItem + 1
+            case 126: next = indexOfSelectedItem - 1
+            case 115 where allowsBoundaryKeys: next = 0
+            case 119 where allowsBoundaryKeys: next = numberOfItems - 1
+            default: super.keyDown(with: event); return
+            }
+            if itemArray.indices.contains(next) {
+                selectItem(at: next)
+                selectValue()
+            }
         }
     }
 
@@ -38,6 +48,7 @@ struct AccountChoiceField: NSViewRepresentable {
 
     func updateNSView(_ field: Control, context: Context) {
         field.setAccessibilityLabel(label)
+        field.allowsBoundaryKeys = allowsBoundaryKeys
         field.isEnabled = enabled
         field.changed = { selection = $0 }
         // Adding by title to NSPopUpButton would merge same-named entries.

@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
 const layouts = process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
@@ -34,7 +35,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -70,7 +71,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -171,6 +172,32 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (boardOptions) {
+    const projectId = 'O-log', columnId = 'O-watch';
+    const section = (id, name, rank) => put('column', id, {...named(name, rank), projectId});
+    const seed = [
+        list(projectId, 'Harbor survey', 0, {listType: 'task', layout: 'board'}),
+        section(columnId, 'On watch', 0), section('O-next', 'Next watch', 10),
+        put('tag', 'O-channel', {...named('East-channel'), color: '#4CA1FF', parentTagId: null}),
+        put('tag', 'O-shoal', {...named('Shoal-soundings', 10), color: null, parentTagId: null}),
+        task('O-early', 'Check the battery and the warning light on the green buoy at the end of the breakwater',
+            0, {projectId, columnId, tagIds: ['O-channel', 'O-shoal'], priority: 3,
+                content: '> **Gauge** [log](./log) e\u0301\r\n', schedule: {...allDay, due: '2026-03-05'}}),
+        task('O-due', 'Handover', 1, {projectId, columnId, schedule: {...allDay, start: null, due: day}}),
+        task('O-timed', 'Read the gauge', 2, {projectId, columnId: 'O-next',
+            schedule: {mode: 'floating', timeZone: null, start: day + 'T23:30:00', due: '2026-03-03T00:00:00'}}),
+        task('O-later', 'Check for fog', 3, {projectId, columnId: 'O-next'})
+    ];
+    await submit(seed);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, 10);
+    for (const row of seed) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified two Board columns, two tags and four cards.');
+    process.exit(0);
 }
 if (cardRanks) {
     const projectId = 'B-log', columnId = 'B-watch';
@@ -775,6 +802,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'board-options'), '--board-options'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'board-columns'), '--board-ranks'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'layouts'), '--layouts'], {stdio: 'inherit'});

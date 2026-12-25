@@ -23,7 +23,23 @@ private final class CaptureTextView: NSTextView {
 
     override func becomeFirstResponder() -> Bool {
         allowsUndo = false
-        return super.becomeFirstResponder()
+        let accepted = super.becomeFirstResponder()
+        if accepted { updateBoardFocus() }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let left = super.resignFirstResponder()
+        if left { updateBoardFocus() }
+        return left
+    }
+
+    private func updateBoardFocus() {
+        guard let board = owner?.board else { return }
+        Task { @MainActor [weak self, weak board] in
+            guard let self, let board, self.owner?.board === board else { return }
+            board.titleFocused = self.window?.firstResponder === self
+        }
     }
 
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {

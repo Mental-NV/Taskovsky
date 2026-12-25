@@ -94,6 +94,11 @@ struct AccountSmartSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(SmartManagerPresentation(model: model, source: .sidebar))
+            .sheet(item: Binding(get: { model.boardOptions }, set: { value in
+                if value == nil, let owner = model.boardOptions { model.closeBoardOptions(owner) }
+            })) { owner in
+                AccountBoardOptions(model: model, owner: owner)
+            }
             .sheet(item: Binding(get: { model.viewOrderEditor }, set: { value in
                 if value == nil, let editor = model.viewOrderEditor { model.cancelViewOrder(editor) }
             })) { editor in

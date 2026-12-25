@@ -606,7 +606,10 @@ struct AccountPanel: View {
                             .disabled(editingBoard)
                             Divider()
                         }
-                        if nav.route != nil || orderDraft != nil {
+                        if model.currentBoard != nil {
+                            Button(ru ? "Параметры просмотра…" : "View Options…") { model.editBoardOptions() }
+                                .accessibilityIdentifier("ListViewSettings").disabled(!model.canChangeLists)
+                        } else if nav.route != nil || orderDraft != nil {
                             Button(ru ? "Настройки вида…" : "View Options…") { model.editViewOrder() }
                                 .accessibilityIdentifier("ListViewSettings").disabled(orderDraft == nil)
                         }

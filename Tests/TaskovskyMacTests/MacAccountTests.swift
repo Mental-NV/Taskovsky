@@ -2732,14 +2732,14 @@ final class MacAccountTests: XCTestCase {
                                   sectionRestore: Bool = false, scopedOrder: Bool = false,
                                   completedPages: Bool = false, display: Bool = false,
                                   layouts: Bool = false, cardRanks: Bool = false,
-                                  boardColumns: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  boardColumns: Bool = false, boardOptions: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = boardColumns ? "board-columns" : cardRanks ? "board-ranks" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = boardOptions ? "board-options" : boardColumns ? "board-columns" : cardRanks ? "board-ranks" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || cardRanks || boardColumns, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || cardRanks || boardColumns || boardOptions, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -8849,6 +8849,204 @@ final class MacAccountTests: XCTestCase {
         try await render(AccountPanel(model: clean, openLocal: {}), name: "siblings-reloaded", widths: [1140, 581])
         clean.signOut()
         try await waitForIdle(clean)
+    }
+
+    func testBoardDisplayLocalOptionsDatesDraftsAndIndependentDownload() async throws {
+        let (root, first, owner) = try await populatedAccount(boardOptions: true)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        XCTAssertEqual(first.workspace?.session, owner.session)
+        let http = SearchReplayTransport(origin: origin)
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        let now = try XCTUnwrap(Calendar(identifier: .gregorian).date(from:
+            DateComponents(timeZone: .current, year: 2026, month: 3, day: 2, hour: 9)))
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in http })
+            model.localNow = { now }
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch()
+        let defaults = AccountBoardDisplay()
+        let saved = AccountBoardDisplay(size: .small, countdown: true, showsInput: true)
+        XCTAssertEqual(model.boardDisplay, defaults)
+        model.editBoardOptions()
+        XCTAssertNil(model.boardOptions)
+        model.navigate(to: "O-log")
+        let lanes = try XCTUnwrap(model.lists?.boards["O-log"]?.lanes)
+        let en = Locale(identifier: "en_US"), ru = Locale(identifier: "ru_RU")
+        let clock = AccountClock(zone: .current)
+        func schedule(_ id: String) throws -> AccountSchedule {
+            let row = try XCTUnwrap(lanes.flatMap(\.cards).first { $0.id == id })
+            return try XCTUnwrap(row.record.schedule(clock: clock))
+        }
+        let range = try schedule("O-early")
+        let due = try schedule("O-due")
+        let timed = try schedule("O-timed")
+        XCTAssertEqual(defaults.caption(range, today: day, locale: en), "3/5/2026")
+        XCTAssertEqual(defaults.caption(timed, today: day, locale: ru), "03.03.2026 00:00")
+        XCTAssertEqual(saved.caption(range, today: day, locale: en), "+3 d")
+        XCTAssertEqual(saved.caption(range, today: day, locale: ru), "+3 дн.")
+        XCTAssertEqual(saved.caption(timed, today: day, locale: en), "Tomorrow")
+        XCTAssertEqual(saved.caption(due, today: day, locale: en), "Today")
+        XCTAssertEqual(saved.caption(due, today: timed.listDate.day, locale: ru), "Вчера")
+        XCTAssertEqual(saved.caption(due, today: range.listDate.day, locale: en), "-3 d")
+        func frame(_ account: MacAccount, _ name: String, _ width: Int, _ height: Int,
+                   _ expected: CGFloat, dark: Bool = false) async throws {
+            let panel = AccountPanel(model: account, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+                .environment(\.locale, dark ? ru : en)
+            try await render(panel, name: "options-" + name, widths: [width], fittingHeight: height...height, dark: dark) { view, _ in
+                for lane in lanes {
+                    let box = try XCTUnwrap(account.boardDrop.frames[.lane(lane.target)])
+                    XCTAssertEqual(box.width, expected, accuracy: 0.5)
+                }
+                let inputs = self.editableFields(in: view).filter {
+                    $0.accessibilityIdentifier().hasPrefix("board-input-")
+                }
+                XCTAssertEqual(inputs.count, account.boardDisplay.showsInput ? 2 : 0)
+            }
+        }
+        try await frame(model, "medium", 1440, 900, 282)
+        model.editBoardOptions()
+        let options = try XCTUnwrap(model.boardOptions)
+        let panel = AccountBoardOptions(model: model, owner: options).environment(\.locale, en)
+        try await render(panel, name: "options-initial", widths: [472], fittingHeight: 240...260)
+        try await operateBoardOptions(model, options)
+        XCTAssertNil(model.boardOptions)
+        XCTAssertEqual(model.boardDisplay, saved)
+        model.setBoardDisplay(defaults, owner: options)
+        XCTAssertEqual(model.boardDisplay, saved)
+        try await frame(model, "small", 1024, 768, 242)
+        let reopened = try await launch()
+        XCTAssertEqual(reopened.currentBoard, "O-log")
+        XCTAssertEqual(reopened.boardDisplay, saved)
+        XCTAssertFalse(reopened.navigationError)
+        try await frame(reopened, "reopened", 1024, 768, 242)
+        try await frame(reopened, "compact", 400, 400, 242, dark: true)
+        reopened.editBoardOptions()
+        let next = try XCTUnwrap(reopened.boardOptions)
+        let restored = AccountBoardOptions(model: reopened, owner: next).environment(\.locale, ru)
+        try await render(restored, name: "options-saved", widths: [472], fittingHeight: 240...260, dark: true)
+        reopened.setBoardDisplay(defaults, owner: options)
+        XCTAssertEqual(reopened.boardDisplay, saved)
+        reopened.setBoardDisplay(.init(size: .large), owner: next)
+        reopened.closeBoardOptions(next)
+        reopened.toggleListDetails()
+        try await frame(reopened, "large", 1440, 900, 342)
+        let large = try await launch()
+        XCTAssertEqual(large.boardDisplay, AccountBoardDisplay(size: .large))
+        try await frame(large, "large-ru", 1024, 768, 342, dark: true)
+        try await checkBoardInputs(large)
+        let snapshot = try XCTUnwrap(large.workspace).state
+        XCTAssertTrue(snapshot.pending.isEmpty)
+        XCTAssertEqual(snapshot.records.count, 10)
+        for (key, before) in owner.state.records {
+            XCTAssertEqual(snapshot.records[key]?.version, before.version)
+            XCTAssertEqual(try snapshot.records[key]?.payload.encoded(), try before.payload.encoded())
+        }
+        let writes = await http.changes
+        XCTAssertTrue(writes.isEmpty)
+        await http.connect(dropping: false)
+        large.signOut()
+        try await waitForIdle(large)
+        let (_, clean, independent) = try await populatedAccount(boardOptions: true)
+        XCTAssertEqual(independent.profile, owner.profile)
+        XCTAssertEqual(clean.boardDisplay, defaults)
+        XCTAssertTrue(independent.state.pending.isEmpty)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
+    private func operateBoardOptions(_ model: MacAccount, _ owner: BoardOptionsOwner) async throws {
+        let panel = AccountBoardOptions(model: model, owner: owner).environment(\.locale, Locale(identifier: "en_US"))
+        let view = NSHostingView(rootView: panel)
+        let host = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = view
+        host.makeKeyAndOrderFront(nil)
+        defer { host.close() }
+        try await Task.sleep(for: .milliseconds(180))
+        func popup(_ view: NSView, _ name: String) -> AccountChoiceField.Control? {
+            if let button = view as? AccountChoiceField.Control, button.accessibilityIdentifier() == name { return button }
+            return view.subviews.lazy.compactMap { popup($0, name) }.first
+        }
+        func key(_ value: String, _ code: UInt16) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber, context: nil,
+                characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: code))
+            host.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let size = try XCTUnwrap(popup(view, "BoardSize"))
+        let date = try XCTUnwrap(popup(view, "BoardShowDateBy"))
+        XCTAssertTrue(host.makeFirstResponder(size))
+        try await key("\u{f729}", 115)
+        XCTAssertEqual(size.titleOfSelectedItem, "Small")
+        XCTAssertTrue(host.makeFirstResponder(date))
+        try await key("\u{f72b}", 119)
+        XCTAssertEqual(date.titleOfSelectedItem, "Countdown")
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: 58, y: 44),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            host.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(model.boardDisplay.showsInput)
+        try await key(" ", 49)
+        XCTAssertFalse(model.boardDisplay.showsInput)
+        try await key(" ", 49)
+        XCTAssertTrue(model.boardDisplay.showsInput)
+        try await key("\u{1b}", 53)
+    }
+
+    private func checkBoardInputs(_ model: MacAccount) async throws {
+        let workspace = try XCTUnwrap(model.workspace)
+        let board = try XCTUnwrap(model.lists?.boards["O-log"])
+        let view = NSHostingView(rootView: AccountBoard(model: model, workspace: workspace, board: board, showDetail: {}))
+        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 520),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = view
+        host.makeKeyAndOrderFront(nil)
+        defer { host.close() }
+        func change(_ visible: Bool) async throws {
+            model.editBoardOptions()
+            let owner = try XCTUnwrap(model.boardOptions)
+            var display = model.boardDisplay
+            display.showsInput = visible
+            model.setBoardDisplay(display, owner: owner)
+            model.closeBoardOptions(owner)
+            try await Task.sleep(for: .milliseconds(130))
+        }
+        func field(_ suffix: String) throws -> NSTextField {
+            try XCTUnwrap(editableFields(in: view).first { $0.accessibilityIdentifier() == "board-input-O-" + suffix })
+        }
+        try await change(true)
+        for (suffix, draft) in [("watch", "Leave unfinished"), ("next", "Discard this")] {
+            let title = try field(suffix)
+            XCTAssertTrue(host.makeFirstResponder(title))
+            let input = try XCTUnwrap(title.currentEditor() as? NSTextView)
+            input.insertText(draft, replacementRange: input.selectedRange())
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await change(false)
+        XCTAssertTrue(editableFields(in: view).isEmpty)
+        try await change(true)
+        XCTAssertEqual(try field("watch").stringValue, "Leave unfinished")
+        let other = try field("next")
+        XCTAssertEqual(other.stringValue, "Discard this")
+        XCTAssertTrue(host.makeFirstResponder(other))
+        let input = try XCTUnwrap(other.currentEditor() as? NSTextView)
+        input.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(try field("next").stringValue, "")
+        XCTAssertEqual(try field("watch").stringValue, "Leave unfinished")
     }
 
     func testBoardColumnRenameCancellationValidationAndIndependentDownload() async throws {

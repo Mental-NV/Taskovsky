@@ -153,7 +153,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [BOARD1-01](groups/BOARD1.md#board1-01) Insert a card between two ranks in a column | ~ | · | · | · | · | [Board card positions](phase-0.md#board-card-positions) |
 | [BOARD1-02](groups/BOARD1.md#board1-02) Move a card between columns | ~ | · | · | · | · | [Board card positions](phase-0.md#board-card-positions) |
 | [BOARD1-03](groups/BOARD1.md#board1-03) Rename, delete or transfer a populated column | ~ | · | · | · | · | [Board column names](phase-0.md#board-column-names) · [Transfer](phase-0.md#transfer-a-section-between-list-and-board) · [Removal](phase-0.md#remove-a-section) |
-| [BOARD1-04](groups/BOARD1.md#board1-04) Persist board display options | · | · | · | · | · | — |
+| [BOARD1-04](groups/BOARD1.md#board1-04) Persist board display options | ~ | · | · | · | · | [Board display options](phase-0.md#board-display-options) |
 
 ## CAL2
 
