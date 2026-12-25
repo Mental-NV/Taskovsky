@@ -431,6 +431,45 @@ struct AccountSidebar: View {
     }
 }
 
+// Keep the footer in the keyboard loop even with Full Keyboard Access off.
+// A keyboard activation returns focus to a newly loaded task in the list.
+private struct CompletedFooter: NSViewRepresentable {
+    let title: String
+    let enabled: Bool
+    let load: (Bool) -> Void
+
+    final class Control: NSButton {
+        var load: ((Bool) -> Void)?
+        override var acceptsFirstResponder: Bool { isEnabled }
+        override var canBecomeKeyView: Bool { isEnabled }
+        @objc func activate() { load?(false) }
+        override func keyDown(with event: NSEvent) {
+            guard isEnabled, [36, 49, 76].contains(event.keyCode),
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            if !event.isARepeat { load?(true) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Control {
+        let button = Control()
+        button.bezelStyle = .push
+        button.controlSize = .small
+        button.target = button
+        button.action = #selector(Control.activate)
+        button.setAccessibilityIdentifier("LoadMoreCompleted")
+        return button
+    }
+
+    func updateNSView(_ button: Control, context: Context) {
+        button.title = title
+        button.isEnabled = enabled
+        button.load = load
+    }
+}
+
 struct AccountTaskList: View {
     @ObservedObject var model: MacAccount
     let workspace: AccountWorkspace
@@ -493,7 +532,9 @@ struct AccountTaskList: View {
         let first = rows.firstIndex { $0.record.isCompleted } ?? rows.count
         let count = model.lists?.completedCount(in: navigation.project) ?? 0
         let sections = navigation.isProject && model.lists?.orders[navigation.project]?.showsSections == true
-        let grouped = !sections && navigation.isProject && navigation.showsCompleted && count > 0
+        let page = model.lists.flatMap { navigation.completedPage(in: $0) }
+        let shown = page?.completedCount ?? 0
+        let grouped = !sections && shown > 0
         let content = elements(rows, heading: grouped ? first : nil)
         let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
@@ -554,25 +595,27 @@ struct AccountTaskList: View {
                                 HStack {
                                     Image(systemName: navigation.completedFolded ? "chevron.right" : "chevron.down")
                                         .font(.system(size: 10, weight: .semibold))
-                                    Text(ru ? "Выполнено" : "Completed").fontWeight(.medium)
-                                    Text(String(count))
+                                    Text(ru ? "Выполненные" : "Completed").fontWeight(.medium)
+                                    Text(String(shown))
                                     Spacer()
                                 }
                                 .padding(.leading, 10).frame(height: 40).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).foregroundStyle(.secondary)
+                            .disabled(!model.canChangeLists)
+                            .help(ru ? "Показано выполненных задач: \(shown)" : "Completed tasks shown: \(shown)")
                             .accessibilityIdentifier("fold-section-completed")
                         }
                     }
-                    if grouped || sections {
-                        if let lists = model.lists, navigation.hasOlder(lists) {
-                            Button(ru ? "Показать ещё" : "Load more completed") {
-                                let previous = Set(rows.map(\.id))
-                                model.changeCompletedView(.older)
-                                reveal = model.visibleRows.first { !previous.contains($0.id) }?.id
+                    if sections || grouped && !navigation.completedFolded, let id = page?.nextID {
+                        CompletedFooter(title: ru ? "Загрузить ещё выполненные задачи" : "Load more completed tasks",
+                                        enabled: model.canChangeLists) { keyboard in
+                            model.changeCompletedView(.older(id)) { key in
+                                reveal = key.id
+                                if keyboard { focused = key }
                             }
-                            .frame(height: 40).accessibilityIdentifier("LoadMoreCompleted")
                         }
+                        .fixedSize().frame(height: 40)
                     }
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {

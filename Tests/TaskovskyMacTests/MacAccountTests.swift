@@ -1009,6 +1009,165 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
+    func testCompletedPagesOfflineFooterSelectionAndRestart() async throws {
+        let (root, first, owner) = try await populatedAccount(completedPages: true)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        XCTAssertEqual(first.workspace?.session, owner.session)
+        let offline = SearchReplayTransport(origin: origin)
+        func launch() async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in offline })
+            model.restore()
+            try await waitForIdle(model)
+            XCTAssertEqual(model.workspace?.profile, owner.profile)
+            return model
+        }
+        func page(_ model: MacAccount, shown: Int, next: String?, folded: Bool = false) throws {
+            let nav = try XCTUnwrap(model.navigation)
+            let lists = try XCTUnwrap(model.lists)
+            let projection = try XCTUnwrap(nav.completedPage(in: lists))
+            XCTAssertEqual(nav.completedFolded, folded)
+            XCTAssertEqual(projection.completedCount, shown)
+            XCTAssertEqual(projection.nextID, next)
+            XCTAssertEqual(model.visibleRows.first?.id, "P-desk")
+            let ids = folded ? [] : (0..<shown).map { String(format: "P-%02d", 57 - $0) }
+            XCTAssertEqual(model.visibleRows.dropFirst().map(\.id), ids)
+            XCTAssertEqual(lists.completedCount(in: owner.inbox), 57)
+            XCTAssertEqual(lists.completedCount(in: "P-station"), 1)
+            XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        }
+        func frame(_ model: MacAccount, _ name: String, _ width: Int = 1440, _ height: Int = 900) async throws {
+            let panel = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+            try await render(panel, name: "pages-" + name, widths: [width], fittingHeight: height...height)
+        }
+        let model = try await launch()
+        try page(model, shown: 5, next: "P-52")
+        try await frame(model, "first")
+        let russian = AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU"))
+            .transaction { $0.disablesAnimations = true }.frame(width: 1024, height: 768)
+        try await render(russian, name: "pages-first-ru", widths: [1024], fittingHeight: 768...768, dark: true)
+        let desk = try XCTUnwrap(model.visibleRows.first?.record)
+        model.selection = desk.key
+        model.changeTitle(" ", of: desk)
+        model.changeCompletedView(.older("P-52"))
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        try page(model, shown: 5, next: "P-52")
+        model.cancelDetail()
+        let receipt = try XCTUnwrap(model.visibleRows.first { $0.id == "P-57" })
+        model.selection = receipt.record.key
+        model.changeCompletedView(.fold)
+        model.changeCompletedView(.older("P-52"))
+        XCTAssertNil(model.selection)
+        try page(model, shown: 5, next: "P-52", folded: true)
+        try await frame(model, "folded", 400, 400)
+        model.navigate(to: "P-station")
+        XCTAssertEqual(model.visibleRows.map(\.id), ["P-other"])
+        model.changeCompletedView(.older("P-52"))
+        XCTAssertNil(model.navigation?.completedPage(in: try XCTUnwrap(model.lists))?.nextID)
+        model.navigate(to: owner.inbox)
+        try page(model, shown: 5, next: "P-52", folded: true)
+        model.changeCompletedView(.fold)
+        model.selection = receipt.record.key
+        try await exerciseCompletedFooter(model, selected: receipt.record.key)
+        try page(model, shown: 57, next: nil)
+        model.changeCompletedView(.older("P-01"))
+        try page(model, shown: 57, next: nil)
+        model.recordScroll(session: try XCTUnwrap(model.workspace?.session), project: owner.inbox,
+                           closedView: nil, id: "P-desk", offset: 0)
+        try await frame(model, "last", 1024, 768)
+        let full = try await launch()
+        XCTAssertEqual(full.selection, receipt.record.key)
+        try page(full, shown: 5, next: "P-52")
+        full.changeCompletedView(.older("P-52"))
+        full.changeCompletedView(.older("P-52"))
+        try page(full, shown: 55, next: "P-02")
+        try await frame(full, "selected")
+        full.selection = nil
+        full.recordScroll(session: try XCTUnwrap(full.workspace?.session), project: owner.inbox, closedView: nil, id: "P-desk", offset: 0)
+        try await frame(full, "next")
+        full.navigate(to: "P-station")
+        full.toggleListDetails()
+        XCTAssertEqual(full.visibleRows.first?.preview, "Read the signed plan.")
+        try await frame(full, "station", 1024, 768)
+        full.navigate(to: owner.inbox)
+        try page(full, shown: 5, next: "P-52")
+        full.changeCompletedView(.toggleVisibility)
+        full.changeCompletedView(.older("P-52"))
+        XCTAssertEqual(full.visibleRows.map(\.id), ["P-desk"])
+        let restored = try await launch()
+        XCTAssertEqual(restored.visibleRows.map(\.id), ["P-desk"])
+        XCTAssertTrue(try XCTUnwrap(restored.navigation).showsDetails)
+        XCTAssertFalse(try XCTUnwrap(restored.navigation).showsCompleted)
+        try await frame(restored, "hidden", 1024, 768)
+        restored.changeCompletedView(.toggleVisibility)
+        try page(restored, shown: 5, next: "P-52")
+        XCTAssertEqual(restored.visibleRows.last?.preview, "Read the signed plan.")
+        try await frame(restored, "preview")
+        try await frame(restored, "preview", 400, 400)
+        restored.toggleListDetails()
+        XCTAssertFalse(try XCTUnwrap(restored.navigation).showsDetails)
+        let snapshot = try XCTUnwrap(restored.workspace).state
+        XCTAssertEqual(snapshot.records.count, 61)
+        for (key, before) in owner.state.records {
+            XCTAssertEqual(snapshot.records[key]?.version, before.version)
+            XCTAssertEqual(try snapshot.records[key]?.payload.encoded(), try before.payload.encoded())
+        }
+        let writes = await offline.changes
+        XCTAssertTrue(writes.isEmpty)
+        restored.signOut()
+        try await waitForIdle(restored)
+    }
+
+    private func exerciseCompletedFooter(_ model: MacAccount, selected: RecordKey) async throws {
+        let host = NSHostingView(rootView: AccountPanel(model: model, openLocal: {}))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1024, height: 768),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func footer(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.accessibilityIdentifier() == "LoadMoreCompleted" { return button }
+            for child in view.subviews {
+                if let button = footer(child) { return button }
+            }
+            return nil
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        let load = try XCTUnwrap(footer(host))
+        let scroll = try XCTUnwrap(load.enclosingScrollView)
+        XCTAssertEqual(load.title, "Load more completed tasks")
+        XCTAssertFalse(load.visibleRect.isEmpty)
+        load.performClick(nil)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(model.visibleRows.count, 56)
+        XCTAssertEqual(model.selection, selected)
+        XCTAssertTrue(scroll.contentView.bounds.contains(NSPoint(x: 1, y: 7 * 40 + 20)))
+        let bottom = try XCTUnwrap(scroll.documentView).bounds.height - scroll.contentView.bounds.height
+        XCTAssertGreaterThan(bottom, 0)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try await Task.sleep(for: .milliseconds(300))
+        let last = try XCTUnwrap(footer(host))
+        XCTAssertFalse(last.visibleRect.isEmpty)
+        XCTAssertTrue(window.makeFirstResponder(last))
+        let space = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        window.sendEvent(space)
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(model.selection, selected)
+        XCTAssertEqual(model.visibleRows.count, 58)
+        XCTAssertNil(footer(host))
+        XCTAssertFalse(window.firstResponder === last)
+        XCTAssertTrue(scroll.contentView.bounds.contains(NSPoint(x: 1, y: 57 * 40 + 20)))
+    }
+
     func testScopedOrderSheetTieDirectionResetTodayAndLostReply() async throws {
         let (root, initial, session) = try await populatedAccount(scopedOrder: true)
         let origin = session.profile.origin
@@ -2091,14 +2250,15 @@ final class MacAccountTests: XCTestCase {
                                   sectionNames: Bool = false,
                                   sectionTransfer: Bool = false,
                                   sectionRemoval: Bool = false,
-                                  sectionRestore: Bool = false, scopedOrder: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  sectionRestore: Bool = false, scopedOrder: Bool = false,
+                                  completedPages: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")

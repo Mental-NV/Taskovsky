@@ -85,13 +85,29 @@ struct AccountNavigation: Equatable, Codable {
     private var recentEmoji: [String]?
     var explainedNoteList: Bool?
     private var hideCompleted: Bool?
+    // Older profiles stored just the current fold. Resolve that value on
+    // the next projection, when both the list and its grouping are known.
     private var foldCompleted: Bool?
+    private var completionHeading: String?
     private var completionLimit: Int?
     var showsCompleted: Bool { hideCompleted != true }
-    var completedFolded: Bool { foldCompleted == true }
+    var completedFolded: Bool {
+        guard let completionHeading else { return foldCompleted == true }
+        return foldedSections?[project]?.contains(completionHeading) == true
+    }
     mutating func toggleCompleted() { hideCompleted = showsCompleted }
-    mutating func foldHistory() { foldCompleted = !completedFolded }
-    mutating func revealCompleted() { foldCompleted = nil }
+    mutating func foldHistory() {
+        guard let completionHeading else { return }
+        if completedFolded { revealCompleted() }
+        else {
+            if foldedSections == nil { foldedSections = [:] }
+            foldedSections?[project, default: []].insert(completionHeading)
+        }
+    }
+    mutating func revealCompleted() {
+        if let completionHeading { foldedSections?[project]?.remove(completionHeading) }
+        else { foldCompleted = false }
+    }
     mutating func loadOlder() { completionLimit = (completionLimit ?? 5) + 50 }
     private var listDetails: Bool?
     var showsDetails: Bool { listDetails == true }
@@ -175,8 +191,12 @@ struct AccountNavigation: Equatable, Codable {
 
     static func restore(_ workspace: AccountWorkspace) -> Self {
         let file = workspace.profileDirectory.appending(path: "mac-navigation.json")
-        if let data = try? Data(contentsOf: file), let value = try? JSONDecoder().decode(Self.self, from: data),
-           value.belongs(to: workspace) { return value }
+        if let data = try? Data(contentsOf: file), var value = try? JSONDecoder().decode(Self.self, from: data),
+           value.belongs(to: workspace) {
+            // A fresh window starts at five unless a restored selection needs more.
+            value.completionLimit = nil
+            return value
+        }
         return Self(workspace)
     }
 
@@ -195,6 +215,7 @@ struct AccountNavigation: Equatable, Codable {
         tag = nil
         project = id
         foldCompleted = nil
+        completionHeading = nil
         completionLimit = nil
         select(nil, in: [])
         scroll(nil, by: 0)
@@ -264,7 +285,7 @@ struct AccountNavigation: Equatable, Codable {
     mutating func reveal(_ item: AccountRecord, in owner: AccountWorkspace) {
         guard let list = item.projectID else { return }
         open(list)
-        if item.isCompleted { hideCompleted = nil; foldCompleted = nil }
+        if item.isCompleted { hideCompleted = nil; revealCompleted() }
         var cursor = item
         var seen = Set<String>()
         while let parent = owner.parent(of: cursor), seen.insert(parent.key.id).inserted {
@@ -321,10 +342,10 @@ struct AccountNavigation: Equatable, Codable {
         }
     }
 
-    func hasOlder(_ projection: PersonalLists) -> Bool {
-        guard isProject, showsCompleted, !completedFolded || projection.orders[project]?.showsSections == true,
-              projection.completedCount(in: project) > (completionLimit ?? 5) else { return false }
-        return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).hasMore
+    func completedPage(in projection: PersonalLists) -> PersonalLists.Page? {
+        guard isProject, showsCompleted, projection.boards[project] == nil,
+              projection.completedCount(in: project) > 0 else { return nil }
+        return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
     }
 
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
@@ -341,6 +362,13 @@ struct AccountNavigation: Equatable, Codable {
         if let tag, !projection.tags.contains(where: { $0.key.id == tag }) {
             open(smartPreferences.hidesInbox(inbox, in: projection) ? projection.defaultProjectID ?? inbox : inbox)
         }
+        if isProject {
+            completionHeading = "completed-" + (projection.orders[project]?.group?.rawValue ?? "none")
+            if let folded = foldCompleted {
+                foldCompleted = nil
+                if folded != completedFolded { foldHistory() }
+            }
+        }
         if let tag {
             rows = projection.rows(tag: tag, includingCompleted: showsCompleted)
         } else if let route, projection.smart != nil, projection.smartOrders[route]?.showsSections != true {
@@ -356,8 +384,7 @@ struct AccountNavigation: Equatable, Codable {
                 sections[index] = AccountTaskSection(heading: sections[index].heading, folded: false)
             }
             rows = sections.flatMap(\.rows)
-        } else if showsCompleted && !completedFolded && projection.completedCount(in: project) > 0 {
-            let page = projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
+        } else if !completedFolded, let page = completedPage(in: projection) {
             completionLimit = page.limit
             rows = page.rows
         } else {

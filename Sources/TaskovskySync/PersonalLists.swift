@@ -213,7 +213,9 @@ public struct PersonalLists: Sendable {
     public struct Page: Sendable {
         public let rows: [Row]
         public let limit: Int
-        public let hasMore: Bool
+        public let nextID: String?
+        public var hasMore: Bool { nextID != nil }
+        public var completedCount: Int { rows.count { $0.record.isCompleted } }
     }
 
     public func completedCount(in project: String) -> Int { completed[project]?.count ?? 0 }
@@ -225,7 +227,7 @@ public struct PersonalLists: Sendable {
         let open = tasks[project] ?? []
         let finished = completed[project] ?? []
         let index = selected.flatMap { id in finished.firstIndex { $0.key.id == id } }
-        let count = max(limit, (index ?? -1) + 1)
+        let count = max(0, limit, (index ?? -1) + 1)
         var included = open + Array(finished.prefix(count))
         var hidden = Dictionary(uniqueKeysWithValues: finished.dropFirst(count).map { ($0.key.id, $0) })
         var cursor = 0
@@ -234,12 +236,15 @@ public struct PersonalLists: Sendable {
                let ancestor = hidden.removeValue(forKey: parent) { included.append(ancestor) }
             cursor += 1
         }
+        // Display order can differ from completion time. Skip older ancestors
+        // already included above when choosing the first new row to reveal.
+        let next = finished.dropFirst(count).first { hidden[$0.key.id] != nil }?.key.id
         let visible = hierarchy(included, folded: folded)
         if orders[project]?.showsSections == true {
-            return Page(rows: visible, limit: count, hasMore: !hidden.isEmpty)
+            return Page(rows: visible, limit: count, nextID: next)
         }
         return Page(rows: visible.filter { !$0.record.isCompleted } + visible.filter { $0.record.isCompleted },
-                    limit: count, hasMore: !hidden.isEmpty)
+                    limit: count, nextID: next)
     }
 
     private func hierarchy(_ tasks: [AccountRecord], folded: Set<String>) -> [Row] {

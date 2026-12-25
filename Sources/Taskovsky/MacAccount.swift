@@ -2583,20 +2583,35 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    enum CompletedAction { case toggleVisibility, fold, older }
+    enum CompletedAction { case toggleVisibility, fold, older(String) }
 
-    func changeCompletedView(_ action: CompletedAction) {
-        guard canChangeLists else { return }
+    func changeCompletedView(_ action: CompletedAction, reveal: ((RecordKey) -> Void)? = nil) {
+        guard canChangeLists, let session = workspace?.session, let source = navigation else { return }
         saveDetail { [weak self] saved in
-            guard saved, let self, let workspace = self.workspace, let lists = self.lists,
-                  var next = self.navigation else { return }
+            guard saved, let self, let workspace = self.workspace, workspace.session == session, let lists = self.lists,
+                  var next = self.navigation, next.project == source.project, next.route == source.route,
+                  next.tag == source.tag, next.isProject == source.isProject else { return }
             switch action {
-            case .toggleVisibility: next.toggleCompleted()
-            case .fold: next.foldHistory()
-            case .older: next.loadOlder()
+            case .toggleVisibility:
+                guard next.closedView == nil else { return }
+                next.toggleCompleted()
+            case .fold:
+                guard lists.orders[next.project]?.showsSections != true,
+                      let page = next.completedPage(in: lists), page.completedCount > 0 else { return }
+                if !next.completedFolded && page.rows.contains(where: {
+                    $0.record.isCompleted && ($0.id == next.selected || self.selectionGroup?.keys.contains($0.record.key) == true)
+                }) { next.select(nil, in: []) }
+                next.foldHistory()
+            case .older(let id):
+                guard !next.completedFolded || lists.orders[next.project]?.showsSections == true,
+                      next.completedPage(in: lists)?.nextID == id else { return }
+                next.loadOlder()
             }
             self.visibleRows = next.reconcile(lists, inbox: workspace.inbox)
             self.updateNavigation(next)
+            if case .older(let id) = action, let row = self.visibleRows.first(where: { $0.id == id }) {
+                reveal?(row.record.key)
+            }
         }
     }
 
