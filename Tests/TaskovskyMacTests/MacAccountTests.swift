@@ -1009,6 +1009,182 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
+    func testBoardRankInsertionAcrossLanesAndIndependentDownload() async throws {
+        let (root, first, owner) = try await populatedAccount(cardRanks: true)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        XCTAssertEqual(first.workspace?.session, owner.session)
+        let project = "B-log"
+        func launch(_ transport: SearchReplayTransport) async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in transport })
+            model.restore()
+            try await waitForIdle(model)
+            model.navigate(to: project)
+            try await waitForIdle(model)
+            return model
+        }
+        func board(_ model: MacAccount) throws -> PersonalBoard {
+            try XCTUnwrap(model.lists?.boards[project])
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let source = try XCTUnwrap(model.visibleRows.first { $0.id == "B-move" }?.record)
+        let later = try XCTUnwrap(model.visibleRows.first { $0.id == "B-later" }?.record)
+        let lanes = try board(model).lanes
+        let firstLane = try XCTUnwrap(lanes.first)
+        let secondLane = try XCTUnwrap(lanes.last)
+        func check(_ model: MacAccount, rank: String, column: String, title: String = "Inspect the breakwater") throws {
+            let state = try XCTUnwrap(model.workspace?.state)
+            var payload = try XCTUnwrap(source.payload.object)
+            payload["cardOrder"] = .string(rank)
+            payload["columnId"] = .string(column)
+            payload["title"] = .string(title)
+            XCTAssertEqual(try state.records[source.key]?.payload.encoded(), try WireValue.object(payload).encoded(), model.status)
+            XCTAssertEqual(state.records.count, owner.state.records.count)
+            for (key, image) in owner.state.records where key != source.key {
+                XCTAssertEqual(state.records[key]?.version, image.version)
+                XCTAssertEqual(try state.records[key]?.payload.encoded(), try image.payload.encoded())
+            }
+        }
+        func drag(_ model: MacAccount, width: Int, cross: Bool, below: Bool, cancel: Bool, label: String) async throws {
+            let drop = model.boardDrop
+            let workspace = try XCTUnwrap(model.workspace)
+            let view = AccountBoard(model: model, workspace: workspace, board: try board(model), showDetail: {})
+                .frame(width: CGFloat(width), height: 380)
+                .background(Color(nsColor: .windowBackgroundColor))
+            let host = NSHostingView(rootView: view)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 380),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: width < 500 ? .darkAqua : .aqua)
+            window.contentView = host
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(250))
+            func mouse(_ type: NSEvent.EventType, _ point: CGPoint) async throws {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: point.x, y: 380 - point.y),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(85))
+            }
+            func capture(_ name: String) throws {
+                guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                try data.write(to: URL(filePath: path).appending(path: "ranks-" + name + ".png"), options: .withoutOverwriting)
+            }
+            func center(_ frame: CGRect) -> CGPoint { .init(x: frame.midX, y: frame.midY) }
+            let start = center(try XCTUnwrap(drop.frames[.card(source.key)]))
+            let anchor = try XCTUnwrap(drop.frames[.card(later.key)])
+            let target = try XCTUnwrap(drop.frames[.lane(secondLane.target)])
+            let point = cross ? center(target) : CGPoint(x: anchor.midX, y: anchor.minY + anchor.height * (below ? 0.78 : 0.22))
+            try capture(label + "-before")
+            try await mouse(.leftMouseDown, start)
+            try await mouse(.leftMouseDragged, CGPoint(x: start.x + 12, y: start.y))
+            XCTAssertEqual(drop.drag?.card.key, source.key)
+            if width < 500 {
+                try await mouse(.leftMouseDragged, CGPoint(x: CGFloat(width) - 5, y: 170))
+                try await Task.sleep(for: .milliseconds(240))
+                XCTAssertLessThan(try XCTUnwrap(drop.frames[.lane(secondLane.target)]).minX, target.minX)
+            }
+            let end = width < 500 ? CGPoint(x: CGFloat(width) - 35, y: 165) : point
+            try await mouse(.leftMouseDragged, end)
+            XCTAssertEqual(drop.preview?.target, cross ? secondLane.target : firstLane.target)
+            XCTAssertEqual(drop.preview?.anchor?.key, cross ? nil : later.key)
+            XCTAssertEqual(drop.preview?.after, cross || below)
+            try capture(label + "-held")
+            if cancel {
+                let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+                window.sendEvent(escape)
+                try await Task.sleep(for: .milliseconds(70))
+                XCTAssertNil(drop.drag)
+                try await mouse(.leftMouseDragged, end)
+                XCTAssertNil(drop.drag)
+                try capture(label + "-cancelled")
+            }
+            try await mouse(.leftMouseUp, end)
+            try await waitForIdle(model)
+            XCTAssertNil(drop.drag)
+            XCTAssertNil(drop.preview)
+            if label == "insert" {
+                let space = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+                window.sendEvent(space)
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertEqual(model.selection, source.key)
+            }
+        }
+        try check(model, rank: "3072", column: "B-watch")
+        try await drag(model, width: 380, cross: true, below: false, cancel: true, label: "edge")
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        try await drag(model, width: 620, cross: false, below: false, cancel: false, label: "insert")
+        try check(model, rank: "1536", column: "B-watch")
+        XCTAssertEqual(try board(model).lanes.first?.cards.map(\.id), ["B-early", "B-move", "B-later"])
+        let reopened = try await launch(SearchReplayTransport(origin: origin))
+        try check(reopened, rank: "1536", column: "B-watch")
+        try await drag(reopened, width: 620, cross: false, below: true, cancel: false, label: "after")
+        try check(reopened, rank: "268437504", column: "B-watch")
+        try await drag(reopened, width: 620, cross: true, below: false, cancel: false, label: "cross")
+        try check(reopened, rank: "0", column: "B-next")
+        let http = SearchReplayTransport(origin: origin)
+        let restored = try await launch(http)
+        try check(restored, rank: "0", column: "B-next")
+        XCTAssertEqual(try board(restored).lanes.last?.cards.map(\.id), ["B-move"])
+        try await drag(restored, width: 620, cross: false, below: false, cancel: false, label: "return")
+        try check(restored, rank: "1536", column: "B-watch")
+        let inserted = try XCTUnwrap(restored.workspace?.state.records[source.key])
+        restored.selection = inserted.key
+        restored.changeTitle("  ", of: inserted)
+        restored.saveDetail()
+        try await waitForIdle(restored)
+        XCTAssertNotNil(restored.detailDraft?.error)
+        restored.cancelDetail()
+        try check(restored, rank: "1536", column: "B-watch")
+        restored.changeTitle("Inspect outer breakwater", of: inserted)
+        restored.saveDetail()
+        try await waitForIdle(restored)
+        try check(restored, rank: "1536", column: "B-watch", title: "Inspect outer breakwater")
+        try await render(AccountPanel(model: restored, openLocal: {}), name: "ranks-detail", widths: [1440, 1024])
+        await http.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let initial = await http.changes
+        XCTAssertEqual(initial.count, 1)
+        XCTAssertEqual(try XCTUnwrap(restored.workspace).state.pending, [source.key])
+        let online = SearchReplayTransport(origin: origin)
+        await online.connect(dropping: false)
+        let final = try await launch(online)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await online.changes
+        XCTAssertEqual(initial.first, replay.first)
+        let writes = try replay.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(writes.map { $0["entityId"] }, Array(repeating: .string(source.key.id), count: 5))
+        XCTAssertEqual(writes.compactMap { $0["payload"]?["cardOrder"]?.string },
+                       ["1536", "268437504", "0", "1536", "1536"])
+        try check(final, rank: "1536", column: "B-watch", title: "Inspect outer breakwater")
+        XCTAssertTrue(try XCTUnwrap(final.workspace).state.pending.isEmpty, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        final.signOut()
+        try await waitForIdle(final)
+        let (_, clean, _) = try await populatedAccount(cardRanks: true)
+        XCTAssertEqual(clean.workspace?.state.records[source.key]?.version, 6)
+        clean.navigate(to: project)
+        try check(clean, rank: "1536", column: "B-watch", title: "Inspect outer breakwater")
+        XCTAssertEqual(try board(clean).lanes.first?.cards.map(\.id), ["B-early", "B-move", "B-later"])
+        try await render(AccountPanel(model: clean, openLocal: {}), name: "ranks-fresh", widths: [1440, 400])
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testTimelineDayWidthsGrowOnlyForDays() {
         let scales = PersonalProjectTimeline.Scale.allCases
         XCTAssertEqual(scales.map { $0.dayWidth(available: 420) }, [48, 23, 12, 4])
@@ -2555,14 +2731,14 @@ final class MacAccountTests: XCTestCase {
                                   sectionRemoval: Bool = false,
                                   sectionRestore: Bool = false, scopedOrder: Bool = false,
                                   completedPages: Bool = false, display: Bool = false,
-                                  layouts: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  layouts: Bool = false, cardRanks: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = cardRanks ? "board-ranks" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || cardRanks, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")

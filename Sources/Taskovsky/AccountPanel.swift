@@ -127,7 +127,8 @@ struct AccountPanel: View {
         .onDisappear { model.cancel() }
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
-            if let prompt = model.sectionRemoval { model.cancelSectionRemoval(prompt) }
+            if model.boardDrop.drag != nil { model.cancelTaskDrag() }
+            else if let prompt = model.sectionRemoval { model.cancelSectionRemoval(prompt) }
             else if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }
             else if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
             else if let prompt = model.tagRemoval { model.cancelTagRemoval(prompt) }

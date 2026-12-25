@@ -730,6 +730,18 @@ extension ProfileReplica {
         return dependency
     }
 
+    func moveBoardCard(_ move: PersonalBoardMove) throws -> Bool {
+        try db.transaction {
+            let p = try writablePosition()
+            guard move.card.key.profile == profile, p.schema == 3, p.generation == move.target.project.generation
+            else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let edits = try move.plan(in: readSnapshot())
+            _ = try enqueueRankEdits(edits, after: move.target.column ?? move.target.project.key, position: p)
+            return !edits.isEmpty
+        }
+    }
+
     func moveBranch(_ branch: PersonalTaskBranch, to point: PersonalTaskBranch.Position) throws -> Bool {
         try db.transaction {
             let p = try writablePosition()

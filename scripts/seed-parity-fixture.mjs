@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const cardRanks = process.argv[3] === '--board-ranks';
 const layouts = process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
 const completedPages = process.argv[3] === '--completed-pages';
@@ -33,7 +34,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -69,7 +70,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -170,6 +171,27 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (cardRanks) {
+    const projectId = 'B-log', columnId = 'B-watch';
+    const section = (id, name, rank) => put('column', id, {...named(name, rank), projectId});
+    const seed = [
+        list(projectId, 'Inspection log', 0, {listType: 'task', layout: 'board'}),
+        section(columnId, 'On watch', 0), section('B-next', 'Next watch', 10),
+        task('B-early', 'Earlier handover', 1024, {projectId, columnId}),
+        task('B-later', 'Later handover', 2048, {projectId, columnId}),
+        task('B-move', 'Inspect the breakwater', 3072, {projectId, columnId, progress: 35,
+            content: '> **Gauge** [log](./log) e\u0301\r\n', priority: 3})
+    ];
+    await submit(seed);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, 7);
+    for (const row of seed) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified two columns and three existing cards at 1024, 2048 and 3072.');
+    process.exit(0);
 }
 if (layouts) {
     const projectId = account.inboxId;
@@ -753,6 +775,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'layouts'), '--layouts'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'completed-pages'), '--completed-pages'], {stdio: 'inherit'});

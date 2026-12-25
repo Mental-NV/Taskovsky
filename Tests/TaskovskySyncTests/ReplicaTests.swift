@@ -426,6 +426,119 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testBoardMoveRejectsSeriesHeadsBeforeEnqueuingAnyRankChanges() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let original = try await replica.snapshot()
+        let inbox = try XCTUnwrap(original.records.values.first(where: \.isInbox))
+        try await replica.changeList(inbox, generation: original.generation, change: .layout(.board))
+        let owner = try await defaultsWorkspace(replica)
+        let lane = try XCTUnwrap(PersonalLists(owner).boards[inbox.key.id]?.lanes.first)
+        let heads = lane.cards.filter { $0.record.occurrence != nil }
+        XCTAssertFalse(heads.isEmpty)
+        let first = try XCTUnwrap(lane.cards.first { $0.record.occurrence == nil })
+        for head in heads {
+            do {
+                _ = try await replica.moveBoardCard(.init(head.record, to: lane.target, anchor: first.record, after: false))
+                XCTFail("Cannot treat a repeating head as an ordinary task")
+            } catch PersonalBoardMove.Issue.repeatingCard {}
+        }
+        let unchanged = try await replica.snapshot()
+        XCTAssertEqual(unchanged.pending, [inbox.key])
+        for (key, record) in owner.state.records {
+            XCTAssertEqual(try unchanged.records[key]?.payload.encoded(), try record.payload.encoded())
+        }
+    }
+
+    func testBoardMoveRebalancesDenseRanksWithoutEditingSiblingOrderOrBody() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let board = try XCTUnwrap(PersonalLists(owner).boards["A-board"])
+        let lane = try XCTUnwrap(board.lanes.first)
+        let root = try XCTUnwrap(lane.cards.first { $0.id == "A-root" }?.record)
+        let anchor = try XCTUnwrap(lane.cards.first { $0.id == "A-level2" }?.record)
+        let noOp = PersonalBoardMove(root, to: lane.target, anchor: root, after: false)
+        let ignored = try await replica.moveBoardCard(noOp)
+        XCTAssertFalse(ignored)
+        let move = PersonalBoardMove(root, to: lane.target, anchor: anchor, after: false)
+        let saved = try await replica.moveBoardCard(move)
+        XCTAssertTrue(saved)
+        let restored = try await defaultsWorkspace(open())
+        let cards = try XCTUnwrap(PersonalLists(restored).boards["A-board"]?.lanes.first?.cards)
+        XCTAssertEqual(cards.map(\.id), ["A-level1", "A-root", "A-level2", "A-note", "A-level3", "A-level4"])
+        let ranks = ["0", "134217728", "268435456", "536870912", "805306368", "1073741824"]
+        XCTAssertEqual(cards.compactMap { $0.record.payload["cardOrder"]?.string }, ranks)
+        XCTAssertEqual(restored.state.pending, Set(cards.map(\.record.key)))
+        for (index, row) in cards.enumerated() {
+            var expected = try XCTUnwrap(owner.state.records[row.record.key]?.payload.object)
+            expected["cardOrder"] = .string(ranks[index])
+            XCTAssertEqual(try row.record.payload.encoded(), try WireValue.object(expected).encoded())
+        }
+        do {
+            _ = try await replica.moveBoardCard(move)
+            XCTFail("Old card should be stale")
+        } catch ReplicaError.staleRecord {}
+    }
+
+    func testBoardMoveUsesHiddenPeersAndPreservesUnassignedCardsInTheFirstLane() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func update(_ id: String, _ changes: [String: WireValue]) throws {
+                let index = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string(id) })
+                var image = try XCTUnwrap(images[index].object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                fields.merge(changes) { _, new in new }
+                image["payload"] = .object(fields)
+                images[index] = .object(image)
+            }
+            try update("A-root", ["columnId": .null])
+            try update("A-level1", ["cardOrder": .string("-100")])
+            try update("A-level2", ["cardOrder": .string("-50"), "status": .string("completed"),
+                                    "completedAt": .string("2026-03-04T08:00:00Z")])
+            var column = try XCTUnwrap(images.first { $0["entityId"] == .string("A-column") }?.object)
+            column["entityId"] = .string("B-next")
+            var fields = try XCTUnwrap(column["payload"]?.object)
+            fields["name"] = .string("Next watch")
+            fields["sortOrder"] = .string("50")
+            column["payload"] = .object(fields)
+            images.append(.object(column))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let board = try XCTUnwrap(PersonalLists(owner).boards["A-board"]).showingCompleted(false)
+        let first = try XCTUnwrap(board.lanes.first)
+        let last = try XCTUnwrap(board.lanes.last)
+        let source = try XCTUnwrap(first.cards.first { $0.id == "A-root" }?.record)
+        let one = try XCTUnwrap(first.cards.first { $0.id == "A-level1" }?.record)
+        XCTAssertFalse(first.cards.contains { $0.id == "A-level2" })
+        do {
+            _ = try await replica.moveBoardCard(.init(source, to: last.target, anchor: one, after: false))
+            XCTFail("Anchor belongs to another lane")
+        } catch ReplicaError.staleRecord {}
+        let move = PersonalBoardMove(source, to: first.target, anchor: one, after: true)
+        _ = try await replica.moveBoardCard(move)
+        let middle = try await replica.snapshot()
+        let same = try XCTUnwrap(middle.records[source.key])
+        XCTAssertEqual(middle.pending, [source.key])
+        XCTAssertEqual(same.payload["columnId"], .null)
+        XCTAssertEqual(same.payload["cardOrder"], .string("-75"))
+        _ = try await replica.moveBoardCard(.init(same, to: last.target, anchor: nil, after: true))
+        let result = try await open().snapshot()
+        var fields = try XCTUnwrap(source.payload.object)
+        fields["cardOrder"] = .string("0")
+        fields["columnId"] = .string("B-next")
+        XCTAssertEqual(try result.records[source.key]?.payload.encoded(), try WireValue.object(fields).encoded())
+        do {
+            _ = try await replica.moveBoardCard(.init(one, to: first.target, anchor: same, after: false))
+            XCTFail("Anchor moved out of the column")
+        } catch ReplicaError.staleRecord {}
+        let final = try await replica.snapshot()
+        XCTAssertEqual(final.pending, [source.key])
+    }
+
     func testProjectLayoutChangesOnlyOneFieldAndRejectsStaleArchivedAndNoteChoices() async throws {
         let replica = try open()
         let source = try page { page in

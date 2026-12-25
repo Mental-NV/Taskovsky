@@ -695,6 +695,15 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
+    public func moveBoardCard(session id: UUID, move: PersonalBoardMove) async throws
+        -> (workspace: AccountWorkspace, changed: Bool) {
+        let session = try current(id)
+        guard !upgrading else { throw ServerError.inProgress }
+        let changed = try await session.replica.moveBoardCard(move)
+        guard active?.id == id else { throw ReplicaError.staleRequest }
+        return try await (session.view(), changed)
+    }
+
     public func moveBranch(session id: UUID, branch: PersonalTaskBranch, to point: PersonalTaskBranch.Position) async throws
         -> (workspace: AccountWorkspace, changed: Bool) {
         let session = try current(id)

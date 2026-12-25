@@ -2657,9 +2657,35 @@ final class MacAccount: ObservableObject {
         changeText(of: item) { $0.content = content }
     }
 
+    let boardDrop = AccountBoardDrop()
+
+    func finishBoardMove(_ move: PersonalBoardMove, session: UUID) {
+        guard canChangeLists, workspace?.session == session, !hasTaskDraft,
+              let nav = navigation, nav.isProject, nav.project == move.target.project.key.id,
+              lists?.boards[nav.project] != nil else { return }
+        operation = .changingTask
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let result = try await client.moveBoardCard(session: session, move: move)
+                guard workspace?.session == session, result.changed else { return }
+                workspace = result.workspace
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard workspace?.session == session else { return }
+                if error is PersonalBoardMove.Issue { status = "Moving repeating cards is unavailable." }
+                else if error is ReplicaError { status = "The card or column changed. Choose a position again." }
+                else { status = Self.describe(error) }
+            }
+        }
+    }
+
     let branchDrop = AccountBranchDrop()
 
     func cancelTaskDrag() {
+        boardDrop.cancel()
         branchDrop.cancel()
         checklistDrop.cancel()
     }

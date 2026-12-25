@@ -63,12 +63,13 @@ struct AccountBoard: View {
     @FocusState private var cardFocus: RecordKey?
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
+    private var drop: AccountBoardDrop { model.boardDrop }
     private var russian: Bool { locale.language.languageCode?.identifier == "ru" }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView([.horizontal, .vertical]) {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 10) {
                     ForEach(board.lanes) { lane in
                         VStack(alignment: .leading, spacing: 8) {
                             header(lane).id(lane.target)
@@ -80,13 +81,24 @@ struct AccountBoard: View {
                         }
                         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
                         .frame(width: 282, alignment: .leading)
+                        .frame(minHeight: 280, alignment: .topLeading)
+                        .boardFrame(.lane(lane.target))
+                        .overlay {
+                            if let move = drop.preview, move.target == lane.target, move.anchor == nil {
+                                RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor)
+                                    .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("board-column-" + lane.id)
                     }
                 }
                 .padding(.bottom, 8)
+                .background(AccountBoardScroll(drop: drop))
             }
+            .modifier(AccountBoardGesture(model: model, board: board, capturing: capture.hasOpenDrafts))
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 if capture.current == nil, let selected = model.selection { reader.scrollTo(selected) }
             }
@@ -103,6 +115,14 @@ struct AccountBoard: View {
             }
         }
         .accessibilityIdentifier("BoardViewport")
+        .onChange(of: drop.drag?.card.key) { _, key in
+            if let key { cardFocus = key }
+        }
+        .onKeyPress(.escape) {
+            guard drop.drag != nil else { return .ignored }
+            drop.cancel()
+            return .handled
+        }
         .preference(key: BoardEditing.self, value: capture.hasOpenDrafts)
         .onChange(of: capture.returnTo) { _, target in addFocus = target }
         .onChange(of: board.lanes.map(\.target)) { _, targets in capture.reconcile(targets) }
@@ -194,6 +214,18 @@ struct AccountBoard: View {
         }
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? Color.accentColor : Color.primary.opacity(0.09)))
+        .opacity(drop.drag?.card.key == item.key ? 0 : 1)
+        .overlay {
+            if drop.drag?.card.key == item.key {
+                RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.3))
+            }
+        }
+        .overlay(alignment: drop.preview?.after == true ? .bottom : .top) {
+            if drop.preview?.anchor?.key == item.key {
+                Color.accentColor.frame(height: 2).offset(y: drop.preview?.after == true ? 4 : -4)
+            }
+        }
+        .boardFrame(.card(item.key))
         .modifier(AccountTaskContextMenu(model: model, item: item, address: workspace.taskAddress(item)))
     }
 }
