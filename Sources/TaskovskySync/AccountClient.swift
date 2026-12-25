@@ -638,12 +638,12 @@ public actor AccountClient {
         return try await (session.view(), changed)
     }
 
-    public func saveSmartOrder(session id: UUID, draft: PersonalSmartOrder.Draft) async throws -> AccountWorkspace {
+    public func saveViewOrder(session id: UUID, draft: PersonalViewOrderDraft) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
-        guard session.supportsListPresentation == draft.order.supportsLists,
-              draft.order.route != .tasks(.assigned) || session.supportsTeamFilters && session.supportsSmartRanks else { throw ReplicaError.staleRecord }
-        try await session.replica.saveSmartOrder(draft)
+        guard session.supportsListPresentation == draft.supportsLists,
+              draft.scope != .smart(.tasks(.assigned)) || session.supportsTeamFilters && session.supportsSmartRanks else { throw ReplicaError.staleRecord }
+        try await session.replica.saveViewOrder(draft)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

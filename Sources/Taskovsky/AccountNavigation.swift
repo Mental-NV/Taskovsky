@@ -29,6 +29,7 @@ struct AccountNavigation: Equatable, Codable {
 
     private var foldedDates: Set<String>?
     private var foldedSections: [String: Set<String>]?
+    private var foldedSmartSections: [String: Set<String>]?
     var foldedCompletionDays: Set<String> { foldedDates ?? [] }
     private(set) var selected: String?
     private var previous: String?
@@ -282,11 +283,20 @@ struct AccountNavigation: Equatable, Codable {
         folded.insert(id)
     }
 
-    func taskSections(in projection: PersonalLists) -> [AccountTaskSection] {
-        guard isProject, let order = projection.orders[project], order.showsSections else { return [] }
-        let rows = showsCompleted
+    func projectOrderRows(in projection: PersonalLists) -> [PersonalLists.Row] {
+        showsCompleted
             ? projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected).rows
             : projection.rows(in: project, folded: folded)
+    }
+
+    func taskSections(in projection: PersonalLists) -> [AccountTaskSection] {
+        if let route, let order = projection.smartOrders[route], order.showsSections {
+            return projection.headings(route, includingCompleted: showsCompleted).map { heading in
+                AccountTaskSection(heading: heading, folded: foldedSmartSections?[route.name]?.contains(heading.id.localID) == true)
+            }
+        }
+        guard isProject, let order = projection.orders[project], order.showsSections else { return [] }
+        let rows = projectOrderRows(in: projection)
         return order.headings(rows).map { heading in
             AccountTaskSection(heading: heading, folded: foldedSections?[project]?.contains(heading.id.localID) == true)
         }
@@ -294,6 +304,15 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func toggleSection(_ section: AccountTaskSection) {
         let key = section.heading.id.localID
+        if let route {
+            if foldedSmartSections == nil { foldedSmartSections = [:] }
+            if section.folded { foldedSmartSections?[route.name]?.remove(key) }
+            else {
+                if section.heading.rows.contains(where: { $0.id == selected }) { select(nil, in: []) }
+                foldedSmartSections?[route.name, default: []].insert(key)
+            }
+            return
+        }
         if section.folded { foldedSections?[project]?.remove(key) }
         else {
             if section.heading.rows.contains(where: { $0.id == selected }) { select(nil, in: []) }
@@ -324,11 +343,11 @@ struct AccountNavigation: Equatable, Codable {
         }
         if let tag {
             rows = projection.rows(tag: tag, includingCompleted: showsCompleted)
-        } else if let route, projection.smart != nil {
+        } else if let route, projection.smart != nil, projection.smartOrders[route]?.showsSections != true {
             rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
-        } else if let board = projection.boards[project] {
+        } else if route == nil, let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
-        } else if projection.orders[project]?.showsSections == true {
+        } else if route != nil || projection.orders[project]?.showsSections == true {
             var sections = taskSections(in: projection)
             if let selected, let index = sections.firstIndex(where: { group in
                 group.folded && group.heading.rows.contains { $0.id == selected }

@@ -192,6 +192,14 @@ public struct PersonalLists: Sendable {
         return order?.ordered(rows, projects: projectsByID, tags: tagNames) ?? rows
     }
 
+    public func headings(_ route: PersonalSmartRoute, includingCompleted: Bool) -> [PersonalListOrder.Heading] {
+        guard let order = smartOrders[route], order.showsSections, case .tasks(let view) = route,
+              let rows = smart?.rows(view, includingCompleted: includingCompleted) else { return [] }
+        let sorted = PersonalSmartOrder.ordered(rows, projects: projectsByID, tags: tagNames, sort: order.sort,
+                                                original: order.original, today: view == .today)
+        return order.headings(sorted)
+    }
+
     public func rows(tag: String, includingCompleted: Bool) -> [Row] {
         let rows = taggedRows[tag] ?? []
         return includingCompleted ? rows : rows.filter { !$0.record.isCompleted }
@@ -238,13 +246,21 @@ public struct PersonalLists: Sendable {
         let visible = Set(tasks.map(\.key.id))
         let order = tasks.first?.projectID.flatMap { orders[$0] }
         let groups = order?.groupSortKeys(tasks) ?? [:]
-        let ordered = tasks.sorted { a, b in
+        // Shell.ViewOrder applies the scoped sort before ShowHierarchy
+        // stably partitions pinned siblings and walks the resulting tree.
+        let custom = order?.sort.map { $0 != .standard } ?? false
+        var source = tasks
+        if let order, let sort = order.sort, custom {
+            let rows = tasks.map { Row.flat($0, tags: [:]) }
+            source = PersonalSmartOrder.ordered(rows, projects: projectsByID, tags: tagNames,
+                                                sort: sort, original: order.original).map(\.record)
+        }
+        let ordered = source.sorted { a, b in
             let pinned = a.payload["pinned"] == .bool(true)
             if pinned != (b.payload["pinned"] == .bool(true)) { return pinned }
             if let left = groups[a.key.id], let right = groups[b.key.id], left != right { return left < right }
-            if let result = order?.precedes(a, b) { return result }
-            let left = a.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? a.rank ?? 0
-            let right = b.payload["siblingOrder"]?.string.flatMap(Int64.init) ?? b.rank ?? 0
+            if custom { return false }
+            let left = a.siblingRank, right = b.siblingRank
             return left == right ? a.key.id.utf16.lexicographicallyPrecedes(b.key.id.utf16) : left < right
         }
         let children = Dictionary(grouping: ordered) { item -> String? in

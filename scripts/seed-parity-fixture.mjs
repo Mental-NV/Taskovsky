@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const scopedOrder = process.argv[3] === '--scoped-order';
 const pins = process.argv[3] === '--pins';
 const inboxReplacement = process.argv[3] === '--inbox';
 const tagPicker = process.argv[3] === '--tag-picker';
@@ -29,7 +30,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -65,7 +66,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -165,6 +166,29 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (scopedOrder) {
+    const projectId = 'O-dock';
+    const fields = {projectId, schedule: allDay};
+    // As in scoped-list-order, equal titles have the reverse ID order.
+    const initial = [
+        list(projectId, 'Dock orders', 0, {listType: 'task'}),
+        task('O-z', 'Berth check', 0, {...fields, content: '> Second **berth** [log](./log) e\u0301\r\n'}),
+        task('O-winch', 'Winch check', 1, fields),
+        task('O-anchor', 'Anchor check', 2, fields),
+        task('O-a', 'Berth check', 3, {...fields, content: 'First berth record'}),
+        task('O-inbox', 'Collect receipts', 0)
+    ];
+    const applied = await submit(initial);
+    assert.deepEqual((await submit(initial)).results, applied.results);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, initial.length + 1);
+    for (const change of initial) assert.deepEqual(fresh.entities.find(e => e.entityId === change.entityId).payload, change.payload);
+    save('populated.json', fresh);
+    console.log('Verified Dock orders with four equal dates, tied titles and a separate Inbox task.');
+    process.exit(0);
 }
 if (sectionRemoval) {
     const listID = 'K-shifts', boardID = 'K-board';
@@ -658,6 +682,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'scoped-order'), '--scoped-order'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'pins'), '--pins'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inbox'), '--inbox'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'tag-picker'), '--tag-picker'], {stdio: 'inherit'});

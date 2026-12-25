@@ -65,39 +65,57 @@ struct AccountSectionHeading: View {
     }
 }
 
+extension PersonalListOrder.Group {
+    func title(ru: Bool) -> String {
+        switch self {
+        case .section: ru ? "Разделы" : "Section"
+        case .due: ru ? "Дата" : "Date"
+        case .priority: ru ? "Приоритет" : "Priority"
+        case .none: ru ? "Нет" : "None"
+        }
+    }
+}
+
 struct AccountListOrderMenu: View {
-    let order: PersonalListOrder
+    let order: PersonalViewOrderDraft
     let choose: (PersonalListOrder.Choice) -> Void
     @Environment(\.locale) private var locale
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
+    private var sorts: [PersonalSmartOrder.Sort] {
+        var options: [PersonalSmartOrder.Sort] = [.manual, .due, .title, .tag, .priority]
+        if case .smart = order.scope, order.supportsLists { options.insert(.project, at: 1) }
+        return options
+    }
+
     var body: some View {
-        Menu(ru ? "Группировать по" : "Group by") {
-            if order.supportsSections {
-                choice(ru ? "Разделы" : "Section", id: "ListGroupBy-section", marked: order.group == .section) {
-                    choose(.group(.section))
+        Menu {
+            if order.groups.count > 1 {
+                Menu(ru ? "Группировать по" : "Group by") {
+                    ForEach([PersonalListOrder.Group.section, .due, .priority, .none].filter(order.groups.contains), id: \.self) { group in
+                        choice(group.title(ru: ru), id: "ListGroupBy-" + group.rawValue, marked: order.group == group) {
+                            choose(.group(group))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("ListGroupBy")
+            }
+            Menu(ru ? "Сортировать по" : "Sort by") {
+                ForEach(sorts, id: \.self) { sort in
+                    let title = sort == .manual ? (ru ? "Вручную" : "Custom") : sort.title(ru: ru)
+                    choice(title, id: "ListOrderBy-" + sort.rawValue,
+                           marked: order.sort == sort || sort == .manual && order.sort == .standard) {
+                        choose(.sort(sort))
+                    }
                 }
             }
-            choice(ru ? "Дата" : "Date", id: "ListGroupBy-due", marked: order.group == .due) {
-                choose(.group(.due))
-            }
-            choice(ru ? "Приоритет" : "Priority", id: "ListGroupBy-priority", marked: order.group == .priority) {
-                choose(.group(.priority))
-            }
-            choice(ru ? "Нет" : "None", id: "ListGroupBy-none", marked: order.group == PersonalListOrder.Group.none) {
-                choose(.group(.none))
-            }
+            .accessibilityIdentifier("ListOrderBy")
+        } label: {
+            Image(systemName: "arrow.up.arrow.down").frame(width: 26, height: 24).contentShape(Rectangle())
         }
-        .accessibilityIdentifier("ListGroupBy")
-        Menu(ru ? "Сортировать по" : "Sort by") {
-            choice(ru ? "Вручную" : "Custom", id: "ListOrderBy-manual", marked: order.sort == .manual) {
-                choose(.sort(.manual))
-            }
-            choice(ru ? "Название" : "Title", id: "ListOrderBy-title", marked: order.sort == .title) {
-                choose(.sort(.title))
-            }
-        }
-        .accessibilityIdentifier("ListOrderBy")
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(ru ? "Сортировка и группировка" : "Sort and group")
+        .accessibilityIdentifier("ViewOptions")
     }
 
     private func choice(_ name: String, id: String, marked: Bool, apply: @escaping () -> Void) -> some View {

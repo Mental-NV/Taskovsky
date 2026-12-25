@@ -627,18 +627,21 @@ extension ProfileReplica {
         }
     }
 
-    func saveSmartOrder(_ draft: PersonalSmartOrder.Draft) throws {
+    func saveViewOrder(_ draft: PersonalViewOrderDraft) throws {
         try db.transaction {
             let p = try writablePosition()
-            let order = draft.order
-            guard p.schema == 3, order.key.profile == profile else { throw ReplicaError.staleRequest }
+            guard p.schema == 3, draft.key.profile == profile else { throw ReplicaError.staleRequest }
             try verifyInbox(Contract.load(3))
             var state = try readSnapshot()
-            if order.route == .tasks(.assigned) { state.sharedReviews = try sharedReviews() }
+            var dependency: UUID?
+            if case .project(let project) = draft.scope {
+                dependency = try predecessor(of: project).flatMap(UUID.init(uuidString:))
+            }
+            if draft.scope == .smart(.tasks(.assigned)) { state.sharedReviews = try sharedReviews() }
             guard let fields = try draft.change(in: state) else { return }
-            let base = order.original?.version
-            let edit = try Mutation(key: order.key, schema: 3, base: base, operation: .put, payload: fields)
-            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: order.key))
+            let base = draft.original?.version
+            let edit = try Mutation(key: draft.key, schema: 3, base: base, operation: .put, payload: fields)
+            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: draft.key), dependency: dependency)
         }
     }
 
@@ -689,17 +692,9 @@ extension ProfileReplica {
     }
 
     func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) throws {
-        try db.transaction {
-            let p = try writablePosition()
-            guard p.schema == 3, order.project.key.profile == profile else { throw ReplicaError.staleRequest }
-            try verifyInbox(Contract.load(3))
-            guard let fields = try order.change(choice, in: readSnapshot()) else { return }
-            let key = try PersonalListOrder.key(for: order.project.key)
-            let base = order.original?.version
-            let edit = try Mutation(key: key, schema: 3, base: base, operation: .put, payload: fields)
-            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: key),
-                        dependency: predecessor(of: order.project.key).flatMap(UUID.init(uuidString:)))
-        }
+        guard var draft = PersonalViewOrderDraft(order, rows: []) else { throw ReplicaError.staleRecord }
+        draft.choose(choice)
+        try saveViewOrder(draft)
     }
 
     func linkParent(_ link: PersonalParentLink, to target: RecordKey?, flatten: Bool) throws -> Bool {

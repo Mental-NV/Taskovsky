@@ -3270,6 +3270,123 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(kept.drafts, 0)
     }
 
+    func testScopedOrderRetainsHiddenRanksAndResetsWithoutChangingTasks() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let lists = sectionLists(state, replica)
+        let order = try XCTUnwrap(lists.orders["A-board"])
+        let rows = lists.rows(in: "A-board", folded: ["A-root"])
+        let root = try XCTUnwrap(rows.first { $0.id == "A-root" })
+        let peer = try XCTUnwrap(rows.first { $0.id == "A-slot0" })
+        var draft = try XCTUnwrap(PersonalViewOrderDraft(order, rows: [root, peer]))
+        draft.move(root.id, up: true)
+        XCTAssertNil(try draft.change(in: state))
+        draft.move(peer.id, up: true)
+        XCTAssertEqual(draft.sort, .manual)
+        XCTAssertFalse(draft.descending)
+        let key = try XCTUnwrap(order.original?.key)
+        try await replica.saveViewOrder(draft)
+        let after = try await open().snapshot()
+        XCTAssertEqual(after.records[key]?.payload["manualOrder"], .array([.string(peer.id), .string("A-note"), .string(root.id)]))
+        XCTAssertThrowsError(try draft.change(in: after))
+        let updated = try XCTUnwrap(sectionLists(after, replica).orders["A-board"])
+        var reset = try XCTUnwrap(PersonalViewOrderDraft(updated, rows: rows))
+        reset.descending = true
+        reset.reset()
+        XCTAssertEqual(reset.group, .none)
+        XCTAssertFalse(reset.descending)
+        try await replica.saveViewOrder(reset)
+        let result = try await open().snapshot()
+        XCTAssertEqual(result.records[key]?.payload["manualOrder"], .array([]))
+        XCTAssertEqual(result.records[key]?.payload["groupBy"], .string("none"))
+        XCTAssertEqual(result.records[key]?.payload["orderBy"], .string("default"))
+        for (id, image) in state.records where id != key {
+            XCTAssertEqual(try result.records[id]?.payload.encoded(), try image.payload.encoded(), id.id)
+        }
+    }
+
+    func testScopedOrderRejectsForeignRowsChangedListsAndUnsupportedGrouping() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let lists = sectionLists(state, replica)
+        let project = try XCTUnwrap(lists.orders["A-board"])
+        let other = try XCTUnwrap(lists.rows(in: replica.inbox, folded: []).first { $0.id == "A-Inbox" })
+        let task = try XCTUnwrap(lists.rows(in: "A-board", folded: []).first)
+        for rows in [[task, other], [task, task]] {
+            var draft = try XCTUnwrap(PersonalViewOrderDraft(project, rows: rows))
+            draft.move(task.id, up: false)
+            XCTAssertThrowsError(try draft.change(in: state))
+        }
+        var draft = try XCTUnwrap(PersonalViewOrderDraft(project, rows: [task]))
+        draft.choose(.sort(.priority))
+        XCTAssertTrue(draft.descending)
+        let withoutList = ReplicaSnapshot(generation: state.generation, sequence: state.sequence, schema: 3, paused: false,
+                                          records: state.records.filter { $0.key != project.project.key }, pending: [], drafts: 0)
+        XCTAssertThrowsError(try draft.change(in: withoutList))
+        var smart = PersonalViewOrderDraft(try XCTUnwrap(lists.smartOrders[.tasks(.today)]), rows: [])
+        smart.group = .section
+        XCTAssertThrowsError(try smart.change(in: state))
+        let all = PersonalSmartRoute.tasks(.all)
+        let rows = lists.rows(all, includingCompleted: true)
+        XCTAssertTrue(rows.contains { $0.record.occurrence?.linked == false })
+        var generated = PersonalViewOrderDraft(try XCTUnwrap(lists.smartOrders[all]), rows: rows)
+        generated.move(try XCTUnwrap(rows.first?.id), up: false)
+        XCTAssertThrowsError(try generated.change(in: state)) { error in
+            XCTAssertEqual(error as? PersonalViewOrderDraft.Issue, .generatedOccurrence)
+        }
+        let untouched = try await replica.snapshot()
+        XCTAssertTrue(untouched.pending.isEmpty)
+    }
+
+    func testScopedOrderUsesScheduleZoneForGroupAndKeepsMissingDatesLast() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            for i in images.indices {
+                var image = try XCTUnwrap(images[i].object)
+                guard image["entityId"] == .string("A-Inbox") else { continue }
+                var undated = image
+                undated["entityId"] = .string("O-undated")
+                images.append(.object(undated))
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                fields["schedule"] = .object(["mode": .string("instant"), "start": .null,
+                    "due": .string("2026-03-03T01:30:00Z"), "timeZone": .string("America/New_York")])
+                image["payload"] = .object(fields)
+                images[i] = .object(image)
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let route = PersonalSmartRoute.tasks(.all)
+        let lists = PersonalLists(owner, clock: AccountClock(zone: .gmt))
+        let original = try XCTUnwrap(lists.smartOrders[route])
+        var draft = PersonalViewOrderDraft(original, rows: lists.rows(route, includingCompleted: true))
+        draft.sort = .due
+        draft.descending = true
+        draft.group = .due
+        try await replica.saveViewOrder(draft)
+        let reopened = try await defaultsWorkspace(open())
+        let after = PersonalLists(reopened, clock: AccountClock(zone: .gmt))
+        let groups = after.headings(route, includingCompleted: true)
+        XCTAssertEqual(groups.last?.id, .due(nil))
+        XCTAssertEqual(groups.first { $0.rows.contains { $0.id == "A-Inbox" } }?.id, .due(AccountDay("2026-03-02")))
+        XCTAssertEqual(groups.flatMap(\.rows).map(\.id), after.rows(route, includingCompleted: true).map(\.id))
+        XCTAssertEqual(after.smartOrders[.tasks(.today)]?.group, PersonalListOrder.Group.none)
+        let inbox = try XCTUnwrap(after.orders[replica.inbox])
+        var project = try XCTUnwrap(PersonalViewOrderDraft(inbox, rows: []))
+        project.sort = .due
+        project.descending = true
+        try await replica.saveViewOrder(project)
+        let final = try await defaultsWorkspace(open())
+        let rows = PersonalLists(final).rows(in: replica.inbox, folded: [])
+        XCTAssertEqual(rows.last?.id, "O-undated")
+        XCTAssertEqual(rows.last?.record.payload["schedule"], .null)
+        XCTAssertEqual(final.state.records[original.key]?.payload, reopened.state.records[original.key]?.payload)
+    }
+
     func testSmartViewOrderKeepsHiddenManualRanksAndRejectsStaleSettings() async throws {
         let replica = try open()
         let key = try PersonalSmartRoute.closed(.completed).key(replica.profile)
@@ -3297,7 +3414,7 @@ final class ReplicaTests: XCTestCase {
         let order = try XCTUnwrap(projection.smartOrders[.closed(.completed)])
         let rows = projection.rows(order.route, includingCompleted: false, foldedDates: ["2026-03-04"])
         XCTAssertEqual(rows.map(\.id), ["A-completed", "C-next"])
-        var draft = PersonalSmartOrder.Draft(order, rows: rows)
+        var draft = PersonalViewOrderDraft(order, rows: rows)
         draft.move("C-next", up: false)
         XCTAssertNil(try draft.change(in: before.state))
         draft.move("C-next", up: true)
@@ -3305,7 +3422,7 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(draft.rows.map(\.id), ["C-next", "A-completed"])
         let expected = WireValue.array([.string("C-next"), .string("hidden"), .string("A-completed")])
         XCTAssertEqual(try draft.change(in: before.state)?["manualOrder"], expected)
-        try await replica.saveSmartOrder(draft)
+        try await replica.saveViewOrder(draft)
         let next = try await defaultsWorkspace(open())
         XCTAssertEqual(next.state.pending, [key])
         XCTAssertEqual(next.state.records[key]?.payload["manualOrder"], expected)
@@ -3314,9 +3431,9 @@ final class ReplicaTests: XCTestCase {
             XCTAssertEqual(next.state.records[id]?.payload, prior.payload)
         }
         draft.reset()
-        do { try await replica.saveSmartOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        do { try await replica.saveViewOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
         let after = try XCTUnwrap(PersonalLists(next).smartOrders[order.route])
-        var reset = PersonalSmartOrder.Draft(after, rows: draft.rows)
+        var reset = PersonalViewOrderDraft(after, rows: draft.rows)
         reset.reset()
         XCTAssertEqual(try reset.change(in: next.state)?["manualOrder"], .array([]))
         XCTAssertEqual(try reset.change(in: next.state)?["orderBy"], .string("default"))
@@ -3333,10 +3450,10 @@ final class ReplicaTests: XCTestCase {
         for sort in [PersonalSmartOrder.Sort.priority, .title, .tag, .due, .project] {
             let source = PersonalLists(owner)
             let order = try XCTUnwrap(source.smartOrders[route])
-            var draft = PersonalSmartOrder.Draft(order, rows: source.rows(route, includingCompleted: true))
+            var draft = PersonalViewOrderDraft(order, rows: source.rows(route, includingCompleted: true))
             draft.sort = sort
             draft.descending = sort == .priority
-            try await replica.saveSmartOrder(draft)
+            try await replica.saveViewOrder(draft)
             owner = try await defaultsWorkspace(replica)
             owner.supportsListPresentation = true
             let lists = PersonalLists(owner)
@@ -3827,16 +3944,16 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(order.key.id, digest("assigned/"))
         let rows = lists.rows(route, includingCompleted: true)
         XCTAssertEqual(rows.map(\.id), keys)
-        var draft = PersonalSmartOrder.Draft(order, rows: rows)
+        var draft = PersonalViewOrderDraft(order, rows: rows)
         draft.move(keys[1], up: true)
         let reversed = Array(keys.reversed())
         XCTAssertEqual(try draft.change(in: owner.state)?["manualOrder"], .array(reversed.map(WireValue.string)))
         try await replica.retainReviews([ids[1]: .read])
-        do { try await replica.saveSmartOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
+        do { try await replica.saveViewOrder(draft); XCTFail() } catch ReplicaError.staleRecord {}
         let after = try await replica.snapshot()
         XCTAssertTrue(after.pending.isEmpty)
         try await replica.receiveReview(sharedDetail(task, list: ids[0]), id: ids[0])
-        try await replica.saveSmartOrder(draft)
+        try await replica.saveViewOrder(draft)
         var fresh = try await defaultsWorkspace(open())
         fresh.supportsTeamFilters = true
         fresh.supportsSmartRanks = true

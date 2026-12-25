@@ -102,7 +102,7 @@ final class MacAccount: ObservableObject {
                 selectionGroup = nil
                 inboxReplacement = nil
                 smartManager = nil
-                smartOrderEditor = nil
+                viewOrderEditor = nil
             }
             guard let workspace else {
                 picker = nil
@@ -130,13 +130,13 @@ final class MacAccount: ObservableObject {
                 next = AccountNavigation.restore(workspace)
             }
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
-            if let editor = smartOrderEditor, editor.draft.order.route == .tasks(.assigned) {
+            if let editor = viewOrderEditor, editor.draft.scope == .smart(.tasks(.assigned)) {
                 // A background sync can revoke access while View Options is open.
                 let visible = Dictionary(uniqueKeysWithValues: visibleRows.map { ($0.id, $0) })
                 if projection.smartOrders[.tasks(.assigned)] == nil || editor.draft.rows.contains(where: {
                     visible[$0.id]?.record.version != $0.record.version || visible[$0.id]?.joinedList != $0.joinedList
                 }) {
-                    smartOrderEditor = nil
+                    viewOrderEditor = nil
                 }
             }
             if next.searchQuery != nil {
@@ -311,7 +311,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || smartOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -1272,7 +1272,7 @@ final class MacAccount: ObservableObject {
     }
 
     @Published private(set) var smartManager: AccountSmartManager?
-    @Published private(set) var smartOrderEditor: AccountSmartOrderEditor?
+    @Published private(set) var viewOrderEditor: AccountViewOrderEditor?
 
     var smartPreferences: AccountSmartPreferences { navigation?.smartPreferences ?? .init() }
     var smartSections: (top: [PersonalSmartRoute], bottom: [PersonalSmartRoute]) { smartPreferences.sections(lists) }
@@ -1327,41 +1327,65 @@ final class MacAccount: ObservableObject {
         smartManager = nil
     }
 
-    func editSmartOrder() {
-        guard canChangeLists, let session = workspace?.session, let route = navigation?.route else { return }
+    func viewOrder(includingRows: Bool = false) -> PersonalViewOrderDraft? {
+        guard let nav = navigation, let lists else { return nil }
+        if let order = smartOrder {
+            return PersonalViewOrderDraft(order, rows: includingRows ? lists.rows(order.route, includingCompleted: nav.showsCompleted) : [])
+        }
+        guard nav.isProject, let order = lists.orders[nav.project] else { return nil }
+        let rows = includingRows ? nav.projectOrderRows(in: lists) : []
+        return PersonalViewOrderDraft(order, rows: rows)
+    }
+
+    func editViewOrder() {
+        guard canChangeLists, let session = workspace?.session, let scope = viewOrder()?.scope else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, self.workspace?.session == session,
-                  let order = self.smartOrder, order.route == route, let lists = self.lists,
-                  let nav = self.navigation else { return }
-            let rows = lists.rows(route, includingCompleted: nav.showsCompleted)
-            self.smartOrderEditor = AccountSmartOrderEditor(.init(order, rows: rows), session: session)
+                  let draft = self.viewOrder(includingRows: true), draft.scope == scope else { return }
+            self.cancelTaskDrag()
+            self.viewOrderEditor = AccountViewOrderEditor(draft, session: session)
         }
     }
 
-    func cancelSmartOrder(_ editor: AccountSmartOrderEditor) {
-        if editor === smartOrderEditor, operation == nil { smartOrderEditor = nil }
+    func chooseViewOrder(_ draft: PersonalViewOrderDraft, _ choice: PersonalListOrder.Choice) {
+        guard viewOrder()?.scope == draft.scope else { return }
+        cancelTaskDrag()
+        var next = draft
+        next.choose(choice)
+        let change = next
+        changeLists { client, owner in
+            try await client.saveViewOrder(session: owner.session, draft: change)
+        }
     }
 
-    func saveSmartOrder(_ editor: AccountSmartOrderEditor) {
-        guard editor === smartOrderEditor, operation == nil, !adding,
+    func cancelViewOrder(_ editor: AccountViewOrderEditor) {
+        if editor === viewOrderEditor, operation == nil { viewOrderEditor = nil }
+    }
+
+    func saveViewOrder(_ editor: AccountViewOrderEditor) {
+        guard editor === viewOrderEditor, operation == nil, !adding,
               let owner = workspace, owner.session == editor.session, owner.state.paused == false,
-              editor.draft.order.route == navigation?.route else { return }
+              editor.draft.scope == viewOrder()?.scope else { return }
         let draft = editor.draft
         operation = .changingLists
         revision += 1
         job = Task {
             defer { operation = nil }
             do {
-                let fresh = try await client.saveSmartOrder(session: owner.session, draft: draft)
+                let fresh = try await client.saveViewOrder(session: owner.session, draft: draft)
                 guard workspace?.session == fresh.session else { return }
                 workspace = fresh
-                smartOrderEditor = nil
+                viewOrderEditor = nil
                 if !fresh.state.pending.isEmpty {
                     status = "Waiting to sync"
                     scheduleSync(after: .milliseconds(350))
                 }
             } catch {
-                if error is PersonalSmartOrder.Issue {
+                if error as? PersonalViewOrderDraft.Issue == .generatedOccurrence {
+                    editor.error = AccountComposer.russian
+                        ? "Нельзя изменить порядок для несохранённого повтора."
+                        : "Manual order is unavailable for a generated occurrence."
+                } else if error as? PersonalViewOrderDraft.Issue == .tooManyRows {
                     editor.error = AccountComposer.russian ? "Можно упорядочить до 1024 задач." : "Manual order supports up to 1,024 tasks."
                 } else { editor.error = Self.describe(error) }
             }
@@ -1453,14 +1477,6 @@ final class MacAccount: ObservableObject {
         }
         next.toggleDetails()
         updateNavigation(next)
-    }
-
-    func changeOrder(_ order: PersonalListOrder, to choice: PersonalListOrder.Choice) {
-        guard navigation?.project == order.project.key.id, navigation?.isProject == true else { return }
-        cancelTaskDrag()
-        changeLists { client, owner in
-            try await client.changeOrder(session: owner.session, order, to: choice)
-        }
     }
 
     @Published private(set) var sectionRemoval: AccountSectionRemoval?

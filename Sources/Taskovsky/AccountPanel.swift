@@ -589,10 +589,15 @@ struct AccountPanel: View {
                 Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1).help(title)
                 Spacer(minLength: 0)
                 if workspace.state.schema == 3 {
+                    let orderDraft = model.viewOrder()
+                    if let orderDraft {
+                        AccountListOrderMenu(order: orderDraft) { model.chooseViewOrder(orderDraft, $0) }
+                            .disabled(!model.canChangeLists)
+                    }
                     Menu {
-                        if nav.route != nil {
-                            Button(ru ? "Настройки вида…" : "View Options…") { model.editSmartOrder() }
-                                .accessibilityIdentifier("ListViewSettings").disabled(model.smartOrder == nil)
+                        if nav.route != nil || orderDraft != nil {
+                            Button(ru ? "Настройки вида…" : "View Options…") { model.editViewOrder() }
+                                .accessibilityIdentifier("ListViewSettings").disabled(orderDraft == nil)
                         }
                         if nav.closedView == nil {
                             if nav.isProject, let order = model.lists?.orders[nav.project] {
@@ -600,7 +605,6 @@ struct AccountPanel: View {
                                     Button(ru ? "Добавить раздел" : "Add Section") { model.editSection(order) }
                                         .accessibilityIdentifier("ListAddSection")
                                 }
-                                AccountListOrderMenu(order: order) { model.changeOrder(order, to: $0) }
                                 Divider()
                             }
                             Button(nav.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")

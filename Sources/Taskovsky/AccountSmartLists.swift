@@ -94,10 +94,10 @@ struct AccountSmartSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(SmartManagerPresentation(model: model, source: .sidebar))
-            .sheet(item: Binding(get: { model.smartOrderEditor }, set: { value in
-                if value == nil, let editor = model.smartOrderEditor { model.cancelSmartOrder(editor) }
+            .sheet(item: Binding(get: { model.viewOrderEditor }, set: { value in
+                if value == nil, let editor = model.viewOrderEditor { model.cancelViewOrder(editor) }
             })) { editor in
-                AccountSmartOrderPanel(model: model, editor: editor)
+                AccountViewOrderPanel(model: model, editor: editor)
             }
     }
 }
@@ -160,7 +160,7 @@ struct AccountSmartManagerPanel: View {
     }
 }
 
-private extension PersonalSmartOrder.Sort {
+extension PersonalSmartOrder.Sort {
     func title(ru: Bool) -> String {
         switch self {
         case .standard: ru ? "По умолчанию" : "Default"
@@ -174,15 +174,15 @@ private extension PersonalSmartOrder.Sort {
     }
 }
 
-struct AccountSmartOrderPanel: View {
+struct AccountViewOrderPanel: View {
     @ObservedObject var model: MacAccount
-    @Bindable var editor: AccountSmartOrderEditor
+    @Bindable var editor: AccountViewOrderEditor
     @Environment(\.locale) private var locale
 
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let rows = editor.draft.rows
-        let kinds = PersonalSmartOrder.Sort.allCases.filter { $0 != .project || editor.draft.order.supportsLists }
+        let kinds = editor.draft.sorts
         VStack(alignment: .leading, spacing: 12) {
             Text(ru ? "Настройки вида" : "View options").font(.headline)
             Picker(ru ? "Сортировать по" : "Sort by", selection: $editor.draft.sort) {
@@ -192,6 +192,11 @@ struct AccountSmartOrderPanel: View {
                 Text(ru ? "По возрастанию" : "Ascending").tag(false)
                 Text(ru ? "По убыванию" : "Descending").tag(true)
             }.disabled(editor.draft.sort == .standard).accessibilityIdentifier("direction")
+            if editor.draft.groups.count > 1 {
+                Picker(ru ? "Группировать по" : "Group by", selection: $editor.draft.group) {
+                    ForEach(editor.draft.groups, id: \.self) { group in Text(group.title(ru: ru)).tag(group) }
+                }.accessibilityIdentifier("groupBy")
+            }
             Text(ru ? "Ручной порядок" : "Manual order")
             if !rows.isEmpty {
                 ScrollViewReader { reader in
@@ -218,8 +223,8 @@ struct AccountSmartOrderPanel: View {
             HStack {
                 Button(ru ? "Сбросить" : "Reset") { editor.draft.reset(); editor.error = nil }
                 Spacer()
-                Button(ru ? "Отмена" : "Cancel") { model.cancelSmartOrder(editor) }.keyboardShortcut(.cancelAction)
-                Button(ru ? "Сохранить" : "Save") { model.saveSmartOrder(editor) }
+                Button(ru ? "Отмена" : "Cancel") { model.cancelViewOrder(editor) }.keyboardShortcut(.cancelAction)
+                Button(ru ? "Сохранить" : "Save") { model.saveViewOrder(editor) }
                     .keyboardShortcut(.defaultAction).disabled(model.workspace?.state.paused != false)
             }
         }

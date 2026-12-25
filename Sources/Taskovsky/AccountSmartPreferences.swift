@@ -186,14 +186,14 @@ extension PersonalSmartRoute {
     }
 }
 
-@MainActor @Observable final class AccountSmartOrderEditor: Identifiable {
+@MainActor @Observable final class AccountViewOrderEditor: Identifiable {
     let id = UUID()
     let session: UUID
-    var draft: PersonalSmartOrder.Draft
+    var draft: PersonalViewOrderDraft
     var selection: String?
     var error: String?
 
-    init(_ initial: PersonalSmartOrder.Draft, session: UUID) {
+    init(_ initial: PersonalViewOrderDraft, session: UUID) {
         self.session = session
         draft = initial
     }

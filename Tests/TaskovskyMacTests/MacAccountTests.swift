@@ -1009,6 +1009,183 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
+    func testScopedOrderSheetTieDirectionResetTodayAndLostReply() async throws {
+        let (root, initial, session) = try await populatedAccount(scopedOrder: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        let clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from:
+            DateComponents(timeZone: .current, year: 2026, month: 3, day: 2, hour: 9)))
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.localNow = { clock }
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        func frame(_ model: MacAccount, _ name: String, _ width: Int, _ height: Int) async throws {
+            let panel = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+            try await render(panel, name: "order-" + name, widths: [width], fittingHeight: height...height)
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let list = "O-dock"
+        let manual = ["O-z", "O-winch", "O-anchor", "O-a"]
+        XCTAssertEqual(model.visibleRows.map(\.id), ["O-inbox"])
+        let inbox = try XCTUnwrap(model.viewOrder())
+        try await frame(model, "inbox", 1440, 900)
+        model.navigate(to: list)
+        model.chooseViewOrder(inbox, .sort(.title))
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        XCTAssertEqual(model.visibleRows.map(\.id), manual)
+        func edit() throws -> AccountViewOrderEditor {
+            model.editViewOrder()
+            return try XCTUnwrap(model.viewOrderEditor)
+        }
+        func press(_ editor: AccountViewOrderEditor, escape: Bool) async throws {
+            let view = NSHostingView(rootView: AccountViewOrderPanel(model: model, editor: editor))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(200))
+            let text = escape ? "\u{1b}" : "\r"
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: escape ? 53 : 36))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(150))
+            try await waitForIdle(model)
+            XCTAssertNil(model.viewOrderEditor, editor.error ?? model.status)
+        }
+        let cancel = try edit()
+        XCTAssertEqual(cancel.draft.group, .section)
+        cancel.draft.sort = .priority
+        try await press(cancel, escape: true)
+        XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
+        let up = try edit()
+        up.draft.sort = .title
+        try await render(AccountViewOrderPanel(model: model, editor: up), name: "order-title",
+                         widths: [364], fittingHeight: 360...535)
+        try await press(up, escape: false)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["O-anchor", "O-z", "O-a", "O-winch"])
+        let projectKey = try XCTUnwrap(model.workspace?.state.pending.first)
+        XCTAssertEqual(projectKey.id, digest("project/" + list))
+        try await frame(model, "ascending", 1440, 900)
+        let down = try edit()
+        down.draft.descending = true
+        model.saveViewOrder(down)
+        model.saveViewOrder(down)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["O-winch", "O-z", "O-a", "O-anchor"])
+        try await frame(model, "descending", 1024, 768)
+        model.chooseViewOrder(try XCTUnwrap(model.viewOrder()), .sort(.manual))
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), manual)
+        let move = try edit()
+        move.selection = "O-winch"
+        move.draft.move("O-winch", up: true)
+        try await render(AccountViewOrderPanel(model: model, editor: move).environment(\.locale, Locale(identifier: "ru_RU")),
+                         name: "order-move-ru", widths: [364], fittingHeight: 360...535)
+        model.saveViewOrder(move)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["O-winch", "O-z", "O-anchor", "O-a"])
+        let reset = try edit()
+        reset.draft.reset()
+        try await render(AccountViewOrderPanel(model: model, editor: reset), name: "order-reset",
+                         widths: [364], fittingHeight: 360...535)
+        model.saveViewOrder(reset)
+        try await waitForIdle(model)
+        XCTAssertEqual(model.visibleRows.map(\.id), manual)
+        model.showSmart(.today)
+        let today = try edit()
+        XCTAssertEqual(today.draft.sort, .standard)
+        today.draft.sort = .due
+        today.draft.descending = true
+        today.draft.group = .due
+        try await render(AccountViewOrderPanel(model: model, editor: today), name: "order-today",
+                         widths: [364], fittingHeight: 360...535)
+        model.saveViewOrder(today)
+        try await waitForIdle(model)
+        let todayKey = try PersonalSmartRoute.tasks(.today).key(session.profile)
+        func checkToday(_ model: MacAccount) throws {
+            XCTAssertEqual(model.navigation?.smartView, .today)
+            XCTAssertEqual(model.smartOrder?.sort, .due)
+            XCTAssertEqual(model.smartOrder?.descending, true)
+            let lists = try XCTUnwrap(model.lists)
+            let groups = try XCTUnwrap(model.navigation?.taskSections(in: lists))
+            XCTAssertEqual(groups.map(\.heading.id), [.due(day)])
+            XCTAssertEqual(groups.first?.heading.id.fieldTitle(false), day.value)
+            XCTAssertEqual(model.visibleRows.map(\.id), manual)
+        }
+        try checkToday(model)
+        try await frame(model, "grouped", 1440, 900)
+        model.toggleSection(.due(day))
+        XCTAssertTrue(model.visibleRows.isEmpty)
+        try await frame(model, "folded", 400, 400)
+        model.navigate(to: list)
+        XCTAssertEqual(model.visibleRows.map(\.id), manual)
+        let retry = SearchReplayTransport(origin: origin)
+        let offline = try await launch(retry)
+        XCTAssertEqual(offline.navigation?.project, list)
+        XCTAssertEqual(offline.visibleRows.map(\.id), manual)
+        XCTAssertEqual(offline.viewOrder()?.sort, .standard)
+        XCTAssertEqual(offline.viewOrder()?.group, PersonalListOrder.Group.none)
+        try await frame(offline, "reset-reopen", 1024, 768)
+        offline.showSmart(.today)
+        XCTAssertTrue(offline.visibleRows.isEmpty)
+        offline.toggleSection(.due(day))
+        try checkToday(offline)
+        try await frame(offline, "offline", 1024, 768)
+        XCTAssertEqual(Set(try XCTUnwrap(offline.workspace?.state.pending)), [projectKey, todayKey])
+        await retry.connect(dropping: true)
+        offline.syncNow()
+        try await waitForIdle(offline)
+        let lost = await retry.changes, replies = await retry.replies
+        XCTAssertEqual(replies.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let final = try await launch(http)
+        final.syncNow()
+        try await waitForIdle(final)
+        let writes = await http.changes
+        XCTAssertEqual(lost.first, writes.first)
+        let requests = try writes.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertTrue(requests.allSatisfy { $0["kind"] == .string("viewSort") })
+        XCTAssertEqual(requests.filter { $0["entityId"] == .string(projectKey.id) }.compactMap { $0["payload"]?["orderBy"]?.string },
+                       ["title", "title", "manual", "manual", "default"])
+        XCTAssertEqual(requests.filter { $0["entityId"] == .string(todayKey.id) }.count, 1)
+        XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        try checkToday(final)
+        final.signOut()
+        try await waitForIdle(final)
+        XCTAssertEqual(initial.workspace?.session, session.session)
+        let (_, clean, snapshot) = try await populatedAccount(scopedOrder: true)
+        clean.localNow = { clock }
+        clean.navigate(to: list)
+        XCTAssertEqual(clean.visibleRows.map(\.id), manual)
+        XCTAssertEqual(snapshot.state.records[projectKey]?.version, 5)
+        XCTAssertEqual(snapshot.state.records[projectKey]?.payload["manualOrder"], .array([]))
+        XCTAssertEqual(snapshot.state.records[todayKey]?.version, 1)
+        XCTAssertEqual(snapshot.state.records.count, session.state.records.count + 2)
+        for (key, image) in session.state.records {
+            XCTAssertEqual(snapshot.state.records[key]?.version, image.version)
+            XCTAssertEqual(try snapshot.state.records[key]?.payload.encoded(), try image.payload.encoded(), key.id)
+        }
+        clean.showSmart(.today)
+        try checkToday(clean)
+        try await frame(clean, "fresh", 1140, 780)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testPinnedCompletedSortHideMoveRestoreAndIndependentProjectOrder() async throws {
         let (root, initial, session) = try await populatedAccount(pins: true)
         var signedOut = false
@@ -1035,20 +1212,20 @@ final class MacAccountTests: XCTestCase {
             let frame = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
             try await render(frame, name: "pinned-completed", widths: [width], fittingHeight: height...height)
         }
-        model.editSmartOrder()
-        let cancel = try XCTUnwrap(model.smartOrderEditor)
+        model.editViewOrder()
+        let cancel = try XCTUnwrap(model.viewOrderEditor)
         cancel.draft.sort = .title
-        model.cancelSmartOrder(cancel)
+        model.cancelViewOrder(cancel)
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
-        model.editSmartOrder()
-        let order = try XCTUnwrap(model.smartOrderEditor)
+        model.editViewOrder()
+        let order = try XCTUnwrap(model.viewOrderEditor)
         XCTAssertTrue(order.draft.rows.isEmpty)
         order.draft.sort = .title
-        try await render(AccountSmartOrderPanel(model: model, editor: order), name: "pinned-options",
+        try await render(AccountViewOrderPanel(model: model, editor: order), name: "pinned-options",
                          widths: [364], fittingHeight: 160...320)
-        model.saveSmartOrder(order)
+        model.saveViewOrder(order)
         try await waitForIdle(model)
-        XCTAssertNil(model.smartOrderEditor, model.status)
+        XCTAssertNil(model.viewOrderEditor, model.status)
         XCTAssertEqual(model.smartOrder?.sort, .title)
         let key = try XCTUnwrap(model.workspace?.state.pending.first)
         XCTAssertEqual(key.kind, "viewSort")
@@ -1147,15 +1324,15 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(restarted.visibleRows.map(\.id), [fan.key.id, desk.key.id])
         XCTAssertEqual(restarted.lists?.history?.count(.completed), 2)
         restarted.selection = fan.key
-        restarted.editSmartOrder()
-        let manual = try XCTUnwrap(restarted.smartOrderEditor)
+        restarted.editViewOrder()
+        let manual = try XCTUnwrap(restarted.viewOrderEditor)
         manual.selection = desk.key.id
         manual.draft.move(desk.key.id, up: true)
-        try await render(AccountSmartOrderPanel(model: restarted, editor: manual), name: "pinned-manual",
+        try await render(AccountViewOrderPanel(model: restarted, editor: manual), name: "pinned-manual",
                          widths: [364], fittingHeight: 320...510)
-        restarted.saveSmartOrder(manual)
+        restarted.saveViewOrder(manual)
         try await waitForIdle(restarted)
-        XCTAssertNil(restarted.smartOrderEditor, restarted.status)
+        XCTAssertNil(restarted.viewOrderEditor, restarted.status)
         XCTAssertEqual(restarted.visibleRows.map(\.id), [desk.key.id, fan.key.id])
         XCTAssertEqual(restarted.selection, fan.key)
         let final = try await launch()
@@ -1914,14 +2091,14 @@ final class MacAccountTests: XCTestCase {
                                   sectionNames: Bool = false,
                                   sectionTransfer: Bool = false,
                                   sectionRemoval: Bool = false,
-                                  sectionRestore: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  sectionRestore: Bool = false, scopedOrder: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -4117,7 +4294,7 @@ final class MacAccountTests: XCTestCase {
         let (directory, model, _) = try await populatedAccount(groups: true)
         model.navigate(to: "S-log")
         func choose(_ choice: PersonalListOrder.Choice) async throws {
-            model.changeOrder(try XCTUnwrap(model.lists?.orders["S-log"]), to: choice)
+            model.chooseViewOrder(try XCTUnwrap(model.viewOrder()), choice)
             try await waitForIdle(model)
         }
         try await choose(.sort(.title))
@@ -4207,7 +4384,7 @@ final class MacAccountTests: XCTestCase {
         let child = try XCTUnwrap(model.visibleRows.first { $0.id == "S-cable" }?.record)
         XCTAssertEqual(model.visibleRows.map(\.id), ["S-tools", "S-radio", "S-cable", "S-zeta", "S-alpha"])
         model.toggleBranch(root.key)
-        model.changeOrder(order, to: .sort(.title))
+        model.chooseViewOrder(try XCTUnwrap(model.viewOrder()), .sort(.title))
         try await waitForIdle(model)
         XCTAssertEqual(model.visibleRows.map(\.id), ["S-radio", "S-tools", "S-alpha", "S-zeta"])
         model.syncNow()
@@ -7193,10 +7370,10 @@ final class MacAccountTests: XCTestCase {
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         try await render(AccountPanel(model: model, openLocal: {}).frame(width: 1440, height: 1000),
                          name: "assigned-two-scopes", widths: [1440], fittingHeight: 1000...1000)
-        model.editSmartOrder()
-        let edit = try XCTUnwrap(model.smartOrderEditor)
+        model.editViewOrder()
+        let edit = try XCTUnwrap(model.viewOrderEditor)
         edit.draft.sort = .title
-        model.saveSmartOrder(edit)
+        model.saveViewOrder(edit)
         try await waitForIdle(model)
         model.syncNow()
         try await waitForIdle(model)
@@ -7242,14 +7419,14 @@ final class MacAccountTests: XCTestCase {
         try await assign(0, to: viewer.account, version: "2")
         XCTAssertEqual(model.visibleRows.map(\.id), keys)
         model.selection = first.key
-        model.editSmartOrder()
-        let stale = try XCTUnwrap(model.smartOrderEditor)
+        model.editViewOrder()
+        let stale = try XCTUnwrap(model.viewOrderEditor)
         stale.draft.move(keys[1], up: true)
         try await owner.command(scopes[0], "remove", ["accountId": .string(viewer.account)])
         model.syncNow()
         try await waitForIdle(model)
-        XCTAssertNil(model.smartOrderEditor)
-        model.saveSmartOrder(stale)
+        XCTAssertNil(model.viewOrderEditor)
+        model.saveViewOrder(stale)
         XCTAssertNil(model.selection)
         XCTAssertEqual(model.visibleRows.map(\.id), [keys[1]])
         XCTAssertEqual(model.lists?.smart?.count(.assigned), 1)

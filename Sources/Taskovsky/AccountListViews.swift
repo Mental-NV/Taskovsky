@@ -529,7 +529,7 @@ struct AccountTaskList: View {
                         case .section(let group):
                             HStack(spacing: 0) {
                                 AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
-                                if let order = model.lists?.orders[navigation.project], model.allowsInlineCapture,
+                                if navigation.isProject, let order = model.lists?.orders[navigation.project], model.allowsInlineCapture,
                                    let target = PersonalListSection.Capture(order, section: group.heading.id) {
                                     Button { model.addInSection(group.heading.id) } label: {
                                         Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())

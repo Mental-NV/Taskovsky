@@ -1828,9 +1828,25 @@ final class ReadOnlyNavigationTests: XCTestCase {
         app.buttons["Open navigation"].tap()
         let destination = app.buttons[name]
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
-        reveal(destination, in: app)
-        destination.tap()
+        let done = app.buttons["drawerDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        // A visible drawer row can have no XCTest activation point on iOS 27.
+        // Keep the entire target below the toolbar and verify the tap dismisses the drawer.
+        let bounds = app.frame, top = done.frame.maxY
+        let visible = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top - 34)
+        let frame = destination.frame
+        if !destination.isHittable && !frame.isEmpty && visible.contains(frame) {
+            XCTAssertTrue(destination.isEnabled)
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+            attach(app, "Drawer destination " + name)
+            destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            reveal(destination, in: app)
+            destination.tap()
+        }
         waitGone(destination)
+        waitGone(done)
     }
 
     @MainActor func testTextBatchCaptureReviewsCancelsAndSavesInWork() {
