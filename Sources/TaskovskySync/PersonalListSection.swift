@@ -11,8 +11,33 @@ public struct PersonalListSection: Sendable {
     private let after: Bool
     public var name: String
 
+    public var isBoardRename: Bool { order.project.payload["layout"] == .string("board") }
+
+    /// Board headings are stored columns even when the saved List sort
+    /// groups tasks by date, priority or another field.
+    public init?(renaming lane: PersonalBoard.Lane, in owner: AccountWorkspace) {
+        let project = lane.target.project
+        guard owner.state.schema == 3, !owner.state.paused, owner.state.generation == project.generation,
+              project.key.profile == owner.profile, project.key.scope == .personal,
+              let board = owner.state.records[project.key], board.payload["layout"] == .string("board"),
+              board.payload["archived"] == .bool(false), let id = lane.target.column,
+              let column = owner.state.records[id], column.projectID == board.key.id,
+              let title = column.payload["name"]?.string, let label = lane.name,
+              title.utf8.elementsEqual(label.utf8) else { return nil }
+        let columns = owner.state.records.values.filter {
+            $0.key.kind == "column" && $0.key.scope == .personal && $0.projectID == board.key.id && !$0.deleted
+        }
+        order = PersonalListOrder(board, columns: columns, owner: owner)
+        key = id
+        original = column
+        name = title
+        anchor = nil
+        after = true
+    }
+
     public init?(_ order: PersonalListOrder, editing id: String? = nil, beside neighbor: String? = nil, after: Bool = true) {
-        guard order.supportsSections, order.group == .section, order.project.key.scope == .personal else { return nil }
+        guard order.supportsSections, order.group == .section, order.project.key.scope == .personal,
+              order.project.payload["layout"] == .string("list") else { return nil }
         self.order = order
         self.after = after
         if let id {
@@ -61,8 +86,8 @@ public struct PersonalListSection: Sendable {
         let view = try PersonalListOrder.key(for: list)
         guard state.schema == 3, !state.paused, state.generation == order.generation,
               state.records[list]?.payload["archived"] == .bool(false),
-              state.records[list]?.payload["layout"] == .string("list"),
-              (state.records[view]?.payload["groupBy"]?.string ?? "section") == "section",
+              state.records[list]?.payload["layout"] == order.project.payload["layout"],
+              isBoardRename || (state.records[view]?.payload["groupBy"]?.string ?? "section") == "section",
               try state.records[key]?.payload.encoded() == original?.payload.encoded() else { throw ReplicaError.staleRecord }
         let columns = state.records.values.filter { !$0.deleted && $0.key.scope == .personal &&
             $0.key.kind == "column" && $0.projectID == list.id }

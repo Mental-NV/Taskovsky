@@ -426,6 +426,55 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testBoardColumnRenameWithSavedListGroupingProtectsAllCardsAndRejectsStaleHeading() async throws {
+        let replica = try open()
+        try await replica.stage(sortedSections(), schema: 3)
+        let state = try await replica.snapshot()
+        let order = try XCTUnwrap(sectionLists(state, replica).orders["A-board"])
+        try await replica.changeOrder(order, to: .group(.priority))
+        try await replica.changeList(order.project, generation: state.generation, change: .layout(.board))
+        let owner = try await defaultsWorkspace(replica)
+        let board = try XCTUnwrap(PersonalLists(owner).boards["A-board"])
+        let heading = try XCTUnwrap(board.lanes.first { $0.id == "A-column" })
+        let other = try XCTUnwrap(board.lanes.first { $0.id == "S-south" })
+        var rename = try XCTUnwrap(PersonalListSection(renaming: heading, in: owner))
+        XCTAssertEqual(rename.order.group, .priority)
+        XCTAssertTrue(rename.isBoardRename)
+        XCTAssertTrue(rename.unchanged)
+        try await replica.saveSection(rename)
+        for (text, problem) in [(" ", PersonalListSection.Issue.empty), ("a/b", .invalidName),
+                                (String(repeating: "🌐", count: 33), .invalidName), (try XCTUnwrap(other.name), .duplicate)] {
+            rename.name = text
+            XCTAssertEqual(rename.issue, problem)
+            do { try await replica.saveSection(rename); XCTFail() }
+            catch let issue as PersonalListSection.Issue { XCTAssertEqual(issue, problem) }
+        }
+        let unchanged = try await replica.snapshot()
+        XCTAssertEqual(unchanged.pending, owner.state.pending)
+        rename.name = "  Survey team  "
+        try await replica.saveSection(rename)
+        let reopened = try await defaultsWorkspace(open())
+        XCTAssertNil(PersonalListSection(renaming: heading, in: reopened))
+        let renamed = try XCTUnwrap(PersonalLists(reopened).boards["A-board"]?.lanes.first { $0.id == heading.id })
+        XCTAssertEqual(renamed.name, "Survey team")
+        XCTAssertEqual(renamed.cards.map(\.id), heading.cards.map(\.id))
+        for (key, image) in owner.state.records {
+            if key == rename.key {
+                var expected = try XCTUnwrap(image.payload.object)
+                expected["name"] = .string("Survey team")
+                XCTAssertEqual(try reopened.state.records[key]?.payload.encoded(), try WireValue.object(expected).encoded())
+            } else {
+                XCTAssertEqual(try reopened.state.records[key]?.payload.encoded(), try image.payload.encoded())
+            }
+        }
+        rename.name = "Lost update"
+        do { try await replica.saveSection(rename); XCTFail() } catch ReplicaError.staleRecord {}
+        var late = try XCTUnwrap(PersonalListSection(renaming: renamed, in: reopened))
+        late.name = "Late heading"
+        try await replica.changeList(late.order.project, generation: state.generation, change: .layout(.list))
+        do { try await replica.saveSection(late); XCTFail() } catch ReplicaError.staleRecord {}
+    }
+
     func testBoardMoveRejectsSeriesHeadsBeforeEnqueuingAnyRankChanges() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

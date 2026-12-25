@@ -669,7 +669,7 @@ struct AccountPanel: View {
                 .zIndex(1)
                 .disabled(workspace.state.paused || model.adding || model.operation == .upgrading)
             }
-            if let editor = model.sectionEditor, nav.isProject, editor.draft.order.project.key.id == nav.project {
+            if let editor = model.sectionEditor, !editor.draft.isBoardRename, nav.isProject, editor.draft.order.project.key.id == nav.project {
                 AccountSectionNameField(model: model, editor: editor) { focus = .listMore }
                     .id(editor.id)
             }

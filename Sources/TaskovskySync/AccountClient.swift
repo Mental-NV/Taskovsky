@@ -670,7 +670,7 @@ public actor AccountClient {
     public func saveSection(session id: UUID, draft: PersonalListSection) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
-        guard session.supportsListPresentation else { throw ReplicaError.staleRecord }
+        guard draft.isBoardRename || session.supportsListPresentation else { throw ReplicaError.staleRecord }
         try await session.replica.saveSection(draft)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

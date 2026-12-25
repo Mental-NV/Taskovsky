@@ -2731,14 +2731,15 @@ final class MacAccountTests: XCTestCase {
                                   sectionRemoval: Bool = false,
                                   sectionRestore: Bool = false, scopedOrder: Bool = false,
                                   completedPages: Bool = false, display: Bool = false,
-                                  layouts: Bool = false, cardRanks: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  layouts: Bool = false, cardRanks: Bool = false,
+                                  boardColumns: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = cardRanks ? "board-ranks" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = boardColumns ? "board-columns" : cardRanks ? "board-ranks" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || cardRanks, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || cardRanks || boardColumns, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -8848,6 +8849,185 @@ final class MacAccountTests: XCTestCase {
         try await render(AccountPanel(model: clean, openLocal: {}), name: "siblings-reloaded", widths: [1140, 581])
         clean.signOut()
         try await waitForIdle(clean)
+    }
+
+    func testBoardColumnRenameCancellationValidationAndIndependentDownload() async throws {
+        let (root, initial, session) = try await populatedAccount(boardColumns: true)
+        let origin = session.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let id = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + session.profile.account.uuidString + "/" + id.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: vault) { _ in http }
+            let model = MacAccount(client: client)
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let list = "B-log"
+        model.navigate(to: list)
+        let view = NSHostingView(rootView: AccountPanel(model: model, openLocal: {}).background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentView = view
+        host.appearance = NSAppearance(named: .aqua)
+        host.makeKeyAndOrderFront(nil)
+        defer { host.close() }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(150))
+            try await waitForIdle(model)
+            view.layoutSubtreeIfNeeded()
+        }
+        func input(_ name: String) async throws {
+            try await settle()
+            let field = try XCTUnwrap(editableFields(in: view).first { $0.currentEditor() != nil })
+            let text = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            text.selectAll(nil)
+            text.insertText(name, replacementRange: text.selectedRange())
+            try await settle()
+            XCTAssertEqual(model.sectionEditor?.draft.name, name)
+        }
+        func press(_ text: String, _ code: UInt16) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: host.windowNumber, context: nil,
+                                                        characters: text, charactersIgnoringModifiers: text,
+                                                        isARepeat: false, keyCode: code))
+            host.sendEvent(event)
+            try await settle()
+        }
+        func capture(_ name: String) async throws {
+            try await settle()
+            guard let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] else { return }
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try data.write(to: URL(filePath: path).appending(path: "column-" + name + ".png"), options: .withoutOverwriting)
+        }
+        try await settle()
+        let before = try XCTUnwrap(model.lists?.boards[list]?.lanes.first)
+        let column = try XCTUnwrap(before.target.column)
+        XCTAssertEqual(before.cards.map(\.id), ["B-early", "B-later", "B-move"])
+        XCTAssertEqual(before.name, "On watch")
+        try await capture("before")
+        func heading(_ view: NSView) -> NSView? {
+            if view is BoardHeadingInput.Caption, view.toolTip == "On watch" { return view }
+            return view.subviews.lazy.compactMap(heading).first
+        }
+        let title = try XCTUnwrap(heading(view))
+        XCTAssertGreaterThan(title.bounds.width, 32)
+        let center = title.convert(CGPoint(x: title.bounds.midX, y: title.bounds.midY), to: nil)
+        let parent = try XCTUnwrap(view.superview)
+        XCTAssertTrue(view.hitTest(parent.convert(center, from: nil)) === title)
+        for count in 1...2 {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center,
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: host.windowNumber,
+                    context: nil, eventNumber: count, clickCount: count, pressure: 1))
+                host.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+        }
+        try await settle()
+        let editor = try XCTUnwrap(model.sectionEditor)
+        XCTAssertEqual(editor.draft.key, column)
+        XCTAssertTrue(editor.draft.isBoardRename)
+        XCTAssertEqual(editor.draft.name, before.name)
+        try await input("Discarded rename")
+        try await capture("cancel")
+        try await press("\u{1b}", 53)
+        XCTAssertNil(model.sectionEditor)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        model.renameColumn(before)
+        try await input("   ")
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .empty)
+        try await input("Next watch")
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .duplicate)
+        try await capture("duplicate")
+        try await input("Shift/2")
+        try await press("\r", 36)
+        XCTAssertEqual(model.sectionEditor?.issue, .invalidName)
+        host.setContentSize(NSSize(width: 400, height: 500))
+        host.appearance = NSAppearance(named: .darkAqua)
+        try await capture("invalid")
+        try await input("  Morning watch  ")
+        try await press("\r", 36)
+        XCTAssertNil(model.sectionEditor)
+        let renamed = try XCTUnwrap(model.lists?.boards[list]?.lanes.first)
+        XCTAssertEqual(renamed.name, "Morning watch")
+        XCTAssertEqual(renamed.id, before.id)
+        XCTAssertEqual(renamed.cards.map(\.id), before.cards.map(\.id))
+        XCTAssertEqual(try XCTUnwrap(model.workspace).state.pending, [column])
+        try await capture("saved")
+        model.renameColumn(before)
+        XCTAssertNil(model.sectionEditor)
+        host.orderOut(nil)
+        model.chooseSectionDestination(column, fromList: false)
+        let picker = try XCTUnwrap(model.sectionTransfer)
+        picker.search = "missing"
+        XCTAssertTrue(picker.options.isEmpty)
+        picker.search = "Inbox"
+        XCTAssertEqual(picker.options.map(\.key.id), [session.inbox])
+        model.closeSectionTransfer(picker)
+        model.transferSection(picker, to: try XCTUnwrap(picker.options.first?.key))
+        XCTAssertNil(model.sectionTransfer)
+        model.requestSectionRemoval(column, fromList: false)
+        let removal = try XCTUnwrap(model.sectionRemoval)
+        XCTAssertEqual(removal.draft.choices, [.trashBoard, .move])
+        model.cancelSectionRemoval(removal)
+        model.confirmSectionRemoval(removal)
+        XCTAssertNil(model.sectionRemoval)
+        func check(_ model: MacAccount) throws {
+            let state = try XCTUnwrap(model.workspace?.state)
+            XCTAssertEqual(state.records.count, session.state.records.count)
+            for (key, record) in session.state.records {
+                if key == column {
+                    var fields = try XCTUnwrap(record.payload.object)
+                    fields["name"] = .string("Morning watch")
+                    XCTAssertEqual(try state.records[key]?.payload.encoded(), try WireValue.object(fields).encoded())
+                } else {
+                    XCTAssertEqual(state.records[key]?.version, record.version)
+                    XCTAssertEqual(try state.records[key]?.payload.encoded(), try record.payload.encoded())
+                }
+            }
+        }
+        try check(model)
+        let retry = SearchReplayTransport(origin: origin)
+        let reopened = try await launch(retry)
+        try check(reopened)
+        XCTAssertEqual(try XCTUnwrap(reopened.workspace).state.pending, [column])
+        await retry.connect(dropping: true)
+        reopened.syncNow()
+        try await waitForIdle(reopened)
+        let writes = await retry.changes, receipts = await retry.replies
+        XCTAssertEqual(receipts.count, 1)
+        let online = SearchReplayTransport(origin: origin)
+        await online.connect(dropping: false)
+        let final = try await launch(online)
+        final.syncNow()
+        try await waitForIdle(final)
+        let replay = await online.changes
+        XCTAssertEqual(writes, replay)
+        XCTAssertEqual(replay.count, 1)
+        try check(final)
+        XCTAssertTrue(try XCTUnwrap(final.workspace).state.pending.isEmpty, final.status)
+        XCTAssertEqual(final.workspace?.state.drafts, 0)
+        final.signOut()
+        try await waitForIdle(final)
+        let (_, clean, _) = try await populatedAccount(boardColumns: true)
+        clean.navigate(to: list)
+        try check(clean)
+        XCTAssertEqual(clean.workspace?.state.records[column]?.version, 2)
+        XCTAssertEqual(clean.visibleRows.map(\.id), before.cards.map(\.id))
+        try await render(AccountPanel(model: clean, openLocal: {}), name: "column-clean", widths: [1440, 1024, 400])
+        clean.signOut()
+        try await waitForIdle(clean)
+        XCTAssertEqual(initial.workspace?.session, session.session)
     }
 
     func testListSectionNameKeyboardRejectFoldRenameBoardAndRetry() async throws {

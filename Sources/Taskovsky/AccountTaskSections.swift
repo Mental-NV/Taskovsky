@@ -168,7 +168,7 @@ struct AccountSectionNameField: View {
                 editor.message = nil
             }))
             .fontWeight(.semibold).focused($active)
-            .accessibilityIdentifier("SectionName")
+            .accessibilityIdentifier(editor.draft.isBoardRename ? "column-section-name" : "SectionName")
             .onSubmit {
                 returnToMenu = true
                 model.finishSection(editor)

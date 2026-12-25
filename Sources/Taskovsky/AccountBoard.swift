@@ -60,6 +60,7 @@ struct AccountBoard: View {
     let showDetail: () -> Void
     @StateObject private var capture = AccountBoardCapture()
     @FocusState private var addFocus: String?
+    @FocusState private var menuFocus: String?
     @FocusState private var cardFocus: RecordKey?
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
@@ -128,11 +129,26 @@ struct AccountBoard: View {
         .onChange(of: board.lanes.map(\.target)) { _, targets in capture.reconcile(targets) }
     }
 
-    private func header(_ lane: PersonalBoard.Lane) -> some View {
+    @ViewBuilder private func header(_ lane: PersonalBoard.Lane) -> some View {
+        if let editor = model.sectionEditor, editor.draft.isBoardRename, editor.draft.key == lane.target.column {
+            AccountSectionNameField(model: model, editor: editor) { menuFocus = lane.id }
+                .id(editor.id)
+        } else {
+            heading(lane)
+        }
+    }
+
+    private func heading(_ lane: PersonalBoard.Lane) -> some View {
         let name = lane.name ?? (russian ? "Без раздела" : "Unassigned")
         let add = russian ? "Добавить задачу" : "Add Task"
         return HStack(spacing: 8) {
             Text(name).font(.headline).lineLimit(1).help(name)
+                .accessibilityIdentifier("lane-heading-" + lane.id)
+                .overlay {
+                    if lane.target.column != nil && !capture.hasOpenDrafts && model.canChangeLists {
+                        BoardHeadingInput(title: name) { model.renameColumn(lane) }
+                    }
+                }
             Text(String(lane.cards.count)).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button { capture.open(lane.target) } label: {
@@ -144,14 +160,18 @@ struct AccountBoard: View {
             .accessibilityLabel(add + " · " + name).help(add)
             .accessibilityIdentifier("board-add-" + lane.id)
             .disabled(workspace.state.paused || model.adding || model.operation != nil)
-            if let key = lane.target.column, workspace.supportsSectionTransfers || workspace.supportsSectionActions {
+            if let key = lane.target.column {
                 Menu {
+                    Button(russian ? "Переименовать" : "Rename") { model.renameColumn(lane) }
+                        .accessibilityIdentifier("SectionRename")
+                        .disabled(capture.hasOpenDrafts)
                     SectionTransferCommand(model: model, key: key, fromList: false)
                     SectionRemovalCommand(model: model, key: key, fromList: false)
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .focused($menuFocus, equals: lane.id)
                 .accessibilityIdentifier("column-more-" + lane.id)
                 .accessibilityLabel(russian ? "Ещё" : "More")
                 .disabled(!model.canChangeLists)
@@ -227,6 +247,27 @@ struct AccountBoard: View {
         }
         .boardFrame(.card(item.key))
         .modifier(AccountTaskContextMenu(model: model, item: item, address: workspace.taskAddress(item)))
+    }
+}
+
+/// Read the native click count over the caption. The enclosing viewport
+/// recognizes drags, and the adjacent plus and More keep their own events.
+struct BoardHeadingInput: NSViewRepresentable {
+    let title: String
+    let rename: () -> Void
+
+    func makeNSView(context: Context) -> Caption { Caption() }
+    func updateNSView(_ view: Caption, context: Context) {
+        view.toolTip = title
+        view.rename = rename
+    }
+
+    final class Caption: NSView {
+        var rename: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { rename?() }
+        }
     }
 }
 

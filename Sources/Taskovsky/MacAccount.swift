@@ -1591,13 +1591,22 @@ final class MacAccount: ObservableObject {
 
     func editSection(_ order: PersonalListOrder, editing id: String? = nil, beside anchor: String? = nil,
                      after: Bool = true) {
+        guard let draft = PersonalListSection(order, editing: id, beside: anchor, after: after) else { return }
+        beginSectionEdit(draft)
+    }
+
+    func renameColumn(_ lane: PersonalBoard.Lane) {
+        guard let owner = workspace, let draft = PersonalListSection(renaming: lane, in: owner) else { return }
+        beginSectionEdit(draft)
+    }
+
+    private func beginSectionEdit(_ draft: PersonalListSection) {
         guard canChangeLists, let owner = workspace, navigation?.isProject == true,
-              navigation?.project == order.project.key.id,
-              let draft = PersonalListSection(order, editing: id, beside: anchor, after: after) else { return }
+              navigation?.project == draft.order.project.key.id else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, self.workspace?.session == owner.session,
                   self.workspace?.state.generation == owner.state.generation, self.navigation?.isProject == true,
-                  self.navigation?.project == order.project.key.id else { return }
+                  self.navigation?.project == draft.order.project.key.id else { return }
             self.cancelTaskDrag()
             self.sectionEditor = AccountSectionEditor(draft, session: owner.session)
         }
