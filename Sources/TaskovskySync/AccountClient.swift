@@ -450,6 +450,7 @@ public actor AccountClient {
                            change: PersonalListChange) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
+        if case .layout = change, list.isInbox && !session.supportsListPresentation { throw ReplicaError.staleRecord }
         try await session.replica.changeList(list, generation: generation, change: change)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

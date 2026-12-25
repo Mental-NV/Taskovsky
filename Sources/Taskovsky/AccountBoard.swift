@@ -13,6 +13,8 @@ import TaskovskySync
     @Published private(set) var returnTo: String?
     let editor = AccountCaptureEditor()
 
+    var hasOpenDrafts: Bool { current != nil || !drafts.isEmpty }
+
     var draft: CaptureDraft {
         get { current.flatMap { drafts[$0] } ?? CaptureDraft() }
         set {
@@ -44,6 +46,11 @@ import TaskovskySync
         if let current, !targets.contains(current) { cancel() }
         drafts = drafts.filter { targets.contains($0.key) }
     }
+}
+
+struct BoardEditing: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 struct AccountBoard: View {
@@ -96,6 +103,7 @@ struct AccountBoard: View {
             }
         }
         .accessibilityIdentifier("BoardViewport")
+        .preference(key: BoardEditing.self, value: capture.hasOpenDrafts)
         .onChange(of: capture.returnTo) { _, target in addFocus = target }
         .onChange(of: board.lanes.map(\.target)) { _, targets in capture.reconcile(targets) }
     }

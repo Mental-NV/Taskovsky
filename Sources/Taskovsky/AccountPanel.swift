@@ -35,6 +35,7 @@ struct AccountPanel: View {
     @State private var prompt: AccountPrompt?
     @State private var showDrafts = false
     @State private var sidebarOpen = false
+    @State private var editingBoard = false
     @State private var sidebarDrag: (start: Double, width: Double)?
     @State private var detailDrag: (start: Double, width: Double)?
     @State var presentation = AccountDetailPresentation()
@@ -595,6 +596,15 @@ struct AccountPanel: View {
                             .disabled(!model.canChangeLists)
                     }
                     Menu {
+                        if nav.isProject, let source = model.lists?.projectsByID[nav.project],
+                           !source.isInbox || workspace.supportsListPresentation,
+                           let entry = model.lists?.entries.first(where: { $0.id == nav.project }), !entry.archived {
+                            AccountLayoutChoices(layout: entry.layout, notes: entry.kind == .note, ru: ru) {
+                                model.chooseLayout($0, for: source)
+                            }
+                            .disabled(editingBoard)
+                            Divider()
+                        }
                         if nav.route != nil || orderDraft != nil {
                             Button(ru ? "Настройки вида…" : "View Options…") { model.editViewOrder() }
                                 .accessibilityIdentifier("ListViewSettings").disabled(orderDraft == nil)
@@ -662,7 +672,11 @@ struct AccountPanel: View {
                 AccountSectionNameField(model: model, editor: editor) { focus = .listMore }
                     .id(editor.id)
             }
-            if nav.isProject, let board = model.lists?.boards[nav.project] {
+            if nav.isProject, let timeline = model.lists?.timelines[nav.project] {
+                AccountProjectTimeline(model: model, workspace: workspace, navigation: nav, timeline: timeline) { presentation.show() }
+                    .id([workspace.session.uuidString, workspace.state.generation, nav.project])
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if nav.isProject, let board = model.lists?.boards[nav.project] {
                 AccountBoard(model: model, workspace: workspace, board: board.showingCompleted(nav.showsCompleted)) { presentation.show() }
                     .id([workspace.session.uuidString, workspace.state.generation, nav.project])
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -713,6 +727,7 @@ struct AccountPanel: View {
                 }
             }.font(.callout)
         }
+        .onPreferenceChange(BoardEditing.self) { editingBoard = $0 }
         .padding(.leading, 16).padding(.trailing, 21).padding(.top, 32).padding(.bottom, 19)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

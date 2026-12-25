@@ -1187,7 +1187,7 @@ struct MobileRootView: View {
                 section = .tasks
                 drawer = false
             } label: {
-                Image(systemName: "arrow.right.circle").frame(width: 44, height: 44)
+                Image(systemName: "arrow.right.circle").frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityLabel("Open " + (shortcut ? "pinned " : "") + folder.name)
                 .accessibilityIdentifier((shortcut ? "openPinnedFolder-" : "openFolder-") + folder.id.uuidString)

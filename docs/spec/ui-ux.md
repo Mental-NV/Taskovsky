@@ -124,6 +124,8 @@ Open [Task defaults](../../Sources/Taskovsky/AccountDefaultsSheet.swift) in acco
 
 In an active personal list, press ⌘N for New Task. Use File → Quick Add or choose Quick Add in ⌘K for a separate draft. Press Tab or ⇧Return to add a plain-text description. ⇧Tab returns to the title. Return in the collapsed title adds a task. Once expanded, Return from the title takes you to the description. Press ⌘Return to add from either field or ⇧⌘Return to add and start another. Escape dismisses suggestions first, then hides the window. Open the same command to resume. Cancel and the red close button discard that draft.
 
+In an active v3 personal list choose **More → View** for List, Board or [Timeline](../../Sources/Taskovsky/AccountProjectTimeline.swift). A checkmark identifies the current layout. Correct or cancel an invalid task edit before switching. Finish or cancel Board capture before leaving the board. Use the Timeline arrows to page through dates, choose Days, Weeks, Months or Years, click the date range to jump or use Today. Open a task from its label, bar or the filtered Arrange tray. The tray opens beside the grid at 800 points of available Timeline width and below it in a narrower pane.
+
 In an account with v3 lists, open **Settings → Display** to show or hide list colors, count tasks and notes, count tasks only or hide sidebar counts. Choose **Strikethrough** for closed titles. Each change applies immediately. Open All to see a colored stripe beside items from a colored list. The stripe is absent inside the list itself.
 
 More → Show Details also shows the first body line or checklist titles and the current tag names. Hide Details restores the title-only view. This display choice is local to the account profile.

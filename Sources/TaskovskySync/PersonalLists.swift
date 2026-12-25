@@ -64,6 +64,7 @@ public struct PersonalLists: Sendable {
     public let smart: PersonalSmartLists?
     public let history: PersonalTaskHistory?
     public let orders: [String: PersonalListOrder]
+    public let timelines: [String: PersonalProjectTimeline]
     public let boards: [String: PersonalBoard]
     private let tagNames: [String: String]
     private let tasks: [String: [AccountRecord]]
@@ -135,6 +136,13 @@ public struct PersonalLists: Sendable {
                                                     rows: (tasks[project.key.id] ?? []) + (closed[project.key.id] ?? []), tags: tagNames)
         }
         self.boards = boards
+        var timelines = [String: PersonalProjectTimeline]()
+        for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("timeline") {
+            let id = project.key.id
+            timelines[id] = PersonalProjectTimeline(project, tasks: (tasks[id] ?? []) + (closed[id] ?? []),
+                                                    tags: tagNames, clock: clock, today: clock.local(now).day)
+        }
+        self.timelines = timelines
         ungrouped = top + loose
         sections = groups.map { FolderSection(folder: $0, children: children[$0.id] ?? []) }
         self.archived = archived

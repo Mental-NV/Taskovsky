@@ -331,6 +331,27 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func chooseLayout(_ layout: PersonalListDraft.Layout, for source: AccountRecord) {
+        guard let owner = workspace, let nav = navigation, nav.isProject, nav.project == source.key.id,
+              source.key.profile == owner.profile, !source.isInbox || owner.supportsListPresentation,
+              let entry = lists?.entries.first(where: { $0.id == nav.project }), !entry.archived,
+              PersonalListDraft(editing: source).allows(layout) else { return }
+        cancelTaskDrag()
+        changeList(source, .layout(layout))
+    }
+
+    func setProjectViewport(_ next: PersonalProjectTimeline.Viewport, project: String, session: UUID) {
+        guard canChangeLists, let current = navigation, current.isProject, current.project == project,
+              workspace?.session == session, lists?.timelines[project] != nil else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let owner = self.workspace, owner.session == session, let lists = self.lists,
+                  lists.timelines[project] != nil, var nav = self.navigation, nav.isProject, nav.project == project else { return }
+            nav.setProjectViewport(next)
+            self.visibleRows = nav.reconcile(lists, inbox: owner.inbox)
+            self.updateNavigation(nav)
+        }
+    }
+
     func changeList(_ source: AccountRecord, _ change: PersonalListChange) {
         changeLists { client, owner in
             try await client.changeList(session: owner.session, generation: owner.state.generation, list: source, change: change)
@@ -1950,7 +1971,8 @@ final class MacAccount: ObservableObject {
         guard let navigation, let owner = workspace else { return false }
         if navigation.tag != nil { return inlineTag != nil }
         if let route = navigation.smartView { return route != .assigned }
-        guard navigation.isProject, lists?.boards[navigation.project] == nil else { return false }
+        guard navigation.isProject, lists?.boards[navigation.project] == nil,
+              lists?.timelines[navigation.project] == nil else { return false }
         if navigation.project == owner.inbox { return true }
         return owner.state.schema == 3 && lists?.defaultCandidates.contains { $0.id == navigation.project } == true
     }
@@ -3206,7 +3228,13 @@ final class MacAccount: ObservableObject {
     private static let offlineStatus = "Offline · server unavailable"
 
     func displayStatus(russian: Bool) -> String {
-        russian && status == Self.offlineStatus ? "Нет связи с сервером" : status
+        guard russian else { return status }
+        switch status {
+        case Self.offlineStatus: return "Нет связи с сервером"
+        case "Waiting to sync": return "Ожидание синхронизации"
+        case "Up to date": return "Синхронизировано"
+        default: return status
+        }
     }
 
     static func describe(_ error: Error) -> String {

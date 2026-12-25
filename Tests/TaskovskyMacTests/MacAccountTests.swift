@@ -1009,6 +1009,177 @@ final class MacAccountTests: XCTestCase {
         signedOut = true
     }
 
+    func testTimelineDayWidthsGrowOnlyForDays() {
+        let scales = PersonalProjectTimeline.Scale.allCases
+        XCTAssertEqual(scales.map { $0.dayWidth(available: 420) }, [48, 23, 12, 4])
+        XCTAssertEqual(scales.map { $0.dayWidth(available: 960) }, [80, 23, 12, 4])
+    }
+
+    func testInboxLayoutsKeepSectionsAndOrderAfterLostReplyAndCleanDownload() async throws {
+        let (root, first, owner) = try await populatedAccount(layouts: true)
+        XCTAssertTrue(owner.supportsListPresentation)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        XCTAssertEqual(first.workspace?.session, owner.session)
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        let now = try XCTUnwrap(Calendar(identifier: .gregorian).date(from:
+            DateComponents(timeZone: .current, year: 2026, month: 3, day: 2, hour: 9)))
+        let original = try XCTUnwrap(owner.state.records.values.first(where: \.isInbox))
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in http })
+            model.localNow = { now }
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        func project(_ model: MacAccount) throws -> AccountRecord {
+            try XCTUnwrap(model.workspace?.state.records[original.key])
+        }
+        func check(_ model: MacAccount, _ layout: PersonalListDraft.Layout) throws {
+            var fields = try XCTUnwrap(original.payload.object)
+            fields["layout"] = .string(layout.rawValue)
+            XCTAssertEqual(try project(model).payload.encoded(), try WireValue.object(fields).encoded(), model.status)
+            let state = try XCTUnwrap(model.workspace).state
+            XCTAssertEqual(state.records.count, 8)
+            for (key, image) in owner.state.records where key != original.key {
+                XCTAssertEqual(state.records[key]?.version, image.version)
+                XCTAssertEqual(try state.records[key]?.payload.encoded(), try image.payload.encoded())
+            }
+        }
+        func frame(_ model: MacAccount, _ name: String, _ width: Int, _ height: Int, ru: Bool = false) async throws {
+            let view = AccountPanel(model: model, openLocal: {}).frame(width: CGFloat(width), height: CGFloat(height))
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
+            try await render(view, name: "layouts-" + name, widths: [width], fittingHeight: height...height, dark: ru)
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        XCTAssertEqual(model.viewOrder()?.sort, .title)
+        let ids = model.visibleRows.map(\.id)
+        try await frame(model, "list", 1440, 900)
+        model.chooseLayout(.list, for: original)
+        try await waitForIdle(model)
+        let row = try XCTUnwrap(model.visibleRows.first { $0.id == "L-check" })
+        model.selection = row.record.key
+        model.changeTitle("  ", of: row.record)
+        model.chooseLayout(.board, for: original)
+        try await waitForIdle(model)
+        XCTAssertNotNil(model.detailDraft?.error)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        try check(model, .list)
+        model.cancelDetail()
+        model.selection = nil
+        model.chooseLayout(.board, for: original)
+        try await waitForIdle(model)
+        try check(model, .board)
+        let board = try XCTUnwrap(model.lists?.boards[owner.inbox])
+        XCTAssertTrue(board.lanes.contains { $0.name == "Morning rounds" && $0.cards.contains { $0.id == "L-meter" } })
+        try await frame(model, "board", 1440, 900)
+        model.chooseLayout(.timeline, for: try project(model))
+        try await waitForIdle(model)
+        try check(model, .timeline)
+        let workspace = try XCTUnwrap(model.workspace)
+        let timeline = try XCTUnwrap(model.lists?.timelines[owner.inbox])
+        let nav = try XCTUnwrap(model.navigation)
+        XCTAssertEqual(nav.projectViewport(timeline).anchor, day)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["L-check", "L-meter", "L-station", "L-log"])
+        XCTAssertFalse(model.allowsInlineCapture)
+        try await frame(model, "timeline", 1440, 900)
+        XCTAssertEqual(model.displayStatus(russian: true), "Ожидание синхронизации")
+        try await frame(model, "compact", 400, 400, ru: true)
+        for width in [799, 800] {
+            let panel = AccountProjectTimeline(model: model, workspace: workspace, navigation: nav,
+                                               timeline: timeline, showDetail: {}).frame(width: CGFloat(width), height: 480)
+            try await render(panel, name: "layouts-threshold", widths: [width], fittingHeight: 480...480)
+        }
+        func change(_ date: AccountDay, _ scale: PersonalProjectTimeline.Scale) {
+            model.setProjectViewport(.init(date, scale: scale), project: owner.inbox, session: workspace.session)
+        }
+        do {
+            let panel = AccountProjectTimeline(model: model, workspace: workspace, navigation: nav,
+                                               timeline: timeline, showDetail: {}).frame(width: 800, height: 480)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 480),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: panel.environment(\.locale, Locale(identifier: "en_US")))
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(250))
+            // Dispatch actual clicks to the first scheduled label and Next on the Days toolbar.
+            func click(_ x: CGFloat, _ y: CGFloat) async throws {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 480 - y),
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                    try await Task.sleep(for: .milliseconds(type == .leftMouseDown ? 50 : 170))
+                }
+            }
+            try await click(70, 78)
+            XCTAssertEqual(model.selection?.id, "L-station")
+            try await click(220, 12)
+            XCTAssertEqual(model.navigation?.projectViewport(timeline).anchor, day.adding(days: 14))
+            XCTAssertFalse(model.visibleRows.contains { $0.id == "L-station" })
+        }
+        change(try XCTUnwrap(day.adding(days: 42)), .weeks)
+        XCTAssertEqual(model.visibleRows.map(\.id), ["L-check", "L-meter"])
+        try await frame(model, "weeks", 1024, 768)
+        change(day, .months)
+        try await frame(model, "months", 1024, 768)
+        change(day, .years)
+        try await frame(model, "years", 1024, 768)
+        change(try XCTUnwrap(AccountDay("2026-03-31")), .years)
+        try await frame(model, "boundary", 1140, 780)
+        change(day, .weeks)
+        model.selection = row.record.key
+        let retry = SearchReplayTransport(origin: origin)
+        let restored = try await launch(retry)
+        try check(restored, .timeline)
+        XCTAssertEqual(restored.selection, row.record.key)
+        XCTAssertEqual(restored.navigation?.projectViewport(timeline).scale, .weeks)
+        try await frame(restored, "offline", 1140, 780)
+        await retry.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let lost = await retry.changes
+        let replies = await retry.replies
+        XCTAssertEqual(replies.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let synced = try await launch(http)
+        synced.syncNow()
+        try await waitForIdle(synced)
+        let requests = await http.changes
+        XCTAssertEqual(lost.first, requests.first)
+        let writes = try requests.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(writes.compactMap { $0["payload"]?["layout"]?.string }, ["board", "timeline"])
+        XCTAssertTrue(writes.allSatisfy { $0["entityId"] == .string(owner.inbox) && $0["kind"] == .string("project") })
+        XCTAssertTrue(try XCTUnwrap(synced.workspace).state.pending.isEmpty, synced.status)
+        XCTAssertEqual(try project(synced).version, 3)
+        synced.signOut()
+        try await waitForIdle(synced)
+        let (_, clean, _) = try await populatedAccount(layouts: true)
+        try check(clean, .timeline)
+        let fresh = try XCTUnwrap(clean.lists?.timelines[owner.inbox])
+        XCTAssertEqual(clean.navigation?.projectViewport(fresh).scale, .days)
+        clean.setProjectViewport(.init(day), project: owner.inbox, session: try XCTUnwrap(clean.workspace?.session))
+        try await frame(clean, "clean", 1024, 768)
+        clean.chooseLayout(.list, for: try project(clean))
+        try await waitForIdle(clean)
+        clean.syncNow()
+        try await waitForIdle(clean)
+        try check(clean, .list)
+        XCTAssertEqual(try project(clean).version, 4)
+        XCTAssertEqual(clean.viewOrder()?.sort, .title)
+        XCTAssertEqual(clean.visibleRows.map(\.id), ids)
+        XCTAssertTrue(try XCTUnwrap(clean.workspace).state.pending.isEmpty)
+        try await frame(clean, "returned", 1440, 900)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testListDisplaySettingsPersistPerProfileWithoutMutatingTheList() async throws {
         let (root, first, owner) = try await populatedAccount(display: true)
         let origin = owner.profile.origin
@@ -2383,14 +2554,15 @@ final class MacAccountTests: XCTestCase {
                                   sectionTransfer: Bool = false,
                                   sectionRemoval: Bool = false,
                                   sectionRestore: Bool = false, scopedOrder: Bool = false,
-                                  completedPages: Bool = false, display: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+                                  completedPages: Bool = false, display: Bool = false,
+                                  layouts: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -2602,6 +2774,10 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(model.archiveEditor)
         let list = try XCTUnwrap(model.lists?.projectsByID["A-line"])
         model.navigate(to: list.key.id)
+        let visit = try XCTUnwrap(session.state.records.values.first { $0.key.id == "A-range" })
+        let day = try XCTUnwrap(visit.schedule(clock: AccountClock(zone: .current))?.start.day)
+        model.setProjectViewport(.init(day), project: list.key.id, session: session.session)
+        XCTAssertTrue(model.visibleRows.contains { $0.record.key == visit.key })
         let task = try XCTUnwrap(model.visibleRows.first?.record)
         let rows = model.visibleRows.map(\.id)
         model.selection = task.key
@@ -6893,14 +7069,15 @@ final class MacAccountTests: XCTestCase {
         let second = try XCTUnwrap(prepared.inboxTasks.first { $0.title == "Weekly radio check" })
         XCTAssertEqual(second.occurrence?.rule, weekly)
         XCTAssertNil(second.occurrence?.remaining)
-        let service = SearchReplayTransport(origin: session.profile.origin)
-        func launch() async throws -> MacAccount {
+        func launch(_ service: SearchReplayTransport) async throws -> MacAccount {
             let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service })
             model.restore()
             try await waitForIdle(model)
             return model
         }
-        let offline = try await launch()
+        // The previous process remains alive in this test. Its delayed offline
+        // sync must never use the next launch’s network or count as a replay.
+        let offline = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let task = try XCTUnwrap(offline.visibleRows.first { $0.record.title == title }?.record)
         let occurrence = try XCTUnwrap(task.occurrence)
         XCTAssertEqual(occurrence.rule, daily)
@@ -6956,19 +7133,21 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(successor.occurrence?.remaining, 2)
         XCTAssertEqual(successor.payload["schedule"]?["start"], .string("2028-03-01"))
         XCTAssertEqual(offline.selection, successor.key)
-        let restart = try await launch()
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let restart = try await launch(service)
         XCTAssertEqual(restart.workspace?.state.records[task.key]?.payload, history.payload)
         XCTAssertEqual(restart.workspace?.state.pending, [occurrence.series])
         await service.connect(dropping: true)
         restart.syncNow()
         try await waitForIdle(restart)
         XCTAssertEqual(restart.workspace?.state.pending, [occurrence.series])
-        await service.connect(dropping: false)
-        let final = try await launch()
+        let replay = SearchReplayTransport(origin: session.profile.origin)
+        await replay.connect(dropping: false)
+        let final = try await launch(replay)
         final.syncNow()
         try await waitForIdle(final)
-        let requests = await service.changes
-        let replies = await service.replies
+        let requests = await service.changes + replay.changes
+        let replies = await service.replies + replay.replies
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(Set(requests).count, 1)
         XCTAssertEqual(replies.count, 2)

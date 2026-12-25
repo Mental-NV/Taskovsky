@@ -12,6 +12,7 @@ const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
+const layouts = process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
 const completedPages = process.argv[3] === '--completed-pages';
 const scopedOrder = process.argv[3] === '--scoped-order';
@@ -32,7 +33,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -68,7 +69,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -109,7 +110,8 @@ const changes = [
     linked,
     put('listGroup', 'A-folder', named('Field trips')),
     list('A-board', 'Observations', 1, {color: '#4772FA', layout: 'board', groupId: 'A-folder'}),
-    list('A-line', 'Expeditions', 2, {color: '#169872', layout: 'timeline', groupId: 'A-folder'}),
+    // Branch transfer and outdent need the hierarchical List destination.
+    list('A-line', 'Expeditions', 2, {color: '#169872', layout: transfer ? 'list' : 'timeline', groupId: 'A-folder'}),
     list('A-empty', 'Someday', 3), archive, list('A-hidden', 'Private', 5, {showInSmartLists: false}),
     put('tag', 'A-tag', named('Travel')), put('tag', 'A-childTag', {...named('Spring'), parentTagId: 'A-tag'}),
     put('column', 'A-column', {...named('In progress'), projectId: 'A-board'}),
@@ -168,6 +170,28 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (layouts) {
+    const projectId = account.inboxId;
+    const column = (id, name, rank) => put('column', id, {...named(name, rank), projectId});
+    const seed = [
+        column('L-desk', 'Desk inspections', 0), column('L-opening', 'Morning rounds', -1),
+        task('L-check', 'Check the desk', 0, {content: '> **Desk** [log](./log) e\u0301\r\n'}),
+        task('L-meter', 'Read voltmeter', 1, {columnId: 'L-opening'}),
+        task('L-station', 'Inspect station', 2, {columnId: 'L-desk', schedule: {...allDay, start: '2026-03-01', due: '2026-03-04'}}),
+        task('L-log', 'Sign the log', 3, {columnId: 'L-desk', schedule: {...allDay, start: '2026-03-06'}}),
+        put('viewSort', digest('project/' + projectId), {view: 'project', targetId: projectId, groupBy: 'section',
+            orderBy: 'title', direction: 'ascending', manualOrder: []})
+    ];
+    await submit(seed);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, 8);
+    for (const row of seed) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified Inbox with two sections, four tasks and scoped title order.');
+    process.exit(0);
 }
 if (display) {
     const projectId = 'V-station';
@@ -729,6 +753,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'future'), '--future'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'linked'), '--linked'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat')], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'layouts'), '--layouts'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'completed-pages'), '--completed-pages'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'scoped-order'), '--scoped-order'], {stdio: 'inherit'});

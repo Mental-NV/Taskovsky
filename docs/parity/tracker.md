@@ -179,7 +179,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | · | · | · | · | · | — |
-| [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | · | · | · | · | · | — |
+| [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | · | · | · | · | [Inbox layouts](phase-0.md#inbox-layouts) |
 | [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | · | · | · | · | · | — |
 | [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | · | · | · | · | · | — |
 
@@ -234,7 +234,7 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 | [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | · | · | · | · | [Personal section folds](phase-0.md#sorted-section-drops) · [Section names and capture](phase-0.md#section-names-and-capture) |
 | [VIEW1-02](groups/VIEW1.md#view1-02) Transfer or remove a section with contained tasks | ~ | · | · | · | · | [Transfer a section](phase-0.md#transfer-a-section-between-list-and-board) · [Remove a section](phase-0.md#remove-a-section) · [Restore a series](phase-0.md#restore-a-series-from-trash) |
 | [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | ~ | · | · | · | · | [Title and custom order](phase-0.md#sorted-section-drops) · [Groups](phase-0.md#priority-and-date-drops) · [Scoped order and replay](phase-0.md#scoped-list-order) |
-| [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | ~ | · | · | · | · | [Completed pages and preview](phase-0.md#completed-pages) · [List display](phase-0.md#list-display) |
+| [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | ~ | · | · | · | · | [Completed pages and preview](phase-0.md#completed-pages) · [List display](phase-0.md#list-display) · [Inbox layouts](phase-0.md#inbox-layouts) |
 
 ## FILE1
 

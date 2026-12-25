@@ -48,6 +48,15 @@ struct AccountNavigation: Equatable, Codable {
     var detailRatio: Double = 0.8
     var normalFrame: CGRect?
     // Optional keys preserve views saved before the account Calendar existed.
+    private var timelineViews: [String: PersonalProjectTimeline.Viewport]?
+    func projectViewport(_ timeline: PersonalProjectTimeline) -> PersonalProjectTimeline.Viewport {
+        timelineViews?[project] ?? .init(timeline.today)
+    }
+    mutating func setProjectViewport(_ next: PersonalProjectTimeline.Viewport) {
+        if timelineViews == nil { timelineViews = [:] }
+        timelineViews?[project] = next
+    }
+
     private var calendarVisible: Bool?
     private var calendarDate: String?
     private var timelineMode: String?
@@ -348,7 +357,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     func completedPage(in projection: PersonalLists) -> PersonalLists.Page? {
-        guard isProject, showsCompleted, projection.boards[project] == nil,
+        guard isProject, showsCompleted, projection.boards[project] == nil, projection.timelines[project] == nil,
               projection.completedCount(in: project) > 0 else { return nil }
         return projection.page(in: project, folded: folded, limit: completionLimit ?? 5, selected: selected)
     }
@@ -378,6 +387,8 @@ struct AccountNavigation: Equatable, Codable {
             rows = projection.rows(tag: tag, includingCompleted: showsCompleted)
         } else if let route, projection.smart != nil, projection.smartOrders[route]?.showsSections != true {
             rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
+        } else if isProject, let timeline = projection.timelines[project] {
+            rows = timeline.page(projectViewport(timeline), includingCompleted: showsCompleted).rows
         } else if route == nil, let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
         } else if route != nil || projection.orders[project]?.showsSections == true {

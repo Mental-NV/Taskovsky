@@ -86,6 +86,11 @@ extension ProfileReplica {
                 try enqueue(mutation, base: defaults?.version, position: p, predecessor: predecessor(of: preference),
                             dependency: predecessor(of: key).flatMap(UUID.init(uuidString:)))
                 return
+            case .layout(let layout):
+                guard current.version == original.version, fields["archived"] == .bool(false),
+                      fields["listType"]?.string != nil else { throw ReplicaError.staleRecord }
+                guard PersonalListDraft(editing: current).allows(layout) else { throw PersonalListDraft.Issue.invalidLayout }
+                fields["layout"] = .string(layout.rawValue)
             case .pin(let value):
                 guard PersonalListMove.allows(current) else { throw ReplicaError.staleRecord }
                 fields["pinned"] = .bool(value)

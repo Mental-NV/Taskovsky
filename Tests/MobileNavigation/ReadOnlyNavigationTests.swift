@@ -1828,17 +1828,22 @@ final class ReadOnlyNavigationTests: XCTestCase {
         app.buttons["Open navigation"].tap()
         let destination = app.buttons[name]
         XCTAssertTrue(destination.waitForExistence(timeout: 5))
-        let done = app.buttons["drawerDone"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let backdrop = app.buttons["drawerBackdrop"]
+        XCTAssertTrue(backdrop.waitForExistence(timeout: 5))
         // A visible drawer row can have no XCTest activation point on iOS 27.
-        // Keep the entire target below the toolbar and verify the tap dismisses the drawer.
-        let bounds = app.frame, top = done.frame.maxY
+        // Done can move into overflow at larger type sizes. Measure the visible toolbar.
+        let toolbar = ["drawerDone", "openLocalSettings", "Navigation utilities"]
+            .map { app.buttons[$0] }.first { $0.exists && !$0.frame.isEmpty }
+        let bounds = app.frame, top = toolbar?.frame.maxY ?? bounds.maxY
         let visible = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top - 34)
         let frame = destination.frame
-        if !destination.isHittable && !frame.isEmpty && visible.contains(frame) {
+        let tapCenter = !destination.isHittable && !frame.isEmpty && visible.contains(frame)
+        if tapCenter || destination.identifier.hasPrefix("openFolder-") || destination.identifier.hasPrefix("openPinnedFolder-") {
             XCTAssertTrue(destination.isEnabled)
             XCTAssertGreaterThanOrEqual(frame.width, 44)
             XCTAssertGreaterThanOrEqual(frame.height, 44)
+        }
+        if tapCenter {
             attach(app, "Drawer destination " + name)
             destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
@@ -1846,7 +1851,7 @@ final class ReadOnlyNavigationTests: XCTestCase {
             destination.tap()
         }
         waitGone(destination)
-        waitGone(done)
+        waitGone(backdrop)
     }
 
     @MainActor func testTextBatchCaptureReviewsCancelsAndSavesInWork() {

@@ -426,6 +426,101 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(after.pending.isEmpty)
     }
 
+    func testProjectLayoutChangesOnlyOneFieldAndRejectsStaleArchivedAndNoteChoices() async throws {
+        let replica = try open()
+        let source = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var note = try XCTUnwrap(images.first { $0["entityId"] == .string("A-board") }?.object)
+            var fields = try XCTUnwrap(note["payload"]?.object)
+            fields["name"] = .string("Manuals")
+            fields["listType"] = .string("note")
+            fields["layout"] = .string("list")
+            note["entityId"] = .string("L-note")
+            note["payload"] = .object(fields)
+            images.append(.object(note))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(source, schema: 3)
+        let state = try await replica.snapshot()
+        let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+        let note = try XCTUnwrap(state.records.values.first { $0.key.id == "L-note" })
+        let archived = try XCTUnwrap(state.records.values.first { $0.key.id == "A-archive" })
+        try await replica.changeList(inbox, generation: state.generation, change: .layout(.list))
+        do {
+            try await replica.changeList(note, generation: state.generation, change: .layout(.timeline))
+            XCTFail("A note list cannot use Timeline")
+        } catch PersonalListDraft.Issue.invalidLayout {}
+        do {
+            try await replica.changeList(archived, generation: state.generation, change: .layout(.board))
+            XCTFail("Archived list cannot change layout")
+        } catch ReplicaError.staleRecord {}
+        let clean = try await replica.snapshot()
+        XCTAssertTrue(clean.pending.isEmpty)
+        try await replica.changeList(inbox, generation: state.generation, change: .layout(.board))
+        do {
+            try await replica.changeList(inbox, generation: state.generation, change: .layout(.timeline))
+            XCTFail("Stale layout")
+        } catch ReplicaError.staleRecord {}
+        let board = try await open().snapshot()
+        let changed = try XCTUnwrap(board.records[inbox.key])
+        var expected = try XCTUnwrap(inbox.payload.object)
+        expected["layout"] = .string("board")
+        XCTAssertEqual(try changed.payload.encoded(), try WireValue.object(expected).encoded())
+        XCTAssertEqual(Array(board.pending), [inbox.key])
+        try await replica.changeList(changed, generation: state.generation, change: .layout(.timeline))
+        let restored = try await defaultsWorkspace(open())
+        let lists = PersonalLists(restored)
+        XCTAssertNil(lists.boards[replica.inbox])
+        XCTAssertNotNil(lists.timelines[replica.inbox])
+        for (key, value) in state.records where key != inbox.key {
+            XCTAssertEqual(try restored.state.records[key]?.payload.encoded(), try value.payload.encoded())
+        }
+    }
+
+    func testProjectLayoutTimelineClipsRangesAndKeepsLooseTasksAtCalendarBounds() async throws {
+        let replica = try open()
+        let source = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let sample = try XCTUnwrap(images.first { $0["entityId"] == .string("A-Inbox") }?.object)
+            func add(_ id: String, _ start: String, _ due: String?, closed: Bool = false) throws {
+                var image = sample
+                var fields = try XCTUnwrap(sample["payload"]?.object)
+                fields["schedule"] = .object(["mode": .string("floating"), "timeZone": .null, "start": .string(start),
+                                               "due": due.map(WireValue.string) ?? .null])
+                if closed {
+                    fields["status"] = .string("completed")
+                    fields["completedAt"] = .string("2026-03-04T08:00:00Z")
+                }
+                image["entityId"] = .string(id)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            try add("L-a", "2026-02-28T12:00:00", "2026-03-04T00:00:00")
+            try add("L-b", "2026-03-29T11:00:00", "2026-04-04T23:00:00", closed: true)
+            try add("L-c", "2026-03-30T09:00:00", nil)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(source, schema: 3)
+        let state = try await replica.snapshot()
+        let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+        try await replica.changeList(inbox, generation: state.generation, change: .layout(.timeline))
+        let lists = PersonalLists(try await defaultsWorkspace(replica))
+        let timeline = try XCTUnwrap(lists.timelines[replica.inbox])
+        let date = try XCTUnwrap(AccountDay("2026-03-02"))
+        let all = timeline.page(.init(date), includingCompleted: true)
+        XCTAssertEqual(all.days.last?.value, "2026-03-29")
+        XCTAssertTrue(all.unscheduled.contains { $0.id == "A-Inbox" })
+        let blocks = all.scheduled.filter { $0.id.hasPrefix("L-") }
+        XCTAssertEqual(blocks.map(\.id), ["L-a", "L-b"])
+        XCTAssertEqual(blocks.map(\.start), [0, 27])
+        XCTAssertEqual(blocks.map(\.length), [2, 1])
+        XCTAssertFalse(timeline.page(.init(date), includingCompleted: false).rows.contains { $0.id == "L-b" })
+        let scales = PersonalProjectTimeline.Scale.allCases
+        XCTAssertEqual(scales.map { timeline.page(.init(date, scale: $0), includingCompleted: false).days.count }, [28, 84, 180, 730])
+        let last = try XCTUnwrap(AccountDay("9999-12-31"))
+        XCTAssertEqual(timeline.page(.init(last, scale: .years), includingCompleted: true).days, [last])
+    }
+
     func testListEditKeepsUntouchedFieldsAndProtectsInboxAcrossRestart() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

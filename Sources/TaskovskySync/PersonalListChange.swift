@@ -1,6 +1,7 @@
 import Foundation
 
 public enum PersonalListChange: Sendable {
+    case layout(PersonalListDraft.Layout)
     case pin(Bool)
     case archive(Bool)
     case makeDefault(replacing: String?)
