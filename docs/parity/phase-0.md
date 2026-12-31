@@ -1415,6 +1415,19 @@ On 2027-01-01 at Apple `5bd5093941f47e4bec3abc74db463c316afd788f` the unchanged 
 
 See the [current checkpoint](roadmap.md#current-checkpoint) for blockers and the next action.
 
+## TickTick session investigation
+
+On 2027-01-01 the documentation checkpoint was Apple `ecb279cf14a68a9ab43886ab082c8099f950ae60` on `main`. TaskovskyNet `master` matched `b4c6ce0533d97a83ac60b3f542e4bbab5270cf59`. The physical Mac ran macOS 27.0.1 with `com.TickTick.task.mac` 8.2.20 (922). The following results apply to [session preparation](ticktick-qa.md#keep-the-reference-offline).
+
+| Check | Finding and limit |
+| --- | --- |
+| Installed code | In the arm64 TickTickKit framework, the reachable branch of `handleNetworkReachabilityChanged()` calls the same routine as `syncImmediately()`. The automatic path schedules a callback after 600 seconds and a pending sync can request a five-second delay. Neither delay guarantees time to edit. No live upload was observed or tested. |
+| Process scope | The app, Intents, Widget and Today Widget have both shared-container and outbound network entitlements. A main-process block leaves the other processes unverified. No global task-sync switch was verified. |
+| Generated SQLite store | A standalone helper refused database work with unrestricted loopback access. In the restricted helper, IPv4 and IPv6 TCP and UDP checks returned permission errors before and after the edit. Rollback, one title update, integrity and Core Data reopen passed on a generated 59-table WAL store. IDs, project link, priority and rich text survived. There were zero task-update rows before and after, and 71 transformer diagnostics. The helper ran without TickTick or its sync engine. |
+| Session and comparison | The guest check refused the physical Mac as expected. The comparator detected a synthetic three-pixel shift and passed its RGB boundary check. The AppleScript handler previously compiled. No disposable guest, offline TickTick fixture readback, paired capture or disposal was verified. |
+
+**Retry** · Prepare a matching clean baseline with a synthetic account. In a disconnected clone verify both sides of isolation, reopen the two Inbox tasks offline and match the candidate for each [pilot configuration](ticktick-qa.md#comparison-pilot). Update [EXIT-01 and EXIT-02](groups/EXIT.md) independently when [capture can start](ticktick-qa.md#when-capture-can-start). The storage probe and candidate-only images earn no comparison credit.
+
 ## Historical milestone index
 
 These links preserve the prior roadmap history. Apply the current reference rules when revisiting old open items.

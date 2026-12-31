@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ! | [Fixture A](../phase-0.md) is seeded in TaskovskyNet. Retry English pairs once the isolated TickTick clone and matching synthetic Mac candidate states are ready. |
-| EXIT-02 | ! | Retry with matching ru-RU fixtures when the isolated TickTick clone and localized Mac controls are available. |
+| EXIT-01 | ! | [No verified guest](../phase-0.md#ticktick-session-investigation). Retry after [isolation and offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching English light views at 1440 × 900. |
+| EXIT-02 | ! | [No verified guest](../phase-0.md#ticktick-session-investigation). Retry after [isolation and offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching ru-RU light views at 1024 × 768. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |

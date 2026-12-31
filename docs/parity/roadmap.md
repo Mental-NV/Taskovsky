@@ -12,7 +12,7 @@
 | --- | --- |
 | Mac and service | The [pilot](phase-0.md#mac-and-service-pilot) verified hosted Mac relaunch, offline replay and independent readback on synthetic profiles. Repeat on the release candidate including a packaged process quit and restart. |
 | Windows | Blocked pending the [Windows x64 host and toolchain](phase-0.md#baseline-and-disposable-service). Run the unchanged pinned executable against the disposable service, verify both authorship directions and record [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). A separate HTTP or Swift reader supplies partial service evidence only. |
-| TickTick | Installed build 8.2.20 (922) identified. [EXIT-01 and EXIT-02](groups/EXIT.md) await a matching disposable guest with verified isolation and comparable state. Run the [comparison pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
+| Isolated TickTick visual comparison | **Blocked for capture.** [Installed build 8.2.20 (922) and scratch SQLite checks verified](phase-0.md#ticktick-session-investigation). Retry [EXIT-01 and EXIT-02](groups/EXIT.md) per locale once a matching disposable clone passes host and guest checks and the [offline fixture matches the candidate](ticktick-qa.md#when-capture-can-start). Run the [pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
 
 ## Phase 0 · Establish a working vertical slice
 
@@ -68,9 +68,11 @@ Use installed TickTick for Mac for UI and UX. Omit crowns, Premium badges, paywa
 and upgrade prompts. Keep every TaskovskyNet feature regardless of TickTick pricing.
 Exclude TickTick-only features. Document Mac adaptations and missing comparisons.
 
-Use only synthetic profiles and disposable services. Verify the TickTick build and
-network isolation before interactive QA in a disposable macOS clone. Never edit
-the live database or reconnect an edited clone. Discard it offline.
+Use only synthetic profiles and disposable services. Clone a clean, powered-off
+macOS baseline for each TickTick run. Verify the build, host and guest isolation,
+then seed by UI or scripting and reopen offline. Record disposal even on interruption.
+Never edit the live database, reconnect an edited clone or count a SQLite probe
+as visual evidence. Verify capture readiness separately from passing the pilot.
 
 Declare workflow ID, case, fixture, expected effects and visual states before coding.
 Classify each state as direct, approved native or blocked. Missing access alone
