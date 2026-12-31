@@ -6,11 +6,13 @@ Join visible overlays by scoped identity. Keep visibility, coloring and display 
 
 **Windows and Core** · [CalendarDisplayOptions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarDisplayOptions.cs) · [CalendarSidebar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarSidebar.cs) · [CalendarTimeZones.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTimeZones.cs) · [CalendarViews.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarViews.cs) · [CalendarCourses.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarCourses.cs) · [OwnedEvents.Calendar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/OwnedEvents.Calendar.cs)
 
-**Apple starting points** · [CalendarAppearance.swift](../../../Sources/Taskovsky/CalendarAppearance.swift) · [CalendarTimeZoneSettings.swift](../../../Sources/Taskovsky/CalendarTimeZoneSettings.swift) · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [CalendarFilterSelection.swift](../../../Sources/TaskovskyDomain/CalendarFilterSelection.swift)
+**Account path** · [AccountCalendarSettings.swift](../../../Sources/Taskovsky/AccountCalendarSettings.swift) · [AccountCalendarSidebar.swift](../../../Sources/Taskovsky/AccountCalendarSidebar.swift) · [AccountCalendarOverview.swift](../../../Sources/Taskovsky/AccountCalendarOverview.swift) · [AccountCalendarPreference.swift](../../../Sources/TaskovskySync/AccountCalendarPreference.swift) · [AccountMiniCalendar.swift](../../../Sources/TaskovskySync/AccountMiniCalendar.swift)
+
+**Other Apple references** · [CalendarAppearance.swift](../../../Sources/Taskovsky/CalendarAppearance.swift) · [CalendarTimeZoneSettings.swift](../../../Sources/Taskovsky/CalendarTimeZoneSettings.swift) · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [CalendarFilterSelection.swift](../../../Sources/TaskovskyDomain/CalendarFilterSelection.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="cal2-01"></a>
 

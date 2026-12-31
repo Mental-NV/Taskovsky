@@ -15,7 +15,7 @@ Mac is the first delivery target. Compile iPhone throughout shared changes, then
 
 ## Existing route acceptance
 
-These are compatibility checks, separate from the 173 desktop workflows. Mark `x` only after the real iPhone target and a second client agree on the outcome. Record commit and test evidence in the last column. Use `·`, `~` and `!` as in the [Mac tracker](tracker.md).
+These are compatibility checks, separate from the 173 desktop workflows. Mark `x` only after the real iPhone target and a second client agree on the outcome. Link the [candidate record](evidence.md) and test evidence in the last column. Use `·`, `~`, `f` and `!` as in the [Mac tracker](tracker.md).
 
 | Check | Existing surface and source | Required result | State | Evidence or next action |
 | --- | --- | --- | :-: | --- |

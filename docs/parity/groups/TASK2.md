@@ -6,11 +6,13 @@ Resolve roots once, including folded descendants. Validate the complete proposed
 
 **Windows and Core** · [Shell.Hierarchy.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Hierarchy.cs) · [Shell.HierarchyDrag.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.HierarchyDrag.cs) · [TaskDetail.Parent.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Parent.cs) · [WorkspaceSearchWindow.Parents.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/WorkspaceSearchWindow.Parents.cs) · [TaskHierarchy.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskHierarchy.cs) · [TaskBranchSelection.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskBranchSelection.cs)
 
-**Apple starting points** · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [InboxPinnedHierarchy.swift](../../../Sources/Taskovsky/InboxPinnedHierarchy.swift) · [DragPayloads.swift](../../../Sources/TaskovskyCore/DragPayloads.swift) · [TaskLifecycle.swift](../../../Sources/TaskovskyDomain/TaskLifecycle.swift)
+**Account path** · [AccountRelativeField.swift](../../../Sources/Taskovsky/AccountRelativeField.swift) · [AccountBranchDrop.swift](../../../Sources/Taskovsky/AccountBranchDrop.swift) · [AccountParentPicker.swift](../../../Sources/Taskovsky/AccountParentPicker.swift) · [PersonalRelativeTask.swift](../../../Sources/TaskovskySync/PersonalRelativeTask.swift) · [PersonalParentLink.swift](../../../Sources/TaskovskySync/PersonalParentLink.swift) · [PersonalTaskBranch.swift](../../../Sources/TaskovskySync/PersonalTaskBranch.swift) · [PersonalTaskGroup.swift](../../../Sources/TaskovskySync/PersonalTaskGroup.swift)
+
+**Other Apple references** · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [InboxPinnedHierarchy.swift](../../../Sources/Taskovsky/InboxPinnedHierarchy.swift) · [DragPayloads.swift](../../../Sources/TaskovskyCore/DragPayloads.swift) · [TaskLifecycle.swift](../../../Sources/TaskovskyDomain/TaskLifecycle.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="task2-01"></a>
 

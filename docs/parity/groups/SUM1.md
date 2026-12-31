@@ -6,11 +6,15 @@ Build one editable report from projected IDs and inclusive dates. Preserve named
 
 **Windows and Core** · [WorkSummaryPane.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/WorkSummaryPane.xaml) · [WorkSummary.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/WorkSummary.cs) · [WorkSummaryPane.Export.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/WorkSummaryPane.Export.cs) · [WorkSummaryPane.Templates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/WorkSummaryPane.Templates.cs) · [SummaryTemplates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/SummaryTemplates.cs)
 
-**Apple starting points** · [SummaryView.swift](../../../Sources/Taskovsky/SummaryView.swift) · [SummaryReport.swift](../../../Sources/TaskovskyDomain/SummaryReport.swift)
+**Account integration points** · [AccountResultsView.swift](../../../Sources/Taskovsky/AccountResultsView.swift) · [AccountComposer.swift](../../../Sources/Taskovsky/AccountComposer.swift) · [AccountSearch.swift](../../../Sources/TaskovskySync/AccountSearch.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift)
+
+Check authorization again before creating an output note.
+
+**Other Apple references** · [SummaryView.swift](../../../Sources/Taskovsky/SummaryView.swift) · [SummaryReport.swift](../../../Sources/TaskovskyDomain/SummaryReport.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="sum1-01"></a>
 

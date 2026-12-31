@@ -6,11 +6,13 @@ Bind folders to listGroup and lists to project. Respect the permanent server Inb
 
 **Windows and Core** · [Shell.Projects.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Projects.cs) · [Shell.Folders.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Folders.cs) · [Shell.Sidebar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sidebar.cs) · [EditProjectDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/EditProjectDialog.xaml) · [ProjectIconPicker.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ProjectIconPicker.xaml) · [DuplicateProjectDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/DuplicateProjectDialog.xaml) · [Replica.Projects.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Projects.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [ListEditorPreview.swift](../../../Sources/Taskovsky/ListEditorPreview.swift) · [ListOrganization.swift](../../../Sources/TaskovskyDomain/ListOrganization.swift)
+**Account path** · [AccountListSheet.swift](../../../Sources/Taskovsky/AccountListSheet.swift) · [AccountListIconPicker.swift](../../../Sources/Taskovsky/AccountListIconPicker.swift) · [AccountCopySheet.swift](../../../Sources/Taskovsky/AccountCopySheet.swift) · [AccountArchiveSheet.swift](../../../Sources/Taskovsky/AccountArchiveSheet.swift) · [PersonalListChange.swift](../../../Sources/TaskovskySync/PersonalListChange.swift) · [PersonalListCopy.swift](../../../Sources/TaskovskySync/PersonalListCopy.swift) · [PersonalListMove.swift](../../../Sources/TaskovskySync/PersonalListMove.swift)
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [ListEditorPreview.swift](../../../Sources/Taskovsky/ListEditorPreview.swift) · [ListOrganization.swift](../../../Sources/TaskovskyDomain/ListOrganization.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="org1-01"></a>
 

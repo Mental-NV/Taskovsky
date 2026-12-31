@@ -12,11 +12,12 @@ Start with the workflow ID. Trace the entry point, handler and resulting command
 | --- | --- | --- |
 | Implemented | A comparable workflow | Match its layout, controls, feedback, focus, gestures and timing. Verify the effect against TaskovskyNet. |
 | Implemented | A supported control with a crown or other Premium cue | Keep the control and action. Omit the cue, its space, tooltip and accessibility announcement. Use TaskovskyNet permissions for enabled state. |
-| Implemented | Only an upgrade screen, or no matching workflow | Implement the full action using comparable TickTick controls and Mac conventions. Document the adaptation and test it directly. Record the missing visual comparison. |
+| Implemented | Paywall, offline obstacle or uncertain equivalent | Keep the full action. Adapt the presentation using observed TickTick controls. Mark the unobservable state blocked with its retry condition. |
+| Implemented | Demonstrably unique TaskovskyNet function or macOS-owned panel | Document the evidence, approve native criteria before testing, run twice and keep the surrounding comparable content direct. |
 | Absent | Any feature, free or paid | Leave it out, including its menu entry, setting, data type and navigation route. |
 | Unconfirmed | Any | Trace the missing TaskovskyNet path before adding functionality. Record the exact prerequisite and retry condition. |
 
-Check each state before measurement.
+Apply the [direct, native or blocked criteria](verification.md#five-gates-per-mac-workflow) before measurement. Check the following cases.
 
 - **Profile and avatar** · Show the TaskovskyNet identity without a Premium crown, badge, empty badge slot or subscription announcement. Keep the profile menu accessible.
 - **Commands** · If TickTick marks a supported menu command as paid, find it by pointer and keyboard in Taskovsky, invoke it without an upgrade step and verify its TaskovskyNet result. Check for stray tooltips, upsells, paid locks and extra focus stops.
@@ -37,7 +38,7 @@ for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
 done
 ```
 
-Record the actual version and build with each case. On an update, record the changed build, recheck the state mapping and recapture affected states twice. Keep evidence from different builds separate. A missing installation or mismatched QA copy blocks the affected comparison until a matching build is available.
+Record the actual version and build with each case. On an update, record the changed build, reconcile the [checker pin](../../scripts/check_parity.py) and [guest check](../../scripts/check-ticktick-guest.zsh), recheck the state mapping and recapture affected states twice. Keep evidence from different builds separate. A missing installation or mismatched QA copy blocks the affected comparison until a matching build is available.
 
 ## Keep the reference offline
 
@@ -48,6 +49,22 @@ Record the actual version and build with each case. On an update, record the cha
 5. Exercise the real UI and capture the guest window from the host. Retain only synthetic evidence. Shut down and discard the edited clone, disks and saved memory **before any reconnection**. Assume changes could upload later. Start each independent run from the unchanged baseline.
 
 Keep the Taskovsky candidate, Windows test profile and disposable TaskovskyNet service outside the TickTick guest. Recreate equivalent visible content in each system using a fixture manifest. Match labels, order, dates, counts, selection and scroll by synthetic case key. Each system owns its IDs. Never share credentials, copy databases between apps or use Taskovsky’s `--workspace` flag to isolate TickTick.
+
+## Comparison pilot
+
+Complete this pilot before expanding to the full [configuration matrix](verification.md#acquire-comparable-states).
+
+1. Put the [read-only guest check](../../scripts/check-ticktick-guest.zsh) in the clean baseline. On an Apple Virtualization guest run `/bin/zsh -f scripts/check-ticktick-guest.zsh` in the disconnected clone before opening TickTick. Record its result alongside the independent host checks above. It checks the virtual model, visible interfaces, routes and bundle. It cannot verify host relays or the account. On failure stop, discard the clone and correct the baseline offline.
+2. Create the same two synthetic undated Inbox tasks in both apps, in the same order. Record their separate IDs. Capture English light at 1440 × 900 and Russian light at 1024 × 768 content points with matching backing scale. Use a fresh profile or reset the synthetic selection for each run. Open the date picker on the first task, navigate to March 3, 2026 and cancel. Capture the initial, open and canceled states. Confirm the same focus target, no saved date, no new Taskovsky mutation and identical content after reopening offline. If the reference picker commits immediately, record that difference and use a verified cancellable interaction for the pilot.
+3. Repeat independently in a fresh clone. Record actual dates, locale, time zone, bounds, scale and focus. Use absolute dates first. If relative labels or Today cannot align, block the affected state until both clocks display the same civil date. Keep authentication time unchanged.
+4. Run the [pixel comparator](../../scripts/compare-parity.swift) self-test. Compare each real pair separately. For a negative control, shift an actual control in a disposable test view and verify the geometry check detects it. A synthetic self-test alone cannot qualify a session. Attach the pilot evidence to [EXIT-01 and EXIT-02](groups/EXIT.md), then finish their remaining configurations.
+
+```sh
+swift scripts/compare-parity.swift --self-test
+swift scripts/compare-parity.swift "$REFERENCE_PNG" "$CANDIDATE_PNG"
+```
+
+The comparator takes two opaque PNGs at identical pixel bounds and converts them to sRGB. Use matching logical bounds and backing scale, with no masks. It emits raw counts for one run. Keep the originals. For any other approved comparison method follow the [measurement rules](verification.md#measurement-rules) and report its configuration. Counters cannot establish that the same screen, action, semantic roles or geometry matched.
 
 ## Capture and report
 
@@ -63,7 +80,7 @@ Record one entry per state with these fields.
 | Interaction | Fixture mapping, input sequence, focus and accessibility trace, capture configuration, paired images and repeat, measurements and masks |
 | Result | Visual and interaction findings, independent TaskovskyNet readback, test results, defects, open checks and retry conditions |
 
-A missing paired state cannot earn a visual pass. An intentional omission of Premium UI is a design decision, never a reason to add it for a higher score. Report an unmeasured state separately from a measured failure. Keep the registered workflows, shared checks and iPhone checks intact. The [gate rules](verification.md#five-gates-per-mac-workflow) govern credit.
+Record outcomes under the [gate rules](verification.md#five-gates-per-mac-workflow) with [per-state evidence](evidence.md). An unavailable direct comparison remains blocked. An approved native review carries no pixel score. Report unmeasured states separately from measured failures. Never add Premium UI to increase similarity.
 
 ## Storage investigation and limits
 

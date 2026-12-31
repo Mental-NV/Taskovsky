@@ -6,17 +6,23 @@ Synchronize the label lane, vertical scroll and date axis. Measure the lane, sca
 
 **Windows and Core** · [Shell.Timeline.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs) · [Shell.Sections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sections.cs) · [Shell.Layout.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Layout.cs) · [ListSections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ListSections.cs)
 
-**Apple starting points** · [DesktopTaskTimeline.swift](../../../Sources/Taskovsky/DesktopTaskTimeline.swift) · [TaskTimelineView.swift](../../../Sources/Taskovsky/TaskTimelineView.swift) · [TaskTimeline.swift](../../../Sources/TaskovskyDomain/TaskTimeline.swift)
+**Account path** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountProjectTimeline.swift](../../../Sources/Taskovsky/AccountProjectTimeline.swift) · [AccountNavigation.swift](../../../Sources/Taskovsky/AccountNavigation.swift) · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [PersonalProjectTimeline.swift](../../../Sources/TaskovskySync/PersonalProjectTimeline.swift) · [PersonalLists.swift](../../../Sources/TaskovskySync/PersonalLists.swift)
+
+**Other Apple references** · [DesktopTaskTimeline.swift](../../../Sources/Taskovsky/DesktopTaskTimeline.swift) · [TaskTimelineView.swift](../../../Sources/Taskovsky/TaskTimelineView.swift) · [TaskTimeline.swift](../../../Sources/TaskovskyDomain/TaskTimeline.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="line1-01"></a>
 
 ### LINE1-01 · Schedule a Timeline task from the arrange tray
 
-Filter the tray, place an undated task on a date and cancel the next placement. Check the old and new tray contents, date and stable ID after returning to the project.
+Follow `FilterUnscheduled`, `BindDrag` and `Target` in Shell.Timeline.cs through [CalendarTask.Reschedule](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTask.cs#L95) and [Replica.PutTaskSelection](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.cs#L242). The [Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6527-L6605) covers last-item placement and cancellation with a filter. In the account view, the tray currently filters and opens rows. Trace `AccountPanel` → `AccountProjectTimeline` → `MacAccount` and preserve `PersonalProjectTimeline` identities.
+
+Start with [the provisional plan](../evidence/LINE1-01.json). Filter two undated tasks down to one. Drop the match on a known date. Confirm the same task and project, an all-day start, no unintended due endpoint and preserved unrelated fields. Distinguish a filter with no matches from an empty tray after scheduling the last item. Clear the filter, start a second placement and press Escape. The schedule and queue must stay unchanged on cancellation or a stale drop. Verify offline reopen, lost reply, single replay and independent readback. Extend the [hosted layout](../../../Tests/TaskovskyMacTests/MacAccountTests.swift) and [replica](../../../Tests/TaskovskySyncTests/ReplicaTests.swift) tests.
+
+Return to the project and compare the resulting tray, label and bar against the saved schedule.
 
 Windows · `timeline-scheduled-from-arrange` · `timeline-scheduled-from-arrange-100`
 

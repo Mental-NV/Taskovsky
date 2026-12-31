@@ -6,11 +6,13 @@ Replace fixed status buckets for project boards with project columns, Unassigned
 
 **Windows and Core** · [Shell.Board.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Board.cs) · [Shell.SmartBoard.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.SmartBoard.cs) · [Shell.Layout.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Layout.cs) · [BoardDisplayWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/BoardDisplayWindow.xaml.cs) · [BoardCaptureBox.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/BoardCaptureBox.xaml) · [ListSections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ListSections.cs)
 
-**Apple starting points** · [BoardDisplaySettings.swift](../../../Sources/Taskovsky/BoardDisplaySettings.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [BoardProjection.swift](../../../Sources/TaskovskyDomain/BoardProjection.swift)
+**Account path** · [AccountBoard.swift](../../../Sources/Taskovsky/AccountBoard.swift) · [AccountBoardDrop.swift](../../../Sources/Taskovsky/AccountBoardDrop.swift) · [AccountBoardDisplay.swift](../../../Sources/Taskovsky/AccountBoardDisplay.swift) · [PersonalBoard.swift](../../../Sources/TaskovskySync/PersonalBoard.swift) · [PersonalBoardMove.swift](../../../Sources/TaskovskySync/PersonalBoardMove.swift)
+
+**Other Apple references** · [BoardDisplaySettings.swift](../../../Sources/Taskovsky/BoardDisplaySettings.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [BoardProjection.swift](../../../Sources/TaskovskyDomain/BoardProjection.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="board1-01"></a>
 

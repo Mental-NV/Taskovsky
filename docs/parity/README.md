@@ -14,6 +14,7 @@ Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflo
 | What a write may change | [Payloads, commands and projections](data.md) |
 | What users see and how they interact | [Desktop layout and input](desktop.md) and [media and window inventory](resources.md) |
 | Which iPhone surfaces to connect | [Existing-screen compatibility](iphone.md) |
+| How to plan and audit a case | [Evidence and candidate checks](evidence.md) |
 | What counts as complete | [Verification and counting](verification.md) and [six release checks](groups/EXIT.md) |
 
 ## Pinned inputs
@@ -28,7 +29,7 @@ Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflo
 
 When inputs disagree, reproduce ambiguous behavior on the pinned Windows build with synthetic data. Use the client for feature outcomes. For a wire discrepancy follow the service and add a cross-client regression. Never make an unreachable upstream action a requirement. Record defects separately. A changed TaskovskyNet pin requires an inventory and affected-case diff before changing scope.
 
-Follow the TickTick interaction for equivalent states, including empty and error states. Document any adaptation needed to preserve the command. If the counterpart is unavailable, implement the full TaskovskyNet feature using observed TickTick patterns and Mac conventions. Test it and record the comparison gap. Never add a TickTick-only feature or copy a paywall. A TickTick update requires rechecking affected visual evidence and leaves feature scope unchanged.
+Follow the TickTick interaction for equivalent states, including empty and error states. Document any adaptation needed to preserve the command. If the counterpart is unavailable, implement the full TaskovskyNet feature using observed TickTick patterns and Mac conventions. Test it and record the comparison gap. Only demonstrated TaskovskyNet-specific states and OS-owned panels can use [approved native review](verification.md#five-gates-per-mac-workflow). Access problems stay blocked. Never add a TickTick-only feature or copy a paywall. A TickTick update requires rechecking affected visual evidence and leaves feature scope unchanged.
 
 ## Product boundary
 

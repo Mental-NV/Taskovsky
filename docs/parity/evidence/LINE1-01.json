@@ -1,0 +1,19 @@
+{
+  "id": "LINE1-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Personal project Timeline with two synthetic undated tasks. Filter, drop one on 2026-03-03 and cancel placement of the other.",
+  "expected": "One all-day start, unchanged task and project IDs. Cancel changes neither the other schedule nor the queue.",
+  "states": [
+    {
+      "case": "timeline-scheduled-from-arrange",
+      "state": "after placement",
+      "locale": "en-US",
+      "bounds": [1440, 900],
+      "scale": 2,
+      "class": "blocked",
+      "reason": "No verified offline TickTick session for the Timeline tray.",
+      "retry": "Verify an isolated matching build and reproduce the tray and placement on the absolute date."
+    }
+  ]
+}

@@ -6,11 +6,15 @@ Add course detail to owned events with timetables. Retain course configuration, 
 
 **Windows and Core** · [CourseDetails.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CourseDetails.cs) · [CalendarCourses.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarCourses.cs) · [CalendarSidebar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarSidebar.cs) · [OwnedEvents.Calendar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/OwnedEvents.Calendar.cs) · [OwnedEvents.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/OwnedEvents.cs)
 
-**Apple starting points** · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [TaskCalendarWorkspace.swift](../../../Sources/Taskovsky/TaskCalendarWorkspace.swift) · [MacReminderCoordinator.swift](../../../Sources/TaskovskyCore/MacReminderCoordinator.swift)
+**Account integration points** · [AccountEventEditor.swift](../../../Sources/Taskovsky/AccountEventEditor.swift) · [AccountWeekView.swift](../../../Sources/Taskovsky/AccountWeekView.swift) · [PersonalCalendarEvent.swift](../../../Sources/TaskovskySync/PersonalCalendarEvent.swift) · [AccountCalendar.swift](../../../Sources/TaskovskySync/AccountCalendar.swift)
+
+Check course and lesson rules separately from single events.
+
+**Other Apple references** · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [TaskCalendarWorkspace.swift](../../../Sources/Taskovsky/TaskCalendarWorkspace.swift) · [MacReminderCoordinator.swift](../../../Sources/TaskovskyCore/MacReminderCoordinator.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="cal3-01"></a>
 

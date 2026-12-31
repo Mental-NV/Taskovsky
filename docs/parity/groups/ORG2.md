@@ -6,11 +6,13 @@ Bind stable tag IDs, two-level hierarchy, color and manual order. Resolve parent
 
 **Windows and Core** · [TagEditorDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TagEditorDialog.xaml) · [MergeTagDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/MergeTagDialog.xaml) · [Shell.SidebarTags.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.SidebarTags.cs) · [TaskDetail.Tags.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Tags.cs) · [Replica.Tags.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Tags.cs) · [TagOrganization.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TagOrganization.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskRowTagMenu.swift](../../../Sources/Taskovsky/TaskRowTagMenu.swift) · [TagOrganization.swift](../../../Sources/TaskovskyDomain/TagOrganization.swift)
+**Account path** · [AccountTagSheet.swift](../../../Sources/Taskovsky/AccountTagSheet.swift) · [AccountTagMerge.swift](../../../Sources/Taskovsky/AccountTagMerge.swift) · [AccountTaskTags.swift](../../../Sources/Taskovsky/AccountTaskTags.swift) · [PersonalTag.swift](../../../Sources/TaskovskySync/PersonalTag.swift) · [PersonalTagMerge.swift](../../../Sources/TaskovskySync/PersonalTagMerge.swift) · [PersonalTaskTags.swift](../../../Sources/TaskovskySync/PersonalTaskTags.swift)
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskRowTagMenu.swift](../../../Sources/Taskovsky/TaskRowTagMenu.swift) · [TagOrganization.swift](../../../Sources/TaskovskyDomain/TagOrganization.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="org2-01"></a>
 

@@ -6,11 +6,15 @@ Use one predicate evaluator for editor preview, saved results and smart scopes o
 
 **Windows and Core** · [SavedFilterWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Filters/SavedFilterWindow.xaml.cs) · [SavedFilterPreview.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Filters/SavedFilterPreview.xaml.cs) · [SavedFilterDraft.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Filters/SavedFilterDraft.cs) · [FilterDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/FilterDialog.xaml) · [FilterDialog.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/FilterDialog.xaml.cs) · [Shell.Sidebar.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sidebar.cs) · [FilterConditions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/FilterConditions.cs) · [Replica.SharedReview.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.SharedReview.cs)
 
-**Apple starting points** · [FilterEditor.swift](../../../Sources/Taskovsky/FilterEditor.swift) · [FilterRuleEdit.swift](../../../Sources/TaskovskyDomain/FilterRuleEdit.swift) · [SavedFilterChange.swift](../../../Sources/TaskovskyDomain/SavedFilterChange.swift)
+**Account integration points** · [AccountSearchSheet.swift](../../../Sources/Taskovsky/AccountSearchSheet.swift) · [AccountResultsView.swift](../../../Sources/Taskovsky/AccountResultsView.swift) · [AccountSearchFilters.swift](../../../Sources/TaskovskySync/AccountSearchFilters.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift)
+
+Reuse existing search criteria where equivalent. Saved definitions and team writes need separate verification.
+
+**Other Apple references** · [FilterEditor.swift](../../../Sources/Taskovsky/FilterEditor.swift) · [FilterRuleEdit.swift](../../../Sources/TaskovskyDomain/FilterRuleEdit.swift) · [SavedFilterChange.swift](../../../Sources/TaskovskyDomain/SavedFilterChange.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="find2-01"></a>
 

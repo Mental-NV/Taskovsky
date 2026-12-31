@@ -6,11 +6,13 @@ Adapt Settings to Mac menus without losing category order or keyboard routes. Dr
 
 **Windows and Core** · [WorkspaceSettingsWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/WorkspaceSettingsWindow.xaml) · [Shell.WorkspaceSettings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.WorkspaceSettings.cs) · [Shell.DisplaySettings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.DisplaySettings.cs) · [Shell.CaptureDefaults.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.CaptureDefaults.cs) · [Shell.CaptureRecognition.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.CaptureRecognition.cs) · [GlobalShortcuts.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/GlobalShortcuts.cs) · [WorkspaceShortcuts.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/WorkspaceShortcuts.cs)
 
-**Apple starting points** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [URLTitle.swift](../../../Sources/TaskovskyCore/URLTitle.swift)
+**Account path** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountDefaultsSheet.swift](../../../Sources/Taskovsky/AccountDefaultsSheet.swift) · [AccountListDisplay.swift](../../../Sources/Taskovsky/AccountListDisplay.swift) · [CaptureDefaults.swift](../../../Sources/TaskovskySync/CaptureDefaults.swift)
+
+**Other Apple references** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [URLTitle.swift](../../../Sources/TaskovskyCore/URLTitle.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="set1-01"></a>
 

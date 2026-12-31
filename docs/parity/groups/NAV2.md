@@ -6,11 +6,13 @@ Resolve Inbox by account inboxId. Recompute counts and memberships on local day,
 
 **Windows and Core** · [Shell.SmartLists.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.SmartLists.cs) · [Shell.SmartNavigation.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.SmartNavigation.cs) · [Shell.SmartBoard.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.SmartBoard.cs) · [Shell.ViewOrder.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.ViewOrder.cs) · [Shell.CompletedPages.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.CompletedPages.cs) · [ViewIdentity.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ViewIdentity.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [TaskDestination.swift](../../../Sources/TaskovskyDomain/TaskDestination.swift)
+**Account path** · [AccountSmartLists.swift](../../../Sources/Taskovsky/AccountSmartLists.swift) · [AccountSmartPreferences.swift](../../../Sources/Taskovsky/AccountSmartPreferences.swift) · [AccountEmptyList.swift](../../../Sources/Taskovsky/AccountEmptyList.swift) · [PersonalSmartLists.swift](../../../Sources/TaskovskySync/PersonalSmartLists.swift) · [PersonalSmartOrder.swift](../../../Sources/TaskovskySync/PersonalSmartOrder.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift)
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [TaskDestination.swift](../../../Sources/TaskovskyDomain/TaskDestination.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="nav2-01"></a>
 

@@ -6,22 +6,34 @@
 
 Verify **all TaskovskyNet functionality**, including any action that TickTick restricts to a paid plan. Use the [installed TickTick UI](ticktick-qa.md) for appearance and interaction. Omit crowns, Premium badges, upsells, paywalls and their focus or accessibility targets. A missing TaskovskyNet action fails behavior. A visible TickTick-only feature never adds scope.
 
+Before capture, declare every required state, configuration and transition in the [evidence record](evidence.md). Assign one class per state using the [reference procedure](ticktick-qa.md#decide-which-states-to-compare). An inherited case key is a setup and can require several different states.
+
+| Class | Evidence and effect |
+| --- | --- |
+| Direct | Both apps show the corresponding interaction. Score two independent pairs under the measurement rules below. Include intentional Premium omissions in the raw difference and explain them separately. |
+| Native | Demonstrably specific to TaskovskyNet or owned by macOS. Before measurement obtain design review of the handler, reason, closest observed TickTick pattern and testable Mac criteria. Record who approved the classification. Review both runs against the criteria. Never assign a pixel score. |
+| Blocked | Missing guest, paywall, uncertain equivalence, unavailable offline state or unmatched clock, locale or bounds. Record the obstacle and retry condition. Continue implementation and independent tests. No credit for that state. |
+
+Only a demonstrated absence of an equivalent or OS ownership justifies native review. Keep comparable surrounding app content direct. Never reclassify a poor score, use a paywall as a reference, mask an omitted cue or infer absence from lack of access. If a required classification changes, retain the earlier result, document the new evidence and reopen affected gates before retesting.
+
 | Gate | Minimum evidence |
 | --- | --- |
-| B | Normal entry and alternate applicable routes work. Verify pointer, keyboard, Cancel, Escape, errors and return focus on Mac. Check validation, authorization and persisted or transient results against TaskovskyNet. Durable operations pass the offline and server checks below. |
-| F | A repeatable first paired visual measurement exists at any score, using the installed TickTick build and Mac candidate. Keep the actual numerator and denominator. |
-| V90 | F passes. Every predeclared representative case reaches 90%. A missing measurement cannot pass. |
-| V95 | B, F and V90 pass. Every required state at the declared configurations reaches 95%. Interaction trace, geometry, font and timing checks pass. |
-| Q | All earlier gates pass. Every required state, transition phase and configuration reaches 98%. Semantic tree, focus, persistence, permissions, output and the individual workflow acceptance steps pass on the candidate. |
+| B | Complete normal and alternate routes, negative paths, validation, permissions, cancellation, focus return, recovery and persisted or transient outcomes against TaskovskyNet. Require reviewed implementation (`Code`) and interoperability (`Wire`) or documented local-only ownership. |
+| F | After mapping every setup, record the first repeatable direct TickTick and candidate measurement at any score. Preserve actual counts. F may precede B. |
+| V90 | F passes. Both runs of every predeclared representative direct state reach 90%. At least one representative is required. |
+| V95 | B, F and V90 pass. No blocked states remain. Every required direct state and configuration reaches 95% in both runs. Interaction, geometry, font and timing checks pass. |
+| Q | B passes. Complete the individual workflow, semantics, focus, permissions, data, recovery and output tests on the candidate. Every direct state and transition passes V95 and reaches 98% in both runs. Every native state passes both native reviews. No blocked or undeclared required state remains. |
+
+**Mixed workflows** retain all five gates. Evaluate pixel thresholds only on direct states. **Entirely native workflows** require a reviewed inventory covering every setup, no blocked states and `na` together in F, V90 and V95. B and Q remain mandatory. A blocked workflow can earn B independently and may earn F and V90 where its direct evidence suffices. A workflow with no direct measurement and unresolved states cannot use `na`.
+
+**Native checks** cover the actual Mac route, keyboard and pointer operation, accessibility role and name, focus order and return, localized text, resize, appearance, reduced motion, cancellation, errors and recovery. Verify persistence, permission denial, offline replay, native output and independent readback where applicable. Keep two independent captures and traces. State the reason for each inapplicable interaction in the report. A missing action, clipped control or wrong result fails regardless of visual score.
 
 The [original thresholds](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/source-and-ux.md) apply to comparable app content. Strive for the same visible result. A high percentage never excuses a missing button, incorrect text, clipped target, wrong task or data loss. No grandfathered Windows printing exceptions. A blocked case stays open.
 
-If a required state is inaccessible or has no counterpart, implement it using observed TickTick patterns and document the Mac adaptation. Test its full behavior and native UI. Keep missing comparisons open with a reason and retry condition. Never substitute a paywall, Windows frame, mockup, two candidate frames or an inherited score. Record intentionally omitted Premium visuals separately from defects. They confer no mask allowance or automatic pass.
-
 ## Acquire comparable states
 
-1. Trace feature scope and expected effects to the pinned TaskovskyNet handlers. Use synthetic profiles. The [Windows fixture sources](https://github.com/Mental-NV/TaskovskyNet/tree/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/tests/windows/visual) and 835 case keys across 164 workflows describe setups. Map each to a Mac state. Capture the matching UI in [offline TickTick](ticktick-qa.md#keep-the-reference-offline) and the Taskovsky candidate. Record each unavailable state.
-2. On the disposable TaskovskyNet service create fixture A with Inbox, two colored lists, another empty, archived and hidden lists, folders, nested tags, same-title task and note, long Unicode Markdown, a folded five-level tree, checked and unchecked steps, two overlapping timed entries, inclusive all-day range, a due-only task, undated task, completed and abandoned tasks, one in Trash. Freeze presentation to the week of 2026-03-02. Independently test New York DST gap and overlap. Never change authentication time to simulate a UI clock.
+1. Trace feature scope and expected effects to the pinned TaskovskyNet handlers. Use synthetic profiles. The [Windows fixture sources](https://github.com/Mental-NV/TaskovskyNet/tree/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/tests/windows/visual) and 835 case keys across 164 workflows describe setups. Map each to a Mac state. Start with the [comparison pilot](ticktick-qa.md#comparison-pilot). Capture direct pairs in offline TickTick and Taskovsky. Record native and blocked states separately.
+2. On the disposable TaskovskyNet service create fixture A with Inbox, two colored lists, another empty, archived and hidden lists, folders, nested tags, same-title task and note, long Unicode Markdown, a folded five-level tree, checked and unchecked steps, two overlapping timed entries, inclusive all-day range, a due-only task, undated task, completed and abandoned tasks, one in Trash. For the service fixture freeze presentation to the week of 2026-03-02. In TickTick navigate to the same absolute dates. Mark relative-date comparisons blocked until both clients can show the same civil date and zone. Independently test New York DST gap and overlap. Never change authentication time to simulate a UI clock.
 3. Extend A with generated and linked series, one skipped key, one split, recurring owned event and course, typed nested template, mixed board and Timeline, four quadrants, fractional habit, birthday, paused timer, history across midnight, comment and multi-chunk file. Fixture B uses a disposable owner, writer, commenter, reader and unjoined account. Use overlapping IDs between lists, pending invitations, membership removal and a link rotation. Independently reproduce comparable visible content in isolated TickTick. Match synthetic labels, order, dates and selection by case key. Keep IDs, accounts and services separate.
 4. Compare both Mac apps in English with the light appearance at normal 1440 × 900, compact 1024 × 768 and wide 1920 × 1080 content points. Check 1× and 2× backing and record actual content bounds in points and pixels. Include ru-RU for locale-sensitive cases. Preserve all group configurations, including compact and Windows 100% and 125% case keys. Record their source logical bounds and reproduce the corresponding Mac content sizes without simulating Windows scaling. Test both sides of observed TickTick breakpoints. Retain 400 × 400, 581/582, 945/946, 1140 × 780, wide 1920, sidebar limits, multiple monitors, 649/650 guide, 799/800 Timeline host and short localized dialogs as regression checks.
 5. Declare each case’s route, inputs, fixture, required states, scale, clocks, focus and expected data change before capture. Include empty, populated, selected, hovered, disabled, error, loading and offline states where reachable. For drag, resize, scroll, focus and open or close capture start, midpoint, final and canceled result. For keyboard flows record every focused control. Check for a functional command without any Premium cue or upgrade step, including in keyboard and accessibility traversal.
@@ -29,10 +41,10 @@ If a required state is inaccessible or has no counterpart, implement it using ob
 
 ## Measurement rules
 
-- Capture TickTick twice from equivalent clean starting states. Repeat the candidate run independently. Save original images, content rectangle, layout tree, fonts, locale, focus, inputs and resulting record IDs. Compare both applications at matched logical bounds in sRGB. For different backing scales, rasterize both into the same declared logical grid with the same area-sampling method. Retain native captures and scale. Never stretch a different layout, shift controls to fit, crop away a mismatch or recolor a frame.
+- For direct states capture TickTick twice from equivalent clean starting states. Repeat the candidate run independently. Save original images, content rectangle, layout tree, fonts, locale, focus, inputs and resulting record IDs. Compare both applications at matched logical bounds in sRGB. For different backing scales, rasterize both into the same declared logical grid with the same area-sampling method. Retain native captures and scale. Never stretch a different layout, shift controls to fit, crop away a mismatch or recolor a frame.
 - Count a pixel as different when any RGB channel differs by more than 16. Similarity is `100 × (compared − different) / compared`. Exclude only predeclared changing pixels such as blinking caret or clock, or exact system-owned chrome regions with independent native validation. Record mask coordinates, area and reason before testing. Never mask Premium indicators, text blocks, scroll content, menus or custom controls. Keep the original frames and count any visible difference. Report the minimum case score truncated to two decimals. Preserve failures and actual counts. Repeated frames and averages cannot hide an outlier.
 - Major edges, row baselines, icon bounds and caret positions must be within 2 logical units. Transition time tolerance is the larger of 50 ms or 15% of reference duration. Compare the actual text, accent, order, accessibility role and name, keyboard target, focus sequence, hit-test points and scroll with TickTick. Check enabled state and durable result against TaskovskyNet. Document any interaction differences required by its rules. For system-owned panels assert operation, output, cancel and focus, and compare the surrounding app content.
-- Save evidence outside the baseline. A minimal evidence record contains ID and case, TaskovskyNet and candidate commits, [TickTick build and isolation record](ticktick-qa.md#capture-and-report), omitted cues, adaptations, fixture, configuration, ordered inputs, expected and observed outcome, image pair and repeat, geometry and semantic checks, mask definition, differing and compared pixel counts, duration, data readback and tests. Use an accessible CI artifact or immutable comparison report. Record tests and native observations separately. If the report disappears or the UI changes, reopen affected gates until reproduced.
+- Save evidence outside the baseline. A minimal evidence record contains ID and case, TaskovskyNet and candidate commits, [TickTick build and isolation record](ticktick-qa.md#capture-and-report), omitted cues, adaptations, fixture, configuration, ordered inputs, expected and observed outcome, image pair and repeat, geometry and semantic checks, mask definition, differing and compared pixel counts, duration, data readback and tests. Store the reviewed bundle and [its digest](evidence.md). Record tests and native observations separately. If the report disappears or the UI changes, reopen affected gates until reproduced.
 
 ## Wire and reliability suite
 
@@ -88,58 +100,13 @@ Run the new Swift client against that same deployment and compare its emitted fi
 
 ## Count and resume
 
-The tracker contains 173 × 5 = 865 workflow checks. Six E checks bring the total to 871. Q progress is the count of verified Q rows out of 173. Report shared and mobile checks separately. A row may measure F before B. Never verify a later gate without its stated prerequisites. Invalidate dependent checks when shared UI, data or reference fixtures change.
+The register has 173 workflows with five possible gates each and six shared E checks. Applicable gates = 871 − three for each reviewed entirely native workflow. Report `na` separately. The Code and Wire columns are diagnostic. Neither adds a release point. Keep Mac Q out of 173, shared checks out of six and iPhone out of twelve, regardless of the number of direct comparisons. Never roll an incomplete run into a final result.
 
-Run from the Apple root. This read-only check also compares titles, group assignments and case keys with the pinned sibling reference checkout. The progress state is stored only in the Markdown tables.
+Run the [checker](../../scripts/check_parity.py) from the repository root with the pinned sibling checkout available. It verifies exact IDs, titles, case membership under each heading, prerequisites, [review records](evidence.md) and applicable totals. It reports mapped state counts separately from setups without any plan. Missing setups block visual credit. Independent review must still establish complete state coverage and truthful results. A green inventory check alone earns no release credit.
 
 ```sh
-python3 - <<'PY'
-from pathlib import Path
-from collections import Counter
-import json, re, subprocess
-
-d = Path('docs/parity')
-n = Path.home() / 'Projects/TaskovskyNet'
-assert subprocess.check_output(['git','-C',n,'rev-parse','HEAD'],text=True).strip() == 'b4c6ce0533d97a83ac60b3f542e4bbab5270cf59'
-source = n / 'docs/parity'
-idx = json.loads((source/'current.json').read_text())['workflows']
-expected = {}
-for src in (source/'groups').glob('*.md'):
-    if src.stem == 'EXIT':
-        continue
-    actual = (d/'groups'/src.name).read_text()
-    def rows(s):
-        return re.findall(r'^### ([A-Z0-9]+-\d+) · (.+)$',s,re.M)
-    assert rows(src.read_text()) == rows(actual), src
-    for key, name in rows(actual):
-        assert key not in expected and key.startswith(src.stem+'-')
-        expected[key] = name
-        for case in idx[key]['cases']:
-            assert chr(96)+case['key']+chr(96) in actual, key
-assert len(expected) == 173 and len(list((d/'groups').glob('*.md'))) == 45
-done, seen = Counter(), set()
-for line in (d/'tracker.md').read_text().splitlines():
-    if not re.match(r'^\| \[[A-Z0-9]+-\d+\]',line):
-        continue
-    title,*states,note = [c.strip() for c in line.strip('|').split('|')]
-    key = title.split(']')[0][1:]
-    assert key not in seen and title.endswith(') '+expected[key]),key
-    seen.add(key)
-    assert len(states)==5 and set(states)<=set('·~!x'),key
-    b,f,v,w,q = [s=='x' for s in states]
-    assert (not v or f) and (not w or b and v) and (not q or w),key
-    assert all(s=='·' for s in states) or note not in ('','—'),key
-    done.update(g for g,s in zip(('B','F','V90','V95','Q'),states) if s=='x')
-assert seen == set(expected)
-def checks(path, prefix, count, column):
-    rows = [line.split('|') for line in path.read_text().splitlines()
-            if re.match(r'^\| '+prefix+r'\d+ \|',line)]
-    assert len(rows)==count and len({r[1] for r in rows})==count
-    values = [r[column].strip() for r in rows]
-    assert set(values)<=set('·~!x')
-    return values.count('x')
-e = checks(d/'groups/EXIT.md','EXIT-',6,2)
-i = checks(d/'iphone.md','I',12,-3)
-print('Mac Q',done['Q'],'/173 | gates',sum(done.values())+e,'/871 | EXIT',e,'/6 | iPhone',i,'/12')
-PY
+python3 -B scripts/check_parity.py
+python3 -B -m unittest discover -s scripts/tests -p 'test_parity.py'
 ```
+
+For final sign-off run `python3 -B scripts/check_parity.py --release`. This also fails if any applicable gate, EXIT or phone check remains open. Supply `--net PATH` for a different pinned checkout and `--artifacts PATH` for the local copy of the evidence archive. Recheck changed inputs and reopen stale results before resuming from the [current checkpoint](roadmap.md#current-checkpoint).

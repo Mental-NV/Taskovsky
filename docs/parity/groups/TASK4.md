@@ -6,11 +6,15 @@ Add a task thread and task or list activity pane. Distinguish provisional local 
 
 **Windows and Core** · [TaskDetail.Comments.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Comments.cs) · [TaskDetail.Files.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Files.cs) · [PersonalActivityPane.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/PersonalActivityPane.xaml) · [Replica.Activity.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Activity.cs) · [TaskovskyProfile.Activity.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.Activity.cs)
 
-**Apple starting points** · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountTaskHistory.swift](../../../Sources/Taskovsky/AccountTaskHistory.swift) · [AccountRecords.swift](../../../Sources/TaskovskySync/AccountRecords.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift)
+
+Local completion history cannot establish server comment or activity coverage.
+
+**Other Apple references** · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="task4-01"></a>
 

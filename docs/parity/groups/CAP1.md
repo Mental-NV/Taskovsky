@@ -6,11 +6,13 @@ Reuse capture UI with one parser and an independent draft per entry point. Rende
 
 **Windows and Core** · [Shell.QuickAdd.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.QuickAdd.cs) · [QuickTokenEditor.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/QuickTokenEditor.cs) · [Shell.CaptureRecognition.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.CaptureRecognition.cs) · [GlobalCaptureWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/GlobalCaptureWindow.xaml) · [BoardCaptureBox.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/BoardCaptureBox.xaml) · [SmartDateInput.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/SmartDateInput.cs) · [Replica.CaptureDefaults.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.CaptureDefaults.cs)
 
-**Apple starting points** · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskCreation.swift](../../../Sources/TaskovskyDomain/TaskCreation.swift)
+**Account path** · [AccountCaptureField.swift](../../../Sources/Taskovsky/AccountCaptureField.swift) · [AccountCaptureDate.swift](../../../Sources/Taskovsky/AccountCaptureDate.swift) · [AccountComposer.swift](../../../Sources/Taskovsky/AccountComposer.swift) · [AccountBoard.swift](../../../Sources/Taskovsky/AccountBoard.swift) · [CaptureDraft.swift](../../../Sources/TaskovskySync/CaptureDraft.swift) · [CaptureReference.swift](../../../Sources/TaskovskySync/CaptureReference.swift) · [CaptureMoment.swift](../../../Sources/TaskovskySync/CaptureMoment.swift)
+
+**Other Apple references** · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskCreation.swift](../../../Sources/TaskovskyDomain/TaskCreation.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="cap1-01"></a>
 

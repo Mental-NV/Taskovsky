@@ -6,11 +6,15 @@ Add a timer projection with persisted anchors and one active run per account. Re
 
 **Windows and Core** · [FocusPane.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Focus/FocusPane.xaml.cs) · [FocusSession.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Focus/FocusSession.cs) · [FocusPane.Presets.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Focus/FocusPane.Presets.cs) · [FocusEndSounds.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Focus/FocusEndSounds.cs) · [WorkspaceActivity.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/WorkspaceActivity.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [AccountRecords.swift](../../../Sources/TaskovskySync/AccountRecords.swift) · [ProfileReplica.swift](../../../Sources/TaskovskySync/ProfileReplica.swift)
+
+Separate persisted run anchors from local presentation ticks.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="focus1-01"></a>
 

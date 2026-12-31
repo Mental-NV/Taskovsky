@@ -6,11 +6,15 @@ Keep built-in defaults apart from account taskTemplate rows. Bind nested details
 
 **Windows and Core** · [TemplateLibraryPane.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TemplateLibraryPane.xaml) · [TemplateLibraryWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TemplateLibraryWindow.xaml) · [TemplateNameWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TemplateNameWindow.xaml) · [Shell.Templates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Templates.cs) · [Replica.Templates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Templates.cs) · [TaskTemplates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskTemplates.cs)
 
-**Apple starting points** · [TemplatePicker.swift](../../../Sources/Taskovsky/TemplatePicker.swift) · [TemplatePreview.swift](../../../Sources/Taskovsky/TemplatePreview.swift) · [TaskTemplateChange.swift](../../../Sources/TaskovskyDomain/TaskTemplateChange.swift)
+**Account integration points** · [AccountComposer.swift](../../../Sources/Taskovsky/AccountComposer.swift) · [AccountCaptureField.swift](../../../Sources/Taskovsky/AccountCaptureField.swift) · [CaptureDraft.swift](../../../Sources/TaskovskySync/CaptureDraft.swift) · [AccountRecords.swift](../../../Sources/TaskovskySync/AccountRecords.swift)
+
+Use the target profile and independent IDs when expanding a template.
+
+**Other Apple references** · [TemplatePicker.swift](../../../Sources/Taskovsky/TemplatePicker.swift) · [TemplatePreview.swift](../../../Sources/Taskovsky/TemplatePreview.swift) · [TaskTemplateChange.swift](../../../Sources/TaskovskyDomain/TaskTemplateChange.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="temp1-01"></a>
 

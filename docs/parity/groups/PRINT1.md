@@ -6,11 +6,15 @@ Keep Taskovsky preview and pagination ahead of the native print panel. Snapshot 
 
 **Windows and Core** · [PrintPreviewWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/PrintPreviewWindow.xaml) · [PrintPreviewWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/PrintPreviewWindow.xaml.cs) · [TaskPrint.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/TaskPrint.cs) · [ReportDocument.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Reports/ReportDocument.cs) · [CalendarPrint.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarPrint.cs) · [Shell.Reports.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Reports.cs)
 
-**Apple starting points** · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [SummaryView.swift](../../../Sources/Taskovsky/SummaryView.swift) · [TaskCalendarWorkspace.swift](../../../Sources/Taskovsky/TaskCalendarWorkspace.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountWeekView.swift](../../../Sources/Taskovsky/AccountWeekView.swift) · [PersonalLists.swift](../../../Sources/TaskovskySync/PersonalLists.swift) · [AccountCalendar.swift](../../../Sources/TaskovskySync/AccountCalendar.swift)
+
+Use the same scoped records for preview and final output.
+
+**Other Apple references** · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [SummaryView.swift](../../../Sources/Taskovsky/SummaryView.swift) · [TaskCalendarWorkspace.swift](../../../Sources/Taskovsky/TaskCalendarWorkspace.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="print1-01"></a>
 

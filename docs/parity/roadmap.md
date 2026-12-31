@@ -2,15 +2,27 @@
 
 [Plan](README.md) · [Mac tracker](tracker.md) · [Qualification](verification.md) · [iPhone](iphone.md)
 
-**Target executor** · GPT-6.3 Astra (Extra High). Use bounded changes and durable checkpoints. Keep the Windows phase numbering and priority labels. A phase owns feature completion, while technical prerequisites may land earlier. Never count a dependency twice.
+## Current checkpoint
+
+**Last tested app** · [5bd5093](https://github.com/Mental-NV/Taskovsky/commit/5bd5093941f47e4bec3abc74db463c316afd788f) with TaskovskyNet `b4c6ce05`. [Mac pilot and earlier milestones](phase-0.md#mac-and-service-pilot). No final candidate has qualified.
+
+**Next independent action** · [LINE1-01](groups/LINE1.md#line1-01) in the signed-in project Timeline. Filtering and opening exist. Add drag placement and cancellation, preserve identity and unrelated fields, reopen offline and verify single replay. Complete the [provisional comparison plan](evidence/LINE1-01.json) before capture. Earlier partial rows still need reference proof or later dependencies such as shared writes. Revisit them first when their prerequisites become available.
+
+| Phase 0 prerequisite | Current evidence and retry condition |
+| --- | --- |
+| Mac and service | The [pilot](phase-0.md#mac-and-service-pilot) verified hosted Mac relaunch, offline replay and independent readback on synthetic profiles. Repeat on the release candidate including a packaged process quit and restart. |
+| Windows | Blocked pending the [Windows x64 host and toolchain](phase-0.md#baseline-and-disposable-service). Run the unchanged pinned executable against the disposable service, verify both authorship directions and record [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). A separate HTTP or Swift reader supplies partial service evidence only. |
+| TickTick | Installed build 8.2.20 (922) identified. [EXIT-01 and EXIT-02](groups/EXIT.md) await a matching disposable guest with verified isolation and comparable state. Run the [comparison pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
 
 ## Phase 0 · Establish a working vertical slice
 
 1. Verify the Apple and TaskovskyNet Git revisions and active branches. Record the [installed TickTick build](ticktick-qa.md#identify-the-installed-build), map UI states and identify Premium cues to omit. Run the [Apple baseline checks](../spec/ci-cd.md). Prepare an isolated PostgreSQL-backed TaskovskyNet service and a pinned Windows client for feature and cross-client checks. Prepare a separate offline TickTick clone for [EXIT-01 and EXIT-02](groups/EXIT.md). Use equivalent synthetic fixtures, locales and clocks. A missing Windows host blocks Windows execution and round trips. Missing isolated TickTick evidence blocks the affected UI comparisons.
-2. Start with the [existing Swift codec vectors](verification.md#commands-for-implementation-changes). Add the shared package target, wire fixtures, versioned codecs and profile database. Test opaque IDs, numeric strings, optional members, full replacement and unknown-field pause. Make every known payload decodable before connecting a production-shaped account.
-3. Implement origin and account entry, safe token rotation, session ownership, explicit upgrade, snapshot staging, incremental pull and outbox replay. Use GUIDE1-03 and SET3 paths for the minimum entry controls. Sign in from an empty Mac profile, see the true Inbox and open a Windows task.
-4. Connect the smallest useful end-to-end action. Create in Mac Inbox offline, restart, drop the first successful response, recover, read in Windows, edit there and pull back. Validate the second Mac profile, switch-user isolation, a stale base and a changed generation. Rebuild iPhone against the new API. Hold broad UI rollout until this slice is repeatable.
+2. Start with the [existing Swift codec vectors](verification.md#commands-for-implementation-changes). Verify the existing shared package, wire fixtures, versioned codecs and profile database. Test opaque IDs, numeric strings, optional members, full replacement and unknown-field pause. Make every known payload decodable before connecting a production-shaped account.
+3. Check origin and account entry, safe token rotation, session ownership, explicit upgrade, snapshot staging, incremental pull and outbox replay. Use GUIDE1-03 and SET3 paths for the minimum entry controls. Sign in from an empty Mac profile, see the true Inbox and open a Windows task.
+4. Connect the smallest useful end-to-end action. Create in Mac Inbox offline, restart, drop the first successful response, recover, read in Windows, edit there and pull back. Validate the second Mac profile, switch-user isolation, a stale base and a changed generation. Rebuild iPhone against the new API. Keep the Windows prerequisite open until both directions are repeatable.
 5. Implement remaining shared readers and command codecs, file staging, capability lookup, membership-aware projections, activity and calendar clock adapters as consumers need them. Seed tests before exposing a write. No fallback from account mode to a mock store.
+
+While a prerequisite is blocked, continue independent account actions, shared rules, service tests and candidate-only native checks. Record the blocked portion separately. Do not expand paired visual qualification until the pilot is repeatable or close a dependent gate using a substitute client. A verified implementation milestone can land with documented external checks pending. Never publish a change with a failing required local check.
 
 ## Delivery order
 
@@ -34,45 +46,53 @@
 Run this prompt from the Taskovsky repository root.
 
 ```text
-/goal Deliver Taskovsky for Mac. Implement every feature in pinned TaskovskyNet.
-Use locally installed TickTick for Mac as the UI and UX reference.
+/goal Deliver Taskovsky for Mac. Keep the existing iPhone surfaces compatible.
+
 Read docs/README.md and the relevant business, UI and test guides in docs/spec/.
-Read README.md, roadmap.md, tracker.md, ticktick-qa.md and verification.md under docs/parity/.
-Use the group page for the next open workflow. Verify the TaskovskyNet revision and
-record the installed TickTick version and build. Trace each feature to TaskovskyNet.
-Omit crowns, Premium badges, paywalls and upgrade prompts. Never restrict a
-TaskovskyNet action based on TickTick pricing or add a TickTick-only feature.
-When a state is inaccessible, implement the action using observed TickTick patterns
-and document the Mac adaptation and missing comparison.
-Use TickTick only in a disposable macOS clone with a synthetic account.
-Verify network isolation before QA. Never edit the live database or reconnect an
-edited clone. Discard it offline. Keep TaskovskyNet interoperability tests separate.
-Start at phase 0 unless the repository already contains evidence for that prerequisite.
-Keep the Mac target first and the existing iPhone surfaces compatible with shared code.
-Work from actual client paths and handlers. Make necessary Mac adaptations explicit.
-Keep shared rules separate from platform UI. Preserve unsupported rich text and
-unrelated fields. Use only synthetic profiles and disposable services for testing.
-Implement a complete user action, its negative paths, persistence, tests and visual checks.
-Keep Windows and the server unchanged. Report defects separately from intended behavior.
-Do not claim an unrun check, transfer a score, inflate masks or invent a feature.
+Under docs/parity/ read README.md, roadmap.md, tracker.md, verification.md,
+ticktick-qa.md, evidence.md, the selected group and applicable technical chapters.
 
-Work directly on main. Check the working tree and remote head before each milestone.
-Preserve unrelated work. Follow the verification and checkpoint steps in this roadmap.
-Commit and push each verified milestone to main without a separate branch or pull request.
-Use the configured Git identity and plain, task-focused commit messages without tool
-attribution. Never force-push, overwrite someone else's work or deploy.
+Before each milestone check the working tree and remote main. Verify the
+TaskovskyNet pin in the parity README. Resume from the last verified checkpoint.
+Recheck the three phase 0 prerequisites and the current checkpoint. Choose the
+earliest ready action in roadmap dependency order.
+For blocked work record the exact prerequisite and retry condition, then continue
+independent work. Historical runs do not qualify the current candidate.
 
-Continue across sessions from the last verified candidate. If blocked, document the exact
-prerequisite and retry condition and continue the highest-priority independent work.
-Finish when all 173 Mac workflows, all six shared checks and I01–I12 pass on the final
-candidate. Report remaining failures and unproven behavior separately.
+Implement every TaskovskyNet action from the actual Windows and Core handlers
+and server rules. Trace the active Mac account route. Preserve validation,
+permissions, persistence, replay, unsupported rich text and unrelated fields.
+Keep shared rules separate from platform UI. Keep Windows and the server unchanged.
+
+Use installed TickTick for Mac for UI and UX. Omit crowns, Premium badges, paywalls
+and upgrade prompts. Keep every TaskovskyNet feature regardless of TickTick pricing.
+Exclude TickTick-only features. Document Mac adaptations and missing comparisons.
+
+Use only synthetic profiles and disposable services. Verify the TickTick build and
+network isolation before interactive QA in a disposable macOS clone. Never edit
+the live database or reconnect an edited clone. Discard it offline.
+
+Declare workflow ID, case, fixture, expected effects and visual states before coding.
+Classify each state as direct, approved native or blocked. Missing access alone
+cannot justify a native exception. Deliver a complete action with negative paths,
+cancellation, persistence, tests and visual checks. Follow the roadmap verification
+and checkpoint steps. Record evidence against the tested candidate. Separate
+implementation progress, defects, measured failures and unproven checks.
+Never waive a gate, transfer a score or inflate a mask.
+
+Work directly on main. Preserve unrelated work. Recheck remote main before publishing.
+Commit and push each verified milestone with the configured identity and plain
+task-focused messages without tool attribution. Never create a separate branch or pull
+request, force-push, overwrite others’ work or deploy.
+
+Continue across sessions until all 173 Mac workflows, six shared checks and I01–I12
+pass on the final candidate. Run python3 -B scripts/check_parity.py --release
+for sign-off. Report remaining failures and unproven behavior separately.
 ```
 
 ## Checkpoint and resume
 
-1. **Choose a milestone.** Fetch `origin/main` and fast-forward local `main` when safe. Reconcile the tracker with the current code and reopen stale gates. Choose the earliest incomplete prerequisite or ready workflow by phase, priority and ID. Trace the TaskovskyNet action. Declare TickTick states, omitted Premium cues, the fixture mapping, expected writes and checks before coding.
+1. **Choose a milestone.** Fetch `origin/main` and fast-forward local `main` when safe. Check the current checkpoint and run `python3 -B scripts/check_parity.py`. Reconcile the tracker with the current code and reopen stale gates. Choose the earliest incomplete prerequisite or ready workflow by phase, priority and ID. Trace the TaskovskyNet action. Declare TickTick states, omitted Premium cues, the fixture mapping, expected writes and checks before coding.
 2. **Verify the change.** Follow the [test guide](../spec/ci-cd.md) and [acceptance checks](verification.md). For Mac code run `swift test --disable-sandbox` and `./scripts/build-app.sh`. For shared changes also build and test iPhone. Exercise changed UI with disposable data, including keyboard, resize, interruption, Cancel, Escape, reload, Undo, appearance and reduced motion where applicable. For visual checks use the [isolated reference procedure](ticktick-qa.md) and [measurement rules](verification.md#measurement-rules). For documentation alone check paths, links, anchors, labels and the file list.
-3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Record the gate, evidence location and next action in the owning row or the phase 0 checkpoint. Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
+3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Update the owning [tracker row](tracker.md) and [review record](evidence.md). Refresh the short checkpoint above with the tested revision, remaining implementation, blockers, retry events and next ready action. Append detailed history to [the evidence log](phase-0.md). Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
 4. **Publish the verified milestone.** Review the diff, stage only the intended files and check the staged diff. If `origin/main` advanced, reconcile the changes and rerun affected checks before pushing. Push a normal fast-forward update to `main` and verify the remote contains the commit. Report the SHA, environment, builds, automated tests, native observations and skipped checks separately. A later tracker update may reference that verified SHA.
-
-**Phase 0 checkpoint** · [Service fixture, personal replica and Mac Inbox](phase-0.md). The [recovery drill](phase-0.md#recovery-drill) retained a draft across a changed generation. The [draft inspector](phase-0.md#parked-drafts) exposes the saved fields. [Connection settings](phase-0.md#connection-settings) cover authenticated loopback replay and origin isolation. [Personal list navigation](phase-0.md#personal-list-navigation) restores selection, folds and scroll offset per profile. [Compact navigation](phase-0.md#compact-navigation-and-window-restore) exercises the 581 and 582 point boundary. [Offline edits](phase-0.md#successive-offline-edits) preserve submission order. [Title editing](phase-0.md#mac-title-editing) covers the detail fold in hosted views. [Calendar Week](phase-0.md#account-calendar-week) supplies a read-only personal destination. [The Command Menu](phase-0.md#account-command-menu-and-search) opens Calendar and supports a personal keyword search. [Account activation](phase-0.md#account-window-activation) covers the saved-profile rail, native minimize and restore handlers. [Account list creation](phase-0.md#account-list-creation) persists all eight supported type and view combinations. [iPhone sheet controls](phase-0.md#iphone-sheet-controls) revisit five failures on three simulator configurations. Repeat the full phone suite on the final candidate. Retry physical Dock and menu bar actions for [NAV1](groups/NAV1.md) and check [list icon](phase-0.md#account-list-icons) data against Windows and picker UI against TickTick. [Folder creation](phase-0.md#account-folder-creation) saves independently of its list. [List and folder moves](phase-0.md#account-list-order) retain task memberships. [Removing a folder](phase-0.md#account-folder-removal) ungroups its lists offline. [List duplication](phase-0.md#account-list-copies) includes the three completion policies, repeats and direct files. [Pin, default and archive](phase-0.md#account-list-archive) cover personal lists. [List editing and deletion](phase-0.md#account-list-editing) recheck concurrent arrivals. [Inbox priority](phase-0.md#account-priority-capture) covers the first slash action. [Inbox dates](phase-0.md#account-date-capture) retain Tomorrow across title Undo. [Personal destinations and links](phase-0.md#account-capture-references) cover Inbox list and tag choices. [Mac capture windows](phase-0.md#account-capture-windows) keep list and global drafts separate. [Task defaults](phase-0.md#account-task-defaults) cover personal preferences and per-task overrides. [Board capture](phase-0.md#account-board-capture) follows the column header plus. [Detail text](phase-0.md#account-detail-text) covers combined title and description changes. [Completion and Undo](phase-0.md#account-task-completion) keep the selected text and recheck the record before reverting. [Task properties](phase-0.md#account-task-properties) preserve the stored percentage independently of the checklist. [Task moves](phase-0.md#account-task-moves) cover personal lists and sections. [Duplicate](phase-0.md#account-task-copies) copies a personal task, its active branch and direct files. [Closure choices](phase-0.md#account-closure-choices-and-completion-dates) include Won’t Do and date correction. [History](phase-0.md#account-task-history) groups Completed by local day and shows Abandoned when populated. [Trash](phase-0.md#account-task-trash) covers personal deletion, restore and purge. [Checklist entries](phase-0.md#account-checklist-entries) cover editing, checking and reordering. [Conversion](phase-0.md#account-checklist-conversion) covers description and checklist switching for personal tasks. [Branch drops](phase-0.md#account-checklist-branch-drops) move a personal branch onto an entry. [Entry dates](phase-0.md#account-checklist-dates) cover personal dates, times and foreground catch-up. [Relative creation](phase-0.md#relative-tasks-and-parent-navigation) covers personal siblings, children and parent navigation. [Branch placement](phase-0.md#personal-branch-drag) covers single personal branches and outdent. [Parent links](phase-0.md#personal-parent-links) cover a personal branch across lists and the five-level limit. [Sorted sections](phase-0.md#sorted-section-drops) cover title ordering, section folds and branch moves across headings. [Priority and date drops](phase-0.md#priority-and-date-drops) cover root changes in personal lists. [Full search filters](phase-0.md#full-search-filters) cover personal criteria, date ranges and selected titles. [Joined search](phase-0.md#joined-list-search) covers named assignees and membership loss. Return to [FIND1-03](groups/FIND1.md#find1-03) for writable shared commands with TEAM1 and TEAM2. [Task date editing](phase-0.md#personal-task-dates) covers the anchored picker, date changes and overnight ranges. [Schedule adjustments](phase-0.md#personal-schedule-adjustments) cover zone changes, shifts and custom durations. [Individual reminder edits](phase-0.md#personal-reminder-rules) cover custom offsets, snooze, skip and reset. [Personal task alerts](phase-0.md#personal-task-alerts) cover foreground actions and local receipts. Recheck system delivery and privacy with SET2. [Quick Add series](phase-0.md#quick-add-series) cover basic daily and weekly capture and offline advancement. [Linked task series](phase-0.md#linked-task-series) keep the original through terminal completion. [Future dates and alarms](phase-0.md#future-dates-and-alarms) cover Week previews of basic series. [Timeline navigation](phase-0.md#calendar-timeline-navigation) covers Day, Week and Multi-day. [Calendar overviews](phase-0.md#calendar-overviews) cover Month, Multi-week, Year and Agenda. [Arrange scheduling](phase-0.md#arrange-scheduling) covers the unscheduled tray and offline placement. [Task moves and resizes](phase-0.md#task-moves-and-resizes) cover overlap, lane changes and edge scrolling. [Single calendar events](phase-0.md#single-calendar-events) cover creation, edits and reminders. [Calendar preferences](phase-0.md#calendar-preferences) cover weekdays, week numbers and secondary captions. The [Calendar sidebar](phase-0.md#calendar-sidebar) supports month navigation, filters and scheduled-day markers. [Direct range times](phase-0.md#direct-range-times) cover timed endpoints and reverting to all day. [Repeat endings](phase-0.md#repeat-endings) add separate controls and staged date marks. [Dated smart lists](phase-0.md#dated-smart-lists) cover the default personal task projection and midnight changes. [Smart-list pins and order](phase-0.md#smart-list-pins-and-order) cover local presentation and flat personal sorts. [Assigned to Me](phase-0.md#assigned-to-me) covers scoped readback and membership loss. [Inbox replacement](phase-0.md#inbox-replacement) covers hiding the shortcut and capturing in the new default list. [Nested personal tags](phase-0.md#nested-personal-tags) cover editing, color and parent navigation. [Task tag pickers](phase-0.md#task-tag-pickers) cover assignment and selective removal. [Merge personal tags](phase-0.md#merge-personal-tags) covers retirement and related records. [Sidebar tag order and deletion](phase-0.md#sidebar-tag-order-and-deletion) covers sibling moves and confirmed removal. [Section names and capture](phase-0.md#section-names-and-capture) covers creating and renaming List sections. [Section transfers](phase-0.md#transfer-a-section-between-list-and-board) cover List and Board. [Section removal](phase-0.md#remove-a-section) covers move and trash choices. [Restoring a series](phase-0.md#restore-a-series-from-trash) follows section deletion. [Scoped list order](phase-0.md#scoped-list-order) covers direction, manual ties, reset and grouped Today. [Completed pages](phase-0.md#completed-pages) cover the footer and restored preview. [List display](phase-0.md#list-display) covers list colors, sidebar counts and closed title style. [Inbox layouts](phase-0.md#inbox-layouts) cover List, Board and Timeline replay. [Board card positions](phase-0.md#board-card-positions) cover insertion, cross-column moves and replay. [Board column names](phase-0.md#board-column-names) cover validation, cancellation and replay. [Board display options](phase-0.md#board-display-options) cover widths, date captions and per-column inputs. Continue [LINE1-01](groups/LINE1.md#line1-01) with filtering, placing and canceling in the Timeline arrange tray. Map each state to the local TickTick UI and flag any unavailable comparison. [Offline reference capture](ticktick-qa.md) and Windows cross-client readback remain unverified. No workflow gate has passed.

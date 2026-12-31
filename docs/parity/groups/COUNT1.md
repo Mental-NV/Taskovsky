@@ -6,11 +6,15 @@ Add the distinct countdown collection. Existing task due labels alone cannot rep
 
 **Windows and Core** · [CountdownPane.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Countdown/CountdownPane.xaml) · [CountdownEditor.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Countdown/CountdownEditor.xaml.cs) · [CountdownEditor.Holidays.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Countdown/CountdownEditor.Holidays.cs) · [CountdownCardFace.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Countdown/CountdownCardFace.cs) · [CountdownDetail.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Countdown/CountdownDetail.xaml.cs) · [CountdownDates.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/CountdownDates.cs) · [CountdownHoliday.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/CountdownHoliday.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [TaskDueCountdown.swift](../../../Sources/TaskovskyDomain/TaskDueCountdown.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountCalendarOverview.swift](../../../Sources/Taskovsky/AccountCalendarOverview.swift) · [AccountRecords.swift](../../../Sources/TaskovskySync/AccountRecords.swift) · [AccountWallTime.swift](../../../Sources/TaskovskySync/AccountWallTime.swift)
+
+Validate the countdown and calendar projections on the same IDs.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [CalendarPanels.swift](../../../Sources/Taskovsky/CalendarPanels.swift) · [TaskDueCountdown.swift](../../../Sources/TaskovskyDomain/TaskDueCountdown.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="count1-01"></a>
 

@@ -6,11 +6,15 @@ Treat stored Markdown as authoritative. Map displayed selections to UTF-16 sourc
 
 **Windows and Core** · [MarkdownEditor.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs) · [MarkdownEditor.FormatMenu.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.FormatMenu.cs) · [MarkdownEditor.Links.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.Links.cs) · [MarkdownEditor.WritingActions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.WritingActions.cs) · [TaskDetail.Writing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Writing.cs) · [TaskDetail.Windows.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Windows.cs)
 
-**Apple starting points** · [RichBodyEditor.swift](../../../Sources/Taskovsky/RichBodyEditor.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [RichTextRender.swift](../../../Sources/TaskovskyCore/RichTextRender.swift) · [RichBodyEdit.swift](../../../Sources/TaskovskyDomain/RichBodyEdit.swift)
+**Account integration points** · [AccountDescriptionField.swift](../../../Sources/Taskovsky/AccountDescriptionField.swift) · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [PersonalTaskText.swift](../../../Sources/TaskovskySync/PersonalTaskText.swift) · [WireValue.swift](../../../Sources/TaskovskySync/WireValue.swift)
+
+Keep the original source bytes outside the edited range.
+
+**Other Apple references** · [RichBodyEditor.swift](../../../Sources/Taskovsky/RichBodyEditor.swift) · [TaskDetail.swift](../../../Sources/Taskovsky/TaskDetail.swift) · [RichTextRender.swift](../../../Sources/TaskovskyCore/RichTextRender.swift) · [RichBodyEdit.swift](../../../Sources/TaskovskyDomain/RichBodyEdit.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="note2-01"></a>
 

@@ -1,6 +1,6 @@
 # Taskovsky
 
-Taskovsky is a native task, note and calendar app for macOS and iPhone. Schedule a task in Calendar and the same task changes in Tasks. Each app saves its own workspace locally. There are no accounts, cross-device sync or external calendar connections.
+Taskovsky is a native task, note and calendar app for macOS and iPhone. Schedule a task in Calendar and the same task changes in Tasks. Mac supports [TaskovskyNet accounts](docs/README.md#where-data-lives) with offline edits and sync for supported actions. Existing local Mac workspaces remain separate. The iPhone still uses its local workspace. Neither app connects to external calendar services.
 
 ## Run on a Mac
 

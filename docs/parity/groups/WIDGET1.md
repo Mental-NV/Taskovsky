@@ -6,11 +6,15 @@ Deliver all eight TaskovskyNet desktop surfaces as profile-bound AppKit panels. 
 
 **Windows and Core** · [DesktopWidget.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/DesktopWidget.cs) · [WidgetSettings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetSettings.cs) · [WidgetPane.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetPane.cs) · [WidgetEdgeDock.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetEdgeDock.cs) · [Shell.Widgets.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Widgets.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [WindowChrome.swift](../../../Sources/Taskovsky/WindowChrome.swift)
+**Account integration points** · [AccountWindow.swift](../../../Sources/Taskovsky/AccountWindow.swift) · [AccountShell.swift](../../../Sources/Taskovsky/AccountShell.swift) · [AccountClient.swift](../../../Sources/TaskovskySync/AccountClient.swift) · [ProfileReplica.swift](../../../Sources/TaskovskySync/ProfileReplica.swift)
+
+Check panel lifetime and profile isolation before presenting any cached data.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [WindowChrome.swift](../../../Sources/Taskovsky/WindowChrome.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="widget1-01"></a>
 

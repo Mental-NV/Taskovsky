@@ -6,11 +6,13 @@ Implement origin-specific none, system and manual modes. Use a profile-scoped tr
 
 **Windows and Core** · [NetworkWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/NetworkWindow.xaml) · [NetworkWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/NetworkWindow.xaml.cs) · [Shell.WorkspaceSettings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.WorkspaceSettings.cs) · [TaskovskyProfile.Network.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.Network.cs) · [LoopbackProxyHandler.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/LoopbackProxyHandler.cs)
 
-**Apple starting points** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [App.swift](../../../Sources/Taskovsky/App.swift)
+**Account path** · [ConnectionSheet.swift](../../../Sources/Taskovsky/ConnectionSheet.swift) · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [ConnectionSettings.swift](../../../Sources/TaskovskySync/ConnectionSettings.swift) · [ProxyTransport.swift](../../../Sources/TaskovskySync/ProxyTransport.swift) · [ServerTransport.swift](../../../Sources/TaskovskySync/ServerTransport.swift)
+
+**Other Apple references** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [App.swift](../../../Sources/Taskovsky/App.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="set3-01"></a>
 

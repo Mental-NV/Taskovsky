@@ -6,11 +6,15 @@ Add a quadrant editor, header drag and branch drop proposals. Compute all field 
 
 **Windows and Core** · [QuadrantEditor.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/QuadrantEditor.xaml) · [MatrixPresentation.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixPresentation.cs) · [MatrixSection.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixSection.cs) · [MatrixActions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixActions.cs) · [MatrixScope.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/MatrixScope.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskBatchEdit.swift](../../../Sources/TaskovskyDomain/TaskBatchEdit.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountBranchDrop.swift](../../../Sources/Taskovsky/AccountBranchDrop.swift) · [PersonalTaskGroup.swift](../../../Sources/TaskovskySync/PersonalTaskGroup.swift) · [AccountSearchFilters.swift](../../../Sources/TaskovskySync/AccountSearchFilters.swift)
+
+Use the existing drop validation and filter types only where Matrix rules agree.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskBatchEdit.swift](../../../Sources/TaskovskyDomain/TaskBatchEdit.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="matrix2-01"></a>
 

@@ -6,11 +6,13 @@ Replace local successor creation for account data with the server series model. 
 
 **Windows and Core** · [RepeatDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/RepeatDialog.xaml) · [Shell.QuickAdd.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.QuickAdd.cs) · [TaskDetail.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.xaml.cs) · [Replica.Series.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Series.cs) · [RecurringSeries.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/RecurringSeries.cs) · [RecurringSeries.Projections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/RecurringSeries.Projections.cs) · [ReminderSchedule.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ReminderSchedule.cs)
 
-**Apple starting points** · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [ScheduleEditor.swift](../../../Sources/Taskovsky/ScheduleEditor.swift) · [CustomRecurrence.swift](../../../Sources/TaskovskyDomain/CustomRecurrence.swift) · [TaskLifecycle.swift](../../../Sources/TaskovskyDomain/TaskLifecycle.swift) · [TaskCalendarProjection.swift](../../../Sources/TaskovskyDomain/TaskCalendarProjection.swift)
+**Account path** · [AccountRepeat.swift](../../../Sources/Taskovsky/AccountRepeat.swift) · [AccountRepeatEnding.swift](../../../Sources/Taskovsky/AccountRepeatEnding.swift) · [PersonalTaskRepeat.swift](../../../Sources/TaskovskySync/PersonalTaskRepeat.swift)
+
+**Other Apple references** · [QuickEntry.swift](../../../Sources/Taskovsky/QuickEntry.swift) · [ScheduleEditor.swift](../../../Sources/Taskovsky/ScheduleEditor.swift) · [CustomRecurrence.swift](../../../Sources/TaskovskyDomain/CustomRecurrence.swift) · [TaskLifecycle.swift](../../../Sources/TaskovskyDomain/TaskLifecycle.swift) · [TaskCalendarProjection.swift](../../../Sources/TaskovskyDomain/TaskCalendarProjection.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="repeat1-01"></a>
 

@@ -6,11 +6,15 @@ Add first-party sharing to an existing list and a shared overview. Use separate 
 
 **Windows and Core** · [SharingWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Sharing/SharingWindow.xaml.cs) · [InviteLinkWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Sharing/InviteLinkWindow.xaml.cs) · [JoinListWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Sharing/JoinListWindow.xaml.cs) · [Shell.Sharing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sharing.cs) · [Replica.Sharing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Sharing.cs) · [TaskovskyProfile.Sharing.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.Sharing.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [ListEditorPreview.swift](../../../Sources/Taskovsky/ListEditorPreview.swift)
+**Account integration points** · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift) · [AccountClient.swift](../../../Sources/TaskovskySync/AccountClient.swift)
+
+Joined-list reads are a starting point. Validate promotion, invitations and membership writes separately.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [ListEditorPreview.swift](../../../Sources/Taskovsky/ListEditorPreview.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="team1-01"></a>
 

@@ -6,11 +6,15 @@ Introduce account entry before bootstrap. Keep the desktop guide separate from t
 
 **Windows and Core** · [WorkspaceGuide.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Guide/WorkspaceGuide.xaml.cs) · [Shell.Guide.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Guide.cs) · [Shell.Settings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Settings.cs) · [Shell.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.xaml.cs) · [TaskovskyProfile.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [TaskStore.swift](../../../Sources/TaskovskyCore/TaskStore.swift)
+**Account integration points** · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountShell.swift](../../../Sources/Taskovsky/AccountShell.swift) · [AccountClient.swift](../../../Sources/TaskovskySync/AccountClient.swift) · [AccountCredentials.swift](../../../Sources/TaskovskySync/AccountCredentials.swift)
+
+Follow account entry through authentication and bootstrap before extending onboarding.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [TaskStore.swift](../../../Sources/TaskovskyCore/TaskStore.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="guide1-01"></a>
 

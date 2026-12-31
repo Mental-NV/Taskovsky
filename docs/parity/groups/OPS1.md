@@ -6,11 +6,15 @@ Translate maintenance surfaces to About, service check and Mac recovery. Show in
 
 **Windows and Core** · [MaintenanceWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/MaintenanceWindow.xaml.cs) · [ApplicationFailureWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ApplicationFailureWindow.xaml.cs) · [Shell.Maintenance.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Maintenance.cs) · [App.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/App.xaml.cs) · [TaskovskyProfile.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskovskyProfile.cs)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [DesktopNotice.swift](../../../Sources/Taskovsky/DesktopNotice.swift) · [IsolatedLaunch.swift](../../../Sources/TaskovskyCore/IsolatedLaunch.swift)
+**Account integration points** · [MacAccount.swift](../../../Sources/Taskovsky/MacAccount.swift) · [ConnectionSheet.swift](../../../Sources/Taskovsky/ConnectionSheet.swift) · [AccountClient.swift](../../../Sources/TaskovskySync/AccountClient.swift) · [ParkedDraft.swift](../../../Sources/TaskovskySync/ParkedDraft.swift) · [ServerTransport.swift](../../../Sources/TaskovskySync/ServerTransport.swift)
+
+Separate connection readiness from interrupted-session recovery.
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [DesktopNotice.swift](../../../Sources/Taskovsky/DesktopNotice.swift) · [IsolatedLaunch.swift](../../../Sources/TaskovskyCore/IsolatedLaunch.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="ops1-01"></a>
 

@@ -6,11 +6,13 @@ Search the effective local projection. Scope history by profile instead of globa
 
 **Windows and Core** · [WorkspaceSearchWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/WorkspaceSearchWindow.xaml) · [WorkspaceSearchWindow.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/WorkspaceSearchWindow.xaml.cs) · [TaskSearch.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskSearch.cs) · [SearchHighlightText.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/SearchHighlightText.cs) · [Shell.CompletedPages.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.CompletedPages.cs)
 
-**Apple starting points** · [SearchView.swift](../../../Sources/Taskovsky/SearchView.swift) · [SearchCustomDatePicker.swift](../../../Sources/Taskovsky/SearchCustomDatePicker.swift) · [SearchTagPicker.swift](../../../Sources/Taskovsky/SearchTagPicker.swift)
+**Account path** · [AccountSearchSheet.swift](../../../Sources/Taskovsky/AccountSearchSheet.swift) · [AccountResultsView.swift](../../../Sources/Taskovsky/AccountResultsView.swift) · [AccountSearch.swift](../../../Sources/TaskovskySync/AccountSearch.swift) · [AccountSearchFilters.swift](../../../Sources/TaskovskySync/AccountSearchFilters.swift) · [SharedReview.swift](../../../Sources/TaskovskySync/SharedReview.swift)
+
+**Other Apple references** · [SearchView.swift](../../../Sources/Taskovsky/SearchView.swift) · [SearchCustomDatePicker.swift](../../../Sources/Taskovsky/SearchCustomDatePicker.swift) · [SearchTagPicker.swift](../../../Sources/Taskovsky/SearchTagPicker.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="find1-01"></a>
 

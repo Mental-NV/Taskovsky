@@ -6,6 +6,8 @@ Use the [TickTick QA procedure](../parity/ticktick-qa.md) before any interactive
 
 Use the [pinned TaskovskyNet deployment](../parity/verification.md#wire-and-reliability-suite) separately for expected writes, permissions, replay and cross-client readback. Compare the candidate UI with TickTick under the [visual rules](../parity/verification.md#measurement-rules). Record exclusions and missing evidence separately. A successful Swift test or two matching candidate captures cannot establish a paired result.
 
+Run the [comparison pilot](../parity/ticktick-qa.md#comparison-pilot) before broad paired capture. Declare direct, approved native and blocked states in [the evidence record](../parity/evidence.md). Native checks use independent Mac runs without a percentage. Test the checker using `python3 -B -m unittest discover -s scripts/tests -p 'test_parity.py'`. Validate IDs, evidence and counts with `python3 -B scripts/check_parity.py`. Add `--release` for final qualification.
+
 ## Mac
 
 From the repository root, run

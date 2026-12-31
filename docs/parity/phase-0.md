@@ -1402,3 +1402,102 @@ The full Mac run passed 1,261 XCTest cases and 49 Swift Testing cases. The proxy
 The final Mac run passed 1,264 XCTest and 49 Swift Testing cases. Only the separately verified proxy case skipped. Seven independent readers passed. All ten Harbor survey images were unchanged. The bulk fixture used the higher test-only registration and session limits. No POST 429.
 
 **Open.** Run board-display-options and board-display-options-100 on the [Windows host](#baseline-and-disposable-service) against the same fixture. Capture both owners at 100% and 125% twice per language, including compact. Verify the full More menu, keyboard traversal, focus return, VoiceOver, system clock formats and smart-board behavior. No paired measurement or gate credit. Next is [LINE1-01](groups/LINE1.md#line1-01). Trace the tray filter and drag in `Shell.Timeline.cs`, Target → CalendarTask.Reschedule → PutTaskSelection, and the scheduled-from-arrange case near line 6533. Check the empty tray after the last placement and reject a canceled or stale drop.
+
+## Mac and service pilot
+
+On 2027-01-01 at Apple `5bd5093941f47e4bec3abc74db463c316afd788f` the unchanged pinned TaskovskyNet server built from a private Git archive with .NET 10.0.404 in locked mode. A fresh PostgreSQL 18.7 SCRAM cluster and the service used loopback ports 55432 and 55433. The normal seed verified 41 images across 19 kinds, receipt replay and unknown-field rejection. A separate seed supplied the personal layouts account. Both services stopped and their temporary data was discarded.
+
+- [ServiceTests](../../Tests/TaskovskySyncTests/ServiceTests.swift) · `testOfflineReplayConflictAndIndependentPull` passed. The reopened replica retried identical bytes after a lost success. The change appeared once, a second Swift device read and edited it, and the stale change was parked.
+- [MacAccountTests](../../Tests/TaskovskyMacTests/MacAccountTests.swift) · `testInboxLayoutsKeepSectionsAndOrderAfterLostReplyAndCleanDownload` passed. The hosted account reopened offline and recovered after a lost response. Thirteen candidate-only images were saved locally in `build/qa/mac-pilot-5bd5093/captures/`. In the 400 × 400 Russian dark capture the Timeline tray showed the filter and two loose tasks. This does not exercise placement.
+- The separate default Mac suite reported 1,265 XCTest cases including 86 opt-in skips, zero failures and 49 Swift Testing passes. The release build and deep strict signature verification passed. The two live tests above ran separately. No packaged quit and restart, Windows run, guest run, TickTick pair or iPhone qualification is claimed.
+
+**QA tool checks** · The [guest preflight](../../scripts/check-ticktick-guest.zsh) rejected this physical Mac before opening TickTick. The [comparator](../../scripts/compare-parity.swift) detected a synthetic three-pixel control shift, 180 differences in 6,000 pixels. It counted zero differences for identical PNGs and refused unequal dimensions. The hosted List and Timeline frames differed at only 80,114 of 5,184,000 pixels despite showing different layouts. These negative controls demonstrate why a semantic check is mandatory. They provide no paired reference evidence.
+
+See the [current checkpoint](roadmap.md#current-checkpoint) for blockers and the next action.
+
+## Historical milestone index
+
+These links preserve the prior roadmap history. Apply the current reference rules when revisiting old open items.
+
+- [Service fixture](#baseline-and-disposable-service), [personal replica](#personal-replica) and [Mac Inbox](#mac-account-entry-and-inbox).
+- The [recovery drill](#recovery-drill) retained a draft across a changed generation.
+- The [draft inspector](#parked-drafts) exposes the saved fields.
+- [Connection settings](#connection-settings) cover authenticated loopback replay and origin isolation.
+- [Personal list navigation](#personal-list-navigation) restores selection, folds and scroll offset per profile.
+- [Compact navigation](#compact-navigation-and-window-restore) exercises the 581 and 582 point boundary.
+- [Offline edits](#successive-offline-edits) preserve submission order.
+- [Title editing](#mac-title-editing) covers the detail fold in hosted views.
+- [Calendar Week](#account-calendar-week) supplies a read-only personal destination.
+- [The Command Menu](#account-command-menu-and-search) opens Calendar and supports a personal keyword search.
+- [Account activation](#account-window-activation) covers the saved-profile rail, native minimize and restore handlers.
+- [Account list creation](#account-list-creation) persists all eight supported type and view combinations.
+- [iPhone sheet controls](#iphone-sheet-controls) revisit five failures on three simulator configurations.
+- Repeat the full phone suite on the final candidate.
+- Retry physical Dock and menu bar actions for [NAV1](groups/NAV1.md) and check [list icon](#account-list-icons) data against Windows and picker UI against TickTick.
+- [Folder creation](#account-folder-creation) saves independently of its list.
+- [List and folder moves](#account-list-order) retain task memberships.
+- [Removing a folder](#account-folder-removal) ungroups its lists offline.
+- [List duplication](#account-list-copies) includes the three completion policies, repeats and direct files.
+- [Pin, default and archive](#account-list-archive) cover personal lists.
+- [List editing and deletion](#account-list-editing) recheck concurrent arrivals.
+- [Inbox priority](#account-priority-capture) covers the first slash action.
+- [Inbox dates](#account-date-capture) retain Tomorrow across title Undo.
+- [Personal destinations and links](#account-capture-references) cover Inbox list and tag choices.
+- [Mac capture windows](#account-capture-windows) keep list and global drafts separate.
+- [Task defaults](#account-task-defaults) cover personal preferences and per-task overrides.
+- [Board capture](#account-board-capture) follows the column header plus.
+- [Detail text](#account-detail-text) covers combined title and description changes.
+- [Completion and Undo](#account-task-completion) keep the selected text and recheck the record before reverting.
+- [Task properties](#account-task-properties) preserve the stored percentage independently of the checklist.
+- [Task moves](#account-task-moves) cover personal lists and sections.
+- [Duplicate](#account-task-copies) copies a personal task, its active branch and direct files.
+- [Closure choices](#account-closure-choices-and-completion-dates) include Won’t Do and date correction.
+- [History](#account-task-history) groups Completed by local day and shows Abandoned when populated.
+- [Trash](#account-task-trash) covers personal deletion, restore and purge.
+- [Checklist entries](#account-checklist-entries) cover editing, checking and reordering.
+- [Conversion](#account-checklist-conversion) covers description and checklist switching for personal tasks.
+- [Branch drops](#account-checklist-branch-drops) move a personal branch onto an entry.
+- [Entry dates](#account-checklist-dates) cover personal dates, times and foreground catch-up.
+- [Relative creation](#relative-tasks-and-parent-navigation) covers personal siblings, children and parent navigation.
+- [Branch placement](#personal-branch-drag) covers single personal branches and outdent.
+- [Parent links](#personal-parent-links) cover a personal branch across lists and the five-level limit.
+- [Sorted sections](#sorted-section-drops) cover title ordering, section folds and branch moves across headings.
+- [Priority and date drops](#priority-and-date-drops) cover root changes in personal lists.
+- [Full search filters](#full-search-filters) cover personal criteria, date ranges and selected titles.
+- [Joined search](#joined-list-search) covers named assignees and membership loss.
+- Return to [FIND1-03](groups/FIND1.md#find1-03) for writable shared commands with TEAM1 and TEAM2.
+- [Task date editing](#personal-task-dates) covers the anchored picker, date changes and overnight ranges.
+- [Schedule adjustments](#personal-schedule-adjustments) cover zone changes, shifts and custom durations.
+- [Individual reminder edits](#personal-reminder-rules) cover custom offsets, snooze, skip and reset.
+- [Personal task alerts](#personal-task-alerts) cover foreground actions and local receipts. Recheck system delivery and privacy with SET2.
+- [Quick Add series](#quick-add-series) cover basic daily and weekly capture and offline advancement.
+- [Linked task series](#linked-task-series) keep the original through terminal completion.
+- [Future dates and alarms](#future-dates-and-alarms) cover Week previews of basic series.
+- [Timeline navigation](#calendar-timeline-navigation) covers Day, Week and Multi-day.
+- [Calendar overviews](#calendar-overviews) cover Month, Multi-week, Year and Agenda.
+- [Arrange scheduling](#arrange-scheduling) covers the unscheduled tray and offline placement.
+- [Task moves and resizes](#task-moves-and-resizes) cover overlap, lane changes and edge scrolling.
+- [Single calendar events](#single-calendar-events) cover creation, edits and reminders.
+- [Calendar preferences](#calendar-preferences) cover weekdays, week numbers and secondary captions.
+- The [Calendar sidebar](#calendar-sidebar) supports month navigation, filters and scheduled-day markers.
+- [Direct range times](#direct-range-times) cover timed endpoints and reverting to all day.
+- [Repeat endings](#repeat-endings) add separate controls and staged date marks.
+- [Dated smart lists](#dated-smart-lists) cover the default personal task projection and midnight changes.
+- [Smart-list pins and order](#smart-list-pins-and-order) cover local presentation and flat personal sorts.
+- [Assigned to Me](#assigned-to-me) covers scoped readback and membership loss.
+- [Inbox replacement](#inbox-replacement) covers hiding the shortcut and capturing in the new default list.
+- [Nested personal tags](#nested-personal-tags) cover editing, color and parent navigation.
+- [Task tag pickers](#task-tag-pickers) cover assignment and selective removal.
+- [Merge personal tags](#merge-personal-tags) covers retirement and related records.
+- [Sidebar tag order and deletion](#sidebar-tag-order-and-deletion) covers sibling moves and confirmed removal.
+- [Section names and capture](#section-names-and-capture) covers creating and renaming List sections.
+- [Section transfers](#transfer-a-section-between-list-and-board) cover List and Board.
+- [Section removal](#remove-a-section) covers move and trash choices.
+- [Restoring a series](#restore-a-series-from-trash) follows section deletion.
+- [Scoped list order](#scoped-list-order) covers direction, manual ties, reset and grouped Today.
+- [Completed pages](#completed-pages) cover the footer and restored preview.
+- [List display](#list-display) covers list colors, sidebar counts and closed title style.
+- [Inbox layouts](#inbox-layouts) cover List, Board and Timeline replay.
+- [Board card positions](#board-card-positions) cover insertion, cross-column moves and replay.
+- [Board column names](#board-column-names) cover validation, cancellation and replay.
+- [Board display options](#board-display-options) cover widths, date captions and per-column inputs.

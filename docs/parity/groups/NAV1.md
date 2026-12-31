@@ -6,11 +6,13 @@ Use the TickTick split view as the Mac layout reference for TaskovskyNet v3 navi
 
 **Windows and Core** · [Shell.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.xaml) · [Shell.Frame.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Frame.cs) · [Shell.Tasks.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Tasks.cs) · [Shell.Settings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Settings.cs) · [Shell.Commands.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Commands.cs) · [CommandMenuWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/CommandMenuWindow.xaml)
 
-**Apple starting points** · [App.swift](../../../Sources/Taskovsky/App.swift) · [WindowChrome.swift](../../../Sources/Taskovsky/WindowChrome.swift) · [WindowFloor.swift](../../../Sources/Taskovsky/WindowFloor.swift) · [PanelDivider.swift](../../../Sources/Taskovsky/PanelDivider.swift) · [ResponsiveLayout.swift](../../../Sources/TaskovskyCore/ResponsiveLayout.swift)
+**Account path** · [AccountShell.swift](../../../Sources/Taskovsky/AccountShell.swift) · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [AccountNavigation.swift](../../../Sources/Taskovsky/AccountNavigation.swift) · [AccountWindow.swift](../../../Sources/Taskovsky/AccountWindow.swift) · [PersonalLists.swift](../../../Sources/TaskovskySync/PersonalLists.swift)
+
+**Other Apple references** · [App.swift](../../../Sources/Taskovsky/App.swift) · [WindowChrome.swift](../../../Sources/Taskovsky/WindowChrome.swift) · [WindowFloor.swift](../../../Sources/Taskovsky/WindowFloor.swift) · [PanelDivider.swift](../../../Sources/Taskovsky/PanelDivider.swift) · [ResponsiveLayout.swift](../../../Sources/TaskovskyCore/ResponsiveLayout.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="nav1-01"></a>
 

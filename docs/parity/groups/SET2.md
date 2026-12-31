@@ -6,11 +6,15 @@ Use a local app lock separate from service credentials. Apply covers atomically 
 
 **Windows and Core** · [LocalPrivacy.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Privacy/LocalPrivacy.cs) · [LockCover.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Privacy/LockCover.cs) · [PrivacyWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Privacy/PrivacyWindow.xaml) · [Shell.Privacy.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Privacy.cs) · [DesktopReminders.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/DesktopReminders.cs)
 
-**Apple starting points** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [MacReminderCoordinator.swift](../../../Sources/TaskovskyCore/MacReminderCoordinator.swift)
+**Account integration points** · [AccountTaskAlarms.swift](../../../Sources/Taskovsky/AccountTaskAlarms.swift) · [AccountChecklistAlarms.swift](../../../Sources/Taskovsky/AccountChecklistAlarms.swift) · [AccountPanel.swift](../../../Sources/Taskovsky/AccountPanel.swift) · [PersonalTaskAlert.swift](../../../Sources/TaskovskySync/PersonalTaskAlert.swift) · [AccountClient.swift](../../../Sources/TaskovskySync/AccountClient.swift)
+
+Check lock and privacy independently from foreground alert delivery.
+
+**Other Apple references** · [SettingsView.swift](../../../Sources/Taskovsky/SettingsView.swift) · [App.swift](../../../Sources/Taskovsky/App.swift) · [MacReminderCoordinator.swift](../../../Sources/TaskovskyCore/MacReminderCoordinator.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="set2-01"></a>
 

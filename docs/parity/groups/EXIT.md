@@ -2,7 +2,7 @@
 
 [Tracker](../tracker.md) · [Verification](../verification.md) · [Roadmap](../roadmap.md)
 
-The six IDs keep the Windows register’s shared-check structure. Check the Apple candidate against [installed TickTick](../ticktick-qa.md) for Mac UI and UX and against pinned TaskovskyNet for all features, data and interoperability. Each contributes one E check outside the 173 workflows. The mobile matrix is a separate release condition.
+The six IDs keep the Windows register’s shared-check structure. Check the Apple candidate against [installed TickTick](../ticktick-qa.md) for Mac UI and UX and against pinned TaskovskyNet for all features, data and interoperability. Each contributes one E check outside the 173 workflows. The mobile matrix is a separate release condition. Use the [evidence format](../evidence.md) for each reviewed E cell.
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
@@ -15,19 +15,19 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 ### EXIT-01 · Establish the 100% and compact reference desktop
 
-Record the TaskovskyNet pin, candidate SHA, TickTick version and build, isolation checks, OS, fonts, scale, content area, light theme, locale, zone, fixture and clock. Capture matching TickTick and Taskovsky English frames twice at the [required bounds and scales](../verification.md#acquire-comparable-states), including compact and Retina. Validate geometry, repeatability and the comparison harness with a deliberate shifted-control failure.
+Run the [comparison pilot](../ticktick-qa.md#comparison-pilot). Record the TaskovskyNet pin, candidate SHA, TickTick version and build, isolation checks, OS, fonts, scale, content area, light theme, locale, zone, fixture and clock. Capture matching TickTick and Taskovsky English frames twice at the [required bounds and scales](../verification.md#acquire-comparable-states), including compact and Retina. Validate geometry, repeatability and the comparison harness with a deliberate shifted-control failure.
 
 ### EXIT-02 · Establish the native Russian comparison session
 
-Use isolated TickTick and the Mac candidate in Russian. Check translated command and settings labels, date input, recognition, plural forms, long text, fallback fonts, Cyrillic selection, localized week and calendar headings. Capture compact and scaled cases including menus. Separately confirm TaskovskyNet IDs, ranks and wire dates are invariant across client locales.
+Repeat the [comparison pilot](../ticktick-qa.md#comparison-pilot) in compact Russian, including cancellation. Use isolated TickTick and the Mac candidate in Russian. Check translated command and settings labels, date input, recognition, plural forms, long text, fallback fonts, Cyrillic selection, localized week and calendar headings. Capture compact and scaled cases including menus. Separately confirm TaskovskyNet IDs, ranks and wire dates are invariant across client locales.
 
 ### EXIT-03 · Reconcile reached forms and documented exceptions
 
-Walk the pinned WPF entry points, code-created panels, shortcuts, context menus, widgets, tray and OS-owned outputs. Map every reachable supported surface to a group and state. Resolve all 835 case entries and the nine workflows with no stored cases. Document the TickTick comparison or missing evidence for each state. Check the profile, menus and actions for stray crowns, Premium labels, subscription checks or upgrade flows. Verify access follows TaskovskyNet permissions. Check for TickTick-only additions. Verify actual package assets. Record substitutions by control bounds, role and reason. A reachable missing action fails even when the image score passes.
+Walk the pinned WPF entry points, code-created panels, shortcuts, context menus, widgets, tray and OS-owned outputs. Map every reachable supported surface to a group and state. Resolve all 835 case entries and the nine workflows with no stored cases. Reconcile every state to a direct pair or an approved native review. List blocked states and keep this check open until all are resolved. Check the profile, menus and actions for stray crowns, Premium labels, subscription checks or upgrade flows. Verify access follows TaskovskyNet permissions. Check for TickTick-only additions. Verify actual package assets. Record substitutions by control bounds, role and reason. A reachable missing action fails even when the image score passes.
 
 ### EXIT-04 · Run the complete one-PC desktop regressions
 
-On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat paired TickTick comparisons and the large-workspace performance fixture. No personal profile access.
+On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat all direct comparisons, approved native checks and the large-workspace performance fixture. No personal profile access.
 
 ### EXIT-05 · Verify compatibility and replay for changed durable families
 

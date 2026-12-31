@@ -6,11 +6,15 @@ Use the shared civil evaluator for task rules and a separate owned-event excepti
 
 **Windows and Core** · [RepeatDialog.xaml.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/RepeatDialog.xaml.cs) · [OccurrenceScopeDialog.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/OccurrenceScopeDialog.xaml) · [RecurringSeries.Pattern.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/RecurringSeries.Pattern.cs) · [RecurringSeries.Edits.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/RecurringSeries.Edits.cs) · [CalendarRecurrence.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/CalendarRecurrence.cs) · [OwnedEvents.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/OwnedEvents.cs)
 
-**Apple starting points** · [CustomRecurrenceEditor.swift](../../../Sources/Taskovsky/CustomRecurrenceEditor.swift) · [ScheduleEditor.swift](../../../Sources/Taskovsky/ScheduleEditor.swift) · [CustomRecurrence.swift](../../../Sources/TaskovskyDomain/CustomRecurrence.swift) · [ScheduleDraft.swift](../../../Sources/TaskovskyDomain/ScheduleDraft.swift)
+**Account integration points** · [AccountRepeatEnding.swift](../../../Sources/Taskovsky/AccountRepeatEnding.swift) · [AccountEventEditor.swift](../../../Sources/Taskovsky/AccountEventEditor.swift) · [PersonalTaskRepeat.swift](../../../Sources/TaskovskySync/PersonalTaskRepeat.swift) · [PersonalCalendarEvent.swift](../../../Sources/TaskovskySync/PersonalCalendarEvent.swift)
+
+Check the scope of the existing basic task series and single-event editors before adding advanced series changes.
+
+**Other Apple references** · [CustomRecurrenceEditor.swift](../../../Sources/Taskovsky/CustomRecurrenceEditor.swift) · [ScheduleEditor.swift](../../../Sources/Taskovsky/ScheduleEditor.swift) · [CustomRecurrence.swift](../../../Sources/TaskovskyDomain/CustomRecurrence.swift) · [ScheduleDraft.swift](../../../Sources/TaskovskyDomain/ScheduleDraft.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="repeat2-01"></a>
 

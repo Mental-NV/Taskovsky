@@ -6,11 +6,15 @@ Preserve anchor and extended selection across scroll. Recompute eligibility for 
 
 **Windows and Core** · [Shell.Batch.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Batch.cs) · [TaskBatchPanel.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskBatchPanel.xaml) · [Shell.HierarchyDrag.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.HierarchyDrag.cs) · [Shell.Board.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Board.cs) · [MatrixActions.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Matrix/MatrixActions.cs) · [TaskBatch.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/TaskBatch.cs)
 
-**Apple starting points** · [TaskBatchSheet.swift](../../../Sources/Taskovsky/TaskBatchSheet.swift) · [TaskTextBatchSheet.swift](../../../Sources/Taskovsky/TaskTextBatchSheet.swift) · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskBatchEdit.swift](../../../Sources/TaskovskyDomain/TaskBatchEdit.swift)
+**Account integration points** · [AccountTaskMove.swift](../../../Sources/Taskovsky/AccountTaskMove.swift) · [AccountTaskCopy.swift](../../../Sources/Taskovsky/AccountTaskCopy.swift) · [AccountCompletion.swift](../../../Sources/Taskovsky/AccountCompletion.swift) · [PersonalTaskBranch.swift](../../../Sources/TaskovskySync/PersonalTaskBranch.swift) · [PersonalTaskMove.swift](../../../Sources/TaskovskySync/PersonalTaskMove.swift) · [PersonalTaskCopy.swift](../../../Sources/TaskovskySync/PersonalTaskCopy.swift)
+
+Validate the whole selection before extending single-task actions to batch commands.
+
+**Other Apple references** · [TaskBatchSheet.swift](../../../Sources/Taskovsky/TaskBatchSheet.swift) · [TaskTextBatchSheet.swift](../../../Sources/Taskovsky/TaskTextBatchSheet.swift) · [DragReorder.swift](../../../Sources/Taskovsky/DragReorder.swift) · [TaskBatchEdit.swift](../../../Sources/TaskovskyDomain/TaskBatchEdit.swift)
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="task3-01"></a>
 
