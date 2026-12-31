@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ! | [No verified guest](../phase-0.md#ticktick-session-investigation). Retry after [isolation and offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching English light views at 1440 × 900. |
-| EXIT-02 | ! | [No verified guest](../phase-0.md#ticktick-session-investigation). Retry after [isolation and offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching ru-RU light views at 1024 × 768. |
+| EXIT-01 | ! | [Test login and outbound isolation unverified](../phase-0.md#installed-ticktick-host-checks). Retry after [offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching English light views at 1440 × 900. |
+| EXIT-02 | ! | [Test login and outbound isolation unverified](../phase-0.md#installed-ticktick-host-checks). Retry after [offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching ru-RU light views at 1024 × 768. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |

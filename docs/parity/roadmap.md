@@ -12,11 +12,11 @@
 | --- | --- |
 | Mac and service | The [pilot](phase-0.md#mac-and-service-pilot) verified hosted Mac relaunch, offline replay and independent readback on synthetic profiles. Repeat on the release candidate including a packaged process quit and restart. |
 | Windows | Blocked pending the [Windows x64 host and toolchain](phase-0.md#baseline-and-disposable-service). Run the unchanged pinned executable against the disposable service, verify both authorship directions and record [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). A separate HTTP or Swift reader supplies partial service evidence only. |
-| Isolated TickTick visual comparison | **Blocked for capture.** [Installed build 8.2.20 (922) and scratch SQLite checks verified](phase-0.md#ticktick-session-investigation). Retry [EXIT-01 and EXIT-02](groups/EXIT.md) per locale once a matching disposable clone passes host and guest checks and the [offline fixture matches the candidate](ticktick-qa.md#when-capture-can-start). Run the [pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
+| Isolated TickTick visual comparison | **Installed build verified. Capture blocked.** [Host inventory and controls](phase-0.md#installed-ticktick-host-checks) ran on the personal login. Retry [EXIT-01 and EXIT-02](groups/EXIT.md) per locale in a disposable Mac login once [outbound isolation](ticktick-qa.md#outbound-isolation) is verified and the [offline fixture matches the candidate](ticktick-qa.md#when-capture-can-start). Run the [pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
 
 ## Phase 0 · Establish a working vertical slice
 
-1. Verify the Apple and TaskovskyNet Git revisions and active branches. Record the [installed TickTick build](ticktick-qa.md#identify-the-installed-build), map UI states and identify Premium cues to omit. Run the [Apple baseline checks](../spec/ci-cd.md). Prepare an isolated PostgreSQL-backed TaskovskyNet service and a pinned Windows client for feature and cross-client checks. Prepare a separate offline TickTick clone for [EXIT-01 and EXIT-02](groups/EXIT.md). Use equivalent synthetic fixtures, locales and clocks. A missing Windows host blocks Windows execution and round trips. Missing isolated TickTick evidence blocks the affected UI comparisons.
+1. Verify the Apple and TaskovskyNet Git revisions and active branches. Record the [installed TickTick build](ticktick-qa.md#identify-the-installed-build), map UI states and identify Premium cues to omit. Run the [Apple baseline checks](../spec/ci-cd.md). Prepare an isolated PostgreSQL-backed TaskovskyNet service and a pinned Windows client for feature and cross-client checks. Prepare an [isolated session on this Mac](ticktick-qa.md#keep-the-reference-offline) for [EXIT-01 and EXIT-02](groups/EXIT.md). Use equivalent synthetic fixtures, locales and clocks. A missing Windows host blocks Windows execution and round trips. Missing isolated TickTick evidence blocks the affected UI comparisons.
 2. Start with the [existing Swift codec vectors](verification.md#commands-for-implementation-changes). Verify the existing shared package, wire fixtures, versioned codecs and profile database. Test opaque IDs, numeric strings, optional members, full replacement and unknown-field pause. Make every known payload decodable before connecting a production-shaped account.
 3. Check origin and account entry, safe token rotation, session ownership, explicit upgrade, snapshot staging, incremental pull and outbox replay. Use GUIDE1-03 and SET3 paths for the minimum entry controls. Sign in from an empty Mac profile, see the true Inbox and open a Windows task.
 4. Connect the smallest useful end-to-end action. Create in Mac Inbox offline, restart, drop the first successful response, recover, read in Windows, edit there and pull back. Validate the second Mac profile, switch-user isolation, a stale base and a changed generation. Rebuild iPhone against the new API. Keep the Windows prerequisite open until both directions are repeatable.
@@ -68,11 +68,12 @@ Use installed TickTick for Mac for UI and UX. Omit crowns, Premium badges, paywa
 and upgrade prompts. Keep every TaskovskyNet feature regardless of TickTick pricing.
 Exclude TickTick-only features. Document Mac adaptations and missing comparisons.
 
-Use only synthetic profiles and disposable services. Clone a clean, powered-off
-macOS baseline for each TickTick run. Verify the build, host and guest isolation,
-then seed by UI or scripting and reopen offline. Record disposal even on interruption.
-Never edit the live database, reconnect an edited clone or count a SQLite probe
-as visual evidence. Verify capture readiness separately from passing the pilot.
+Use only synthetic profiles and disposable services. Use the installed TickTick
+under a disposable local Mac login. Verify the build and outbound isolation before
+seeding through the UI or scripting. Reopen offline and check the fixture.
+Keep edited state offline through cleanup, including interruptions. Never change
+the personal profile or rely on a SQLite restore to prevent sync. Record capture
+readiness separately from pilot results.
 
 Declare workflow ID, case, fixture, expected effects and visual states before coding.
 Classify each state as direct, approved native or blocked. Missing access alone

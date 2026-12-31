@@ -1426,7 +1426,17 @@ On 2027-01-01 the documentation checkpoint was Apple `ecb279cf14a68a9ab43886ab08
 | Generated SQLite store | A standalone helper refused database work with unrestricted loopback access. In the restricted helper, IPv4 and IPv6 TCP and UDP checks returned permission errors before and after the edit. Rollback, one title update, integrity and Core Data reopen passed on a generated 59-table WAL store. IDs, project link, priority and rich text survived. There were zero task-update rows before and after, and 71 transformer diagnostics. The helper ran without TickTick or its sync engine. |
 | Session and comparison | The guest check refused the physical Mac as expected. The comparator detected a synthetic three-pixel shift and passed its RGB boundary check. The AppleScript handler previously compiled. No disposable guest, offline TickTick fixture readback, paired capture or disposal was verified. |
 
-**Retry** · Prepare a matching clean baseline with a synthetic account. In a disconnected clone verify both sides of isolation, reopen the two Inbox tasks offline and match the candidate for each [pilot configuration](ticktick-qa.md#comparison-pilot). Update [EXIT-01 and EXIT-02](groups/EXIT.md) independently when [capture can start](ticktick-qa.md#when-capture-can-start). The storage probe and candidate-only images earn no comparison credit.
+The earlier guest checks above are historical. The current procedure uses the [installed app on this Mac](ticktick-qa.md#keep-the-reference-offline).
+
+## Installed TickTick host checks
+
+On 2027-01-01 at Apple `99636bae5f709fe32bc256d35a3fe8cfc61c32fa` with the pending host inventory changes, TaskovskyNet remained at `b4c6ce0533d97a83ac60b3f542e4bbab5270cf59`. On macOS 27.0.1 the [host inventory](../../scripts/check_ticktick_host.py) verified TickTick 8.2.20 (922), the signature and eight component identities. Six had access to the task app group. Four of those declared outbound access. This establishes capabilities only.
+
+- **Local prerequisites.** The inventory refused the personal login as intended. No separate test login was identified. IPv4 and IPv6 default routes were present. No active outbound block covering TickTick and its extensions was established. No accounts, firewall rules, network services or personal stores were changed.
+- **Process control.** A network-restricted synthetic writer received permission denials for IPv4 and IPv6 TCP and UDP loopback checks. An independently started reader could connect to all four local endpoints while the writer was restricted. Applying the same restriction to each test process denied both. The control used no external endpoint.
+- **Restore control.** In a generated SQLite fixture the WAL and SHM remained after the writer and reader closed their database handles. Restoring the complete clean directory reproduced the original file hashes and passed SQLite integrity. The still-running reader saw the original value on disk while retaining the edited value in memory. This was a deliberate test of an independent reader. It provides no evidence of a TickTick upload or its caching behavior.
+
+**Retry** · Use the installed build in a fresh disposable standard login with a synthetic account. Verify [outbound isolation](ticktick-qa.md#outbound-isolation) across processes and relaunch. Reopen the two Inbox tasks offline and match the candidate for each [pilot configuration](ticktick-qa.md#comparison-pilot). Update [EXIT-01 and EXIT-02](groups/EXIT.md) independently when [capture can start](ticktick-qa.md#when-capture-can-start). No live TickTick run, paired frames, cleanup test or score is claimed.
 
 ## Historical milestone index
 

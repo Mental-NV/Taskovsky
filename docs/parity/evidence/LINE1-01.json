@@ -12,8 +12,8 @@
       "bounds": [1440, 900],
       "scale": 2,
       "class": "blocked",
-      "reason": "No verified offline TickTick session for the Timeline tray.",
-      "retry": "Verify an isolated matching build and reproduce the tray and placement on the absolute date."
+      "reason": "Installed TickTick verified. Disposable login, outbound isolation and Timeline tray still unverified.",
+      "retry": "Verify the local QA login and outbound block, reopen the offline fixture, then reproduce tray placement on the absolute date."
     }
   ]
 }
