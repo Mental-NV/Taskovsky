@@ -2,7 +2,7 @@
 
 P2 · Phase 6 · Fixture Desktop windows · [Tracker](../tracker.md#widget1) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/WIDGET1.md)
 
-Deliver all eight live desktop surfaces as profile-bound AppKit panels so edits, floating behavior and hover match the source. Store placement and settings locally. No iPhone widgets.
+Deliver all eight TaskovskyNet desktop surfaces as profile-bound AppKit panels. Compare floating behavior and hover with the corresponding TickTick controls where available. Store placement and settings locally. No iPhone widgets.
 
 **Windows and Core** · [DesktopWidget.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/DesktopWidget.cs) · [WidgetSettings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetSettings.cs) · [WidgetPane.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetPane.cs) · [WidgetEdgeDock.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Widgets/WidgetEdgeDock.cs) · [Shell.Widgets.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Widgets.cs)
 
@@ -10,7 +10,7 @@ Deliver all eight live desktop surfaces as profile-bound AppKit panels so edits,
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="widget1-01"></a>
 
@@ -18,7 +18,7 @@ Run these checks with the [desktop rules](../desktop.md) and [verification matri
 
 Open task-list and Matrix panels. Change title, priority, filter, sort, section and completion. Compare both panels to the workspace after offline replay.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.
 
 <a id="widget1-02"></a>
 

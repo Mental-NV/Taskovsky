@@ -10,7 +10,7 @@ Add first-party sharing to an existing list and a shared overview. Use separate 
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="team1-01"></a>
 
@@ -18,7 +18,7 @@ Run these checks with the [desktop rules](../desktop.md) and [verification matri
 
 Flush a populated list and its files. Cancel promotion, then invite recent, typed and unknown recipients. Test partial and all failures, retry and stable task and file IDs in the resulting scope.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.
 
 <a id="team1-02"></a>
 
@@ -26,7 +26,7 @@ Flush a populated list and its files. Cancel promotion, then invite recent, type
 
 Create a link requiring approval. Preview, request, withdraw, deny and approve with separate accounts. Check comment role. Rotate or disable and verify stale-token failure and cleared requests.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.
 
 <a id="team1-03"></a>
 
@@ -34,4 +34,4 @@ Create a link requiring approval. Preview, request, withdraw, deny and approve w
 
 Exercise owner, write, comment and read actions. Change role, cancel and confirm ownership transfer, then leave or remove a member. Verify list and file denial after refresh.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.

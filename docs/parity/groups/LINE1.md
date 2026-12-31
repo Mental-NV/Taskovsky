@@ -2,7 +2,7 @@
 
 P1 · Phase 3 · Fixture Planning layouts · [Tracker](../tracker.md#line1) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/LINE1.md)
 
-Preserve a 160 pt label lane with synchronized vertical scroll and date axis. Use day widths 48, 23, 12 and 4 for Days through Years at defaults. Put expanded Arrange beside the grid at host width 800 or above, otherwise use the narrow layout.
+Synchronize the label lane, vertical scroll and date axis. Measure the lane, scale spacing and Arrange breakpoint in TickTick. Retain the Windows 160 pt lane, day widths 48, 23, 12 and 4 for Days through Years and the 799/800 host boundary as regression cases for narrow and side-by-side layouts.
 
 **Windows and Core** · [Shell.Timeline.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs) · [Shell.Sections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sections.cs) · [Shell.Layout.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Layout.cs) · [ListSections.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ListSections.cs)
 
@@ -10,7 +10,7 @@ Preserve a 160 pt label lane with synchronized vertical scroll and date axis. Us
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="line1-01"></a>
 

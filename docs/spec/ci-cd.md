@@ -1,5 +1,11 @@
 # Build and test
 
+## Reference checks for Mac changes
+
+Use the [TickTick QA procedure](../parity/ticktick-qa.md) before any interactive reference run. Verify the installed build, map the controls and identify Premium cues to omit. Check that each supported action remains available under TaskovskyNet permissions, with no crown, upgrade prompt or subscription check. Use a disposable offline macOS clone with a synthetic account and discard it before reconnection. Never seed the live profile or edit its SQLite store. The workspace and account commands below target Taskovsky only.
+
+Use the [pinned TaskovskyNet deployment](../parity/verification.md#wire-and-reliability-suite) separately for expected writes, permissions, replay and cross-client readback. Compare the candidate UI with TickTick under the [visual rules](../parity/verification.md#measurement-rules). Record exclusions and missing evidence separately. A successful Swift test or two matching candidate captures cannot establish a paired result.
+
 ## Mac
 
 From the repository root, run

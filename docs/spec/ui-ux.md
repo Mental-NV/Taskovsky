@@ -1,5 +1,7 @@
 # Mac and iPhone interactions
 
+This guide describes the current Apple apps. For Mac parity, implement the full TaskovskyNet feature set. Use [locally installed TickTick for Mac](../parity/ticktick-qa.md) for layout, typography, labels, focus, shortcuts, gestures and feedback. Omit crowns, Premium badges, upgrade prompts and paywalls. A command marked Premium in TickTick stays available in Taskovsky whenever TaskovskyNet permits it. Leave out features absent from TaskovskyNet. Keep the [existing iPhone surfaces](../parity/iphone.md).
+
 Both apps have separate local workspaces for [tasks and schedules](business.md). Mac also has an account Inbox.
 
 ## Mac account

@@ -10,7 +10,7 @@ Translate maintenance surfaces to About, service check and Mac recovery. Show in
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="ops1-01"></a>
 
@@ -18,7 +18,7 @@ Run these checks with the [desktop rules](../desktop.md) and [verification matri
 
 Read installed release notes, dismiss, restart and reopen About. Check version-specific dismissal, keyboard exit and the update-required state on unsupported workspace input.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.
 
 <a id="ops1-02"></a>
 

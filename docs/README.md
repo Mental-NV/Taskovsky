@@ -28,4 +28,4 @@ The [Swift package](../Package.swift) builds the Mac app and shared libraries. T
 
 ## Change specifications
 
-[TaskovskyNet parity for Mac and iPhone](parity/README.md) describes the target behavior and links to the implementation tracker. The [`/goal` prompt and milestone checks](parity/roadmap.md#autonomous-goal) guide implementation. The baseline above describes the current apps.
+[Mac and iPhone parity](parity/README.md) takes its full feature set and behavior from pinned TaskovskyNet. Use [locally installed TickTick](parity/ticktick-qa.md) for Mac UI and UX. Omit Premium cues and TickTick-only features. The [`/goal` prompt and milestone checks](parity/roadmap.md#autonomous-goal) guide implementation. The baseline above describes the current apps.

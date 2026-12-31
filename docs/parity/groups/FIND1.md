@@ -10,7 +10,7 @@ Search the effective local projection. Scope history by profile instead of globa
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="find1-01"></a>
 
@@ -50,4 +50,4 @@ Windows · `search-full-selected-result` · `search-full-selected-result-compact
 
 Set one date boundary, then both, including items on both endpoints. Clear the range, revisit a keyword and clear history offline. Check ordering after restart and account switch.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.

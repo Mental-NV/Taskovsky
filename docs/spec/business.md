@@ -1,5 +1,7 @@
 # Tasks and Calendar
 
+For [Mac parity](../parity/README.md#pinned-inputs), implement every feature defined by TaskovskyNet’s pinned client and server, including validation, defaults, permissions, persistence and sync. [TickTick](../parity/ticktick-qa.md) supplies the Mac UI and UX reference. Its subscription tiers never change feature availability, limits, permissions or writes in Taskovsky. Leave out functionality absent from TaskovskyNet.
+
 ## Mac personal lists and Inbox
 
 [AccountClient](../../Sources/TaskovskySync/AccountClient.swift) keys a profile by server origin and account ID. The server assigns the Inbox ID. The [personal store](../../Sources/TaskovskySync/PersonalSync.swift) commits an Inbox task and its queued write together. After a restart the same frozen write can be retried. Signing out removes the active selection and local credential while retaining that account’s cached records and queue. Opening a different account does not expose those records. Account setup does not import local files. On a changed server generation or a rejected write the store moves the original intended image, frozen request if present and available receipt evidence into [parked drafts](../../Sources/TaskovskySync/ParkedDraft.swift) for that profile. These records are excluded from automatic replay.

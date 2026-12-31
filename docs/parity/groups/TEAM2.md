@@ -10,7 +10,7 @@ Route shared edits through scoped commands. Show authorized tasks in existing na
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="team2-01"></a>
 
@@ -26,7 +26,7 @@ Windows · `shared-inline-member-picker` · `shared-inline-member-picker-100`
 
 Open a notification, follow its task and download the allowed file. Mark read and compare badge. Revoke membership, refresh and retry deep links and file access, including cached views.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.
 
 <a id="team2-03"></a>
 
@@ -34,4 +34,4 @@ Open a notification, follow its task and download the allowed file. Mark read an
 
 Select invitees from recent and grouped choices by keyboard and pointer. Cancel and reopen. Compare checked state, deduplication and the submitted recipients with the resulting invitations.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.

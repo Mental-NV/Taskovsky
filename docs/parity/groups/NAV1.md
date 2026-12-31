@@ -2,7 +2,7 @@
 
 P0 · Phase 1 · Fixture Inbox and task editors · [Tracker](../tracker.md#nav1) · [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/groups/NAV1.md)
 
-Refit the existing split view to v3. Store selected route, scoped task, folded IDs, scroll anchor and ratios locally per profile. Project every window from one session.
+Use the TickTick split view as the Mac layout reference for TaskovskyNet v3 navigation. Store selected route, scoped task, folded IDs, scroll anchor and ratios locally per profile. Project every window from one session.
 
 **Windows and Core** · [Shell.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.xaml) · [Shell.Frame.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Frame.cs) · [Shell.Tasks.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Tasks.cs) · [Shell.Settings.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Settings.cs) · [Shell.Commands.cs](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Commands.cs) · [CommandMenuWindow.xaml](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/CommandMenuWindow.xaml)
 
@@ -10,7 +10,7 @@ Refit the existing split view to v3. Store selected route, scoped task, folded I
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="nav1-01"></a>
 
@@ -40,7 +40,7 @@ Open with ⌘K, filter to Calendar, exercise no match, arrows, Return and pointe
 
 ### NAV1-03 · Keep task selection when the detail pane folds
 
-Shrink through 946 pt while editing a title, reopen the selected row and widen again. Maintain the saved text, one editor and selection. Hold an invalid draft in place on save failure.
+Shrink through the measured detail breakpoint while editing a title, reopen the selected row and widen again. Repeat at 945/946 pt. Maintain the saved text, one editor and selection. Hold an invalid draft in place on save failure.
 
 <details><summary>16 Windows case keys</summary>
 
@@ -52,7 +52,7 @@ Shrink through 946 pt while editing a title, reopen the selected row and widen a
 
 ### NAV1-04 · Open and dismiss the compact sidebar
 
-At 581 pt open the sidebar from the header, navigate with Tab and dismiss by Escape or outside click. At 582 restore the remembered fold. Keep selection and scroll.
+In compact mode open the sidebar from the header, navigate with Tab and dismiss by Escape or outside click. Widen past the measured breakpoint and restore the remembered fold. Keep selection and scroll. Also exercise 581/582 pt.
 
 <details><summary>4 Windows case keys</summary>
 

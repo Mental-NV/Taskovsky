@@ -1,5 +1,7 @@
 # Phase 0 evidence
 
+**Reference change · 2026-12-31.** The historical runs below retain their original references and open items. For every earlier instruction to capture Windows or compare its appearance, use the [current TickTick QA procedure](ticktick-qa.md) and [measurement rules](verification.md#measurement-rules) instead. Windows authorship, feature checks and cross-client readback still use pinned TaskovskyNet. Earlier screenshots and candidate repeats confer no TickTick comparison credit.
+
 [Roadmap](roadmap.md) · [Verification](verification.md) · [Shared checks](groups/EXIT.md)
 
 ## Baseline and disposable service

@@ -4,6 +4,8 @@
 
 **Initial coverage** · 44 groups · 173 workflows · 835 Windows case entries. The register below preserves the original order, priorities, phases, IDs and titles. A case entry is a reference to a setup, never a Mac result. The six shared checks have their own page. The iPhone scope has a separate denominator.
 
+Use pinned TaskovskyNet for the full feature set and behavior. For Mac UI and UX compare with [locally installed TickTick](ticktick-qa.md). Skip crowns, Premium labels and upgrade prompts. Keep the associated TaskovskyNet commands. If a reference state is unavailable, record the gap and continue implementation and functional tests.
+
 **Starting position** · No Mac checks have been credited against this target. Count the live rows below for progress. Existing Swift features need comparison just like new ones. See [how to count and resume](verification.md#count-and-resume).
 
 Each linked group describes the delta, source files and workflow tests. Use `·` for open, `~` for in progress, `!` for blocked and `x` for verified. Replace the dash in active rows with a short next action or the blocker and retry condition. For verified gates record a durable evidence reference, candidate commit and minimum measured score where applicable. Never infer a pass from a checkbox in TaskovskyNet.
@@ -59,8 +61,8 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAP1-01](groups/CAP1.md#cap1-01) Accept, undo and cancel inline slash and priority tokens | ~ | · | · | · | · | [Inbox priority](phase-0.md#account-priority-capture). Compare both languages and remaining commands with Windows. |
-| [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | · | · | · | · | [Inbox dates](phase-0.md#account-date-capture). Compare picker, undo, removal and replay with Windows. |
+| [CAP1-01](groups/CAP1.md#cap1-01) Accept, undo and cancel inline slash and priority tokens | ~ | · | · | · | · | [Inbox priority](phase-0.md#account-priority-capture). Check remaining TaskovskyNet commands and compare both languages with TickTick. |
+| [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | · | · | · | · | [Inbox dates](phase-0.md#account-date-capture). Compare picker, undo and removal with TickTick. Check replay with Windows. |
 | [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | · | · | · | · | [Personal destinations and links](phase-0.md#account-capture-references). Compare both languages, shared cases and clipboard paths. |
 | [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | ~ | · | · | · | · | [Mac capture windows](phase-0.md#account-capture-windows). Compare the running tray, global shortcut and both window types. |
 | [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | ~ | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Compare both languages, the complete date picker and remaining toolbar routes. |
@@ -70,31 +72,31 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). [Live ⌘F](phase-0.md#account-window-activation). Check all sources and Windows comparison. |
+| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). [Live ⌘F](phase-0.md#account-window-activation). Check all sources and compare results UI with TickTick. |
 | [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | · | · | · | · | [Personal hits](phase-0.md#account-command-menu-and-search) and [single selection](phase-0.md#search-suggestion-selection). Checked [shared duplicates](phase-0.md#joined-list-search). Test shared list actions, remaining groups and live input. |
-| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | · | · | · | · | [Personal facets](phase-0.md#full-search-filters) and [joined lists, named assignees and revocation](phase-0.md#joined-list-search). Test writable commands and Windows comparison. |
-| [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | ~ | · | · | · | · | [Date overlap and local history. Capture the Windows route.](phase-0.md#full-search-filters) |
+| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | · | · | · | · | [Personal facets](phase-0.md#full-search-filters) and [joined lists, named assignees and revocation](phase-0.md#joined-list-search). Test writable commands and compare filters with TickTick. |
+| [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | ~ | · | · | · | · | [Date overlap and local history](phase-0.md#full-search-filters). Trace the Windows route and map the TickTick UI. |
 
 ## NAV1
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
 | [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | · | · | · | · | [Wide](phase-0.md#personal-list-navigation), [compact](phase-0.md#compact-navigation-and-window-restore) and [narrow focus](phase-0.md#restored-row-focus) checks. Verify all 17 reference cases. |
-| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). [Live ⌘K and pointer](phase-0.md#account-window-activation). Check compact widths, Russian and Windows cases. |
-| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the Windows pair. |
-| [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Compare four cases on the reference desktop and verify reduced motion. |
-| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | ~ | · | · | · | · | [Saved startup and AppKit restore](phase-0.md#account-window-activation). Check live Dock and menu bar input with Settings open and compare eight Windows states. |
+| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). [Live ⌘K and pointer](phase-0.md#account-window-activation). Map the registered cases to TickTick, including compact widths and Russian. |
+| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the TickTick pair. |
+| [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Map four cases to TickTick and verify reduced motion. |
+| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | ~ | · | · | · | · | [Saved startup and AppKit restore](phase-0.md#account-window-activation). Check live Dock and menu bar input with Settings open and map eight registered states to TickTick. |
 
 ## ORG1
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | ~ | · | · | · | · | [Personal list creation](phase-0.md#account-list-creation). Check native layout destinations, alternate locale and 20 Windows states. |
-| [ORG1-02](groups/ORG1.md#org1-02) Choose and retain a list icon | ~ | · | · | · | · | [Personal list icons](phase-0.md#account-list-icons). Compare Windows search, tone variants and focus. |
-| [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | ~ | · | · | · | · | [Nested folder creation](phase-0.md#account-folder-creation). Compare both locales and 12 pinned Windows cases. |
+| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | ~ | · | · | · | · | [Personal list creation](phase-0.md#account-list-creation). Check native layout destinations, alternate locale and 20 registered states against TickTick. |
+| [ORG1-02](groups/ORG1.md#org1-02) Choose and retain a list icon | ~ | · | · | · | · | [Personal list icons](phase-0.md#account-list-icons). Compare picker search, tone variants and focus with TickTick. |
+| [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | ~ | · | · | · | · | [Nested folder creation](phase-0.md#account-folder-creation). Map 12 registered cases to TickTick in both locales. |
 | [ORG1-04](groups/ORG1.md#org1-04) Reorder, regroup and remove folders without losing tasks | ~ | · | · | · | · | [Move lists and folders](phase-0.md#account-list-order). [Remove a folder](phase-0.md#account-folder-removal). Check remaining sidebar routes and Windows round trip. |
 | [ORG1-05](groups/ORG1.md#org1-05) Duplicate a list with each completion policy | ~ | · | · | · | · | [Duplicate List](phase-0.md#account-list-copies) |
-| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | · | · | · | · | [Pin, default and archive](phase-0.md#account-list-archive) and [edit and delete](phase-0.md#account-list-editing). Repeat against Windows. |
+| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | · | · | · | · | [Pin, default and archive](phase-0.md#account-list-archive) and [edit and delete](phase-0.md#account-list-editing). Verify Windows readback. |
 
 ## TASK1
 
@@ -122,18 +124,18 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week) and [timeline navigation](phase-0.md#calendar-timeline-navigation). Compare Windows input, geometry and scroll. |
-| [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | ~ | · | · | · | · | [Calendar overviews](phase-0.md#calendar-overviews). Compare live input, scroll and both Windows scales. |
-| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | · | · | · | · | [Arrange scheduling](phase-0.md#arrange-scheduling). Compare scrolling, drag frames and both Windows scales. |
+| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week) and [timeline navigation](phase-0.md#calendar-timeline-navigation). Compare input, geometry and scroll with TickTick. |
+| [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | ~ | · | · | · | · | [Calendar overviews](phase-0.md#calendar-overviews). Compare live input and scroll with TickTick at both backing scales. |
+| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | · | · | · | · | [Arrange scheduling](phase-0.md#arrange-scheduling). Compare scrolling and drag frames with TickTick at both backing scales. |
 | [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | ~ | · | · | · | · | [Task moves and resizes](phase-0.md#task-moves-and-resizes). Compare live drag frames, edge timing and non-task paths. |
-| [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | ~ | · | · | · | · | [Single calendar events](phase-0.md#single-calendar-events). Compare dialog placement, keyboard return and reminders on both platforms. |
-| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | ~ | · | · | · | · | [Calendar preferences](phase-0.md#calendar-preferences) and [sidebar](phase-0.md#calendar-sidebar). Compare both running clients, including compact filters and focus at both scales. |
+| [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | ~ | · | · | · | · | [Single calendar events](phase-0.md#single-calendar-events). Compare dialog placement and keyboard return with TickTick. Verify reminders against TaskovskyNet. |
+| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | ~ | · | · | · | · | [Calendar preferences](phase-0.md#calendar-preferences) and [sidebar](phase-0.md#calendar-sidebar). Compare compact filters and focus with TickTick at both scales. |
 
 ## REPEAT1
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) and [ending controls](phase-0.md#repeat-endings). Check both scales, localized input and weekly patterns on Windows. |
+| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) and [ending controls](phase-0.md#repeat-endings). Compare localized input with TickTick at both scales. Check weekly patterns on Windows. |
 | [REPEAT1-02](groups/REPEAT1.md#repeat1-02) Attach a repeat rule to an existing task | ~ | · | · | · | · | [Linked tasks and final completion](phase-0.md#linked-task-series) |
 | [REPEAT1-03](groups/REPEAT1.md#repeat1-03) Preview future occurrences while only the current alarm fires | ~ | · | · | · | · | [Future dates and alarms](phase-0.md#future-dates-and-alarms) |
 
@@ -141,8 +143,8 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates). Check standalone pointer and Windows. |
-| [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | · | · | · | · | [Default duration](phase-0.md#personal-task-dates) and [direct range times](phase-0.md#direct-range-times). Compare both running clients and test the full picker routes. |
+| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates). Check standalone pointer input and compare with TickTick. |
+| [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | · | · | · | · | [Default duration](phase-0.md#personal-task-dates) and [direct range times](phase-0.md#direct-range-times). Test all picker routes and compare with TickTick. |
 | [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | · | · | · | · | [Zoned shifts and offsets](phase-0.md#personal-schedule-adjustments) · [Zone list](phase-0.md#zone-list-selection) |
 | [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | · | · | · | · | [Rules](phase-0.md#personal-reminder-rules) · [Local receipts and actions](phase-0.md#personal-task-alerts) · system check open |
 
@@ -445,5 +447,5 @@ Each linked group describes the delta, source files and workflow tests. Use `·`
 
 | Workflow | B | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | --- |
-| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Check HTTPS system mode and return focus with the reference desktop. |
-| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Exercise authenticated CONNECT and compare the compact sheet on Windows. |
+| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Check HTTPS system mode and focus return on Mac. Map the matching TickTick controls. |
+| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | ~ | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Exercise authenticated CONNECT. Compare the compact sheet with TickTick or document the adaptation. |

@@ -10,7 +10,7 @@ Replace fixed status buckets for project boards with project columns, Unassigned
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="board1-01"></a>
 
@@ -44,6 +44,6 @@ Windows · `board-column-destination` · `board-column-destination-100`
 
 ### BOARD1-04 · Persist board display options
 
-Switch 242, 282 and 342 pt column widths, Task Time or Countdown and input visibility. Reopen and compare title wraps, badges, date and capture control. Keep these options local.
+Switch among all three column widths, Task Time or Countdown and input visibility. Reopen and compare title wraps, badges, date and capture control. Keep these options local. Use Windows widths 242, 282 and 342 as regression cases and measure the Mac layout in TickTick.
 
 Windows · `board-display-options` · `board-display-options-100`

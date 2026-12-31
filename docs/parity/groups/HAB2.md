@@ -10,7 +10,7 @@ Add the seven-day interaction and history detail. Use deterministic habit and ci
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="hab2-01"></a>
 
@@ -36,6 +36,6 @@ Windows · `corrected-habit-checkin` · `corrected-habit-checkin-100`
 
 ### HAB2-03 · Read month progress, streaks and completed cycles
 
-Seed missed, skipped, fulfilled and corrected days. Compare month cells, chart, completed cycles, current and longest streaks with Windows across the period boundary.
+Seed missed, skipped, fulfilled and corrected days. Check completed cycles, current and longest streaks against TaskovskyNet across the period boundary. Compare month cells and chart interactions with TickTick.
 
 Windows · `habit-month-populated` · `habit-month-populated-100`

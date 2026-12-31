@@ -10,7 +10,7 @@ Add a task thread and task or list activity pane. Distinguish provisional local 
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="task4-01"></a>
 
@@ -34,4 +34,4 @@ Windows · `comment-thread-file` · `comment-deleted-compact-125`
 
 Move a task offline. Show pending once, reconnect and compare actor, server time, field names and order in task and both lists. Navigate back to the current owner without duplicating history.
 
-**Capture needed.** Seed this state in TaskovskyNet and record the Windows route and outcome before measuring the Mac version.
+**Capture needed.** Record the synthetic TaskovskyNet route and outcome. Capture the matching TickTick and Mac states or document the missing comparison and retry condition.

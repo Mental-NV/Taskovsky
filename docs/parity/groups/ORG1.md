@@ -10,7 +10,7 @@ Bind folders to listGroup and lists to project. Respect the permanent server Inb
 
 ## Acceptance on Mac
 
-Run these checks with the [desktop rules](../desktop.md) and [verification matrix](../verification.md). Case names identify Windows setup and states. Recapture the running TaskovskyNet client for comparison.
+Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Compare Mac UI and UX with [local TickTick](../ticktick-qa.md). Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
 
 <a id="org1-01"></a>
 
@@ -60,7 +60,7 @@ Windows · `sidebar-expanded-folder` · `sidebar-expanded-folder-100`
 
 ### ORG1-05 · Duplicate a list with each completion policy
 
-From the 550 pt duplicate dialog compare incomplete only, all retaining status and all reset. Check placement, independent IDs, section and child links, file ownership and next repeats.
+In the duplicate dialog compare incomplete only, all retaining status and all reset. Check placement, independent IDs, section and child links, file ownership and next repeats. Include the Windows 550 pt width as a layout test.
 
 Windows · `duplicate-list-in-workspace` · `duplicate-list-in-workspace-100`
 
