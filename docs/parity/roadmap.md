@@ -4,7 +4,7 @@
 
 ## Current checkpoint
 
-**Last tested app** · [5bd5093](https://github.com/Mental-NV/Taskovsky/commit/5bd5093941f47e4bec3abc74db463c316afd788f) with TaskovskyNet `b4c6ce05`. [Mac pilot and earlier milestones](phase-0.md#mac-and-service-pilot). No final candidate has qualified.
+**Latest focused check** · [a14bdc3](https://github.com/Mental-NV/Taskovsky/commit/a14bdc3f01521ff78184b40e4a620fbe6d3c4853) with TaskovskyNet `b4c6ce05`. The [connected TickTick pilot](phase-0.md#connected-ticktick-pilot) exercised date cancellation and hosted Mac controls. [Previous app build and suite](phase-0.md#mac-and-service-pilot) at `5bd5093`. No final candidate has qualified.
 
 **Next independent action** · [LINE1-01](groups/LINE1.md#line1-01) in the signed-in project Timeline. Filtering and opening exist. Add drag placement and cancellation, preserve identity and unrelated fields, reopen offline and verify single replay. Complete the [provisional comparison plan](evidence/LINE1-01.json) before capture. Earlier partial rows still need reference proof or later dependencies such as shared writes. Revisit them first when their prerequisites become available.
 
@@ -12,11 +12,11 @@
 | --- | --- |
 | Mac and service | The [pilot](phase-0.md#mac-and-service-pilot) verified hosted Mac relaunch, offline replay and independent readback on synthetic profiles. Repeat on the release candidate including a packaged process quit and restart. |
 | Windows | Blocked pending the [Windows x64 host and toolchain](phase-0.md#baseline-and-disposable-service). Run the unchanged pinned executable against the disposable service, verify both authorship directions and record [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). A separate HTTP or Swift reader supplies partial service evidence only. |
-| Isolated TickTick visual comparison | **Installed build verified. Capture blocked.** [Host inventory and controls](phase-0.md#installed-ticktick-host-checks) ran on the personal login. Retry [EXIT-01 and EXIT-02](groups/EXIT.md) per locale in a disposable Mac login once [outbound isolation](ticktick-qa.md#outbound-isolation) is verified and the [offline fixture matches the candidate](ticktick-qa.md#when-capture-can-start). Run the [pilot](ticktick-qa.md#comparison-pilot) before expanding paired captures. |
+| Isolated TickTick visual comparison | **Unblocked for connected QA.** [Live English trial](phase-0.md#connected-ticktick-pilot) used the installed account with normal sync and isolated test records. [EXIT-01 and EXIT-02](groups/EXIT.md) still need matched frames, repeats and control checks under the [pilot](ticktick-qa.md#comparison-pilot). Network isolation is relevant only to explicit offline cases. |
 
 ## Phase 0 · Establish a working vertical slice
 
-1. Verify the Apple and TaskovskyNet Git revisions and active branches. Record the [installed TickTick build](ticktick-qa.md#identify-the-installed-build), map UI states and identify Premium cues to omit. Run the [Apple baseline checks](../spec/ci-cd.md). Prepare an isolated PostgreSQL-backed TaskovskyNet service and a pinned Windows client for feature and cross-client checks. Prepare an [isolated session on this Mac](ticktick-qa.md#keep-the-reference-offline) for [EXIT-01 and EXIT-02](groups/EXIT.md). Use equivalent synthetic fixtures, locales and clocks. A missing Windows host blocks Windows execution and round trips. Missing isolated TickTick evidence blocks the affected UI comparisons.
+1. Verify the Apple and TaskovskyNet Git revisions and active branches. Record the [installed TickTick build](ticktick-qa.md#identify-the-installed-build), map UI states and identify Premium cues to omit. Run the [Apple baseline checks](../spec/ci-cd.md). Prepare an isolated PostgreSQL-backed TaskovskyNet service and a pinned Windows client for feature and cross-client checks. Use the [authorized connected session](ticktick-qa.md#connected-reference-session) for [EXIT-01 and EXIT-02](groups/EXIT.md). Use equivalent synthetic fixtures, locales and clocks. A missing Windows host blocks Windows execution and round trips. Track any missing reference state separately.
 2. Start with the [existing Swift codec vectors](verification.md#commands-for-implementation-changes). Verify the existing shared package, wire fixtures, versioned codecs and profile database. Test opaque IDs, numeric strings, optional members, full replacement and unknown-field pause. Make every known payload decodable before connecting a production-shaped account.
 3. Check origin and account entry, safe token rotation, session ownership, explicit upgrade, snapshot staging, incremental pull and outbox replay. Use GUIDE1-03 and SET3 paths for the minimum entry controls. Sign in from an empty Mac profile, see the true Inbox and open a Windows task.
 4. Connect the smallest useful end-to-end action. Create in Mac Inbox offline, restart, drop the first successful response, recover, read in Windows, edit there and pull back. Validate the second Mac profile, switch-user isolation, a stale base and a changed generation. Rebuild iPhone against the new API. Keep the Windows prerequisite open until both directions are repeatable.
@@ -68,12 +68,12 @@ Use installed TickTick for Mac for UI and UX. Omit crowns, Premium badges, paywa
 and upgrade prompts. Keep every TaskovskyNet feature regardless of TickTick pricing.
 Exclude TickTick-only features. Document Mac adaptations and missing comparisons.
 
-Use only synthetic profiles and disposable services. Use the installed TickTick
-under a disposable local Mac login. Verify the build and outbound isolation before
-seeding through the UI or scripting. Reopen offline and check the fixture.
-Keep edited state offline through cleanup, including interruptions. Never change
-the personal profile or rely on a SQLite restore to prevent sync. Record capture
-readiness separately from pilot results.
+Use synthetic Taskovsky and Windows profiles and disposable TaskovskyNet services.
+For TickTick UI QA, use the authorized current Mac account with normal sync.
+Use unique private QA records. Verify targets before edits, remove only those
+records to recoverable Trash, check cleanup and restore the prior view. Keep
+unrelated data out of evidence. Leave SQLite untouched. Reserve separate offline
+checks for cases that require disconnection. Report observations and scores separately.
 
 Declare workflow ID, case, fixture, expected effects and visual states before coding.
 Classify each state as direct, approved native or blocked. Missing access alone
@@ -96,6 +96,6 @@ for sign-off. Report remaining failures and unproven behavior separately.
 ## Checkpoint and resume
 
 1. **Choose a milestone.** Fetch `origin/main` and fast-forward local `main` when safe. Check the current checkpoint and run `python3 -B scripts/check_parity.py`. Reconcile the tracker with the current code and reopen stale gates. Choose the earliest incomplete prerequisite or ready workflow by phase, priority and ID. Trace the TaskovskyNet action. Declare TickTick states, omitted Premium cues, the fixture mapping, expected writes and checks before coding.
-2. **Verify the change.** Follow the [test guide](../spec/ci-cd.md) and [acceptance checks](verification.md). For Mac code run `swift test --disable-sandbox` and `./scripts/build-app.sh`. For shared changes also build and test iPhone. Exercise changed UI with disposable data, including keyboard, resize, interruption, Cancel, Escape, reload, Undo, appearance and reduced motion where applicable. For visual checks use the [isolated reference procedure](ticktick-qa.md) and [measurement rules](verification.md#measurement-rules). For documentation alone check paths, links, anchors, labels and the file list.
+2. **Verify the change.** Follow the [test guide](../spec/ci-cd.md) and [acceptance checks](verification.md). For Mac code run `swift test --disable-sandbox` and `./scripts/build-app.sh`. For shared changes also build and test iPhone. Exercise changed UI with disposable data, including keyboard, resize, interruption, Cancel, Escape, reload, Undo, appearance and reduced motion where applicable. For visual checks use the [connected reference procedure](ticktick-qa.md#connected-reference-session) and [measurement rules](verification.md#measurement-rules). For documentation alone check paths, links, anchors, labels and the file list.
 3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Update the owning [tracker row](tracker.md) and [review record](evidence.md). Refresh the short checkpoint above with the tested revision, remaining implementation, blockers, retry events and next ready action. Append detailed history to [the evidence log](phase-0.md). Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
 4. **Publish the verified milestone.** Review the diff, stage only the intended files and check the staged diff. If `origin/main` advanced, reconcile the changes and rerun affected checks before pushing. Push a normal fast-forward update to `main` and verify the remote contains the commit. Report the SHA, environment, builds, automated tests, native observations and skipped checks separately. A later tracker update may reference that verified SHA.

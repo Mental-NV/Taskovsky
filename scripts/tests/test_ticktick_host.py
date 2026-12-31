@@ -1,5 +1,5 @@
 """Synthetic checks for the read-only Mac reference inventory."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
@@ -31,6 +31,28 @@ class HostInventoryTests(unittest.TestCase):
                      (501, 0, 0, 0, False), (0, 502, 502, 502, False)):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 host.check_login(*args)
+
+    def test_connected_inventory_accepts_console_login_only_and_never_claims_isolation(self):
+        for uid, effective, console, status in ((501, 501, 501, 0), (501, 501, 502, 1),
+                                                (501, 0, 501, 1), (0, 0, 0, 1)):
+            output = StringIO()
+            with self.subTest(uid=uid, effective=effective, console=console), \
+                 patch.object(sys, "argv", ["inventory", "--connected"]), \
+                 patch.object(host, "APP"), patch.object(host, "describe", return_value=("test", "", False, False)), \
+                 patch.object(host, "check_components"), patch.object(host.os, "stat") as stat, \
+                 patch.object(host.os, "getuid", return_value=uid), patch.object(host.os, "geteuid", return_value=effective), \
+                 patch.object(host, "run", return_value=b"Destination  Gateway\ndefault  gateway\n"), \
+                 redirect_stdout(output), redirect_stderr(output):
+                stat.return_value.st_uid = console
+                self.assertEqual(host.main(), status)
+                self.assertEqual("Sync is allowed" in output.getvalue(), status == 0)
+
+    def test_inventory_requires_exactly_one_policy(self):
+        for args in ([], ["--connected", "--primary-uid", "501"]):
+            with patch.object(sys, "argv", ["inventory"] + args), redirect_stderr(StringIO()), \
+                 self.assertRaises(SystemExit) as error:
+                host.main()
+            self.assertEqual(error.exception.code, 2)
 
     def test_even_zero_routes_does_not_certify_isolation(self):
         output = StringIO()

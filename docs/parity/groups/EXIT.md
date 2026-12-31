@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ! | [Test login and outbound isolation unverified](../phase-0.md#installed-ticktick-host-checks). Retry after [offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching English light views at 1440 × 900. |
-| EXIT-02 | ! | [Test login and outbound isolation unverified](../phase-0.md#installed-ticktick-host-checks). Retry after [offline readback](../ticktick-qa.md#when-capture-can-start) of the two Inbox tasks with matching ru-RU light views at 1024 × 768. |
+| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
+| EXIT-02 | · | Access available. Run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
@@ -15,11 +15,11 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 ### EXIT-01 · Establish the 100% and compact reference desktop
 
-Run the [comparison pilot](../ticktick-qa.md#comparison-pilot). Record the TaskovskyNet pin, candidate SHA, TickTick version and build, isolation checks, OS, fonts, scale, content area, light theme, locale, zone, fixture and clock. Capture matching TickTick and Taskovsky English frames twice at the [required bounds and scales](../verification.md#acquire-comparable-states), including compact and Retina. Validate geometry, repeatability and the comparison harness with a deliberate shifted-control failure.
+Run the [comparison pilot](../ticktick-qa.md#comparison-pilot). Record the TaskovskyNet pin, candidate SHA, TickTick version and build, session mode, fixture separation, cleanup, OS, fonts, scale, content area, light theme, locale, zone, fixture and clock. Capture matching TickTick and Taskovsky English frames twice at the [required bounds and scales](../verification.md#acquire-comparable-states), including compact and Retina. Validate geometry, repeatability and the comparison harness with a deliberate shifted-control failure.
 
 ### EXIT-02 · Establish the native Russian comparison session
 
-Repeat the [comparison pilot](../ticktick-qa.md#comparison-pilot) in compact Russian, including cancellation. Use isolated TickTick and the Mac candidate in Russian. Check translated command and settings labels, date input, recognition, plural forms, long text, fallback fonts, Cyrillic selection, localized week and calendar headings. Capture compact and scaled cases including menus. Separately confirm TaskovskyNet IDs, ranks and wire dates are invariant across client locales.
+Repeat the [comparison pilot](../ticktick-qa.md#comparison-pilot) in compact Russian, including cancellation. Use the installed TickTick and the Mac candidate in Russian with matched synthetic records. Restore any temporary language changes. Check translated command and settings labels, date input, recognition, plural forms, long text, fallback fonts, Cyrillic selection, localized week and calendar headings. Capture compact and scaled cases including menus. Separately confirm TaskovskyNet IDs, ranks and wire dates are invariant across client locales.
 
 ### EXIT-03 · Reconcile reached forms and documented exceptions
 

@@ -12,8 +12,8 @@
       "bounds": [1440, 900],
       "scale": 2,
       "class": "blocked",
-      "reason": "Installed TickTick verified. Disposable login, outbound isolation and Timeline tray still unverified.",
-      "retry": "Verify the local QA login and outbound block, reopen the offline fixture, then reproduce tray placement on the absolute date."
+      "reason": "Connected reference access verified. Timeline tray availability and equivalence have not been observed.",
+      "retry": "Open the synthetic project in the authorized account, verify the Timeline tray and reproduce placement on the absolute date."
     }
   ]
 }

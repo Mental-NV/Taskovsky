@@ -64,8 +64,11 @@ def check_login(primary, current, effective, console, admin):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--primary-uid", required=True, type=int,
-                        help="UID recorded in the personal login before switching users")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--connected", action="store_true",
+                      help="inventory for an authorized current-account session with sync allowed")
+    mode.add_argument("--primary-uid", type=int,
+                      help="offline testing only, UID recorded before switching to the test login")
     args = parser.parse_args()
     try:
         run("/usr/bin/codesign", "--verify", "--deep", "--strict",
@@ -81,9 +84,14 @@ def main():
             if not any(line.startswith(b"Destination") for line in routes):
                 raise ValueError("Unavailable routing table.")
             print(f"{family} default routes:", sum(line.split()[:1] == [b"default"] for line in routes))
+        current, effective, console = os.getuid(), os.geteuid(), os.stat("/dev/console").st_uid
+        if args.connected:
+            if not current or current != effective or current != console:
+                raise ValueError("Run as the signed-in Mac console user.")
+            print("Connected inventory only. Sync is allowed. Verify the account and unique QA markers in the UI.")
+            return 0
         pwd.getpwuid(args.primary_uid)
-        check_login(args.primary_uid, os.getuid(), os.geteuid(), os.stat("/dev/console").st_uid,
-                    b"admin" in run("/usr/bin/id", "-Gn").split())
+        check_login(args.primary_uid, current, effective, console, b"admin" in run("/usr/bin/id", "-Gn").split())
     except (KeyError, OSError, OverflowError, ValueError, subprocess.SubprocessError,
             plistlib.InvalidFileException) as exc:
         print(f"STOP. {exc}", file=sys.stderr)

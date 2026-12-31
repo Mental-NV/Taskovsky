@@ -2,13 +2,13 @@
 
 **Mac target** · Implement every feature in pinned TaskovskyNet and preserve its behavior. Use locally installed TickTick for Mac as the UI and UX reference. Omit Premium indicators such as crowns, upgrade prompts and paywalls. Never gate a TaskovskyNet action by TickTick’s plan or add TickTick-only functionality. The iPhone keeps its existing screens and uses the shared account and data engine. The [Apple baseline](../README.md) describes the current apps.
 
-Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflow, trace its TaskovskyNet handlers, check [TickTick UI mapping and isolation](ticktick-qa.md) and run the [acceptance checks](verification.md).
+Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflow, trace its TaskovskyNet handlers, check [TickTick UI mapping and session scope](ticktick-qa.md) and run the [acceptance checks](verification.md).
 
 | Decision | Specification |
 | --- | --- |
 | Where implementation starts and how to resume | [Roadmap and autonomous goal](roadmap.md) |
 | Which behaviors to deliver | [44 groups, 173 workflows](tracker.md) and their individual group pages |
-| How to prepare a safe Mac UI reference | [TickTick build, Premium exclusions, offline fixture and evidence](ticktick-qa.md) |
+| How to prepare a safe Mac UI reference | [TickTick build, Premium exclusions, connected session and cleanup](ticktick-qa.md) |
 | Which client code to reuse or replace | [Shared Swift architecture](architecture.md) |
 | How to authenticate, replicate, transfer files and share | [Sync protocol](sync-protocol.md) |
 | What a write may change | [Payloads, commands and projections](data.md) |
@@ -22,7 +22,7 @@ Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflo
 | Input | Authority |
 | --- | --- |
 | [Mental-NV/TaskovskyNet at b4c6ce05](https://github.com/Mental-NV/TaskovskyNet/tree/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59) | Local `~/Projects/TaskovskyNet`, branch `master`. Server handlers, validators and migrations determine what the service accepts. Use `client/Core` and `client/Windows` for reachable commands, business rules, permissions, data effects, local choices and defaults. |
-| [Installed TickTick for Mac](ticktick-qa.md#identify-the-installed-build) | Local `/Applications/TickTick.app`, observed 8.2.20 (922). Use this installation under a [disposable Mac login with verified outbound isolation](ticktick-qa.md#keep-the-reference-offline). Observe hierarchy, layout, typography, control states, keyboard, focus, gestures, scrolling and transitions. |
+| [Installed TickTick for Mac](ticktick-qa.md#identify-the-installed-build) | Local `/Applications/TickTick.app`, observed 8.2.20 (922). Use the [authorized current account with sync allowed](ticktick-qa.md#connected-reference-session) and unique synthetic records. Observe hierarchy, layout, typography, control states, keyboard, focus, gestures, scrolling and transitions. |
 | [Windows register](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/taskovsky-specification.md) | Retain the original group IDs, workflow titles, priorities, fixture families, eight phases and five gates. Preserve six shared EXIT IDs separately. The Windows register records 173 behavior passes. Its screenshots, scores, blockers and exceptions relate to its own earlier comparison. |
 | [Taskovsky at ffa49681](https://github.com/Mental-NV/Taskovsky/tree/ffa496810af6a3183722f2d9ffa5b1f6030ce905) | Apple starting point, Swift package, mobile project, tests and [documented limitations](../spec/ui-ux.md). Mac 14+ and iOS 17+. |
 | [Case index](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/docs/parity/current.json) | 835 case entries across 164 workflows identify setups to reproduce. Nine workflows require fresh setups. A hash or an older source-form name cannot supply the visual reference. |
