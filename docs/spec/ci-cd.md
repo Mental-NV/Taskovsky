@@ -14,6 +14,8 @@ Run the [comparison pilot](../parity/ticktick-qa.md#comparison-pilot) before bro
 
 ## Mac
 
+For capture tooling, also run `swift test --disable-sandbox --package-path Tools/TaskovskyVisualQA` and follow the [Visual QA checks](../../Tools/TaskovskyVisualQA/README.md#install-and-check-access). The helper is a separate Mac package. Keep its permission and local evidence outside the product.
+
 From the repository root, run
 
 ```sh

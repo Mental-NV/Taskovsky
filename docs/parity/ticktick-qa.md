@@ -79,6 +79,8 @@ Keep experimental data offline through interruptions and disposal. Stop all writ
 
 ## When capture can start
 
+Use the [standalone Visual QA utility](../../Tools/TaskovskyVisualQA/README.md) for lossless PNGs. Check the installed helper’s own permission with `scripts/visual-qa.sh status`. A terminal preflight and a synthetic self-test cannot establish access to TickTick. Confirm the whole state including menus and child panels. A missing panel or mismatched frame blocks that pair. Keep the installed build fixed through the run.
+
 **Isolated TickTick visual comparison is unblocked for connected QA using uniquely identified test records.** Confirm the installed build, authorized account, private destination and fixture readback for each run. A direct measurement additionally needs the corresponding Taskovsky state at matching locale, appearance, content bounds, scale and clock-dependent labels. Record both clients’ identities separately. If the app exposes no stable ID, use a unique session marker for observation and record the missing ID. Never invent one.
 
 A live observation can guide implementation. It earns no pixel score. For qualification, preserve complete comparable frames free of unrelated account data. Apply only the [local avatar exception](#private-local-reference-images). For any other private content, recreate a clean view or leave the measurement open. Do not crop, blur or mask unrelated content to claim a pass. Record [EXIT progress](groups/EXIT.md) separately for each configuration.

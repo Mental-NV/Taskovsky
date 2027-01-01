@@ -2094,3 +2094,15 @@ These links preserve the prior roadmap history. Apply the current reference rule
 - [Board card positions](#board-card-positions) cover insertion, cross-column moves and replay.
 - [Board column names](#board-column-names) cover validation, cancellation and replay.
 - [Board display options](#board-display-options) cover widths, date captions and per-column inputs.
+
+## Visual QA utility
+
+**2027-01-01 · EXIT-01 and EXIT-02** · [Standalone capture helper](../../Tools/TaskovskyVisualQA/README.md) over [a28b2bf](https://github.com/Mental-NV/Taskovsky/commit/a28b2bfb1fb731a9cbe7ba9c387dc3b311604e71). Utility tree `23dfc042950e23e0c11a53466844ff77ac4c7e6e`, scripts `10d0b0b231ccca312912e12be367f915cb54ec12`. Rechecked clean main against the remote, TaskovskyNet `b4c6ce05`, tracked reference files, disposable service readiness and the connected TickTick inventory. This is preparation for the [TIME1-01 pilot](ticktick-qa.md#comparison-pilot). No real reference images, paired scores, plan freeze or qualification.
+
+**Mac tests** · Seven utility tests passed. Inspected test renders of the permission and allowed views. Direct computer interaction with the utility was unavailable, so the buttons, keyboard shortcuts and permission dialog still need a live check. On macOS 27.0.1 arm64 the installed helper matched the packaged executable byte for byte and passed strict code signature verification. Local ad hoc signing, identifier `local.taskovsky.visualqa`, CDHash `e7652122a3a398fe4db521d12386d8f79d47dbba`. A second install refused to replace the app. The installed launcher returned Screen Recording false and denied Taskovsky inventory. It rejected an invalid desktop request. No permission was requested. No changes to the TickTick account or SQLite.
+
+**Synthetic captures** · Two separate launches captured a 360 × 176 point window at 2× in owner-only directories. Each moved a button 12 points. The comparator found 4,491 changed pixels out of 253,440 each time and zero differences between corresponding test frames. The 1× test declined because only the 2× screen was connected at that time. Retry on a native 1× display. Neither self-test substitutes for the actual pilot or its shifted-control check.
+
+**Independent regression run** · Rebuilt the signed production app and checked its signature. Unchanged product package passed 1,345 XCTest and 49 Swift Testing cases. The opt-in proxy case passed separately. All 26 service readers passed. No shared or phone code changed. No new iPhone or Windows execution credit.
+
+**Next verification** · Grant Screen Recording to the installed helper and verify through [the launcher](../../scripts/visual-qa.sh). Recheck real window bounds including the date popover, scale, privacy and focus. Keep true 1×, detached panel handling, English and Russian pairs and the full plan review open until verified. Windows still needs the pinned x64 toolchain. Next independent Mac work is the [CAL2-01 Agenda draft](#calendar-countdowns).
