@@ -977,8 +977,13 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var canChangeMatrix: Bool {
+        guard let workspace, workspace.state.schema >= 2, !workspace.state.paused else { return false }
+        return operation == nil && !adding && picker == nil && !editingLists
+    }
+
     func changeMatrix(_ action: PersonalMatrixRules.Action, rules: PersonalMatrixRules) {
-        guard canChangeLists, navigation?.inMatrix == true, let owner = workspace, matrixTask == nil,
+        guard canChangeMatrix, navigation?.inMatrix == true, let owner = workspace, matrixTask == nil,
               rules.canEdit(in: owner) else { return }
         operation = .changingLists
         matrixError = nil
@@ -1000,7 +1005,7 @@ final class MacAccount: ObservableObject {
     }
 
     func foldMatrixTask(_ key: RecordKey, in level: Int, folded: Bool) {
-        guard var next = navigation, next.inMatrix, matrixTask == nil, canChangeLists,
+        guard var next = navigation, next.inMatrix, matrixTask == nil, operation == nil,
               let quadrant = matrix?.quadrants.first(where: { $0.id == level }),
               quadrant.rows.contains(where: { $0.id == key && $0.hasChildren }) else { return }
         next.foldMatrixTask(key.id, folded: folded)
@@ -1740,7 +1745,7 @@ final class MacAccount: ObservableObject {
     }
 
     func refreshHistoryClock(_ zone: TimeZone = .current) {
-        guard let workspace, var next = navigation, workspace.state.schema == 3 else { return }
+        guard let workspace, var next = navigation, workspace.state.schema == 3 || next.inMatrix else { return }
         if (next.smartView != nil || next.inMatrix) && hasTaskDraft {
             // A day change can remove the selected item. Keep invalid text
             // and its editor together until the user corrects or cancels it.

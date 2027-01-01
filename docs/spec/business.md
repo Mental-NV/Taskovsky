@@ -186,6 +186,8 @@ Custom date ranges require two valid dates, with the end on or after the start. 
 
 ## Account Matrix
 
+Older accounts can open Matrix. On v1 the rules are read-only. On v2 [settings](../../Sources/TaskovskySync/PersonalSync.swift) belong to this device, profile and workspace generation. Other devices keep their own presets. An explicit upgrade to v3 can copy the local settings once if the new account snapshot lacks a definition. An existing one takes precedence. A passive schema refresh never opts the device into migration. A rejected upgrade keeps the local rules and the old workspace.
+
 The v3 [Matrix](../../Sources/TaskovskySync/PersonalMatrix.swift) uses the current personal planning records, including the current occurrence of each active series. Exclude archived projects, items in Trash, abandoned tasks and completed tasks when hidden. With no explicit project or folder, honor the list’s smart-list visibility. A priority rule excludes notes. Evaluate date alternatives against the full civil-day span. A parent and child appear together only when both match a quadrant. Matching children inherit the root’s section.
 
 Simple uses priorities 5, 3, 1 and 0 in level order. Complex puts high and medium together and low and unprioritized together. In each pair the first quadrant includes overdue, today and tomorrow. The other includes later and undated tasks. Changing presets clears any existing scope and preserves the quadrant order, custom labels, sorting and saved arrangements. The completed switch changes only visibility. [Local saves](../../Sources/TaskovskySync/PersonalSync.swift) reject stale settings and serialize changes to the same versioned record. Opening a view or dismissing a menu does not edit task data.

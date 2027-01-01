@@ -579,7 +579,7 @@ struct AccountPanel: View {
                             .accessibilityIdentifier("MatrixSimple")
                         Button(ru ? "Сложные правила" : "Complex rules") { model.showMatrix(preset: .complex) }
                             .accessibilityIdentifier("MatrixComplex")
-                    }.disabled(!rules.canEdit(in: workspace) || !model.canChangeLists)
+                    }.disabled(!rules.canEdit(in: workspace) || !model.canChangeMatrix)
                 }
             }
             if workspace == nil || workspace?.state.schema == 3 {

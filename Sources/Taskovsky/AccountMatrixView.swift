@@ -29,13 +29,20 @@ struct AccountMatrixView: View {
                         model.changeMatrix(.toggleCompleted, rules: matrix.rules)
                     }
                     .accessibilityIdentifier("MatrixShowCompleted")
+                    if workspace.state.schema < 3 {
+                        Divider()
+                        Button(ru ? "Простые правила" : "Simple rules") { model.changeMatrix(.simple, rules: matrix.rules) }
+                            .accessibilityIdentifier("MatrixSimple")
+                        Button(ru ? "Сложные правила" : "Complex rules") { model.changeMatrix(.complex, rules: matrix.rules) }
+                            .accessibilityIdentifier("MatrixComplex")
+                    }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 24, height: 24)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel(ru ? "Меню матрицы" : "Matrix menu")
                 .accessibilityIdentifier("MatrixMenu")
-                .disabled(!model.canChangeLists || !matrix.rules.canEdit(in: workspace))
+                .disabled(!model.canChangeMatrix || !matrix.rules.canEdit(in: workspace))
             }
             if let error = model.matrixError {
                 Text(verbatim: error).foregroundStyle(.red).accessibilityIdentifier("MatrixError")

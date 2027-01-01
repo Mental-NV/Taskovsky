@@ -190,6 +190,8 @@ When enabled in the v3 rail, choose [Eisenhower Matrix](../../Sources/Taskovsky/
 
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
 
+On v1 the settings commands are disabled. On v2 the heading menu also contains the two presets and the settings stay on this Mac. Use the account menu to upgrade by one version. Check the version in the confirmation before continuing. Cancel or Escape leaves the workspace unchanged.
+
 ## Mac local workspace
 
 - [Tasks](../../Sources/Taskovsky/App.swift) combines sidebar navigation, a list, board or timeline, and task detail. The detail pane can move into a drawer or open in its own window. [Quick Entry](../../Sources/Taskovsky/QuickEntry.swift) captures tasks and notes. When URL parsing is enabled, a URL used as a title can trigger a [web request](../../Sources/TaskovskyCore/URLTitle.swift) to fetch the page title.

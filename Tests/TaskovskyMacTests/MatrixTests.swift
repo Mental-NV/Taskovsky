@@ -5,6 +5,143 @@ import XCTest
 @testable import Taskovsky
 
 extension MacAccountTests {
+    func testMatrixReservedIDRejectsUpgradeKeepsLocalRulesAndDrainsV1Task() async throws {
+        let (root, _, owner) = try await populatedAccount(layout: .reservedMatrix)
+        let launch = try filterLauncher(root, owner)
+        let http = SearchReplayTransport(origin: owner.profile.origin)
+        let local = try await launch(http)
+        local.title = "Drain before upgrade"
+        local.add()
+        try await waitForIdle(local)
+        let pending = try XCTUnwrap(local.workspace?.state.pending.first)
+        await http.connect(dropping: false)
+        local.upgrade()
+        try await waitForIdle(local)
+        XCTAssertEqual(local.workspace?.state.schema, 2)
+        XCTAssertTrue(try XCTUnwrap(local.workspace).state.pending.isEmpty)
+        XCTAssertEqual(local.workspace?.state.records[pending]?.title, "Drain before upgrade")
+        local.showMatrix(preset: .complex)
+        try await waitForIdle(local)
+        let saved = try XCTUnwrap(local.workspace?.state.localMatrix)
+        local.upgrade()
+        try await waitForIdle(local)
+        XCTAssertTrue(local.status.contains("occ_"), local.status)
+        XCTAssertEqual(local.workspace?.state.schema, 2)
+        XCTAssertEqual(local.matrix?.rules.original, saved)
+        let reboot = try await launch(SearchReplayTransport(origin: owner.profile.origin))
+        XCTAssertEqual(reboot.matrix?.rules.original, saved)
+        XCTAssertTrue(try XCTUnwrap(reboot.workspace).state.pending.isEmpty)
+        let (_, other, clean) = try await populatedAccount(layout: .reservedMatrix)
+        XCTAssertEqual(clean.state.schema, 2)
+        XCTAssertNil(clean.state.localMatrix)
+        XCTAssertEqual(clean.state.records[pending]?.title, "Drain before upgrade")
+        XCTAssertTrue(clean.inboxTasks.contains { $0.key.id == "occ_5" })
+        other.signOut()
+        try await waitForIdle(other)
+        local.signOut()
+        try await waitForIdle(local)
+    }
+
+    func testMatrixLegacyReadOnlyDevicePresetsAndInterruptedUpgrade() async throws {
+        let (root, first, v1) = try await populatedAccount(layout: .legacyMatrix)
+        let origin = v1.profile.origin
+        let simple = [["L-5"], ["L-3"], ["L-1"], ["L-0"]]
+        let complex = [[], ["L-5", "L-3"], [], ["L-1", "L-0"]]
+        let window = filterWindow()
+        defer { window.close() }
+        func check(_ account: MacAccount, _ schema: Int64, _ expected: [[String]], _ completed: Bool) throws {
+            let owner = try XCTUnwrap(account.workspace)
+            let grid = try XCTUnwrap(account.matrix)
+            XCTAssertEqual(owner.state.schema, schema)
+            XCTAssertEqual(grid.quadrants.map { $0.rows.map(\.id.id) }, expected)
+            XCTAssertEqual(grid.rules.showCompleted, completed)
+            XCTAssertEqual(grid.rules.canEdit(in: owner), schema >= 2)
+            XCTAssertTrue(owner.state.pending.isEmpty)
+            XCTAssertEqual(owner.state.drafts, 0)
+            for original in v1.inboxTasks {
+                let item = try XCTUnwrap(owner.state.records[original.key])
+                XCTAssertEqual(item.title, original.title)
+                XCTAssertEqual(item.content, original.content)
+                XCTAssertEqual(item.version, original.version)
+            }
+        }
+        func show(_ account: MacAccount, _ name: String, russian: Bool) async throws {
+            let size = CGSize(width: russian ? 500 : 884, height: russian ? 368 : 546)
+            let grid = AccountMatrixView(model: account, matrix: try XCTUnwrap(account.matrix),
+                                         navigation: try XCTUnwrap(account.navigation), workspace: try XCTUnwrap(account.workspace))
+            let view = NSHostingView(rootView: grid.environment(\.locale, Locale(identifier: russian ? "ru_RU" : "en_US")))
+            window.contentView = view
+            window.setContentSize(size)
+            window.appearance = NSAppearance(named: russian ? .darkAqua : .aqua)
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(view.bounds.size, size)
+            try capture(view, name: "matrix-legacy-" + name, width: Int(size.width))
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+        first.showMatrix()
+        try check(first, 1, simple, true)
+        first.changeMatrix(.complex, rules: try XCTUnwrap(first.matrix?.rules))
+        try check(first, 1, simple, true)
+        try await show(first, "readonly", russian: false)
+        first.upgrade()
+        try await waitForIdle(first)
+        first.showMatrix()
+        try check(first, 2, simple, true)
+        let launch = try filterLauncher(root, v1)
+        let offline = try await launch(SearchReplayTransport(origin: origin))
+        try check(offline, 2, simple, true)
+        offline.changeMatrix(.complex, rules: try XCTUnwrap(offline.matrix?.rules))
+        try await waitForIdle(offline)
+        offline.changeMatrix(.toggleCompleted, rules: try XCTUnwrap(offline.matrix?.rules))
+        try await waitForIdle(offline)
+        try check(offline, 2, complex, false)
+        let saved = try XCTUnwrap(offline.workspace?.state.localMatrix)
+        let drop = SearchReplayTransport(origin: origin)
+        let restored = try await launch(drop)
+        try check(restored, 2, complex, false)
+        try await show(restored, "local", russian: true)
+        let (_, other, _) = try await populatedAccount(layout: .legacyMatrix)
+        other.showMatrix()
+        try check(other, 2, simple, true)
+        other.signOut()
+        try await waitForIdle(other)
+        await drop.interruptUpgrade()
+        restored.upgrade()
+        try await waitForIdle(restored)
+        try check(restored, 2, complex, false)
+        let dropped = await drop.droppedUpgrade
+        XCTAssertTrue(dropped)
+        let server = SearchReplayTransport(origin: origin)
+        let resumed = try await launch(server)
+        try check(resumed, 2, complex, false)
+        await server.connect(dropping: false)
+        resumed.syncNow()
+        try await waitForIdle(resumed)
+        resumed.showMatrix()
+        try check(resumed, 3, complex, false)
+        XCTAssertEqual(resumed.matrix?.rules.original, saved)
+        XCTAssertNil(resumed.workspace?.state.localMatrix)
+        let changes = await server.changes
+        let commands = try XCTUnwrap(WireValue.parse(XCTUnwrap(changes.last))["mutations"]?.array)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(commands.count, 1)
+        XCTAssertEqual(commands.first?["entityId"], .string("matrix"))
+        XCTAssertEqual(commands.first?["baseVersion"], .null)
+        XCTAssertEqual(commands.first?["payload"], saved)
+        try await show(resumed, "upgraded", russian: false)
+        resumed.signOut()
+        try await waitForIdle(resumed)
+        let (_, clean, _) = try await populatedAccount(layout: .legacyMatrix)
+        clean.showMatrix()
+        try check(clean, 3, complex, false)
+        XCTAssertEqual(clean.matrix?.rules.original, saved)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testMatrixPresetsSelectionOfflineReopenLostReplyAndExactReadback() async throws {
         let (root, _, owner) = try await populatedAccount(layout: .matrix)
         let origin = owner.profile.origin

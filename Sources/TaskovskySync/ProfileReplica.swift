@@ -12,6 +12,7 @@ public struct ReplicaSnapshot: Sendable {
     public let drafts: Int
     var recentCreations: [RecordKey] = []
     var sharedReviews: [SharedReview] = []
+    var localMatrix: WireValue?
 }
 
 public actor ProfileReplica {
@@ -116,6 +117,9 @@ public actor ProfileReplica {
                     UPDATE profile SET contract=?,generation=?,sequence=?,cursor=?,paused=NULL,draining=0
                     """, header)
                 try retire(through: sequence)
+                if old[0].number == 2, schema == 3, let previous = old[1].text {
+                    try importLocalMatrix(from: previous)
+                }
                 try clearStage()
                 return nil
             }
@@ -162,7 +166,8 @@ public actor ProfileReplica {
         }
         let drafts = try db.rows("SELECT COUNT(*) FROM drafts").first?.first?.number ?? 0
         return ReplicaSnapshot(generation: p.generation, sequence: p.sequence, schema: p.schema, paused: p.paused,
-                               records: records, pending: pending, drafts: Int(drafts), recentCreations: created.reversed())
+                               records: records, pending: pending, drafts: Int(drafts), recentCreations: created.reversed(),
+                               localMatrix: p.schema == 2 ? try localMatrix(in: p.generation) : nil)
     }
 
     func park(id: String? = nil, reason: String, receipt: WireValue? = nil) throws {

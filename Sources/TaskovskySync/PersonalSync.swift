@@ -284,13 +284,57 @@ extension ProfileReplica {
         }
     }
 
+    func localMatrix(in generation: String, migrating: Bool = false) throws -> WireValue? {
+        guard let row = try db.rows("SELECT payload,migrating FROM local_matrix WHERE generation=?", [.text(generation)]).first,
+              !migrating || row[1].number == 1 else { return nil }
+        guard let data = row[0].data else { throw ReplicaError.incompatibleDatabase }
+        let payload = try WireValue.parse(data)
+        guard try Contract.load(3).acceptsPayload("matrixSettings", payload) else { throw ReplicaError.incompatibleDatabase }
+        return payload
+    }
+
+    // This intent survives a missing upgrade response. A passive upgrade on a
+    // different device must never publish this device's private v2 settings.
+    func setMatrixUpgrade(_ enabled: Bool) throws {
+        try db.transaction {
+            let position = try position()
+            guard position.schema == 2 else { return }
+            try db.run("UPDATE local_matrix SET migrating=? WHERE generation=?",
+                       [.number(enabled ? 1 : 0), .text(position.generation)])
+        }
+    }
+
+    // Called only inside installation of a complete v3 snapshot. Stage one
+    // ordinary create in that transaction, or retain the server's rules.
+    func importLocalMatrix(from generation: String) throws {
+        guard let payload = try localMatrix(in: generation, migrating: true) else { return }
+        let key = try RecordKey(profile: profile, scope: .personal, kind: "matrixSettings", id: "matrix")
+        let current = try readSnapshot()
+        if current.records[key] == nil {
+            let mutation = try Mutation(key: key, schema: 3, base: nil, operation: .put, payload: payload)
+            try enqueue(mutation, base: nil, position: writablePosition())
+        }
+        try db.run("UPDATE local_matrix SET migrating=0 WHERE generation=?", [.text(generation)])
+    }
+
     func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) throws {
         try db.transaction {
             let position = try writablePosition()
-            guard rules.key.profile == profile, position.schema == 3, position.generation == rules.generation else {
+            guard rules.key.profile == profile, position.schema == rules.schema, position.schema >= 2,
+                  position.generation == rules.generation else {
                 throw ReplicaError.staleRequest
             }
-            try verifyInbox(Contract.load(3))
+            try verifyInbox(Contract.load(position.schema))
+            if position.schema == 2 {
+                let before = try localMatrix(in: position.generation)
+                guard before == rules.original else { throw ReplicaError.staleRecord }
+                let payload = try rules.applying(action)
+                guard payload != before else { return }
+                guard try Contract.load(3).acceptsPayload("matrixSettings", payload) else { throw ReplicaError.staleRecord }
+                try db.run("INSERT OR REPLACE INTO local_matrix(singleton,generation,payload) VALUES(1,?,?)",
+                           [.text(position.generation), .blob(try payload.encoded())])
+                return
+            }
             let current = try readSnapshot().records[rules.key]
             let before = current?.payload
             guard try before?.encoded() == rules.original?.encoded(), before != .null else {

@@ -2,7 +2,7 @@ import Foundation
 
 extension AccountWorkspace {
     public var matrixVisible: Bool {
-        guard state.schema == 3 else { return false }
+        guard state.schema == 3 else { return state.schema == 1 || state.schema == 2 }
         return preferencePayload("desktopFeatures")?["value"]?["rail"]?.array?.contains(.string("matrix")) ?? true
     }
 }
@@ -14,6 +14,7 @@ public struct PersonalMatrixRules: Sendable {
     public let session: UUID
     let key: RecordKey
     let generation: String
+    let schema: Int64
     let original: WireValue?
     var value: WireValue { original ?? Self.defaults }
     public var showCompleted: Bool { value["showCompleted"] == .bool(true) }
@@ -25,7 +26,8 @@ public struct PersonalMatrixRules: Sendable {
         self.key = key
         generation = workspace.state.generation
         session = workspace.session
-        original = workspace.state.records[key]?.payload
+        schema = workspace.state.schema
+        original = schema == 2 ? workspace.state.localMatrix : workspace.state.records[key]?.payload
         guard original != .null else { return nil }
     }
 
@@ -34,7 +36,8 @@ public struct PersonalMatrixRules: Sendable {
     }
 
     public func canEdit(in owner: AccountWorkspace) -> Bool {
-        owner.session == session && owner.state.generation == generation && owner.matrixVisible && !owner.state.paused
+        schema >= 2 && owner.state.schema == schema && owner.session == session && owner.state.generation == generation
+            && owner.matrixVisible && !owner.state.paused
             && supported(filters: owner.supportsMatrixFilters, presentation: owner.supportsMatrixPresentation)
     }
 

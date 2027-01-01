@@ -8,6 +8,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const directory = process.argv[2];
+const reservedMatrix = process.argv[3] === '--reserved-matrix';
+const legacyMatrix = reservedMatrix || process.argv[3] === '--legacy-matrix';
 const matrix = process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
@@ -41,7 +43,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || matrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -68,6 +70,24 @@ const login = async id => {
 };
 token = await login(deviceId);
 const snapshot = version => request('/v' + version + '/me/snapshot');
+if (legacyMatrix) {
+    const before = await snapshot(1);
+    const mutations = [5, 3, 1, 0].map((priority, rank) => ({
+        kind: 'task', entityId: (reservedMatrix && rank === 0 ? 'occ_' : 'L-') + priority, operation: 'put', schemaVersion: 1, baseVersion: null,
+        mutationId: randomUUID(), dependsOn: [], payload: {
+            title: ['Check beacon', 'Confirm channel', 'Plot entry', 'Review tide chart'][rank],
+            priority, status: 'open', lifecycle: 'active', projectId: account.inboxId, sortOrder: String(rank),
+            completedAt: null, schedule: null, reminders: [], checklist: [], content: '> **Radio** [log](./log)\r\n'
+        }
+    }));
+    const write = await request('/v1/me/sync', {cursor: before.cursor, deviceId, mutations});
+    assert.deepEqual(write.results.map(r => r.status), mutations.map(() => 'accepted'));
+    const page = await snapshot(1);
+    assert.equal(page.entities.length, 5);
+    save('v1.json', page);
+    console.log('Verified v1 Matrix fixture before explicit upgrade.');
+    process.exit(0);
+}
 for (const version of [1, 2, 3]) {
     if (version > 1) assert.equal((await request('/v' + version + '/me/upgrade', {})).schemaVersion, version);
     const page = await snapshot(version);
@@ -935,6 +955,8 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'delete-filter'), '--delete-filter'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix'), '--matrix'], {stdio: 'inherit'});
     for (const name of ['scoped-filter', 'advanced-filter', 'preview-filter']) {
         execFileSync(process.execPath, [script, join(directory, name), '--scoped-filter'], {stdio: 'inherit'});

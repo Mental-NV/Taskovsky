@@ -4957,6 +4957,75 @@ final class ReplicaTests: XCTestCase {
         XCTAssertFalse(changed.quadrants.flatMap(\.rows).contains { $0.id.id == "A-note" })
     }
 
+    func testMatrixDatabaseUpgradeKeepsFrozenEditAndLocalSettingsSeparate() async throws {
+        var replica = try open()
+        try await replica.stage(fixture("v2"), schema: 2)
+        let task = try await replica.createInboxTask(title: "Drain pending before upgrade")
+        let old = try await replica.prepare()
+        try await replica.convertToEleventhFormat()
+        replica = try open()
+        let owner = try await defaultsWorkspace(replica)
+        let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+        XCTAssertTrue(rules.canEdit(in: owner))
+        try await replica.applyMatrix(.complex, to: rules)
+        do {
+            try await replica.applyMatrix(.simple, to: rules)
+            XCTFail("Stale v2 editor overwrote the local preset")
+        } catch ReplicaError.staleRecord {}
+        let current = try await open().snapshot()
+        XCTAssertEqual(current.pending, [task])
+        XCTAssertEqual(current.localMatrix, try rules.applying(.complex))
+        let again = try await replica.prepare()
+        XCTAssertEqual(again.body, old.body)
+        do {
+            try await replica.prepareForUpgrade()
+            XCTFail("Upgrade skipped an unsent task")
+        } catch ReplicaError.staleRecord {}
+    }
+
+    func testMatrixOnlyExplicitV2UpgradeMigratesAndExistingSettingsWin() async throws {
+        for mode in ["passive", "rejected", "interrupted", "existing"] {
+            let profile = UUID()
+            let replica = try open(account: profile)
+            try await replica.stage(fixture("v2"), schema: 2)
+            let owner = try await defaultsWorkspace(replica)
+            let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+            try await replica.applyMatrix(.complex, to: rules)
+            if mode != "passive" { try await replica.setMatrixUpgrade(true) }
+            if mode == "rejected" { try await replica.setMatrixUpgrade(false) }
+            let data = try page { page in
+                if mode != "existing" {
+                    page["entities"] = .array(try XCTUnwrap(page["entities"]?.array).filter { $0["kind"] != .string("matrixSettings") })
+                }
+            }
+            let reboot = try open(account: profile)
+            try await reboot.stage(data, schema: 3)
+            let next = try await defaultsWorkspace(open(account: profile))
+            let fresh = try XCTUnwrap(PersonalMatrixRules(next))
+            XCTAssertNil(next.state.localMatrix)
+            XCTAssertFalse(rules.canEdit(in: next))
+            do {
+                try await reboot.applyMatrix(.toggleCompleted, to: rules)
+                XCTFail("Stale schema wrote after upgrade")
+            } catch ReplicaError.staleRequest {}
+            if mode == "interrupted" {
+                XCTAssertEqual(next.state.pending, [fresh.key])
+                XCTAssertEqual(fresh.original, try rules.applying(.complex))
+                let request = try await reboot.prepare()
+                let edits = try XCTUnwrap(WireValue.parse(request.body)["mutations"]?.array)
+                XCTAssertEqual(edits.count, 1)
+                XCTAssertEqual(edits[0]["kind"], .string("matrixSettings"))
+                XCTAssertEqual(edits[0]["baseVersion"], .null)
+            } else {
+                XCTAssertTrue(next.state.pending.isEmpty)
+                if mode == "existing" {
+                    XCTAssertFalse(fresh.showCompleted)
+                    XCTAssertEqual(fresh.quadrants.first?["priority"], .array([.integer(5)]))
+                } else { XCTAssertNil(fresh.original) }
+            }
+        }
+    }
+
     func testMatrixRailPreferenceExcludesWorkspaceWithoutMatrix() async throws {
         let replica = try open()
         let input = try page { page in
@@ -6845,7 +6914,15 @@ private extension ProfileReplica {
         return result
     }
 
+    func convertToEleventhFormat() throws {
+        try db.transaction {
+            try db.run("DROP TABLE local_matrix")
+            try db.run("PRAGMA user_version=11")
+        }
+    }
+
     func convertToTenthFormat() throws {
+        try convertToEleventhFormat()
         try db.transaction {
             for table in ["outbox", "drafts"] {
                 try db.run("ALTER TABLE \(table) DROP COLUMN section_action")

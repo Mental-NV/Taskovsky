@@ -2,15 +2,15 @@
   "id": "MATRIX1-01",
   "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
   "ticktick": "8.2.20 (922)",
-  "fixture": "New private v3 matrix account. Use the six relative-date records in the pinned desktop preset case. Inspect tide gate is overdue and high, Commission pump is undated and medium, Replace mooring line is due tomorrow and low, Order quay signs is later without priority, Book crane survey is later and high, Return dock key is due today without priority. Include hidden, archived, completed, abandoned, trashed, recurring, nested and note controls.",
-  "expected": "Open from the active account rail. Use the Simple, Complex and completed actions. Preserve all tasks. Verify the six IDs in order, positive and negative membership, grouping, folding, clock changes, stored settings, cancellation, offline reopen and lost-response replay. On a fresh reader verify the same four levels and saved arrangement.",
+  "fixture": "New private v3 matrix account. Use the six relative-date records in the pinned desktop preset case. Inspect tide gate is overdue and high, Commission pump is undated and medium, Replace mooring line is due tomorrow and low, Order quay signs is later without priority, Book crane survey is later and high, Return dock key is due today without priority. Include hidden, archived, completed, abandoned, trashed, recurring, nested and note controls. Also create disposable older accounts, one with a pending v1 Inbox task and one with another device upgrading first.",
+  "expected": "Open from the active account rail. Use the Simple, Complex and completed actions. Preserve all tasks. Verify the six IDs in order, positive and negative membership, grouping, folding, clock changes, stored settings, cancellation, offline reopen and lost-response replay. On a fresh reader verify the same four levels and saved arrangement. Check v1 read-only rules, v2 local ownership and explicit upgrade to v3 with missing or existing settings. Confirm cancellation, restart, interrupted upgrade and passive rebootstrap.",
   "locales": [
     "en-US",
     "ru-RU"
   ],
   "owner": "Mac workflow implementer",
-  "handler": "Shell.Guide.ApplyFeatureRail → Shell.OnMatrix and InstallIndependentMenus → MatrixPane.Refresh, SetPreset and OnMenu → MatrixRules, MatrixWorkspace, MatrixSection, TreeRows → Replica.CommitMatrixChange → Payloads.Domain",
-  "macRoute": "AccountPanel and MacAccount → Matrix view and rule presets → shared projection and AccountClient → ProfileReplica",
+  "handler": "Shell.Guide.ApplyFeatureRail → Shell.OnMatrix and InstallIndependentMenus → MatrixPane.Refresh, SetPreset and OnMenu → MatrixRules, MatrixWorkspace, MatrixSection, TreeRows → Replica.CommitMatrixChange → Payloads.Domain · Shell.Settings windowsUpgrade → TaskovskyProfile.Synchronize → Sync.Upgrade → MatrixRules.Migrate",
+  "macRoute": "AccountPanel and MacAccount → Matrix view and rule presets → shared projection and AccountClient → ProfileReplica · Account upgrade prompt → MacAccount.upgrade → AccountClient.upgrade → ProfileReplica snapshot installation",
   "states": [
     {
       "key": "initial",
@@ -161,6 +161,56 @@
       "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
       "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
       "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "legacy-readonly",
+      "case": "planning-matrix",
+      "phase": "start",
+      "state": "v1 grid and unavailable settings writes",
+      "class": "blocked",
+      "reason": "The v3 reference grid contains unrelated records. Equivalence of the older menu and upgrade states needs owner review.",
+      "nextObservation": "Check a clean private Matrix and the available noncommercial settings, disabled states, confirmation and return paths.",
+      "retry": "Confirm clean equivalent states with the project owner, review the comparison plan and verify lossless capture or obtain a documented native decision."
+    },
+    {
+      "key": "local-rules",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "v2 local presets, completion visibility and restart",
+      "class": "blocked",
+      "reason": "The v3 reference grid contains unrelated records. Equivalence of the older menu and upgrade states needs owner review.",
+      "nextObservation": "Check a clean private Matrix and the available noncommercial settings, disabled states, confirmation and return paths.",
+      "retry": "Confirm clean equivalent states with the project owner, review the comparison plan and verify lossless capture or obtain a documented native decision."
+    },
+    {
+      "key": "cancel-upgrade",
+      "case": "planning-matrix",
+      "phase": "cancel",
+      "state": "Dismiss the upgrade prompt and retain v2 rules",
+      "class": "blocked",
+      "reason": "The v3 reference grid contains unrelated records. Equivalence of the older menu and upgrade states needs owner review.",
+      "nextObservation": "Check a clean private Matrix and the available noncommercial settings, disabled states, confirmation and return paths.",
+      "retry": "Confirm clean equivalent states with the project owner, review the comparison plan and verify lossless capture or obtain a documented native decision."
+    },
+    {
+      "key": "interrupted",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "Recover after an interrupted explicit upgrade",
+      "class": "blocked",
+      "reason": "The v3 reference grid contains unrelated records. Equivalence of the older menu and upgrade states needs owner review.",
+      "nextObservation": "Check a clean private Matrix and the available noncommercial settings, disabled states, confirmation and return paths.",
+      "retry": "Confirm clean equivalent states with the project owner, review the comparison plan and verify lossless capture or obtain a documented native decision."
+    },
+    {
+      "key": "migrated",
+      "case": "planning-matrix",
+      "phase": "final",
+      "state": "v3 migration without replacing an existing definition",
+      "class": "blocked",
+      "reason": "The v3 reference grid contains unrelated records. Equivalence of the older menu and upgrade states needs owner review.",
+      "nextObservation": "Check a clean private Matrix and the available noncommercial settings, disabled states, confirmation and return paths.",
+      "retry": "Confirm clean equivalent states with the project owner, review the comparison plan and verify lossless capture or obtain a documented native decision."
     }
   ],
   "readiness": "TickTick 8.2.20 (922) connected session 2027-01-01. Four-part rail control after Calendar opened Eisenhower Matrix with four named scroll areas and No tasks in empty quadrants. Unrelated records in one quadrant preclude matched frames. No preset entries verified. No paid imagery or native exception."

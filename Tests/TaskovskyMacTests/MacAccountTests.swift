@@ -11,6 +11,8 @@ actor SearchReplayTransport: ServerTransport {
     private let http: DirectTransport
     private var offline = true
     private var loseReply = false
+    private var loseUpgrade = false
+    private(set) var droppedUpgrade = false
     private(set) var changes: [Data] = []
     private(set) var offlineRefreshes = 0
     private(set) var replies: [WireValue] = []
@@ -18,6 +20,7 @@ actor SearchReplayTransport: ServerTransport {
     init(origin: ServerOrigin) { http = DirectTransport(origin: origin) }
 
     func connect(dropping: Bool) { offline = false; loseReply = dropping }
+    func interruptUpgrade() { offline = false; loseUpgrade = true }
     func disconnect() { offline = true }
 
     func send(_ method: String, path: String, body: Data?, access: String?, expected: Int) async throws -> Data {
@@ -30,6 +33,12 @@ actor SearchReplayTransport: ServerTransport {
         guard !offline else { throw URLError(.notConnectedToInternet) }
         let result = try await http.send(method, path: path, body: body, access: access, expected: expected)
         if writing { replies.append(try WireValue.parse(result)) }
+        if loseUpgrade && path == "/v3/me/upgrade" {
+            droppedUpgrade = true
+            loseUpgrade = false
+            offline = true
+            throw URLError(.networkConnectionLost)
+        }
         if writing && loseReply {
             offline = true
             throw URLError(.networkConnectionLost)
@@ -1518,6 +1527,14 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(restored.selection, row.record.key)
         XCTAssertEqual(restored.navigation?.projectViewport(timeline).scale, .weeks)
         try await frame(restored, "offline", 1140, 780)
+        // Bringing the rendered panel forward can start an offline refresh.
+        // syncNow coalesces with that worker. Finish it before reconnecting
+        // so this test drops the first accepted layout write.
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let refreshes = await retry.offlineRefreshes
+        XCTAssertGreaterThan(refreshes, 0)
+        XCTAssertEqual(restored.workspace?.state.pending, [original.key])
         await retry.connect(dropping: true)
         restored.syncNow()
         try await waitForIdle(restored)
@@ -2928,6 +2945,8 @@ final class MacAccountTests: XCTestCase {
         case advancedFilter = "advanced-filter"
         case previewFilter = "preview-filter"
         case matrix
+        case legacyMatrix = "legacy-matrix"
+        case reservedMatrix = "reserved-matrix"
         case deleteFilter = "delete-filter"
         case memberFilter = "member-filter"
         case timelineSections = "timeline-sections"

@@ -382,9 +382,22 @@ public actor AccountClient {
     }
 
     private func upgradeOnce(_ session: Session, from version: Int64) async throws -> Int64 {
-        try await session.replica.prepareForUpgrade()
         let target = version + 1
-        let data = try await authorized(session, path: "/v\(target)/me/upgrade", method: "POST", body: Data("{}".utf8))
+        let data: Data
+        do {
+            try await session.replica.prepareForUpgrade()
+        } catch {
+            if version == 2 { try await session.replica.setMatrixUpgrade(false) }
+            throw error
+        }
+        do {
+            data = try await authorized(session, path: "/v\(target)/me/upgrade", method: "POST", body: Data("{}".utf8))
+        } catch {
+            // Preserve the intent across a lost response or a failed snapshot
+            // fetch. A definitive server rejection cannot authorize migration.
+            if version == 2, case ServerError.response = error { try await session.replica.setMatrixUpgrade(false) }
+            throw error
+        }
         let reply = try WireValue.parse(data)
         guard reply.object?.count == 2, reply["schemaVersion"] == .integer(target),
               let epoch = reply["epoch"], try Contract.load(1).accepts("Uuid", epoch) else { throw ServerError.invalidResponse }
@@ -398,7 +411,12 @@ public actor AccountClient {
         let session = try current(id)
         let version = try await session.replica.storedContract()
         guard version < 3 else { throw ServerError.invalidResponse }
-        try await pull(session)
+        if version == 2 { try await session.replica.setMatrixUpgrade(true) }
+        do { try await pull(session) }
+        catch {
+            if version == 2 { try await session.replica.setMatrixUpgrade(false) }
+            throw error
+        }
         if try await session.replica.storedContract() == version {
             _ = try await upgradeOnce(session, from: version)
             try await pull(session)
