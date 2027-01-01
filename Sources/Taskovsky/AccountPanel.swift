@@ -355,7 +355,8 @@ struct AccountPanel: View {
                     let width = min(max(214, nav.sidebarWidth), min(305, size.width - 403))
                     AccountCalendarSidebar(workspace: workspace, selected: day, showFuture: nav.showFuture,
                                            hidden: nav.hiddenCalendars, select: { model.showCalendar(on: $0) },
-                                           toggle: model.toggleCalendarList, showCountdowns: nav.showCountdowns)
+                                           toggle: model.toggleCalendarList, showCountdowns: nav.showCountdowns,
+                                           showCompleted: nav.activityLayers.completed)
                         .padding(.top, 24).frame(width: width)
                     CalendarDivider(width: width) { model.adjustPanels(sidebar: max(214, $0)) }
                         .frame(width: 9).frame(width: 3).zIndex(1)
@@ -366,7 +367,7 @@ struct AccountPanel: View {
                             model.adjustPanels(sidebar: max(214, width + (direction == .increment ? 10 : -10)))
                         }
                 }
-                AccountWeekView(workspace: workspace, date: day, timeline: nav.timeline,
+                AccountWeekView(workspace: workspace, date: day, now: model.localNow(), timeline: nav.timeline,
                                 setTimeline: { model.showCalendar(on: day, timeline: $0) },
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
@@ -375,9 +376,13 @@ struct AccountPanel: View {
                                 editOccurrence: { model.openOccurrence($0, date: $1) },
                                 newEvent: model.newCalendarEvent, archiveEvent: { model.archiveEvent($0) },
                                 showArchive: { model.eventArchive = true },
-                                selectedEvent: model.eventEditor?.value.original?.calendarID ?? model.countdownDetail?.id,
+                                selectedEvent: model.eventEditor?.value.original?.calendarID ?? model.countdownDetail?.id
+                                    ?? model.activityDetail?.id,
                                 showCountdowns: nav.showCountdowns,
                                 setCountdowns: { model.showCalendarCountdowns($0, session: workspace.session) },
+                                activity: nav.activityLayers,
+                                setActivity: { model.setCalendarActivity($0, session: workspace.session) },
+                                strikeClosed: nav.listDisplay.strikeClosed,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
                                 setSidebar: model.setCalendarSidebar, toggleList: model.toggleCalendarList,
@@ -395,6 +400,9 @@ struct AccountPanel: View {
                     AccountCountdownPanel(item: detail.item, size: size, now: model.localNow) {
                         model.countdownDetail = nil
                     }
+                }
+                .sheet(item: $model.activityDetail) { detail in
+                    AccountActivityPanel(model: model, detail: detail, size: size)
                 }
                 .sheet(isPresented: $model.eventArchive) {
                     AccountEventArchive(model: model)

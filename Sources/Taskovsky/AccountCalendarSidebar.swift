@@ -24,6 +24,7 @@ struct AccountCalendarSidebar: View {
     var clock = AccountClock(zone: .autoupdatingCurrent)
     var now: Date = Date()
     var showCountdowns = true
+    var showCompleted = false
     @State private var browsing: AccountDay?
     @Environment(\.locale) private var locale
     @FocusState private var focused: String?
@@ -38,7 +39,7 @@ struct AccountCalendarSidebar: View {
         let pivot = (browsing ?? selected).monthStart
         let today = clock.local(now).day
         let month = AccountMiniCalendar(workspace, at: pivot, clock: clock, showFuture: showFuture, hidden: hidden,
-                                        showCountdowns: showCountdowns)
+                                        showCountdowns: showCountdowns, showCompleted: showCompleted)
         let lists = AccountCalendarLists(workspace, hidden: hidden)
         VStack(spacing: 0) {
             header(pivot, today)

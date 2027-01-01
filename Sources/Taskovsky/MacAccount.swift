@@ -31,14 +31,20 @@ final class MacWorkspaceMode: ObservableObject {
         self.isolated = isolated
         let workspace = isolated ? LaunchIsolation.workspaceOverride ?? LaunchIsolation.fallbackWorkspace : TaskStore.defaultFileURL
         localURL = workspace
-        let directory = workspace.deletingLastPathComponent()
-        // A QA JSON file can be next to unrelated data, including other QA files.
-        let root = isolated ? directory.appending(path: workspace.lastPathComponent + ".account") : directory
+        let root = isolated ? Self.isolatedAccountRoot(for: workspace) : workspace.deletingLastPathComponent()
         let notifications = !isolated && Bundle.main.bundleURL.pathExtension == "app" ? AccountSystemNotifications() : nil
         account = MacAccount(client: AccountClient(root: root), openingSavedAccount: Self.hasSavedAccount(root),
                              notifications: notifications)
         showsAccount = Self.startsInAccount(workspace: workspace, root: root, isolated: isolated,
                                             arguments: CommandLine.arguments)
+    }
+
+    static func isolatedAccountRoot(for workspace: URL) -> URL {
+        // Standardize the existing parent before adding the new profile.
+        // Otherwise /private/tmp can become /tmp only after the first login,
+        // changing the installation's Keychain namespace at relaunch.
+        workspace.deletingLastPathComponent().standardizedFileURL
+            .appending(path: workspace.lastPathComponent + ".account", directoryHint: .isDirectory)
     }
 
     static func hasSavedAccount(_ root: URL) -> Bool {
@@ -89,6 +95,7 @@ final class MacAccount: ObservableObject {
                 eventEditor = nil
                 eventArchive = false
                 countdownDetail = nil
+                activityDetail = nil
                 propertiesEditor = nil
                 completionDateEditor = nil
                 clearChecklistConversion()
@@ -123,6 +130,7 @@ final class MacAccount: ObservableObject {
                 visibleRows = []
                 return
             }
+            if let selection = activityDetail, !selection.belongs(to: workspace) { activityDetail = nil }
             if let detail = countdownDetail, workspace.countdown(for: detail.row) == nil { countdownDetail = nil }
             let projection = PersonalLists(workspace, now: localNow())
             if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
@@ -238,6 +246,9 @@ final class MacAccount: ObservableObject {
                 sectionCapture = nil
             }
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
+            if activityDetail != nil && (navigation?.inCalendar != true ||
+                oldValue?.calendarDay != navigation?.calendarDay || oldValue?.timeline != navigation?.timeline ||
+                oldValue?.activityLayers != navigation?.activityLayers) { activityDetail = nil }
             if countdownDetail != nil && (navigation?.inCalendar != true || navigation?.showCountdowns != true ||
                 oldValue?.calendarDay != navigation?.calendarDay || oldValue?.timeline != navigation?.timeline) {
                 countdownDetail = nil
@@ -355,7 +366,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || countdownDetail != nil || eventEditor != nil || taskDateEditor != nil || occurrenceEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || activityDetail != nil || countdownDetail != nil || eventEditor != nil || taskDateEditor != nil || occurrenceEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -961,6 +972,23 @@ final class MacAccount: ObservableObject {
         updateNavigation(nav)
     }
 
+    func setCalendarActivity(_ value: AccountCalendarActivity, session: UUID) {
+        guard workspace?.session == session, workspace?.state.schema == 3, var nav = navigation,
+              nav.inCalendar, nav.activityLayers != value else { return }
+        if !value.completed, calendarTask?.isClosed == true {
+            saveDetail { [weak self] saved in
+                guard saved, let self, self.workspace?.session == session,
+                      var next = self.navigation, next.inCalendar else { return }
+                if self.calendarTask?.isClosed == true { self.calendarTask = nil }
+                next.activityLayers = value
+                self.updateNavigation(next)
+            }
+            return
+        }
+        nav.activityLayers = value
+        updateNavigation(nav)
+    }
+
     func showCalendarFuture(_ visible: Bool) {
         guard workspace?.state.schema == 3, var next = navigation, next.inCalendar else { return }
         next.setFuture(visible)
@@ -1102,7 +1130,7 @@ final class MacAccount: ObservableObject {
         guard key.kind == "task", key.scope == .personal, let owner = workspace,
               owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
         let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline,
-                                   hidden: nav.hiddenCalendars)
+                                   hidden: nav.hiddenCalendars, activity: nav.activityLayers, now: localNow())
         return calendar.entries.first { $0.id == key && $0.preview == nil }?.record
             ?? trayItem(key, in: owner, options: nav.arrange)
     }
@@ -1210,6 +1238,49 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    @Published var activityDetail: AccountActivitySelection?
+
+    private func openCalendarActivity(_ row: AccountRecord) {
+        guard let session = workspace?.session, let nav = navigation, nav.inCalendar, let day = nav.calendarDay,
+              !editingLists, !eventArchive, operation == nil, !adding else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let owner = self.workspace, owner.session == session,
+                  let active = self.navigation, active.inCalendar, active.calendarDay == day,
+                  active.timeline == nav.timeline else { return }
+            let now = self.localNow()
+            guard owner.visibleActivity(row, on: day, timeline: active.timeline, layers: active.activityLayers,
+                                        clock: .init(zone: .current), now: now),
+                  let selection = AccountActivitySelection(row, owner: owner, now: now) else { return }
+            self.calendarTask = nil
+            self.activityDetail = selection
+        }
+    }
+
+    func recordHabit(_ selection: AccountActivitySelection, action: PersonalHabitDay.Action) {
+        guard activityDetail === selection, let day = selection.habit, workspace?.session == day.session,
+              operation == nil, !adding, day.canRecord else { return }
+        selection.error = nil
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.recordHabit(day, action: action, now: localNow())
+                guard workspace?.session == next.session else { return }
+                selection.habit = day.refreshed(in: next, now: localNow())
+                selection.entering = false
+                workspace = next
+                if !next.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch {
+                guard workspace?.session == day.session, activityDetail === selection else { return }
+                selection.error = error
+            }
+        }
+    }
+
     @Published var countdownDetail: AccountCountdownSelection?
 
     private func openCountdown(_ row: AccountRecord) {
@@ -1228,6 +1299,10 @@ final class MacAccount: ObservableObject {
     }
 
     func openCalendarTask(_ task: AccountRecord) {
+        if task.key.kind == "habit" || task.key.kind == "focusRecord" {
+            openCalendarActivity(task)
+            return
+        }
         if task.key.kind == "countdown" {
             openCountdown(task)
             return

@@ -155,8 +155,9 @@ extension AccountWeekView {
         return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 36) {
-                    ForEach(days.indices, id: \.self) { index in
-                        let day = days[index]
+                    // Showing completed habits can insert yesterday ahead of
+                    // today. Keep each lazy section attached to its civil day.
+                    ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                         let p = day.id.components
                         VStack(alignment: .leading, spacing: 12) {
                             if index > 0 && days[index - 1].id.monthStart != day.id.monthStart {
@@ -188,7 +189,6 @@ extension AccountWeekView {
                                 }
                             }
                         }
-                        .id(day.id)
                     }
                 }
                 .frame(maxWidth: 800, alignment: .leading).padding(24)
@@ -197,7 +197,9 @@ extension AccountWeekView {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 reader.scrollTo(date, anchor: .top)
             }
-        }.accessibilityIdentifier("CalendarAgenda")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("CalendarAgenda")
     }
 }
 

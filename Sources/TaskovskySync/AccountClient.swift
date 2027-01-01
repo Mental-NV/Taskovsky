@@ -814,6 +814,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func recordHabit(_ selection: PersonalHabitDay, action: PersonalHabitDay.Action,
+                            now: Date = Date()) async throws -> AccountWorkspace {
+        let session = try current(selection.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.recordHabit(selection, action: action, now: now)
+        guard active?.id == selection.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveCalendarEvent(_ change: PersonalCalendarEvent) async throws -> AccountWorkspace {
         let session = try current(change.session)
         guard !upgrading else { throw ServerError.inProgress }

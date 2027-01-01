@@ -303,7 +303,8 @@ public struct AccountCalendarPage: Sendable {
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
                 showFuture: Bool = false, timeline: AccountTimeline = .init(),
-                hidden: Set<String> = [], includeCourses: Bool = true, showCountdowns: Bool = true) {
+                hidden: Set<String> = [], includeCourses: Bool = true, showCountdowns: Bool = true,
+                activity: AccountCalendarActivity = .init(), now: Date = Date()) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -325,7 +326,7 @@ public struct AccountCalendarPage: Sendable {
             let payload = record.payload
             switch record.key.kind {
             case "task":
-                guard payload["lifecycle"] == .string("active"), payload["status"] == .string("open"),
+                guard payload["lifecycle"] == .string("active"), activity.completed || payload["status"] == .string("open"),
                       let project = record.projectID, projects.contains(project) else { continue }
             case "series":
                 guard showFuture, workspace.state.schema == 3, let project = payload["projectId"]?.string,
@@ -364,6 +365,10 @@ public struct AccountCalendarPage: Sendable {
             guard let schedule = record.schedule(clock: clock),
                   timeline.mode == .agenda || (schedule.start.day <= end && schedule.lastDay >= start) else { continue }
             entries.append(Entry(record: record, schedule: schedule))
+        }
+        if workspace.state.schema == 3 {
+            entries += activity.entries(records, first: start, last: end, now: now, firstWeekday: workspace.firstWeekday,
+                                        viewer: clock)
         }
         hasRecurringEvents = recurring
         hasHiddenEvents = hiddenEvents

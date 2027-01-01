@@ -1068,6 +1068,22 @@ extension ProfileReplica {
         }
     }
 
+    func recordHabit(_ selection: PersonalHabitDay, action: PersonalHabitDay.Action, now: Date) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            let key = selection.key
+            guard p.generation == selection.generation, p.schema == 3, key.profile == profile,
+                  key.scope == .personal, key.kind == "checkIn" else { throw ReplicaError.staleRequest }
+            let records = try readSnapshot().records
+            let payload = try selection.payload(action, records: records, now: now)
+            if let original = records[key], try original.payload.encoded() == payload.encoded() { return }
+            let base = try db.rows("SELECT version FROM confirmed WHERE kind='checkIn' AND id=?", [.text(key.id)])
+                .first?.first?.number
+            let edit = try Mutation(key: key, schema: p.schema, base: base, operation: .put, payload: payload)
+            try enqueue(edit, base: base, position: p, predecessor: predecessor(of: key))
+        }
+    }
+
     func saveCalendarEvent(_ change: PersonalCalendarEvent) throws {
         try db.transaction {
             let p = try writablePosition()

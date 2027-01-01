@@ -1209,6 +1209,8 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    // Keep the no-write Calendar account pristine when exercising lost check-in replies.
+    execFileSync(process.execPath, [script, join(directory, 'calendar-check-in'), '--calendar-activity'], {stdio: 'inherit'});
     for (const name of ['calendar-layers', 'calendar-activity']) {
         execFileSync(process.execPath, [script, join(directory, name), '--' + name], {stdio: 'inherit'});
     }

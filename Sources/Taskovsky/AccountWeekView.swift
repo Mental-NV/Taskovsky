@@ -23,6 +23,9 @@ struct AccountWeekView: View {
     var selectedEvent: String?
     var showCountdowns = true
     var setCountdowns: ((Bool) -> Void)?
+    var activity = AccountCalendarActivity()
+    var setActivity: ((AccountCalendarActivity) -> Void)?
+    var strikeClosed = false
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
     var sidebarVisible = false
@@ -76,7 +79,7 @@ struct AccountWeekView: View {
 
     var body: some View {
         let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline,
-                               hidden: hiddenLists, showCountdowns: showCountdowns)
+                               hidden: hiddenLists, showCountdowns: showCountdowns, activity: activity, now: now)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -245,7 +248,8 @@ struct AccountWeekView: View {
                     .sheet(isPresented: $displayOptions, onDismiss: { filterFocused = true }) {
                         if let setCountdowns {
                             AccountCalendarVisibility(showFuture: .init(get: { showFuture }, set: setFuture),
-                                                      showCountdowns: .init(get: { showCountdowns }, set: setCountdowns)) {
+                                                      showCountdowns: .init(get: { showCountdowns }, set: setCountdowns),
+                                                      activity: .init(get: { activity }, set: { setActivity?($0) })) {
                                 displayOptions = false
                             }
                         }
@@ -254,7 +258,8 @@ struct AccountWeekView: View {
                         if let toggleList {
                             AccountCalendarSidebar(workspace: workspace, selected: date, showFuture: showFuture,
                                                    hidden: hiddenLists, select: { miniOpen = false; select($0) },
-                                                   toggle: toggleList, clock: clock, now: now, showCountdowns: showCountdowns)
+                                                   toggle: toggleList, clock: clock, now: now, showCountdowns: showCountdowns,
+                                                   showCompleted: activity.completed)
                                 .padding(.top, 12).frame(width: 242, height: 378)
                         }
                     }
@@ -404,8 +409,16 @@ struct AccountWeekView: View {
     func block(_ item: AccountWeek.Entry, width: Double, height: Double, showsTime: Bool = false,
                open: ((AccountRecord) -> Void)? = nil, instance: AccountDay? = nil, timed: Bool = false) -> some View {
         let title = item.record.calendarTitle ?? ""
+        let activityDescription: String? = {
+            switch item.id.kind {
+            case "habit": return (ru ? "Привычка" : "Habit") + " · " + title + " · " + (item.record.activityDay?.value ?? "")
+            case "focusRecord": return (ru ? "Фокус-сессия" : "Focus record") + " · " + title
+            default: return nil
+            }
+        }()
         let color = item.id.kind == "event" ? Color.teal : Color.accentColor
         let future = item.preview != nil
+        let done = item.record.activityDone || item.record.isClosed
         let label = HStack(spacing: 3) {
             if future && width >= 55 {
                 Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
@@ -416,6 +429,7 @@ struct AccountWeekView: View {
                     .accessibilityIdentifier("CalendarMonthTime-" + item.record.calendarID)
             }
             Text(verbatim: title).font(.system(size: 12, weight: .medium))
+                .strikethrough(done && strikeClosed).foregroundStyle(done ? Color.secondary : Color.primary)
                 .lineLimit(height < 32 ? 1 : 2)
         }
         .padding(.horizontal, min(5, width / 4))
@@ -433,7 +447,7 @@ struct AccountWeekView: View {
         } else {
             if item.id.kind == "task" || item.record.isEditableCalendarEvent || item.record.activityDay != nil {
                 let control = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
-                    .buttonStyle(.plain).help(title)
+                    .buttonStyle(.plain).help(activityDescription ?? title)
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.record.calendarID)
                     .onKeyPress(keys: [.space, .return]) { _ in
                         Task { @MainActor in (open ?? openTask)(item.record) }

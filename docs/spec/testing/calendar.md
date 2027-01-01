@@ -32,4 +32,12 @@ Use `--future` for Calendar previews. Check the March 13–14, 2027 New York tra
 
 ## Calendar overlays
 
-For [Calendar layers](../../../Tests/TaskovskyMacTests/CalendarOverlayTests.swift) seed the private child directories `calendar-layers` with `--calendar-layers` and `calendar-activity` with `--calendar-activity`, or use `--duplicate`. The first has the November 29 Month fixture. The second uses local today and yesterday for Agenda. Several kinds share an entity ID. Check visibility, scoped selection and restart, then run `node scripts/check-parity-calendar.mjs <child-directory>` on each account. It compares the cursor, empty changes and every entity by kind and ID. The [countdown tests](../../../Tests/TaskovskySyncTests/AccountCountdownTests.swift) use the digest of all moving holiday dates from the pinned Core calculator for 1901 through 2101.
+For [Month](../../../Tests/TaskovskyMacTests/CalendarOverlayTests.swift) and [Agenda](../../../Tests/TaskovskyMacTests/CalendarActivityTests.swift), use `--duplicate` or seed these private children under `TASKOVSKY_DISPOSABLE_FIXTURE`. Use a fresh root for each replay run. Keep the device civil date stable between seeding and testing.
+
+| Child and seed option | Expected result |
+| --- | --- |
+| `calendar-layers --calendar-layers` | On November 29, 2026 hiding a countdown keeps the same-ID task. |
+| `calendar-activity --calendar-activity` | Today’s 08:35 habit, yesterday’s check-in, a focus minute and a countdown have independent targets. Toggle in both controls. Open with pointer and keyboard. Cancel a log, close, relaunch and check choices and focus. |
+| `calendar-check-in --calendar-activity` | Reject an invalid log. Check in, reject a stale selection, undo, restart offline and replay a lost receipt. Only today’s check-in advances through versions 1 and 2. |
+
+Run `node scripts/check-parity-calendar.mjs <child-directory>` for each read-only account. Append `--habit-replay` only for the third account. Compare every entity, change group and sequence. The [activity tests](../../../Tests/TaskovskySyncTests/AccountCalendarActivityTests.swift) cover calendars, reminders and quantities. The [countdown tests](../../../Tests/TaskovskySyncTests/AccountCountdownTests.swift) check moving holidays against the pinned Core digest for 1901 through 2101.

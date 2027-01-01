@@ -12,9 +12,10 @@ struct AccountCountdownSelection: Identifiable {
 struct AccountCalendarVisibility: View {
     @Binding var showFuture: Bool
     @Binding var showCountdowns: Bool
+    @Binding var activity: AccountCalendarActivity
     let close: () -> Void
     @Environment(\.locale) private var locale
-    private enum Field: CaseIterable { case future, countdowns, close }
+    private enum Field: CaseIterable { case completed, future, countdowns, habits, focus, close }
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -23,6 +24,10 @@ struct AccountCalendarVisibility: View {
             Text(ru ? "Отображение календаря" : "Calendar display options").font(.headline)
             Text(ru ? "Видимость" : "Visibility").font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
+            Toggle(ru ? "Показывать выполненные" : "Show completed", isOn: $activity.completed)
+                .focusable(true, interactions: .edit).focused($focus, equals: .completed)
+                .onKeyPress(.space) { activity.completed.toggle(); return .handled }
+                .accessibilityIdentifier("CalendarDisplayCompleted")
             Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences", isOn: $showFuture)
                 .focusable(true, interactions: .edit).focused($focus, equals: .future)
                 .onKeyPress(.space) { showFuture.toggle(); return .handled }
@@ -31,6 +36,14 @@ struct AccountCalendarVisibility: View {
                 .focusable(true, interactions: .edit).focused($focus, equals: .countdowns)
                 .onKeyPress(.space) { showCountdowns.toggle(); return .handled }
                 .accessibilityIdentifier("CalendarDisplayCountdowns")
+            Toggle(ru ? "Показывать привычки" : "Show habits", isOn: $activity.habits)
+                .focusable(true, interactions: .edit).focused($focus, equals: .habits)
+                .onKeyPress(.space) { activity.habits.toggle(); return .handled }
+                .accessibilityIdentifier("CalendarDisplayHabits")
+            Toggle(ru ? "Показывать фокус-сессии" : "Show focus records", isOn: $activity.focus)
+                .focusable(true, interactions: .edit).focused($focus, equals: .focus)
+                .onKeyPress(.space) { activity.focus.toggle(); return .handled }
+                .accessibilityIdentifier("CalendarDisplayFocus")
             Divider()
             HStack {
                 Spacer()
@@ -41,10 +54,10 @@ struct AccountCalendarVisibility: View {
             }
         }
         .toggleStyle(.checkbox).padding(18).frame(width: 344)
-        .onAppear { focus = .future }
+        .onAppear { focus = .completed }
         .onKeyPress(keys: [.tab]) { event in
             let fields = Field.allCases
-            let i = fields.firstIndex(of: focus ?? .future) ?? 0
+            let i = fields.firstIndex(of: focus ?? .completed) ?? 0
             focus = fields[(i + (event.modifiers.contains(.shift) ? fields.count - 1 : 1)) % fields.count]
             return .handled
         }

@@ -2959,6 +2959,7 @@ final class MacAccountTests: XCTestCase {
         case repeatScope = "repeat-scope"
         case calendarLayers = "calendar-layers"
         case calendarActivity = "calendar-activity"
+        case calendarCheckIn = "calendar-check-in"
         case ownedEvent = "owned-event"
         case ownedEventDrag = "owned-event-drag"
         case matrixSwap = "matrix-swap"
@@ -3657,6 +3658,23 @@ final class MacAccountTests: XCTestCase {
         try await render(AccountPanel(model: reopened, openLocal: {}), name: "list-reopened", widths: [1140, 581])
         reopened.signOut()
         try await waitForIdle(reopened)
+    }
+
+    func testIsolatedAccountKeepsItsKeychainNamespaceAcrossFirstLaunch() throws {
+        let base = URL(fileURLWithPath: "/private/tmp").appending(path: "Taskovsky-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: base) }
+        let url = base.appending(path: "agenda.json")
+        let first = MacWorkspaceMode.isolatedAccountRoot(for: url)
+        let service = DeviceKeychain(root: first).service
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: false)
+        let reopened = MacWorkspaceMode.isolatedAccountRoot(for: url)
+        XCTAssertEqual(DeviceKeychain(root: reopened).service, service)
+        XCTAssertEqual(DeviceKeychain(root: base.appending(path: "agenda.json.account")).service, service)
+        let other = MacWorkspaceMode.isolatedAccountRoot(for: base.appending(path: "other.json"))
+        XCTAssertNotEqual(DeviceKeychain(root: other).service, service)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
     func testSavedShellStartupAndClosingWithDraft() async throws {

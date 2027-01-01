@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Calendar Agenda layers and habit check-in replay](agenda.md) · CAL2-01.
 - [Visual QA permission and two real window captures](visual-qa.md) · unscored diagnostic.
 - [Calendar countdowns](#calendar-countdowns) · Mac keyboard, restart and independent readback.
 - [Original design sessions and cleanup](https://github.com/Mental-NV/Taskovsky/blob/d79437e108310c222dd7eb5b412d1956a7070b32/docs/parity/mac-design.md#L1-L200).

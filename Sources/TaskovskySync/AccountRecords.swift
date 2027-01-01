@@ -85,23 +85,28 @@ public struct AccountRecord: Sendable {
     public internal(set) var occurrence: PersonalTaskOccurrence?
     public private(set) var eventIndex: Int?
     public private(set) var activityDay: AccountDay?
+    public private(set) var activityDone = false
+    private(set) var activityCheckIn: WireValue?
     private(set) var eventSource: WireValue?
 
     /// Calendar rows share their owner's durable key. Only the view identity
     /// includes the occurrence index or civil day. Projections never enter the record map.
     public var calendarID: String {
+        if key.kind == "focusRecord" { return "focusRecord:" + key.id }
         if let day = activityDay { return key.kind + ":" + key.id + ":" + day.value }
         return (key.kind == "event" ? "event:" : "") + key.id + (eventIndex.map { ":\($0)" } ?? "")
     }
 
-    func onCalendarDay(_ day: AccountDay) -> Self {
+    func onCalendarDay(_ day: AccountDay, done: Bool = false, checkIn: WireValue? = nil) -> Self {
         var row = self
         row.activityDay = day
+        row.activityDone = done
+        row.activityCheckIn = checkIn
         return row
     }
 
     public var calendarTitle: String? {
-        activityDay == nil ? title : payload["name"]?.string
+        activityDay == nil || key.kind == "focusRecord" ? title : payload["name"]?.string
     }
 
     init(event root: AccountRecord, index: Int, fields: WireValue) {

@@ -13,6 +13,9 @@ extension AccountCalendarPage.Entry {
 
     fileprivate static func monthOrder(_ a: Self, _ b: Self) -> Bool {
         if a.spansDays != b.spansDays { return a.spansDays }
+        let leftDone = a.record.isClosed || a.record.activityDone
+        let rightDone = b.record.isClosed || b.record.activityDone
+        if leftDone != rightDone { return !leftDone }
         if a.schedule.allDay != b.schedule.allDay { return !a.schedule.allDay }
         if a.schedule.start != b.schedule.start { return a.schedule.start < b.schedule.start }
         if a.schedule.due != b.schedule.due {

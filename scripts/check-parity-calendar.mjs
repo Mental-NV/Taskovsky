@@ -1,11 +1,12 @@
-// Verify that local Calendar changes never issue a durable account mutation.
+// Calendar visibility and opening detail are read-only. The separate replay
+// fixture allows exactly one check-in followed by an undo for the same day.
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-const [folder] = process.argv.slice(2);
-assert.ok(folder && process.argv.length === 3);
+const [folder, variant] = process.argv.slice(2);
+assert.ok(folder && (process.argv.length === 3 || process.argv.length === 4 && variant === '--habit-replay'));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
@@ -32,12 +33,31 @@ try {
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
-    assert.deepEqual(changes, []);
-    assert.equal(current.cursor, before.cursor);
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
-    assert.equal(current.entities.length, before.entities.length);
-    assert.deepEqual(byIdentity(current), byIdentity(before));
-    console.log('Verified no Calendar writes, unchanged cursor and %d full records.', current.entities.length);
+    const expected = byIdentity(before);
+    if (variant === '--habit-replay') {
+        assert.ok(expected.has('habit/C-lamp'));
+        const date = expected.get('countdown/C-lamp').payload.target;
+        const entityId = createHash('sha256').update('C-lamp/' + date).digest('hex');
+        const key = 'checkIn/' + entityId;
+        assert.ok(!expected.has(key));
+        assert.equal(changes.length, 2);
+        for (const [index, group] of changes.entries()) {
+            const row = {kind: 'checkIn', entityId, schemaVersion: 3, deleted: false, version: String(index + 1),
+                payload: {habitId: 'C-lamp', date, goal: 1, value: 1 - index,
+                    details: {unit: 'count', log: '', state: 'recorded'}}};
+            assert.equal(group.sequence, String(BigInt(before.asOfSequence) + BigInt(index + 1)));
+            assert.deepEqual(group.entities, [row]);
+            expected.set(key, row);
+        }
+        assert.equal(current.asOfSequence, changes.at(-1).sequence);
+    } else {
+        assert.deepEqual(changes, []);
+        assert.equal(current.cursor, before.cursor);
+    }
+    assert.equal(current.entities.length, expected.size);
+    assert.deepEqual(byIdentity(current), expected);
+    console.log('Verified %s and %d full records.', variant ? 'check-in and undo' : 'no Calendar writes, unchanged cursor', expected.size);
 } finally {
     const closed = await fetch(origin + '/v1/sessions/current', {method: 'DELETE', headers, redirect: 'error'});
     assert.equal(closed.status, 204);

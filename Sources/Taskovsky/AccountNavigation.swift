@@ -89,6 +89,11 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    private var calendarActivity: AccountCalendarActivity?
+    var activityLayers: AccountCalendarActivity {
+        get { calendarActivity ?? .init() }
+        set { calendarActivity = newValue }
+    }
     private var calendarCountdowns: Bool?
     var showCountdowns: Bool {
         get { calendarCountdowns ?? true }

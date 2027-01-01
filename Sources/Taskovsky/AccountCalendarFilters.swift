@@ -22,7 +22,7 @@ struct AccountCalendarFilters: NSViewRepresentable {
 
     func updateNSView(_ button: AccountMenuButton, context: Context) {
         let ru = locale.language.languageCode?.identifier == "ru"
-        let active = view.showFuture || !view.showCountdowns || !view.hiddenLists.isEmpty
+        let active = view.showFuture || !view.showCountdowns || view.activity != .init() || !view.hiddenLists.isEmpty
         let symbol = "line.3.horizontal.decrease.circle" + (active ? ".fill" : "")
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.contentTintColor = active ? .controlAccentColor : .labelColor
@@ -49,11 +49,22 @@ struct AccountCalendarFilters: NSViewRepresentable {
                     checked: view.sidebarVisible) { setSidebar(!view.sidebarVisible) }
             }
         }
+        func layer(_ id: String, _ label: String, _ key: WritableKeyPath<AccountCalendarActivity, Bool>) {
+            guard let setActivity = view.setActivity else { return }
+            add(id, label, checked: view.activity[keyPath: key]) {
+                var next = view.activity
+                next[keyPath: key].toggle()
+                setActivity(next)
+            }
+        }
+        layer("CalendarShowCompleted", ru ? "Показывать выполненные" : "Show completed", \.completed)
         add("CalendarShowFuture", ru ? "Показывать будущие повторения" : "Show future occurrences",
             checked: view.showFuture) { view.setFuture(!view.showFuture) }
         if let setCountdowns = view.setCountdowns {
             add("CalendarShowCountdowns", ru ? "Показывать обратный отсчёт" : "Show countdowns",
                 checked: view.showCountdowns) { setCountdowns(!view.showCountdowns) }
+            layer("CalendarShowHabits", ru ? "Показывать привычки" : "Show habits", \.habits)
+            layer("CalendarShowFocus", ru ? "Показывать фокус-сессии" : "Show focus records", \.focus)
             add("CalendarDisplayOptions", ru ? "Отображение календаря…" : "Calendar display options…", perform: options)
         }
         if let archive = view.showArchive {
