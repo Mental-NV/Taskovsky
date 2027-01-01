@@ -284,18 +284,34 @@ extension ProfileReplica {
         }
     }
 
-    func saveFilter(_ draft: PersonalFilterDraft) throws {
+    @discardableResult
+    func saveFilter(_ draft: PersonalFilterDraft) throws -> Bool {
         try db.transaction {
             let position = try writablePosition()
-            guard draft.key.profile == profile, position.schema == 3, position.generation == draft.generation else {
+            let key = draft.key
+            guard key.profile == profile, position.schema == 3, position.generation == draft.generation else {
                 throw ReplicaError.staleRequest
             }
             try verifyInbox(Contract.load(3))
             var state = try readSnapshot()
+            let base = try db.rows("SELECT version FROM confirmed WHERE kind='savedFilter' AND id=?",
+                                   [.text(key.id)]).first?.first?.number
+            let pending = try predecessor(of: key)
+            if let original = draft.original {
+                let visible = state.records[key]?.payload ?? .null
+                if try visible.encoded() != original.payload.encoded() {
+                    let edit = try Mutation(key: key, schema: 3, base: base, operation: .put, payload: draft.proposedPayload())
+                    try enqueue(edit, base: base, position: position, predecessor: pending)
+                    try park(id: edit.id.uuidString.lowercased(), reason: "editor_base_changed",
+                             receipt: .object(["expected": original.payload, "current": visible]))
+                    return false
+                }
+            }
             if draft.rule.usesTeam { state.sharedReviews = try sharedReviews() }
             let payload = try draft.change(in: state)
-            let mutation = try Mutation(key: draft.key, schema: 3, base: nil, operation: .put, payload: payload)
-            try enqueue(mutation, base: nil, position: position)
+            let mutation = try Mutation(key: key, schema: 3, base: base, operation: .put, payload: payload)
+            try enqueue(mutation, base: base, position: position, predecessor: pending)
+            return true
         }
     }
 

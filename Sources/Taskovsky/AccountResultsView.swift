@@ -74,6 +74,12 @@ struct AccountResultsView: View {
                 }
                 Text(verbatim: filter.name).font(.title2.bold()).lineLimit(1).accessibilityIdentifier("FilterHeading")
                 Spacer(minLength: 0)
+                Button { model.editFilter(filter) } label: { Image(systemName: "pencil") }
+                    .accessibilityLabel(ru ? "Изменить фильтр" : "Edit filter").accessibilityIdentifier("EditFilter")
+                    .help(ru ? "Изменить фильтр" : "Edit filter")
+                    .focusable(true, interactions: .edit)
+                    .onKeyPress(keys: [.space, .return]) { _ in model.editFilter(filter); return .handled }
+                    .disabled(!model.canAddFilter || filter.rule == nil)
                 Button { model.changeCompletedView(.toggleVisibility) } label: {
                     Image(systemName: navigation.showsCompleted ? "checkmark.circle.fill" : "checkmark.circle")
                 }.accessibilityIdentifier("FilterCompleted")

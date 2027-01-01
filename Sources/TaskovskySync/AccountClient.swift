@@ -527,15 +527,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
-    public func saveFilter(_ draft: PersonalFilterDraft) async throws -> AccountWorkspace {
+    public func saveFilter(_ draft: PersonalFilterDraft) async throws -> (AccountWorkspace, Bool) {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }
         guard session.supportsFilterEditor, !draft.rule.usesTeam || session.supportsTeamFilters else {
             throw ReplicaError.staleRecord
         }
-        try await session.replica.saveFilter(draft)
+        let matched = try await session.replica.saveFilter(draft)
         guard active?.id == draft.session else { throw ReplicaError.staleRequest }
-        return try await session.view()
+        return (try await session.view(), matched)
     }
 
     public func saveTag(_ draft: PersonalTag) async throws -> AccountWorkspace {

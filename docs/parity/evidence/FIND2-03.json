@@ -1,0 +1,217 @@
+{
+  "id": "FIND2-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Separate v3 --scoped-filter account in advanced-filter. Station conditions uses Check, Open and No priority. Compare to a separate joined owner and member with a shared task. Reference observation only until reversible, matched editor access.",
+  "expected": "Build (Check AND Open) OR NOT No priority. Reject empty, incomplete, oversized and over-deep expressions. Keep independent Normal and Advanced drafts. Verify same saved ID and rank after edit and restart, one put per confirmed save, offline replay, nested removal, Escape without writes, parked stale edit, retained references and membership loss without leaking task content.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Sidebar and Shell.Tasks.ChangeFilter → SavedFilterWindow.OnMode and BuildCards → EditCard → SavedFilterDraft.TryQuery → TaskSearch.Matches → Replica.PutIfUnchanged → Payloads",
+  "macRoute": "AccountSidebar → MacAccount.newFilter and editFilter → AccountSavedFilterSheet → Advanced rule cards → PersonalFilterRule → AccountClient.saveFilter → ProfileReplica → AccountNavigation and AccountSearch",
+  "readiness": "Connected Filters heading and global Search previously accessible. No independent pointer hover on this host to inspect the trailing action. Editor remains a release dependency. No subscription visuals, measured result or native exception.",
+  "states": [
+    {
+      "key": "filter-advanced",
+      "case": "filter-advanced",
+      "phase": "start",
+      "state": "Two empty Advanced cards with no operator",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "ru-filter-advanced",
+      "case": "ru-filter-advanced",
+      "phase": "start",
+      "state": "Two empty Advanced cards with no operator",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "filter-advanced-100",
+      "case": "filter-advanced-100",
+      "phase": "start",
+      "state": "Two empty Advanced cards with no operator",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "ru-filter-advanced-100",
+      "case": "ru-filter-advanced-100",
+      "phase": "start",
+      "state": "Two empty Advanced cards with no operator",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "examples",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Examples and keyboard dismissal",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "switch",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Independent drafts and initial Normal transfer",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "choice",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Card field and values",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "logic",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "AND, OR and Clear",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "nested",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Three cards, mixed operators and negation",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "invalid",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Incomplete rule or missing operator",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "limits",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Depth and node limit error",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "child",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Edit or remove a nested child",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "escape",
+      "case": "filter-advanced",
+      "phase": "cancel",
+      "state": "Escape returns to card",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "cancel",
+      "case": "filter-advanced",
+      "phase": "cancel",
+      "state": "Remove group then cancel sheet",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "saved",
+      "case": "filter-advanced",
+      "phase": "final",
+      "state": "Results under Station conditions",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "reopen",
+      "case": "filter-advanced",
+      "phase": "final",
+      "state": "Reopened two-card expression",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "edit",
+      "case": "filter-advanced",
+      "phase": "final",
+      "state": "Same ID with replacement and unchanged order",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "stale",
+      "case": "filter-advanced",
+      "phase": "final",
+      "state": "Parked conflicting draft",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "member",
+      "case": "filter-advanced",
+      "phase": "midpoint",
+      "state": "Joined member and shared list selected",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    },
+    {
+      "key": "revoked",
+      "case": "filter-advanced",
+      "phase": "final",
+      "state": "Revoked rows no longer visible",
+      "class": "blocked",
+      "reason": "Equivalent editor and nested controls remain unverified on the installed TickTick build.",
+      "nextObservation": "Inspect the trailing Filters action on interactive hover and verify card, keyboard and cancel behavior.",
+      "retry": "Confirm equivalent state, private recoverable records, bounds, focus, locale and independent plan review."
+    }
+  ]
+}

@@ -45,7 +45,9 @@ private typealias Field = PersonalFilterRule.Field
     }
 }
 
-private struct FilterLabels {
+struct FilterLabels {
+    typealias Field = PersonalFilterRule.Field
+    typealias Choice = PersonalFilterRule.Choice
     let options: FilterChoices
     let ru: Bool
 
@@ -192,6 +194,7 @@ struct NormalFilterPicker: View {
     let options: FilterChoices
     let firstWeekday: Int
     @State var draft: FilterSelectionDraft
+    var normal = true
     let close: ([PersonalFilterRule.Choice]?) -> Void
     @FocusState private var allFocused: Bool
     @State private var dateField: AccountSearchFacets.Bound?
@@ -223,7 +226,7 @@ struct NormalFilterPicker: View {
                     ForEach(items, id: \.self) { choice in
                         let nested = options.lists.first(where: { $0.choice == choice })?.parent != nil
                         check(labels.label(choice), state: options.state(of: choice, in: draft.chosen)) {
-                            options.toggle(choice, in: &draft.chosen)
+                            options.toggle(choice, in: &draft.chosen, normal: normal)
                         }
                         .padding(.leading, nested ? 20 : 0)
                         .accessibilityIdentifier("FilterChoice-\(choice)")

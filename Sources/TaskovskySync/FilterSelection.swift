@@ -2,9 +2,9 @@ import Foundation
 
 /// Ordered choices for in-scope accounts. Labels for system rows belong to
 /// the caller, since the same selection logic is independent of locale.
-public struct FilterChoices: Sendable {
+public struct FilterChoices: Sendable, Equatable {
     public typealias Choice = PersonalFilterRule.Choice
-    public struct Row: Sendable {
+    public struct Row: Sendable, Equatable {
         public let choice: Choice
         public let name: String?
         public let parent: Choice?
@@ -61,7 +61,7 @@ public struct FilterChoices: Sendable {
 
     public enum State { case checked, mixed, off }
 
-    public func toggle(_ value: Choice, in chosen: inout [Choice]) {
+    public func toggle(_ value: Choice, in chosen: inout [Choice], normal: Bool = true) {
         if let parent = lists.first(where: { $0.choice == value })?.parent, chosen.contains(parent) {
             chosen.removeAll { $0 == parent || $0 == value }
             for row in lists where row.parent == parent && row.choice != value && !chosen.contains(row.choice) {
@@ -75,7 +75,7 @@ public struct FilterChoices: Sendable {
                 chosen.removeAll { children.contains($0) }
             }
             chosen.append(value)
-            if value.field == .priority && chosen.count == 4 || value.field == .type && chosen.count == 2 {
+            if normal, value.field == .priority && chosen.count == 4 || value.field == .type && chosen.count == 2 {
                 chosen.removeAll()
             }
         }

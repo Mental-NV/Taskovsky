@@ -75,6 +75,10 @@ public struct PersonalFilterRule: Equatable, Sendable {
         }
     }
 
+    private var expression: AdvancedFilter.Expression?
+    public var advanced: AdvancedFilter? {
+        didSet { expression = advanced?.expression }
+    }
     public var words: String
     private var values = [Field: [Choice]]()
     private var legacyDates = false
@@ -100,15 +104,25 @@ public struct PersonalFilterRule: Equatable, Sendable {
     }
 
     private var keyword: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
-    public var empty: Bool { keyword.isEmpty && values.isEmpty }
+    public var empty: Bool { advanced == nil && keyword.isEmpty && values.isEmpty }
+    fileprivate var choices: [Choice] {
+        advanced?.cards.compactMap { $0 }.flatMap(\.choices) ?? values.values.flatMap { $0 }
+    }
+    public func makeCards() -> AdvancedFilter {
+        advanced ?? AdvancedFilter(terms: clauses.compactMap(AdvancedFilter.Expression.init))
+    }
     var usesTeam: Bool {
-        !self[.assignee].isEmpty || self[.lists].contains { if case .project(let id) = $0 { return id.hasPrefix("shared/") }; return false }
+        choices.contains {
+            if case .project(let id) = $0 { return id.hasPrefix("shared/") }
+            return $0.field == .assignee
+        }
     }
     public var exceedsLimit: Bool {
-        values.values.reduce(keyword.isEmpty ? 0 : 1) { $0 + $1.count + ($1.count > 1 ? 1 : 0) } > 32
+        if let advanced { return advanced.issue == .limit }
+        return values.values.reduce(keyword.isEmpty ? 0 : 1) { $0 + $1.count + ($1.count > 1 ? 1 : 0) } > 32
     }
     public var invalidDates: Bool {
-        self[.dates].contains {
+        choices.contains {
             switch $0 {
             case .span(let first, let last):
                 guard let a = AccountDay(first), let b = AccountDay(last) else { return true }
@@ -120,7 +134,8 @@ public struct PersonalFilterRule: Equatable, Sendable {
     }
 
     var clauses: [WireValue] {
-        Field.allCases.compactMap { field in
+        if let advanced { return advanced.query?.terms.map(\.wire) ?? [] }
+        return Field.allCases.compactMap { field in
             if field == .keyword { return keyword.isEmpty ? nil : .object(["keyword": .string(keyword)]) }
             let group = self[field].map(\.wire)
             return group.count > 1 ? .object(["any": .array(group)]) : group.first
@@ -128,10 +143,22 @@ public struct PersonalFilterRule: Equatable, Sendable {
     }
 
     init?(_ payload: WireValue) {
-        guard payload["match"] == .string("all"), payload["editorMode"] != .string("advanced"),
+        guard let raw = payload["match"]?.string, let op = AdvancedFilter.Logic(rawValue: raw),
               let clauses = payload["conditions"]?.array, !clauses.isEmpty || payload["editorMode"] == .string("normal") else { return nil }
-        self.init()
+        let normal = op == .all ? Self(normal: clauses) : nil
+        self = normal ?? Self()
+        if normal == nil || payload["editorMode"] == .string("advanced") {
+            let terms = clauses.compactMap(AdvancedFilter.Expression.init)
+            guard terms.count == clauses.count else { return nil }
+            advanced = AdvancedFilter(terms: terms, match: op)
+            expression = advanced?.expression
+            guard expression != nil, !invalidDates else { return nil }
+        }
         legacyDates = payload["editorMode"] == nil
+    }
+
+    private init?(normal clauses: [WireValue]) {
+        self.init()
         for clause in clauses {
             if let words = clause["keyword"]?.string {
                 guard self.words.isEmpty, clause.object?.count == 1, !words.isEmpty else { return nil }
@@ -150,7 +177,7 @@ public struct PersonalFilterRule: Equatable, Sendable {
     func matches(_ hit: AccountSearch.Hit, text: String, folder: String?, recurring: Bool, clock: AccountClock,
                  today: AccountDay, firstWeekday: Int) -> Bool {
         let row = hit.record, payload = row.payload
-        let schedule = self[.dates].isEmpty ? nil : row.schedule(clock: clock)
+        let schedule = expression == nil && self[.dates].isEmpty ? nil : row.schedule(clock: clock)
         func test(_ value: Choice) -> Bool {
             switch value {
             case .project(let id): return id == hit.project
@@ -192,6 +219,10 @@ public struct PersonalFilterRule: Equatable, Sendable {
             default: return false
             }
         }
+        if advanced != nil {
+            guard let expression else { return false }
+            return expression.matches(choice: test) { AccountSearch.matchRank(text, words: $0) != nil }
+        }
         return values.values.allSatisfy { $0.contains(where: test) }
             && (keyword.isEmpty || AccountSearch.matchRank(text, words: keyword) != nil)
     }
@@ -217,6 +248,7 @@ public struct PersonalSavedFilter: Identifiable, Sendable {
 public struct PersonalFilterDraft: Sendable {
     public enum Issue: Error, Equatable { case empty, prefix, invalid, duplicate, reference }
     public let key: RecordKey
+    public let original: AccountRecord?
     public let session: UUID
     let generation: String
     public var name: String
@@ -224,17 +256,25 @@ public struct PersonalFilterDraft: Sendable {
     public var rule: PersonalFilterRule
     private let names: [String]
 
-    public init?(_ owner: AccountWorkspace, seed: PersonalFilterRule = .init()) {
+    public init?(_ owner: AccountWorkspace, seed: PersonalFilterRule = .init(), editing: PersonalSavedFilter? = nil) {
+        if let editing {
+            guard editing.key.profile == owner.profile, let record = owner.state.records[editing.key], !record.deleted,
+                  let old = PersonalFilterRule(record.payload) else { return nil }
+            original = record
+            rule = old
+        } else {
+            original = nil
+            rule = seed
+        }
         guard owner.supportsFilterEditor, owner.state.schema == 3, !owner.state.paused,
-              !seed.usesTeam || owner.supportsTeamFilters, !seed.invalidDates, !seed.exceedsLimit,
+              !rule.usesTeam || owner.supportsTeamFilters, !rule.invalidDates, !rule.exceedsLimit,
               let key = try? RecordKey(profile: owner.profile, scope: .personal, kind: "savedFilter",
                                        id: UUID().uuidString.lowercased()) else { return nil }
-        self.key = key
+        self.key = editing?.key ?? key
         generation = owner.state.generation
         session = owner.session
-        names = PersonalSavedFilter.all(in: owner).map(\.name)
-        rule = seed
-        name = seed.words
+        names = PersonalSavedFilter.all(in: owner).filter { $0.key != editing?.key }.map(\.name)
+        name = original?.payload["name"]?.string ?? seed.words
         if let first = name.first, ListIconCatalog.shared?.icon(String(first)) != nil {
             icon = String(name.removeFirst())
         }
@@ -244,41 +284,49 @@ public struct PersonalFilterDraft: Sendable {
     public var issue: Issue? { check(names) }
 
     private func check(_ existing: [String]) -> Issue? {
+        if rule.invalidDates || rule.exceedsLimit || rule.advanced?.issue != nil { return .invalid }
         let value = fullName
+        if original?.payload["name"]?.string?.utf8.elementsEqual(value.utf8) == true { return nil }
         if value.isEmpty { return .empty }
         if value.unicodeScalars.first == "#" { return .prefix }
         guard value.utf16.count <= 64, value.rangeOfCharacter(from: CharacterSet(charactersIn: "\\/\":*?><|")) == nil,
-              icon.isEmpty || ListIconCatalog.shared?.icon(icon) != nil,
-              !rule.invalidDates, !rule.exceedsLimit else { return .invalid }
+              icon.isEmpty || ListIconCatalog.shared?.icon(icon) != nil else { return .invalid }
         return existing.contains(where: { $0.utf8.elementsEqual(value.utf8) }) ? .duplicate : nil
     }
 
     func change(in state: ReplicaSnapshot) throws -> WireValue {
-        guard state.schema == 3, !state.paused, generation == state.generation, state.records[key] == nil else {
+        guard state.schema == 3, !state.paused, generation == state.generation, original != nil || state.records[key] == nil else {
             throw ReplicaError.staleRecord
         }
         let live = state.records.values.filter { !$0.deleted && $0.key.profile == key.profile && $0.key.scope == .personal }
-        if let issue = check(live.filter { $0.key.kind == "savedFilter" }.compactMap { $0.payload["name"]?.string }) {
+        if let issue = check(live.filter { $0.key.kind == "savedFilter" && $0.key != key }.compactMap { $0.payload["name"]?.string }) {
             throw issue
         }
-        for field in [PersonalFilterRule.Field.lists, .tags, .assignee] {
-            for value in rule[field] {
-                let exists: Bool
-                switch value {
-                case .project(let id) where id.hasPrefix("shared/"):
-                    exists = state.sharedReviews.contains { $0.project == id }
-                case .project(let id): exists = live.contains { $0.key.kind == "project" && $0.key.id == id }
-                case .folder(let id): exists = live.contains { $0.key.kind == "listGroup" && $0.key.id == id }
-                case .tag(let id): exists = live.contains { $0.key.kind == "tag" && $0.key.id == id }
-                case .assignee(let id) where UUID(uuidString: id) != nil:
-                    exists = state.sharedReviews.contains { $0.members[id] != nil }
-                default: continue
-                }
-                guard exists else { throw Issue.reference }
+        let kept = Set(original.flatMap { PersonalFilterRule($0.payload) }?.choices ?? [])
+        for value in rule.choices where !kept.contains(value) {
+            let exists: Bool
+            switch value {
+            case .project(let id) where id.hasPrefix("shared/"):
+                exists = state.sharedReviews.contains { $0.project == id }
+            case .project(let id): exists = live.contains { $0.key.kind == "project" && $0.key.id == id }
+            case .folder(let id): exists = live.contains { $0.key.kind == "listGroup" && $0.key.id == id }
+            case .tag(let id): exists = live.contains { $0.key.kind == "tag" && $0.key.id == id }
+            case .assignee(let id) where UUID(uuidString: id) != nil:
+                exists = state.sharedReviews.contains { $0.members[id] != nil }
+            default: continue
             }
+            guard exists else { throw Issue.reference }
         }
-        let payload = WireValue.object(["name": .string(fullName), "sortOrder": .string("0"), "editorMode": .string("normal"),
-                                        "match": .string("all"), "conditions": .array(rule.clauses)])
+        return try proposedPayload()
+    }
+
+    func proposedPayload() throws -> WireValue {
+        if let issue { throw issue }
+        let payload = WireValue.object([
+            "name": .string(fullName), "sortOrder": original?.payload["sortOrder"] ?? .string("0"),
+            "editorMode": .string(rule.advanced == nil ? "normal" : "advanced"),
+            "match": .string(rule.advanced?.query?.match.rawValue ?? "all"), "conditions": .array(rule.clauses)
+        ])
         guard try Contract.load(3).acceptsPayload("savedFilter", payload) else { throw Issue.invalid }
         return payload
     }

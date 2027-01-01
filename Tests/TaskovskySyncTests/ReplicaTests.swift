@@ -4460,6 +4460,123 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testAdvancedFilterGroupingGapsLimitsAndCategoryRoundTrip() async throws {
+        typealias Term = AdvancedFilter.Expression
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsFilterEditor = true
+        var draft = try XCTUnwrap(PersonalFilterDraft(owner))
+        draft.name = "Station"
+        let check = Term.keyword("Check"), open = Term.choice(.status("open")), priority = Term.choice(.priority(0))
+        var cards = AdvancedFilter()
+        XCTAssertEqual(cards.issue, .incomplete)
+        cards.add()
+        cards.add()
+        XCTAssertEqual(cards.cards.count, 3)
+        cards.replace(0, with: check)
+        cards.replace(2, with: priority.toggled)
+        cards.connect(.any, before: 2)
+        XCTAssertEqual(cards.issue, .incomplete)
+        cards.replace(1, with: open)
+        XCTAssertEqual(cards.issue, .incomplete)
+        cards.connect(.all, before: 1)
+        draft.rule.advanced = cards
+        let image = try draft.change(in: owner.state)
+        XCTAssertEqual(image["editorMode"], .string("advanced"))
+        XCTAssertEqual(image["match"], .string("any"))
+        let nested = Term.group(.all, [check, open])
+        XCTAssertEqual(image["conditions"], .array([nested.wire, Term.not(priority).wire]))
+        var loaded = try XCTUnwrap(PersonalFilterRule(image)?.advanced)
+        XCTAssertEqual(loaded.cards, [nested, .not(priority)])
+        loaded.replace(0, with: .not(nested))
+        loaded.replace(0, path: [1], with: .choice(.status("completed")))
+        XCTAssertEqual(loaded.cards[0], .not(.group(.all, [check, .choice(.status("completed"))])))
+        loaded.replace(0, path: [1], with: nil)
+        XCTAssertEqual(loaded.cards[0], .not(check))
+        loaded.replace(0, with: nil)
+        XCTAssertEqual(loaded.cards, [.not(priority), nil])
+        XCTAssertEqual(loaded.operators, [nil])
+        XCTAssertNil(loaded.issue)
+        loaded.connect(.all, before: 1)
+        XCTAssertEqual(loaded.issue, .incomplete)
+        loaded.connect(nil, before: 1)
+        XCTAssertNil(loaded.issue)
+        var alternating = AdvancedFilter(terms: [check, open, priority, open])
+        alternating.connect(.any, before: 2)
+        XCTAssertEqual(alternating.query?.terms, [.group(.any, [nested, priority]), open])
+        let options = FilterChoices(owner)
+        var chosen = [PersonalFilterRule.Choice]()
+        for value: Int64 in [5, 3, 1, 0] { options.toggle(.priority(value), in: &chosen, normal: false) }
+        XCTAssertEqual(chosen.count, 4)
+        let group = try XCTUnwrap(Term.combine(chosen.map(Term.choice)))
+        XCTAssertEqual(group.selection, chosen)
+        draft.rule.advanced = AdvancedFilter(terms: [group, check])
+        let both = try XCTUnwrap(PersonalFilterRule(draft.change(in: owner.state)))
+        XCTAssertEqual(both[.priority], chosen)
+        XCTAssertEqual(both.words, "Check")
+        XCTAssertEqual(both.advanced, draft.rule.advanced)
+        var deep = priority
+        for _ in 0..<5 { deep = .not(deep) }
+        let valid = [deep, .group(.any, Array(repeating: open, count: 25))]
+        draft.rule.advanced = AdvancedFilter(terms: valid)
+        XCTAssertNil(draft.issue)
+        XCTAssertNoThrow(try draft.change(in: owner.state))
+        for terms in [valid + [open], [.not(deep)], [.keyword(" ")], [.keyword(String(repeating: "a", count: 257))]] {
+            draft.rule.advanced = AdvancedFilter(terms: terms)
+            XCTAssertEqual(draft.issue, .invalid)
+            XCTAssertThrowsError(try draft.change(in: owner.state))
+            XCTAssertTrue(AccountSearch(owner).results(for: draft.rule, completed: true).isEmpty)
+        }
+        draft.rule.advanced = AdvancedFilter(terms: [.not(.group(.all, [.choice(.tag("missing")), open]))])
+        XCTAssertThrowsError(try draft.change(in: owner.state)) { XCTAssertEqual($0 as? PersonalFilterDraft.Issue, .reference) }
+        XCTAssertNil(PersonalFilterRule(.object(["conditions": .array([.object(["not": .object(["unknown": .string("x")])])]),
+                                                  "editorMode": .string("advanced"), "match": .string("any")])))
+    }
+
+    func testAdvancedFilterPreservesRankAndParksStaleEditBehindPendingWrite() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            let index = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string("A-filter") })
+            var row = try XCTUnwrap(rows[index].object)
+            var payload = try XCTUnwrap(row["payload"]?.object)
+            payload["sortOrder"] = .string("-307")
+            row["payload"] = .object(payload)
+            rows[index] = .object(row)
+            page["entities"] = .array(rows)
+        }
+        try await replica.stage(data, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        let prior = try XCTUnwrap(PersonalSavedFilter.all(in: owner).first)
+        XCTAssertNil(PersonalFilterDraft(owner, editing: prior))
+        owner.supportsFilterEditor = true
+        var fresh = try XCTUnwrap(PersonalFilterDraft(owner, editing: prior))
+        var stale = fresh
+        fresh.name = "Caf\u{00e9}"
+        stale.name = "Other inspection"
+        fresh.rule.advanced = AdvancedFilter(terms: [.not(.choice(.tag("A-childTag")))])
+        let applied = try await replica.saveFilter(fresh)
+        XCTAssertTrue(applied)
+        stale.rule.advanced = AdvancedFilter(terms: [.keyword("Check")])
+        let matched = try await replica.saveFilter(stale)
+        XCTAssertFalse(matched)
+        let reopened = try await defaultsWorkspace(open())
+        XCTAssertEqual(reopened.state.pending, [prior.key])
+        XCTAssertEqual(reopened.state.records[prior.key]?.payload["sortOrder"], .string("-307"))
+        XCTAssertEqual(reopened.state.records[prior.key]?.payload["name"], .string(fresh.name))
+        let drafts = try await open().parkedDrafts()
+        XCTAssertEqual(drafts.map(\.reason), ["editor_base_changed"])
+        let fields = try WireValue.parse(Data(try XCTUnwrap(drafts.first).savedFields.utf8))
+        XCTAssertEqual(fields["desired"]?["payload"], try stale.change(in: owner.state))
+        XCTAssertEqual(fields["evidence"]?["expected"], fresh.original?.payload)
+        XCTAssertEqual(fields["evidence"]?["current"], reopened.state.records[prior.key]?.payload)
+        XCTAssertNotNil(fields["predecessor"]?.string)
+        for (key, row) in owner.state.records where key != prior.key {
+            XCTAssertEqual(reopened.state.records[key]?.payload, row.payload)
+        }
+    }
+
     func testNormalFilterMembershipFolderAndStaleReferenceAfterRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

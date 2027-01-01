@@ -898,8 +898,12 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
-    execFileSync(process.execPath, [script, join(directory, 'scoped-filter'), '--scoped-filter'], {stdio: 'inherit'});
-    execFileSync(process.execPath, [script, join(directory, 'saved-filter'), '--search'], {stdio: 'inherit'});
+    for (const name of ['scoped-filter', 'advanced-filter']) {
+        execFileSync(process.execPath, [script, join(directory, name), '--scoped-filter'], {stdio: 'inherit'});
+    }
+    for (const name of ['saved-filter', 'member-filter']) {
+        execFileSync(process.execPath, [script, join(directory, name), '--search'], {stdio: 'inherit'});
+    }
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
     // Capturing in a populated lane renumbers the copied project's original

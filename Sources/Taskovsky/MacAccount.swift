@@ -735,7 +735,11 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    func newFilter(fromSearch: Bool = false) {
+    func newFilter(fromSearch: Bool = false) { presentFilter(fromSearch: fromSearch) }
+
+    func editFilter(_ item: PersonalSavedFilter) { presentFilter(fromSearch: false, editing: item) }
+
+    private func presentFilter(fromSearch: Bool, editing: PersonalSavedFilter? = nil) {
         guard canAddFilter, let owner = workspace else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canAddFilter, let current = self.workspace, current.session == owner.session,
@@ -746,7 +750,7 @@ final class MacAccount: ObservableObject {
                 rule = PersonalFilterRule(words: query, filters: nav.filters)
                 guard !rule.empty else { return }
             }
-            guard let draft = PersonalFilterDraft(current, seed: rule) else { return }
+            guard let draft = PersonalFilterDraft(current, seed: rule, editing: editing) else { return }
             self.filterEditor = AccountFilterEditor(draft)
         }
     }
@@ -777,10 +781,14 @@ final class MacAccount: ObservableObject {
         job = Task {
             defer { operation = nil }
             do {
-                let fresh = try await client.saveFilter(draft)
+                let (fresh, matched) = try await client.saveFilter(draft)
                 guard fresh.session == workspace?.session, filterEditor === editor else { return }
                 workspace = fresh
                 filterEditor = nil
+                guard matched else {
+                    status = "The filter changed. Your edit is in Parked drafts."
+                    return
+                }
                 if var next = navigation, let item = savedFilters.first(where: { $0.key == draft.key }) {
                     next.openFilter(item)
                     if !draft.icon.isEmpty { next.rememberIcon(draft.icon) }

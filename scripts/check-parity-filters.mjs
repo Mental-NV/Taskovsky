@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, option] = process.argv.slice(2);
-const scoped = option === '--scoped';
+const advanced = option === '--advanced';
+const scoped = option === '--scoped' || advanced;
 assert.ok(folder && (!option || scoped || option === '--rejections') && process.argv.length <= 4);
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -51,6 +52,13 @@ function verifyCreations(current) {
         const [filter] = records.values();
         assert.equal(filter.kind, 'savedFilter');
         assert.match(filter.entityId, /^[a-f\d-]{36}$/);
+        if (advanced) {
+            assert.equal(filter.version, '2');
+            assert.deepEqual(filter.payload, {name: 'Station audit', editorMode: 'advanced', match: 'any', sortOrder: '0',
+                conditions: [{all: [{keyword: 'Check'}, {status: 'open'}]}, {not: {priority: 0}}]});
+            console.log('Verified one twice-saved Advanced filter, nested logic, negation and 51 unchanged v3 entities.');
+            return;
+        }
         assert.equal(filter.version, '1');
         assert.deepEqual(filter.payload, {name: 'Station review', editorMode: 'normal', match: 'all', sortOrder: '0',
             conditions: [{folderId: 'R-folder'}, {tagState: 'untagged'}, {relativeSpan: {from: 0, to: 7}}]});
@@ -81,6 +89,11 @@ async function rejectInvalidFilters(current) {
         [{name: '💼' + 'a'.repeat(63)}, 'invalid_payload'],
         [{name: 'On site'}, 'invalid_transition'],
         [{editorMode: 'advanced'}, 'invalid_payload'],
+        [{editorMode: 'advanced', conditions: [Array.from({length: 6}).reduce(child => ({not: child}), {priority: 0})]}, 'invalid_payload'],
+        [{editorMode: 'advanced', conditions: [{not: {all: Array.from({length: 31}, () => ({status: 'open'}))}}]}, 'invalid_payload'],
+        [{editorMode: 'advanced', conditions: [{not: {keyword: 'x'.repeat(257)}}]}, 'invalid_payload'],
+        [{editorMode: 'advanced', conditions: [{not: {any: [{sharedListId: randomUUID()}, {priority: 0}]}}]}, 'invalid_reference'],
+        [{editorMode: 'advanced', conditions: [{all: [{assignee: randomUUID()}, {keyword: 'Check'}]}]}, 'invalid_reference'],
         [{editorMode: undefined}, 'invalid_payload'],
         [{match: 'any'}, 'invalid_payload'],
         [{conditions: [{projectId: 'missing'}]}, 'invalid_reference'],

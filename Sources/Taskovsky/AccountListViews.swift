@@ -312,6 +312,10 @@ struct AccountSidebar: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).focusable(true, interactions: .edit).focused($focused, equals: target)
                 .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
+                .contextMenu {
+                    Button(ru ? "Изменить фильтр" : "Edit filter") { model.editFilter(item) }
+                        .disabled(!model.canAddFilter || item.rule == nil)
+                }
                 .disabled(item.rule == nil).accessibilityIdentifier(item.id).id(target)
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .help(item.rule == nil ? (ru ? "Правило пока не поддерживается." : "Rule unavailable on Mac.") : item.name)
