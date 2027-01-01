@@ -6,7 +6,13 @@
 
 Use the [connected procedure](../parity/ticktick-qa.md#connected-reference-session) and [privacy rules](../parity/ticktick-qa.md#private-local-reference-images) for TickTick. Run the [pilot](../parity/ticktick-qa.md#comparison-pilot) before broad comparison. Use [verification](../parity/verification.md) for gates, counting and release. The workspace commands below apply only to Taskovsky.
 
-Run `python3 -B -m unittest discover -s scripts/tests -p 'test_ticktick_host.py'` to test the inventory rules with synthetic inputs. Those tests do not start TickTick or verify the active network policy.
+Run the checks locally from the repository root. The offline tests cover the parity register, host inventory, simulator build script and image comparison with synthetic inputs. They do not start TickTick or verify the active network policy.
+
+```sh
+python3 -B docs/check.py
+python3 -B -m unittest discover -s scripts/tests
+swift scripts/compare-parity.swift --self-test
+```
 
 ## Mac
 
@@ -41,9 +47,3 @@ To compile the app and test bundles on an Apple silicon Mac without running them
 ```sh
 ./scripts/build-ios-simulator-ci.sh "$(mktemp -d)"
 ```
-
-<a id="ci-002"></a>
-
-## Continuous integration
-
-The [workflow](../../.github/workflows/macos-ci.yml) runs offline parity, host-inventory and comparator tests with synthetic inputs, including a deliberately shifted AppKit control. It tests and packages the Mac app and compiles the iPhone simulator targets. It does not run iPhone tests or exercise the UI. Pull requests and pushes to `main` that only touch `docs/` or the root README skip automatic runs. A skipped workflow supplies no test result.
