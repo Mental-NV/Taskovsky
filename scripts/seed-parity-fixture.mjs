@@ -52,6 +52,7 @@ const sectionNames = process.argv[3] === '--section-names';
 const sectionTransfer = process.argv[3] === '--section-transfer';
 const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3] === '--section-restore';
 const smart = process.argv[3] === '--smart';
+const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const notes = process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
@@ -61,7 +62,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || notes || calendarOverflow || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || datePilot || notes || calendarOverflow || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -115,7 +116,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!notes && !calendarOverflow && !calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!datePilot && !notes && !calendarOverflow && !calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -216,6 +217,20 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (datePilot) {
+    const marker = 'TXQ' + randomUUID().slice(0, 8).toUpperCase();
+    const rows = [task('harbor-birch', 'QA Harbor Birch ' + marker, 0),
+        task('harbor-cedar', 'QA Harbor Cedar ' + marker, 1)];
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, 3);
+    for (const row of rows)
+        assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId)?.payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified two undated Inbox tasks with marker', marker);
+    process.exit(0);
 }
 if (notes) {
     const archive = list('N-archive', 'Old log', 4);
@@ -1267,6 +1282,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'date-pilot'), '--date-pilot'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'notes'), '--notes'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});

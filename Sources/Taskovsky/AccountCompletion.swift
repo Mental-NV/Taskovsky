@@ -8,7 +8,10 @@ struct AccountCompletionButton: View {
     let identifier: String
     @Environment(\.locale) private var locale
 
-    init(model: MacAccount, item: AccountRecord, identifier: String) {
+    private let square: Bool
+
+    init(model: MacAccount, item: AccountRecord, identifier: String, square: Bool = false) {
+        self.square = square
         self.model = model
         key = item.key
         generated = item.occurrence == nil ? nil : item
@@ -17,7 +20,8 @@ struct AccountCompletionButton: View {
 
     var body: some View {
         if let item = generated ?? model.workspace?.state.records[key] {
-            CompletionControl(item: item, identifier: identifier, ru: locale.language.languageCode?.identifier == "ru") {
+            CompletionControl(item: item, identifier: identifier, ru: locale.language.languageCode?.identifier == "ru",
+                              square: square) {
                 model.toggleCompletion(item, action: $0)
             }
             .frame(width: 26, height: 26)
@@ -31,6 +35,7 @@ struct CompletionControl: NSViewRepresentable {
     let identifier: String
     let ru: Bool
     var allowsChoices = true
+    var square = false
     let perform: (PersonalTaskCompletion.Action) -> Void
     @Environment(\.isEnabled) private var enabled
 
@@ -95,7 +100,7 @@ struct CompletionControl: NSViewRepresentable {
 
     func updateNSView(_ control: Control, context: Context) {
         let label = item.isClosed ? (ru ? "Открыть снова" : "Reopen") : (ru ? "Выполнить" : "Complete")
-        let icon = item.isCompleted ? "checkmark.circle.fill" : item.isAbandoned ? "xmark.circle" : "circle"
+        let icon = item.isCompleted ? "checkmark.circle.fill" : item.isAbandoned ? "xmark.circle" : (square ? "square" : "circle")
         control.owner = self
         control.isEnabled = enabled
         control.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)

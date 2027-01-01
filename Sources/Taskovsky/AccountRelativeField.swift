@@ -7,6 +7,7 @@ struct AccountRelativeField: View {
     @ObservedObject var model: MacAccount
     let draft: MacAccount.RelativeDraft
     let depth: Int
+    var flat = false
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -20,7 +21,7 @@ struct AccountRelativeField: View {
                     .help(error).accessibilityLabel(error)
             }
         }
-        .padding(.leading, 78 + CGFloat(min(depth, 4)) * 20 + (child ? 16 : 0))
+        .padding(.leading, (flat ? 52 : 78) + CGFloat(min(depth, 4)) * 20 + (child ? 16 : 0))
         .padding(.trailing, 8).frame(height: 40)
     }
 }

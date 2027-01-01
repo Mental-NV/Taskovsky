@@ -594,6 +594,8 @@ final class MacAccountTests: XCTestCase {
             let tree = model.branchDrop
             let grip = try XCTUnwrap(tree.grips[root.key])
             XCTAssertTrue(tree.exposed.contains(CGPoint(x: grip.midX, y: grip.midY)))
+            XCTAssertGreaterThanOrEqual(grip.minX, tree.exposed.minX)
+            XCTAssertLessThanOrEqual(grip.maxX, tree.exposed.maxX)
             XCTAssertEqual(tree.exposed.maxX, width == 400 ? 40 : tree.viewport.maxX, accuracy: 0.5)
             XCTAssertFalse(tree.exposed.contains(CGPoint(x: model.checklistDrop.viewport.midX, y: grip.midY)))
         }
@@ -2962,6 +2964,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     enum LayoutFixture: String {
+        case datePilot = "date-pilot"
         case notes
         case layouts
         case tray = "timeline-tray"

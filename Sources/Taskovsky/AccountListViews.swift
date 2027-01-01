@@ -552,6 +552,14 @@ struct AccountTaskList: View {
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
 
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    private var selectionColor: Color {
+        if contrast == .increased { return .accentColor.opacity(0.28) }
+        return .primary.opacity(scheme == .dark ? 0.12 : 0.05)
+    }
+
     // Keep a single identity for a task when it moves across the heading.
     // Separate lazy collections can retain the old control after regrouping.
     private enum Element: Identifiable {
@@ -605,6 +613,10 @@ struct AccountTaskList: View {
         let shown = page?.completedCount ?? 0
         let grouped = !sections && shown > 0
         let content = elements(rows, heading: grouped ? first : nil)
+        // In a flat project the drag grip fits in the leading gutter. Reserve a
+        // disclosure column for every sibling as soon as a branch is visible.
+        let flat = navigation.isProject && workspace.state.schema == 3 && !sections && !rows.isEmpty
+            && !rows.contains { $0.expanded != nil || $0.depth != 0 }
         let ru = locale.language.languageCode?.identifier == "ru"
         ScrollViewReader { reader in
             ScrollView {
@@ -635,7 +647,7 @@ struct AccountTaskList: View {
                     ForEach(content) { element in
                         switch element {
                         case .task(let row):
-                            taskRow(row)
+                            taskRow(row, flat: flat)
                         case .section(let group):
                             HStack(spacing: 0) {
                                 AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
@@ -656,7 +668,7 @@ struct AccountTaskList: View {
                                 }
                             }
                         case .insertion(let draft, let depth):
-                            AccountRelativeField(model: model, draft: draft, depth: depth)
+                            AccountRelativeField(model: model, draft: draft, depth: depth, flat: flat)
                         case .day(let section):
                             CompletionHeading(section: section, folded: navigation.foldedCompletionDays.contains(section.id)) {
                                 model.toggleHistoryDate(section.id)
@@ -714,6 +726,7 @@ struct AccountTaskList: View {
             .modifier(AccountBranchGesture(model: model, overlayEdge: overlayEdge) { id, direction in
                 reader.scrollTo(Element.ID.task(id), anchor: direction < 0 ? .top : .bottom)
             })
+            .padding(.leading, flat ? -12 : 0)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                 viewportHeight = size.height
                 if let id = model.relativeDraft?.id { reader.scrollTo(Element.ID.insertion(id), anchor: .center) }
@@ -740,7 +753,7 @@ struct AccountTaskList: View {
         }
     }
 
-    private func taskRow(_ row: PersonalLists.Row) -> some View {
+    private func taskRow(_ row: PersonalLists.Row, flat: Bool) -> some View {
         let item = row.record
         let selected = model.selectionGroup?.keys.contains(item.key) ?? (navigation.selected == row.id)
         let moves = navigation.isProject && !item.isClosed && workspace.canToggleCompletion(item)
@@ -765,12 +778,13 @@ struct AccountTaskList: View {
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("branch-" + row.id)
                 .accessibilityLabel((expanded ? "Collapse " : "Expand ") + (item.title ?? ""))
-            } else { Color.clear.frame(width: 20) }
+            } else if !flat { Color.clear.frame(width: 20) }
             if row.joinedList != nil {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "person.2")
                     .foregroundStyle(.secondary).frame(width: 32)
             } else if !item.isTrashed && !row.isNote && item.schema == 3 {
-                AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id).frame(width: 32)
+                AccountCompletionButton(model: model, item: item, identifier: "complete-" + row.id, square: true)
+                    .frame(width: 32)
             }
             Button {
                 let modifiers = NSApp.currentEvent?.modifierFlags ?? []
@@ -872,9 +886,11 @@ struct AccountTaskList: View {
             .modifier(AccountTaskContextMenu(model: model, item: item, address: workspace.taskAddress(item)))
             AccountProgressRing(task: item)
         }
-        .padding(.leading, 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
+        .padding(.leading, flat ? 0 : 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)
-        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background {
+            if selected { RoundedRectangle(cornerRadius: 8).fill(selectionColor).padding(.leading, flat ? 12 : 0) }
+        }
         .overlay(alignment: .leading) {
             if let color = navigation.listDisplay.color(item, in: model.lists, isProject: navigation.isProject) {
                 Rectangle().fill(Color(hex: color)).frame(width: 3).padding(.vertical, 4)

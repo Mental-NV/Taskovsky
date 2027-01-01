@@ -227,6 +227,17 @@ struct AccountPanel: View {
     @ViewBuilder
     private func workspaceView(_ workspace: AccountWorkspace) -> some View {
         if let nav = model.navigation {
+            VStack(spacing: 0) {
+                // Real siblings keep full-height list headers below any visible alerts.
+                AccountTaskAlertBanner(model: model, delivery: model.taskAlarms)
+                AccountChecklistBanner(delivery: model.checklistAlarms)
+                panes(workspace, nav)
+            }
+        }
+    }
+
+    private func panes(_ workspace: AccountWorkspace, _ nav: AccountNavigation) -> some View {
+        Group {
             GeometryReader { bounds in
                 let layout = AccountLayout(width: bounds.size.width, folded: nav.sidebarFolded,
                                            requested: nav.sidebarWidth, ratio: nav.detailRatio)
@@ -273,12 +284,6 @@ struct AccountPanel: View {
                     guard let request, request.key == model.selection else { return }
                     if request.showDetail { presentation.show() }
                     else { presentation.hideOverlay() }
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    AccountTaskAlertBanner(model: model, delivery: model.taskAlarms)
-                    AccountChecklistBanner(delivery: model.checklistAlarms)
                 }
             }
             .sheet(item: Binding(get: { model.checklistTransferPrompt }, set: { showing in
@@ -509,13 +514,14 @@ struct AccountPanel: View {
 
     @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
                                         _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
+        let inline = model.allowsInlineCapture
         listSidebar(layout)
-        taskArea(workspace, nav, layout)
+        taskArea(workspace, nav, layout, inline: inline)
             .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
             .frame(width: layout.area, alignment: .leading)
             .overlay(alignment: .trailing) {
                 if layout.docked || (!presentation.hidden && item != nil && model.relativeDraft == nil && model.selectionGroup == nil) {
-                    detail(item).frame(width: layout.detail).background(.background)
+                    detail(item, listHeader: inline).frame(width: layout.detail).background(.background)
                         .disabled(model.relativeDraft != nil)
                         .accessibilityElement(children: .contain)
                         .overlay(alignment: .leading) {
@@ -537,6 +543,9 @@ struct AccountPanel: View {
                         }
                 }
             }
+            // The list and detail headers supply their own top inset. Leave the rail,
+            // sidebar and alert banners in the window's normal safe area.
+            .ignoresSafeArea(.container, edges: inline ? .top : [])
             .coordinateSpace(name: "AccountChecklistDrop")
             .background {
                 if model.checklistDrop.drag != nil || model.branchDrop.drag != nil {
@@ -660,13 +669,16 @@ struct AccountPanel: View {
         .disabled(model.operation != nil || model.adding)
     }
 
-    private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout) -> some View {
+    private func taskArea(_ workspace: AccountWorkspace, _ nav: AccountNavigation, _ layout: AccountLayout, inline: Bool) -> some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let tagName = nav.tag.flatMap { id in model.lists?.tags.first { $0.key.id == id }?.tagName }
         let title = tagName ?? nav.smartView?.title(russian: ru) ?? nav.closedView?.title(russian: ru)
             ?? (nav.project == workspace.inbox && ru ? "Входящие" : model.lists?.entries.first { $0.id == nav.project }?.name)
             ?? "Inbox"
-        return VStack(alignment: .leading, spacing: 12) {
+        // A 400 pt window leaves 40 pt of the list beside the detail overlay.
+        // Keep the 6 pt row inset and the entire 20 pt drag grip in that strip.
+        let leading: CGFloat = inline && layout.sidebar == 0 ? (layout.compact ? 14 : 28) : 16
+        return VStack(alignment: .leading, spacing: inline ? 8 : 12) {
             HStack {
                 actionButton(.sidebar, action: {
                     if layout.compact { sidebarOpen.toggle() }
@@ -729,11 +741,12 @@ struct AccountPanel: View {
                     .accessibilityLabel(ru ? "Ещё" : "More").accessibilityIdentifier("ListMore")
                 }
             }
+            .padding(.bottom, inline ? 4 : 0)
             if let group = model.selectionGroup, !layout.docked {
                 AccountBatchTags(model: model, count: group.keys.count, compact: true)
                     .padding(.horizontal, 8).frame(minHeight: 39)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-            } else if model.allowsInlineCapture {
+            } else if inline {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
                         .buttonStyle(.plain).disabled(model.capture.title.isEmpty)
@@ -748,8 +761,15 @@ struct AccountPanel: View {
                         AccountQuickOptions(model: model, workspace: workspace, editor: captureEditor)
                     }
                 }
-                .padding(.horizontal, 8).frame(minHeight: 39)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, 8).frame(minHeight: 38)
+                .background(focus == .title ? Color(nsColor: .textBackgroundColor) : Color.primary.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 6))
+                .overlay {
+                    if focus == .title {
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor).allowsHitTesting(false)
+                    }
+                }
+                .padding(.horizontal, 4)
                 .overlay(alignment: .topLeading) {
                     if let menu = captureEditor.menu {
                         GeometryReader { proxy in
@@ -826,11 +846,12 @@ struct AccountPanel: View {
             }.font(.callout)
         }
         .onPreferenceChange(BoardEditing.self) { editingBoard = $0 }
-        .padding(.leading, 16).padding(.trailing, 21).padding(.top, 32).padding(.bottom, 19)
+        .padding(.leading, leading)
+        .padding(.trailing, inline ? 14 : 21).padding(.top, inline ? 22 : 32).padding(.bottom, 19)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func detail(_ item: AccountRecord?) -> some View {
+    private func detail(_ item: AccountRecord?, listHeader: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let group = model.selectionGroup {
                 AccountBatchTags(model: model, count: group.keys.count)
@@ -856,7 +877,7 @@ struct AccountPanel: View {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 HStack(spacing: 8) {
                     if model.canComplete(item) {
-                        AccountCompletionButton(model: model, item: item, identifier: "DetailComplete")
+                        AccountCompletionButton(model: model, item: item, identifier: "DetailComplete", square: listHeader)
                     }
                     if model.detailDraft != nil {
                         Button("Cancel") { model.cancelDetail(); focus = .taskTitle }
@@ -911,6 +932,11 @@ struct AccountPanel: View {
                             .controlSize(.small).frame(height: 4).offset(y: 4)
                     }
                 }
+                .padding(.bottom, listHeader ? 12 : 0)
+                .overlay(alignment: .bottom) {
+                    if listHeader { Divider().padding(.horizontal, -20) }
+                }
+                .padding(.bottom, listHeader ? 6 : 0)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let parent = model.workspace?.parent(of: item), !item.isTrashed {

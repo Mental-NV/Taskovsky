@@ -2,6 +2,12 @@
 
 [Fixture setup](fixtures.md) · [Recipes](README.md) · [TIME1](../../parity/groups/TIME1.md)
 
+## Folded Inbox
+
+Use a fresh `date-pilot` child seeded with `--date-pilot` or the child from `--duplicate`. Point `TASKOVSKY_DISPOSABLE_FIXTURE` at its parent. Run [testFoldedInboxDateGeometryAndEscape](../../../Tests/TaskovskyMacTests/InboxDateLayoutTests.swift). Check the first two tasks in order, input, completion targets and detail header in a titled window at 1440 and 1024 pt. Stage March 3, 2026, press Escape and recheck the geometry, selection and payloads. Verify zero writes with `node scripts/check-parity-calendar.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/date-pilot" --date-pilot`. Keep the generated marker private and verify uniqueness before any connected reference session. This diagnostic alone earns no score.
+
+Use a fresh `dates` child with `--dates` for `testInboxHeaderStaysBelowAnActiveReminder`. At 581 pt in dark appearance, a local R-bell alert moves the composer down. Dismiss it and check the original position and unchanged outbox.
+
 ## Date button displacement
 
 For [EXIT-01](../../parity/groups/EXIT.md) use a fresh `dates` child seeded with `--dates`. Host the actual [DetailDate control](../../../Sources/Taskovsky/AccountTaskDate.swift) for D-range in a disposable window. Capture the complete view, move the control 12 pt to the right without resizing, capture again and verify unchanged selection, payload and pending set. Require different opaque images at the same native size and rejection by the 2 pt geometry check. This negative control is separate from the [direct pairs](../../parity/history/date-pilot.md).

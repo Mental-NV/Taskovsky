@@ -222,7 +222,7 @@ enum TaskDateText {
         guard let value = task.scheduleForEditing else {
             if task.isNote { return ru ? "Добавить напоминание" : "Set Reminder" }
             if task.isClosed { return ru ? "Дата не задана" : "No date set" }
-            return ru ? "Дата и напоминание" : "Date and Reminder"
+            return ru ? "Срок" : "Due Date"
         }
         let first = value.start
         guard let last = value.due, !value.dueOnly, first != last else {
@@ -548,6 +548,10 @@ struct AccountTaskDatePanel: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ru ? "Календарь" : "Calendar")
+        .accessibilityValue(pivot.value)
+        .accessibilityIdentifier("DateGrid")
         .focusable(true, interactions: .edit).focused($focus, equals: .day).focusEffectDisabled()
         .onKeyPress(keys: [.space, .return]) { _ in editor.select(pivot); return .handled }
     }
@@ -561,6 +565,7 @@ struct AccountTaskDatePanel: View {
         let secondary = month ? "" : editor.additionalCalendar.caption(date, russian: ru, picker: true)
         let twoLines = !month && editor.additionalCalendar != .none
         let shape = RoundedRectangle(cornerRadius: twoLines ? 9 : 22)
+        let diameter: CGFloat? = month || twoLines ? nil : 28
         return Button { editor.select(date); focus = .day } label: {
             VStack(spacing: 0) {
                 Text(verbatim: label).font(.callout.monospacedDigit())
@@ -571,9 +576,9 @@ struct AccountTaskDatePanel: View {
                 .foregroundStyle(selected ? Color.white : date == editor.today ? Color.accentColor :
                                     month || date.components.month == pivot.components.month ? Color.primary : Color.secondary)
                 .frame(maxWidth: .infinity, minHeight: month ? 42 : twoLines ? 34 : 28)
-                .background(fill, in: shape)
+                .background { shape.fill(fill).frame(width: diameter) }
                 .background(inside ? Color.accentColor.opacity(0.1) : Color.clear)
-                .overlay { if border { shape.strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) } }
+                .overlay { if border { shape.strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5).frame(width: diameter) } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false)

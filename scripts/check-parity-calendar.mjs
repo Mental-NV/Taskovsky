@@ -7,14 +7,26 @@ import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
 assert.ok(folder && (process.argv.length === 3 || process.argv.length === 4 &&
-    ['--habit-replay', '--zone-replay', '--clocks', '--overflow', '--archived', '--restored'].includes(variant)));
+    ['--date-pilot', '--habit-replay', '--zone-replay', '--clocks', '--overflow', '--archived', '--restored'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
 const overflow = ['--overflow', '--archived', '--restored'].includes(variant);
-if (overflow) {
+if (variant === '--date-pilot') {
+    assert.equal(before.entities.length, 3);
+    const items = before.entities.filter(e => e.kind === 'task');
+    assert.equal(items.length, 2);
+    const marker = items.find(e => e.entityId === 'harbor-birch')?.payload.title.split(' ').at(-1);
+    assert.match(marker, /^TXQ[A-F0-9]{8}$/);
+    for (const name of ['Birch', 'Cedar']) {
+        const item = items.find(e => e.entityId === 'harbor-' + name.toLowerCase());
+        assert.equal(item.payload.title, 'QA Harbor ' + name + ' ' + marker);
+        assert.equal(item.payload.schedule, null);
+        assert.deepEqual(item.payload.reminders, []);
+    }
+} else if (overflow) {
     const events = before.entities.filter(e => e.kind === 'event');
     assert.equal(events.length, 12);
     for (const id of ['M-event-0', 'M-event-1'])
