@@ -1,0 +1,256 @@
+{
+  "id": "MATRIX2-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "New synthetic v3 personal account with Check the desk and Call harbor control, a tag, a folder and list. Use fourth quadrant with a saved order, remaining default headings and stable levels. Cover missing references, disabled capabilities and local v2 separately. Connected TickTick is observation only while unrelated rows prevent safe comparison.",
+  "expected": "Open the first and fourth editors. Reject invalid names, select anchor, save Later at the dock with level and orders intact. Stage Today, All and scope choices, Restore and Escape without saving. Save a separate scope, reopen offline, retry an accepted change with its response dropped and reset on a fresh device. Only settings change on the service. Recent emoji is device-local. Preserve task payloads and unrelated fields.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "MatrixPane.ShowQuadrantMenu → EditQuadrant → QuadrantEditor.Paint, OnIcon, OnChoices, OnApplyChoices, OnRestore and OnSave → SaveRules → Replica.CommitMatrixChange, MatrixScope.PreservesOptions, References and server validation",
+  "macRoute": "AccountPanel → AccountMatrixView → AccountMatrixOptions → MacAccount and the quadrant editor sheet → PersonalMatrixRules and AccountClient → ProfileReplica. Local account navigation owns icon recents.",
+  "states": [
+    {
+      "key": "menu",
+      "case": "planning-quadrant-editor",
+      "phase": "start",
+      "state": "Fourth quadrant menu with Edit, current arrangement and saved order",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "editor-en",
+      "case": "planning-quadrant-editor",
+      "phase": "start",
+      "state": "Edit Matrix with first default heading, insertion point at the end and unchanged controls",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "editor-ru",
+      "case": "ru-planning-quadrant-editor",
+      "phase": "start",
+      "state": "Edit Matrix with first default heading, insertion point at the end and unchanged controls",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "editor-en-100",
+      "case": "planning-quadrant-editor-100",
+      "phase": "start",
+      "state": "Edit Matrix with first default heading, insertion point at the end and unchanged controls",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "editor-ru-100",
+      "case": "ru-planning-quadrant-editor-100",
+      "phase": "start",
+      "state": "Edit Matrix with first default heading, insertion point at the end and unchanged controls",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "empty",
+      "case": "planning-quadrant-editor-100",
+      "phase": "midpoint",
+      "state": "Empty name error and disabled Save with no icon",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "invalid",
+      "case": "ru-planning-quadrant-editor-100",
+      "phase": "midpoint",
+      "state": "Forbidden punctuation and combined UTF-16 limit including icon",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "icons",
+      "case": "planning-quadrant-editor-100",
+      "phase": "midpoint",
+      "state": "Search for anchor and select the symbol in the existing icon catalog",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "named",
+      "case": "planning-quadrant-editor-100",
+      "phase": "midpoint",
+      "state": "Fourth heading with anchor and Later at the dock, focus back at name",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "priority",
+      "case": "planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "Select and clear priority and type groups, including last toggle returning to All",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "lists",
+      "case": "planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "List choices with included folder, nested lists, unavailable references and All",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "tags",
+      "case": "planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "With tags, Without tags, specific tags and All",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "dates",
+      "case": "planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "Today then All in Date choices",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "duration",
+      "case": "ru-planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "Additional date presets, Duration and open or bounded offsets",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "inner-cancel",
+      "case": "ru-planning-quadrant-editor",
+      "phase": "cancel",
+      "state": "Dismiss nested choices with Escape and return to their trigger unchanged",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "restore",
+      "case": "ru-planning-quadrant-editor-100",
+      "phase": "midpoint",
+      "state": "Discard draft edits via Restore and return to the default name",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "escape",
+      "case": "planning-quadrant-editor-100",
+      "phase": "cancel",
+      "state": "Escape restores original fourth quadrant without publishing the draft",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "cancel",
+      "case": "ru-planning-quadrant-editor",
+      "phase": "cancel",
+      "state": "Cancel button closes the editor preserving settings",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "saved",
+      "case": "planning-quadrant-editor",
+      "phase": "final",
+      "state": "Saved fourth heading and emoji with untouched order",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "reopen",
+      "case": "ru-planning-quadrant-editor-100",
+      "phase": "final",
+      "state": "Reopened saved heading, filters and stable level",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "scoped",
+      "case": "planning-quadrant-editor",
+      "phase": "final",
+      "state": "Filtered quadrant after a separate saved scope change",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "stale",
+      "case": "planning-quadrant-editor",
+      "phase": "final",
+      "state": "Reject stale rules or a newly unavailable reference",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "legacy",
+      "case": "planning-quadrant-editor",
+      "phase": "midpoint",
+      "state": "Legacy editable name, icon, priorities and basic dates with capability restrictions",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    },
+    {
+      "key": "reset",
+      "case": "planning-quadrant-editor-100",
+      "phase": "final",
+      "state": "Saved Restore returns to simple defaults while retaining rank and scope containers",
+      "class": "blocked",
+      "reason": "The Matrix contains unrelated rows. Double-click, secondary click, icon, toolbar and List menu did not expose a verifiable quadrant editor. Hover remains unverified.",
+      "nextObservation": "Inspect the quadrant editor, its nested menus, name validation, focus, Restore and Save on an entirely private matching grid without paid cues.",
+      "retry": "Retry with clean equivalent records and accessible header controls. Keep project owner review open until a reference can be verified. Freeze the reviewed lossless plan before scoring."
+    }
+  ]
+}

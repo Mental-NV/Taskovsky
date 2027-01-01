@@ -192,6 +192,8 @@ Use **+** in a quadrant to focus its title field. Enter submits a nonblank title
 
 Open the [ellipsis beside Add](../../Sources/Taskovsky/AccountMatrixOptions.swift) for **Group by** and **Sort by**. Below 560 points the buttons sit under the quadrant name. The labels show the current choices. Group by List, Date, Tag, Priority or None. Sort by Date, Title, Tag or Priority. An existing Manual sort also appears as Custom. With older settings use Date, Priority, Title or Manual.
 
+Choose **Edit** to [edit a quadrant](../../Sources/Taskovsky/AccountMatrixEditSheet.swift). Change the name or icon. Save is unavailable for an invalid name. Confirm Lists, Tags and Date choices with **OK**. Escape closes the open picker and discards its unconfirmed checks. Duration uses offsets from today, with an open end available on either side. Selecting every priority or both types returns to All. **Restore** loads the original defaults into the form. **Cancel** discards the draft. Recent emoji stay on this device.
+
 Drag a task title toward a sibling. Command-click toggles individual rows and Shift-click selects a range. A valid target highlights the quadrant and shows **Drop available**. A line marks insertion before a row. Escape cancels. To clear the saved order, reopen that quadrant’s menu and restore the current sort. Other groupings retain their orders.
 
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.

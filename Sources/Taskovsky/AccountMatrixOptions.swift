@@ -43,6 +43,9 @@ struct AccountMatrixOptions: View {
 
     var body: some View {
         Menu {
+            Button(workspace.state.schema < 3 ? "Edit quadrant" : (ru ? "Редактировать" : "Edit")) {
+                model.editQuadrant(level, rules: rules, ru: ru)
+            }.accessibilityIdentifier("MatrixEdit-\(level)")
             if modern {
                 Menu {
                     Picker(ru ? "Группировать по" : "Group by", selection: Binding(

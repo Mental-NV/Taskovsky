@@ -350,9 +350,9 @@ extension ProfileReplica {
             if case let .move(placement) = action { try placement.validate(in: snapshot) }
             if position.schema == 2 {
                 let before = try localMatrix(in: position.generation)
-                guard before == rules.original else { throw ReplicaError.staleRecord }
+                guard try before?.encoded() == rules.original?.encoded() else { throw ReplicaError.staleRecord }
                 let payload = try rules.applying(action)
-                guard payload != before else { return }
+                guard try payload.encoded() != before?.encoded() else { return }
                 guard try Contract.load(3).acceptsPayload("matrixSettings", payload) else { throw ReplicaError.staleRecord }
                 try db.run("INSERT OR REPLACE INTO local_matrix(singleton,generation,payload) VALUES(1,?,?)",
                            [.text(position.generation), .blob(try payload.encoded())])
@@ -365,7 +365,8 @@ extension ProfileReplica {
             }
             let payload = try rules.applying(action)
             if case .arrange = action, rules.presentationEnabled, payload == rules.value { return }
-            if payload == before { return }
+            if try payload.encoded() == before?.encoded() { return }
+            try rules.checkReferences(payload, in: snapshot)
             let mutation = try Mutation(key: rules.key, schema: 3, base: current?.version, operation: .put, payload: payload)
             try enqueue(mutation, base: current?.version, position: position, predecessor: predecessor(of: rules.key))
         }

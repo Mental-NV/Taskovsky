@@ -10,6 +10,7 @@ const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
+const editing = history[0] === '--editor';
 const ordering = history[0] === '--order';
 const capture = history[0] === '--capture';
 const legacy = history[0] === '--legacy';
@@ -32,6 +33,7 @@ try {
         assert.deepEqual(history, ['--legacy']);
         checkUpgrade(current);
     } else if (capture) await checkCreation(current);
+    else if (editing) await checkEditor(current);
     else if (ordering) await checkOrder(current);
     else await checkHistory(current);
 } finally {
@@ -103,6 +105,33 @@ async function checkCreation(current) {
     assert.deepEqual(current.entities.filter(e => e.entityId === id), [tasks[2]]);
     assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), [settings[1]]);
     console.log('Verified creation, title change and completion of one Matrix task, both visibility changes and intact controls.');
+}
+
+async function checkEditor(current) {
+    assert.deepEqual(history, ['--editor']);
+    assert.equal(before.generation, current.generation);
+    const tasks = entities => entities.filter(e => e.kind !== 'matrixSettings');
+    assert.deepEqual(tasks(current.entities), tasks(before.entities));
+    const changes = await readChanges();
+    const seed = before.entities.find(e => e.kind === 'matrixSettings');
+    const named = {name: 'Later at the dock', emoji: '⚓'};
+    const scope = {projectIds: [], folderIds: [], tagIds: [], types: [], tagged: false, untagged: false};
+    const edits = [
+        named,
+        {...named, dates: ['undated', 'today'], scope: {...scope, folderIds: ['Q-folder'], tagIds: ['Q-tag'],
+            types: ['task'], datePresets: ['thisWeek'], dateSpan: {from: -1, to: 7}}},
+        {scope}
+    ];
+    assert.equal(changes.length, edits.length);
+    for (const [i, delta] of edits.entries()) {
+        const expected = structuredClone(seed);
+        expected.version = String(i + 2);
+        Object.assign(expected.payload.quadrants[3], delta);
+        assert.deepEqual(changes[i].entities, [expected]);
+    }
+    assert.equal(changes.at(-1).sequence, current.asOfSequence);
+    assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), changes.at(-1).entities);
+    console.log('Verified Matrix name, scope and Restore. All seven controls and saved order remain unchanged.');
 }
 
 async function checkOrder(current) {

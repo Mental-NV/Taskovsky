@@ -14,12 +14,13 @@ public struct PersonalMatrixRules: Sendable {
         case simple, complex, toggleCompleted
         case arrange(Int, ArrangementChange)
         case move(Placement)
+        case edit(PersonalMatrixEdit)
     }
 
     public enum Grouping: String, CaseIterable, Sendable { case project, date, tag, priority, none }
     public enum Order: String, Sendable { case date, title, tag, priority, manual }
     public enum ArrangementChange: Sendable { case group(Grouping), sort(Order), reset }
-    public let presentationEnabled: Bool
+    public let presentationEnabled, filtersEnabled: Bool
     public let session: UUID
     let key: RecordKey
     let generation: String
@@ -33,6 +34,7 @@ public struct PersonalMatrixRules: Sendable {
         guard workspace.matrixVisible, let key = try? RecordKey(profile: workspace.profile, scope: .personal,
                                                                 kind: "matrixSettings", id: "matrix") else { return nil }
         self.key = key
+        filtersEnabled = workspace.state.schema == 3 && workspace.supportsMatrixFilters
         presentationEnabled = workspace.state.schema == 3 && workspace.supportsMatrixPresentation
         generation = workspace.state.generation
         session = workspace.session
@@ -48,7 +50,7 @@ public struct PersonalMatrixRules: Sendable {
     func supports(_ action: Action, presentation: Bool) -> Bool {
         switch action {
         case .arrange, .move: return presentationEnabled == (schema == 3 && presentation)
-        case .toggleCompleted, .simple, .complex: return true
+        case .edit, .toggleCompleted, .simple, .complex: return true
         }
     }
 
@@ -59,7 +61,7 @@ public struct PersonalMatrixRules: Sendable {
             && supported(filters: owner.supportsMatrixFilters, presentation: owner.supportsMatrixPresentation)
     }
 
-    private static let priorities: [Int64] = [5, 3, 1, 0]
+    static let priorities: [Int64] = [5, 3, 1, 0]
     private static let defaults: WireValue = .object([
         "showCompleted": .bool(true), "quadrants": .array(priorities.enumerated().map { index, priority in
             .object(["level": .integer(Int64(index + 1)), "name": .string(""), "emoji": .string(""),
@@ -76,6 +78,7 @@ public struct PersonalMatrixRules: Sendable {
         guard var fields = value.object else { throw ReplicaError.staleRecord }
         switch action {
         case .toggleCompleted: fields["showCompleted"] = .bool(!showCompleted)
+        case let .edit(draft): fields["quadrants"] = try draft.replacing(in: self)
         case let .arrange(level, change):
             fields["quadrants"] = try changing(level, change: change)
         case let .move(placement):
@@ -97,7 +100,11 @@ public struct PersonalMatrixRules: Sendable {
                 return .object(rule)
             })
         }
-        return .object(fields)
+        let payload = WireValue.object(fields)
+        if case .edit = action, try !Contract.load(3).acceptsPayload("matrixSettings", payload) {
+            throw PersonalMatrixEdit.Issue.options
+        }
+        return payload
     }
 }
 

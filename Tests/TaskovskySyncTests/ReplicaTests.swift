@@ -4844,6 +4844,153 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(midnight(.period("today")))
     }
 
+    func testMatrixEditValidatesCombinedUTF16AndKeepsOlderChangesLocal() async throws {
+        for version in [1, 2] {
+            let id = UUID()
+            let replica = try open(account: id)
+            try await replica.stage(fixture("v\(version)"), schema: Int64(version))
+            var owner = try await defaultsWorkspace(replica)
+            owner.supportsMatrixFilters = true
+            let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+            let initial = PersonalMatrixEdit(rules: rules, level: 2, defaultName: "Default")
+            if version == 1 { XCTAssertNil(initial); continue }
+            var edit = try XCTUnwrap(initial)
+            XCTAssertFalse(edit.canRestore)
+            XCTAssertFalse(edit.rules.filtersEnabled)
+            XCTAssertEqual(edit.availableDates, [.undated, .overdue, .today, .tomorrow, .later])
+            edit.name = " \n "
+            XCTAssertEqual(edit.nameIssue, .empty)
+            edit.emoji = "🛶"
+            XCTAssertNil(edit.nameIssue)
+            edit.name = String(repeating: "a", count: 62)
+            XCTAssertNil(edit.nameIssue)
+            edit.name += "b"
+            XCTAssertEqual(edit.nameIssue, .invalid)
+            for char in "\\/\":*?<>|" {
+                edit.name = "a\(char)b"
+                XCTAssertEqual(edit.nameIssue, .invalid)
+                XCTAssertThrowsError(try rules.applying(.edit(edit)))
+            }
+            edit.restore()
+            edit.toggleType("note")
+            XCTAssertEqual(edit.types, [])
+            edit.dates = [.recurring]
+            XCTAssertThrowsError(try rules.applying(.edit(edit)))
+            edit.restore()
+            edit.togglePriority(5)
+            edit.togglePriority(1)
+            XCTAssertEqual(edit.priorities, [3, 5, 1])
+            edit.togglePriority(0)
+            XCTAssertTrue(edit.priorities.isEmpty)
+            edit.name = "  Dock  "
+            edit.emoji = "⚓"
+            edit.dates = [.overdue, .undated]
+            try await replica.applyMatrix(.edit(edit), to: rules)
+            let after = try await open(account: id).snapshot()
+            let card = try XCTUnwrap(after.localMatrix?["quadrants"]?.array?[1])
+            XCTAssertEqual(card["name"], .string("Dock"))
+            XCTAssertEqual(card["emoji"], .string("⚓"))
+            XCTAssertEqual(card["dates"], .array([.string("overdue"), .string("undated")]))
+            XCTAssertNil(card["scope"])
+            XCTAssertTrue(after.pending.isEmpty)
+            XCTAssertEqual(after.sequence, owner.state.sequence)
+        }
+    }
+
+    func testMatrixEditScopeMembershipUnavailableLinksAndStaleDraft() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            let index = try XCTUnwrap(rows.firstIndex { $0["entityId"] == .string("matrix") })
+            var image = try XCTUnwrap(rows[index].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            var cards = try XCTUnwrap(fields["quadrants"]?.array)
+            var card = try XCTUnwrap(cards[3].object)
+            card["scope"] = .object(["projectIds": .array([.string("gone")]), "folderIds": .array([]),
+                "tagIds": .array([]), "types": .array([]), "tagged": .bool(false), "untagged": .bool(false)])
+            cards[3] = .object(card)
+            cards.swapAt(0, 3)
+            fields["quadrants"] = .array(cards)
+            image["payload"] = .object(fields)
+            rows[index] = .object(image)
+            page["entities"] = .array(rows)
+        }
+        try await replica.stage(input, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        let unsupported = try XCTUnwrap(PersonalMatrixRules(owner))
+        XCTAssertFalse(unsupported.canEdit(in: owner))
+        owner.supportsMatrixFilters = true
+        let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+        var edit = try XCTUnwrap(PersonalMatrixEdit(rules: rules, level: 4, defaultName: "Fourth"))
+        let options = PersonalMatrixChoices(owner, draft: edit)
+        var lists = PersonalMatrixChoices.Selection(.lists, draft: edit, options: options)
+        XCTAssertEqual(lists.selected, ["project-gone"])
+        XCTAssertEqual(lists.choices.last?.key, "gone")
+        XCTAssertNil(lists.choices.last?.record)
+        let nested = try XCTUnwrap(lists.choices.first { $0.id == "project-A-board" })
+        let folder = try XCTUnwrap(lists.choices.first { $0.id == "folder-A-folder" })
+        XCTAssertEqual(nested.folder, folder.key)
+        lists.set(folder, true)
+        XCTAssertFalse(lists.selected.contains(nested.id))
+        lists.set(nested, true)
+        lists.set(folder, false)
+        lists.apply(to: &edit)
+        XCTAssertEqual(edit.projects, ["A-board", "gone"])
+        XCTAssertTrue(edit.folders.isEmpty)
+        lists.clear()
+        XCTAssertTrue(lists.all)
+        XCTAssertEqual(edit.projects, ["A-board", "gone"])
+        edit.toggleType("note")
+        edit.toggleType("task")
+        XCTAssertEqual(edit.types, [])
+        edit.toggleType("task")
+        XCTAssertEqual(edit.types, ["task"])
+        var dates = PersonalMatrixChoices.Selection(.dates, draft: edit, options: options)
+        dates.offsets.start(10)
+        XCTAssertEqual(dates.offsets, .init(from: 10, to: 10))
+        dates.offsets.to = nil
+        dates.offsets.start(nil)
+        dates.duration = true
+        XCTAssertFalse(dates.all)
+        dates.apply(to: &edit)
+        XCTAssertEqual(edit.span, .init(from: nil, to: nil))
+        dates.clear()
+        dates.apply(to: &edit)
+        XCTAssertNil(edit.span)
+        edit.span = .init(from: 4, to: 3)
+        XCTAssertThrowsError(try rules.applying(.edit(edit)))
+        edit.span = .init(from: -31, to: nil)
+        XCTAssertThrowsError(try rules.applying(.edit(edit)))
+        edit.span = .init(from: nil, to: 30)
+        edit.tags = (0...64).map { "tag-\($0)" }
+        XCTAssertThrowsError(try rules.applying(.edit(edit)))
+        edit.tags = ["lost"]
+        do {
+            try await replica.applyMatrix(.edit(edit), to: rules)
+            XCTFail("A newly missing tag was accepted")
+        } catch PersonalMatrixEdit.Issue.reference {}
+        let rejected = try await replica.snapshot()
+        XCTAssertEqual(rejected.records[rules.key]?.payload, rules.original)
+        XCTAssertTrue(rejected.pending.isEmpty)
+        edit.tags = ["A-tag"]
+        edit.name = "North"
+        try await replica.applyMatrix(.edit(edit), to: rules)
+        let saved = try await replica.snapshot()
+        let cards = try XCTUnwrap(saved.records[rules.key]?.payload["quadrants"]?.array)
+        XCTAssertEqual(cards.first?["level"], .integer(4))
+        XCTAssertEqual(cards.first?["name"], .string("North"))
+        XCTAssertEqual(cards.first?["scope"]?["projectIds"], .array([.string("A-board"), .string("gone")]))
+        XCTAssertEqual(cards.dropFirst(), rules.quadrants.dropFirst())
+        edit.restore()
+        do {
+            try await replica.applyMatrix(.edit(edit), to: rules)
+            XCTFail("An obsolete restore overwrote the current scope")
+        } catch ReplicaError.staleRecord {}
+        let unchanged = try await replica.snapshot()
+        XCTAssertEqual(unchanged.records[rules.key]?.payload, saved.records[rules.key]?.payload)
+        XCTAssertEqual(unchanged.pending, [rules.key])
+    }
+
     func testMatrixOrderLegacyManualRequiresManualAndStaysOnDevice() async throws {
         let replica = try open()
         try await replica.stage(fixture("v2"), schema: 2)

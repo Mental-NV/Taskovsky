@@ -413,6 +413,13 @@ struct AccountPanel: View {
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
         .modifier(AccountFilterPresentation(model: model, size: size))
+        .sheet(item: Binding(get: { model.matrixEditor }, set: { value in
+            if value == nil, let editor = model.matrixEditor { model.cancelQuadrant(editor) }
+        })) { editor in
+            AccountMatrixEditSheet(model: model, editor: editor,
+                                   width: min(510, max(344, size.width - 32)),
+                                   height: min(420, max(308, size.height - 70)))
+        }
         .modifier(AccountTagPresentation(model: model))
         .modifier(AccountMergePresentation(model: model))
         .modifier(SectionRemovalPresentation(model: model))

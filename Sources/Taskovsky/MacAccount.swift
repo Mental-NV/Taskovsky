@@ -74,6 +74,7 @@ final class MacAccount: ObservableObject {
                 closeCaptures()
                 calendarTask = nil
                 matrixTask = nil
+                matrixEditor = nil
                 matrixError = nil
                 arrangeError = nil
                 filterEditor = nil
@@ -235,6 +236,7 @@ final class MacAccount: ObservableObject {
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
             if navigation?.inMatrix != true {
                 if matrixTask != nil { matrixTask = nil }
+                if matrixEditor != nil { matrixEditor = nil }
                 if matrixError != nil { matrixError = nil }
             }
             if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
@@ -344,7 +346,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -949,6 +951,7 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
+    @Published private(set) var matrixEditor: AccountMatrixEditor?
     @Published private(set) var matrixTask: AccountRecord?
     @Published private(set) var matrixError: String?
 
@@ -1011,6 +1014,37 @@ final class MacAccount: ObservableObject {
         return operation == nil && !adding && picker == nil && !editingLists
     }
 
+    func editQuadrant(_ level: Int, rules: PersonalMatrixRules, ru: Bool) {
+        guard canChangeMatrix, matrixTask == nil, navigation?.inMatrix == true,
+              let owner = workspace, rules.canEdit(in: owner), (1...4).contains(level),
+              let draft = PersonalMatrixEdit(rules: rules, level: level,
+                                             defaultName: AccountMatrixEditor.heading(level, ru: ru)) else { return }
+        matrixError = nil
+        matrixEditor = AccountMatrixEditor(draft, workspace: owner, ru: ru)
+    }
+
+    func pickQuadrantIcon(_ glyph: String, in editor: AccountMatrixEditor, remember: Bool) {
+        guard matrixEditor === editor, operation == nil,
+              glyph.isEmpty || ListIconCatalog.shared?.icon(glyph) != nil else { return }
+        editor.draft.emoji = glyph
+        if remember, !glyph.isEmpty, var next = navigation {
+            next.rememberIcon(glyph)
+            updateNavigation(next)
+        }
+    }
+
+    func cancelQuadrant(_ editor: AccountMatrixEditor) {
+        if editor === matrixEditor { matrixEditor = nil }
+    }
+
+    func saveQuadrant(_ editor: AccountMatrixEditor) {
+        guard editor === matrixEditor, let owner = workspace, editor.draft.nameIssue == nil,
+              operation == nil, navigation?.inMatrix == true, matrixTask == nil,
+              editor.draft.rules.canEdit(in: owner), !adding, picker == nil else { return }
+        matrixEditor = nil
+        changeMatrix(.edit(editor.draft), rules: editor.draft.rules)
+    }
+
     func changeMatrix(_ action: PersonalMatrixRules.Action, rules: PersonalMatrixRules) {
         guard canChangeMatrix, navigation?.inMatrix == true, let owner = workspace, matrixTask == nil,
               rules.canEdit(in: owner) else { return }
@@ -1027,6 +1061,10 @@ final class MacAccount: ObservableObject {
                     status = "Waiting to sync"
                     scheduleSync(after: .milliseconds(350))
                 }
+            } catch PersonalMatrixEdit.Issue.reference {
+                matrixError = "A selected list, folder or tag is unavailable."
+            } catch PersonalMatrixEdit.Issue.options {
+                matrixError = "Check the quadrant conditions and selection limits."
             } catch ReplicaError.staleRecord {
                 if case .move = action { matrixError = "The selection or quadrant rules changed. Check the Matrix and try again." }
                 else { matrixError = "The quadrant rules changed. Check the Matrix and try again." }

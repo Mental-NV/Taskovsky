@@ -332,9 +332,7 @@ struct AccountMatrixView: View {
     }
 
     private func title(_ quadrant: PersonalMatrix.Quadrant) -> String {
-        let titles = ru ? ["Срочно и важно", "Не срочно, но важно", "Срочно, но не важно", "Не срочно и не важно"]
-            : ["Urgent & Important", "Not Urgent & Important", "Urgent & Unimportant", "Not Urgent & Unimportant"]
-        let name = quadrant.name.isEmpty ? titles[quadrant.id - 1] : quadrant.name
+        let name = quadrant.name.isEmpty ? AccountMatrixEditor.heading(quadrant.id, ru: ru) : quadrant.name
         return quadrant.emoji.isEmpty ? name : "\(quadrant.emoji) \(name)"
     }
 
