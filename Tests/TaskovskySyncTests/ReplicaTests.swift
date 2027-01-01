@@ -653,7 +653,7 @@ final class ReplicaTests: XCTestCase {
         let archived = try await defaultsWorkspace(replica)
         XCTAssertNil(PersonalProjectTimeline.Placement(note, in: archived))
         do {
-            try await replica.changeTask(note, generation: state.generation, change: .timelineStart(source, date))
+            try await replica.changeTask(note, generation: state.generation, change: .timelinePlacement(source, date))
             XCTFail("The project was archived")
         } catch ReplicaError.staleRecord {}
         let unchanged = try await replica.snapshot()
@@ -679,7 +679,7 @@ final class ReplicaTests: XCTestCase {
             XCTAssertNotNil(Placement(closed, in: owner))
         }
         let day = try XCTUnwrap(AccountDay("2026-03-03"))
-        let change = PersonalTaskChange.timelineStart(source, day)
+        let change = PersonalTaskChange.timelinePlacement(source, day)
         XCTAssertTrue(source.isCurrent(in: owner))
         let anotherSession = try await defaultsWorkspace(replica)
         XCTAssertFalse(source.isCurrent(in: anotherSession))
@@ -716,6 +716,83 @@ final class ReplicaTests: XCTestCase {
         let block = try XCTUnwrap(timeline.page(.init(day), includingCompleted: false).scheduled.first { $0.row.record.key == task.key })
         XCTAssertEqual(block.start, 0)
         XCTAssertEqual(block.length, 1)
+    }
+
+    func testProjectTimelineBlockRetainsWallTimeDueOnlyAndProjectGuards() async throws {
+        let replica = try open()
+        let source = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let sample = try XCTUnwrap(images.first { $0["entityId"] == .string("A-Inbox") }?.object)
+            func add(_ id: String, _ start: String?, _ due: String, instant: Bool = false) throws {
+                var image = sample
+                var fields = try XCTUnwrap(sample["payload"]?.object)
+                fields["schedule"] = .object(["mode": .string(instant ? "instant" : "floating"),
+                    "start": start.map(WireValue.string) ?? .null, "due": .string(due),
+                    "timeZone": instant ? .string("Asia/Tokyo") : .null])
+                fields["reminders"] = .array([.object(["id": .string("alarm"), "anchor": .string("due"),
+                                                       "offsetMinutes": .integer(-30)])])
+                image["entityId"] = .string(id)
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            try add("T-instant", "2026-03-06T13:00:00Z", "2026-03-07T21:00:00Z", instant: true)
+            try add("T-due", nil, "2026-03-03T09:15:24")
+            try add("T-clip", "2026-02-28T11:30:00", "2026-03-05T00:00:00")
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(source, schema: 3)
+        let state = try await replica.snapshot()
+        let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+        try await replica.changeList(inbox, generation: state.generation, change: .layout(.timeline))
+        let owner = try await defaultsWorkspace(replica)
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let lists = PersonalLists(owner, clock: AccountClock(zone: zone))
+        let timeline = try XCTUnwrap(lists.timelines[replica.inbox])
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        let blocks = timeline.page(.init(day), includingCompleted: true).scheduled
+        typealias Placement = PersonalProjectTimeline.Placement
+        func placement(_ id: String, end: Bool = false) throws -> Placement {
+            try XCTUnwrap(Placement(XCTUnwrap(blocks.first { $0.id == id }), in: owner, resizing: end))
+        }
+        func apply(_ source: Placement, _ day: AccountDay, _ start: String?, _ due: String) throws {
+            let effective = source.resizing ? source.range(at: day, grip: 0).upperBound : day
+            let result = try PersonalTaskChange.timelinePlacement(source, effective).applying(to: source.task)
+            var expected = try XCTUnwrap(source.task.payload.object)
+            var fields = try XCTUnwrap(expected["schedule"]?.object)
+            fields["start"] = start.map(WireValue.string) ?? .null
+            fields["due"] = .string(due)
+            expected["schedule"] = .object(fields)
+            XCTAssertEqual(try result.encoded(), try WireValue.object(expected).encoded())
+        }
+        let clipped = try placement("T-clip")
+        XCTAssertEqual(blocks.first { $0.id == "T-clip" }?.length, 3)
+        let span = clipped.range(at: day, grip: 3)
+        XCTAssertEqual(span.lowerBound.value, "2026-02-27")
+        XCTAssertEqual(span.upperBound.value, "2026-03-03")
+        try apply(clipped, span.lowerBound, "2026-02-27T11:30:00", "2026-03-04T00:00:00")
+        let due = try placement("T-due")
+        try apply(due, day, nil, "2026-03-02T09:15:24")
+        try apply(placement("T-due", end: true), day, "2026-03-03T09:15:24", "2026-03-03T09:15:24")
+        let instant = try placement("T-instant")
+        let march8 = try XCTUnwrap(day.adding(days: 6))
+        try apply(instant, march8, "2026-03-08T12:00:00Z", "2026-03-09T20:00:00Z")
+        try apply(placement("T-instant", end: true), day, "2026-03-06T13:00:00Z", "2026-03-06T21:00:00Z")
+        XCTAssertThrowsError(try PersonalTaskChange.timelinePlacement(clipped, XCTUnwrap(AccountDay("9999-12-31")))
+            .applying(to: clipped.task))
+        XCTAssertThrowsError(try PersonalTaskChange.timelinePlacement(due, day).applying(to: instant.task))
+        let change = PersonalTaskChange.timelinePlacement(instant, march8)
+        try await replica.changeTask(instant.task, generation: owner.state.generation, change: change)
+        do {
+            try await replica.changeTask(instant.task, generation: owner.state.generation, change: change)
+            XCTFail("A stale bar cannot overwrite a prior drop")
+        } catch ReplicaError.staleRecord {}
+        try await replica.changeList(due.project, generation: owner.state.generation, change: .layout(.list))
+        do {
+            try await replica.changeTask(due.task, generation: owner.state.generation, change: .timelinePlacement(due, day))
+            XCTFail("Timeline no longer active")
+        } catch ReplicaError.staleRecord {}
+        let updated = try await replica.snapshot()
+        XCTAssertEqual(updated.pending, [inbox.key, instant.task.key])
     }
 
     func testProjectTimelineDisplayKeepsOwnersOutsideDateRangeAndSkipsUndatedChecks() async throws {

@@ -15,7 +15,8 @@ const search = process.argv[3] === '--search';
 const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
 const timelineSections = process.argv[3] === '--timeline-sections';
-const timelineDisplay = timelineSections || process.argv[3] === '--timeline-display';
+const timelineBlocks = process.argv[3] === '--timeline-blocks';
+const timelineDisplay = timelineSections || timelineBlocks || process.argv[3] === '--timeline-display';
 const layouts = timelineDisplay || process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
 const completedPages = process.argv[3] === '--completed-pages';
@@ -240,6 +241,13 @@ if (timelineDisplay) {
         task('T-loose', 'Return radio', 2, {priority: 3}),
         closed
     ];
+    if (timelineBlocks) {
+        Object.assign(seed.find(row => row.entityId === 'T-map').payload, {
+            schedule: {mode: 'floating', start: '2026-03-03T08:00:00', due: '2026-03-05T16:00:00', timeZone: null},
+            reminders: [{id: 'T-before', anchor: 'start', offsetMinutes: -5},
+                {id: 'T-end', anchor: 'due', offsetMinutes: -60}]
+        });
+    }
     const finished = [closed];
     if (timelineSections) {
         const returned = task('T-returned', 'Check compass', 4, {columnId: 'T-fog', schedule: allDay});
@@ -848,6 +856,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
     for (const folder of ['layouts', 'timeline-tray', 'timeline-navigation'])
         execFileSync(process.execPath, [script, join(directory, folder), '--layouts'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'timeline-blocks'), '--timeline-blocks'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'timeline-sections'), '--timeline-sections'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'timeline-display'), '--timeline-display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});

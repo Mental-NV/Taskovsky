@@ -57,6 +57,7 @@ struct AccountProjectTimeline: View {
     @State private var placedFromTray = false
     @FocusState private var sectionFocus: String?
     @FocusState private var trayFocus: RecordKey?
+    @FocusState private var blockFocus: String?
     @FocusState private var control: Control?
     @State private var expanded = true
     @State private var filter = ""
@@ -114,7 +115,9 @@ struct AccountProjectTimeline: View {
         }
         .coordinateSpace(name: "TimelinePanel")
         .onChange(of: drop.source?.task.key) { _, key in
-            if let key { trayFocus = key }
+            guard let key else { return }
+            if drop.source?.schedule == nil { trayFocus = key }
+            else { blockFocus = key.id }
         }
         .onKeyPress(.escape) {
             guard drop.source != nil else { return .ignored }
@@ -129,6 +132,8 @@ struct AccountProjectTimeline: View {
         .onChange(of: filter) { _, _ in drop.cancel() }
         .onChange(of: expanded) { _, _ in drop.cancel() }
         .onChange(of: view) { _, _ in drop.cancel() }
+        .onChange(of: settings) { _, _ in drop.cancel() }
+        .onChange(of: page.scheduled.map(\.id)) { _, _ in drop.cancel() }
         .onChange(of: workspace.state.sequence) { _, _ in drop.cancel() }
         .onChange(of: page.unscheduled.map(\.id)) { _, _ in drop.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { event in
@@ -314,6 +319,25 @@ struct AccountProjectTimeline: View {
             .foregroundStyle(model.selection == block.row.record.key ? Color.accentColor : Color.primary)
             .help(block.title)
         let fill = Color(hex: settings.hex(block, list: timeline.color)).opacity(0.48)
+        let span = max(12, CGFloat(block.length) * step - 4)
+        let editable = block.entry == nil && model.canChangeLists && workspace.canEditTitle(block.row.record)
+        let dragging = drop.preview != nil && editable && drop.source?.task.key == block.row.record.key
+        let hiding = dragging && drop.source?.resizing == true
+        let caption = Button { open(block.row) } label: {
+            label.padding(.horizontal, min(5, span / 6))
+                .frame(width: editable ? span - 8 : span, height: 24, alignment: .leading)
+                .clipped()
+                .frame(width: span, height: 24, alignment: .leading)
+                .opacity(hiding ? 0 : 1).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("timeline-task-" + block.id)
+        .focusable(true, interactions: .edit).focused($blockFocus, equals: block.id)
+        .focusEffectDisabled(dragging)
+        .onKeyPress(keys: [.return, .space]) { _ in
+            guard drop.source == nil else { return .handled }
+            open(block.row)
+            return .handled
+        }
         return HStack(spacing: 0) {
             Button { open(block.row) } label: {
                 label.padding(.horizontal, 8)
@@ -321,12 +345,20 @@ struct AccountProjectTimeline: View {
             }
             .buttonStyle(.plain).background(paper).offset(x: offset.x).zIndex(1)
             .accessibilityIdentifier("timeline-label-" + block.id)
-            Button { open(block.row) } label: {
-                label.padding(.horizontal, 5)
-                    .frame(width: max(12, CGFloat(block.length) * step - 4), height: 24, alignment: .leading)
-                    .background(fill, in: RoundedRectangle(cornerRadius: 5))
+            Group {
+                if editable {
+                    caption.modifier(TimelineGesture(model: model, origin: .block(block),
+                                                     owner: workspace, view: view, placed: {}))
+                        .overlay(alignment: .trailing) {
+                            AccountResizeCursor(timed: false).frame(width: 8, height: 24)
+                                .allowsHitTesting(false)
+                                .accessibilityLabel(ru ? "Изменить окончание" : "Resize end")
+                                .accessibilityIdentifier("timeline-end-" + block.id)
+                        }
+                } else { caption }
             }
-            .buttonStyle(.plain).accessibilityIdentifier("timeline-task-" + block.id)
+            .background(hiding ? Color.clear : fill, in: RoundedRectangle(cornerRadius: 5))
+            .opacity(dragging && !hiding ? 0.3 : 1)
             .offset(x: CGFloat(block.start) * step + 2)
             .frame(width: width, height: 34, alignment: .leading)
         }
@@ -386,23 +418,28 @@ struct AccountProjectTimeline: View {
         }
         .overlay {
             if let preview = drop.preview, let source = drop.source {
-                feedback(preview, title: source.task.title ?? "", step: step)
+                let block = page.scheduled.first { $0.entry == nil && $0.row.record.key == source.task.key }
+                feedback(preview, source: source, block: block)
                     .padding(.leading, labelWidth).allowsHitTesting(false)
             }
         }
         .clipped()
     }
 
-    private func feedback(_ target: AccountTimelineDrop.Target, title: String, step: CGFloat) -> some View {
-        GeometryReader { size in
-            Color.accentColor.frame(width: step, height: 2).offset(x: target.left, y: headerHeight - 2)
-            Text(title).font(.callout).lineLimit(1).padding(.horizontal, 4)
-                .frame(width: max(4, step - 4), height: 24, alignment: .leading)
-                .background(Color(hex: timeline.color).opacity(0.72), in: RoundedRectangle(cornerRadius: 5))
+    private func feedback(_ target: AccountTimelineDrop.Target, source: PersonalProjectTimeline.Placement,
+                          block: PersonalProjectTimeline.Block?) -> some View {
+        let fill = block.map { Color(hex: settings.hex($0, list: timeline.color)).opacity(0.48) }
+            ?? Color(hex: timeline.color).opacity(0.72)
+        let action = source.resizing ? (ru ? "Конец " : "End ") : (ru ? "Начало " : "Start ")
+        return GeometryReader { size in
+            Color.accentColor.frame(width: target.width, height: 2).offset(x: target.left, y: headerHeight - 2)
+            Text(source.task.title ?? "").font(.callout).lineLimit(1).padding(.horizontal, 4)
+                .frame(width: max(4, target.width - 4), height: 24, alignment: .leading)
+                .background(fill, in: RoundedRectangle(cornerRadius: 5))
                 .background(paper, in: RoundedRectangle(cornerRadius: 5))
                 .offset(x: target.left + 2, y: target.top + 4)
                 .accessibilityIdentifier("TimelineDragPreview")
-            Text((ru ? "Начало " : "Start ") + format(target.day, ru ? "d.MM.yyyy" : "M/d/yyyy"))
+            Text(action + format(target.day, ru ? "d.MM.yyyy" : "M/d/yyyy"))
                 .font(.callout).lineLimit(1).padding(.vertical, 4)
                 .frame(width: min(144, size.size.width))
                 .background(paper, in: RoundedRectangle(cornerRadius: 6))
@@ -494,7 +531,7 @@ struct AccountProjectTimeline: View {
                             Button(row.record.title ?? "") { open(row) }.lineLimit(1)
                                 .focusable(true, interactions: .edit).focused($trayFocus, equals: row.record.key)
                                 .opacity(row.record.isClosed ? 0.6 : 1).accessibilityIdentifier("arrange-" + row.id)
-                                .modifier(TimelineTrayGesture(model: model, task: row.record, owner: workspace, view: view) {
+                                .modifier(TimelineGesture(model: model, origin: .tray(row.record), owner: workspace, view: view) {
                                     placedFromTray = true
                                 })
                         }

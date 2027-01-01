@@ -891,7 +891,7 @@ extension ProfileReplica {
 
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
         var project: AccountRecord?
-        if case .timelineStart(let source, _) = change {
+        if case .timelinePlacement(let source, _) = change {
             guard generation == source.generation else { throw ReplicaError.staleRecord }
             project = source.project
         }

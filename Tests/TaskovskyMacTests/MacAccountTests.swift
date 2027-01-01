@@ -2922,6 +2922,7 @@ final class MacAccountTests: XCTestCase {
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"
         case timelineDisplay = "timeline-display"
+        case timelineBlocks = "timeline-blocks"
         case timelineSections = "timeline-sections"
     }
 

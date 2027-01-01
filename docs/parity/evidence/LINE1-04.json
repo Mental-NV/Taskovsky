@@ -1,0 +1,317 @@
+{
+  "id": "LINE1-04",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Personal Timeline on March 2, 2026. In Desk, Chart the route runs March 3 at 08:00 through March 5 at 16:00 floating. Include a dated checklist entry, an all-day task, a completed row and an undated task. Use new private records per run.",
+  "expected": "Move the floating block three days later with its duration and section intact. Clamp earlier end days at the start. Preserve 16:00 on extension. Verify all-day move and resize. Each valid drop queues one dependent put. Escape, outside, stale, paused and checklist gestures leave records unchanged. Check offline restart, dropped reply, exact replay and independent readback.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Timeline BindDrag, DateAt, Preview, Target and Draw → CalendarTask.Reschedule → Replica.PutTaskSelection → server task schedule and reminder checks",
+  "macRoute": "AccountPanel → AccountProjectTimeline → AccountTimelineDrop → MacAccount.placeOnTimeline → PersonalProjectTimeline.Placement → PersonalTaskDate.place → AccountClient.changeTask → ProfileReplica.replaceTask",
+  "readiness": "Project More → third layout is reachable on TickTick. Match the visible date and new session-owned tasks before interaction. No subscription cues or native exception.",
+  "states": [
+    {
+      "key": "start",
+      "case": "timeline-held-end-resize",
+      "state": "Floating range in its original section with a separate all-day task and read-only checklist date",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moving",
+      "case": "timeline-held-end-resize",
+      "state": "Held move by an interior day with clipped preview and synchronized ruler",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moved",
+      "case": "timeline-held-end-resize",
+      "state": "Moved range at the saved start and end",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-move",
+      "case": "timeline-held-end-resize",
+      "state": "Escape during move restores opacity and original dates",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "clamped",
+      "case": "timeline-held-end-resize",
+      "state": "End handle held before first day with the end clamped",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-resize",
+      "case": "timeline-held-end-resize",
+      "state": "Escape cancels the clamped resize",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "edge",
+      "case": "timeline-held-end-resize",
+      "state": "Held end at right edge after shallow scroll. Compare floating feedback, full visible span and pinned label",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "inline",
+      "case": "timeline-held-end-resize",
+      "state": "Inline all-day move and end preview near the viewport edge",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "outside",
+      "case": "timeline-held-end-resize",
+      "state": "Release on a heading or outside the grid clears feedback",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "saved",
+      "case": "timeline-held-end-resize",
+      "state": "Reopened range, duration, ending time and section after replay",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "start-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Floating range in its original section with a separate all-day task and read-only checklist date",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moving-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Held move by an interior day with clipped preview and synchronized ruler",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moved-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Moved range at the saved start and end",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-move-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Escape during move restores opacity and original dates",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "clamped-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "End handle held before first day with the end clamped",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-resize-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Escape cancels the clamped resize",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "edge-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Held end at right edge after shallow scroll. Compare floating feedback, full visible span and pinned label",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "inline-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Inline all-day move and end preview near the viewport edge",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "outside-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Release on a heading or outside the grid clears feedback",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "saved-100",
+      "case": "timeline-held-end-resize-100",
+      "state": "Reopened range, duration, ending time and section after replay",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "start-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Floating range in its original section with a separate all-day task and read-only checklist date",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moving-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Held move by an interior day with clipped preview and synchronized ruler",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "moved-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Moved range at the saved start and end",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-move-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Escape during move restores opacity and original dates",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "clamped-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "End handle held before first day with the end clamped",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "cancel-resize-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Escape cancels the clamped resize",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "edge-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Held end at right edge after shallow scroll. Compare floating feedback, full visible span and pinned label",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "inline-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Inline all-day move and end preview near the viewport edge",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "outside-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Release on a heading or outside the grid clears feedback",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    },
+    {
+      "key": "saved-compact-100",
+      "case": "timeline-held-end-resize-compact-100",
+      "state": "Reopened range, duration, ending time and section after replay",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick reached the project Timeline and ruler. Its visible dates contained no matched scheduled bars.",
+      "nextObservation": "Inspect a new private range and all-day task on the visible dates, the end control, held edge behavior and Escape.",
+      "retry": "Verify equivalent scheduled bars, keyboard return and cleanup of session-created records, then review the direct plan."
+    }
+  ]
+}

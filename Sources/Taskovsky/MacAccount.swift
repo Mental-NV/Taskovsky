@@ -2604,14 +2604,21 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    func placeOnTimeline(_ source: PersonalProjectTimeline.Placement, on day: AccountDay,
+    func placeOnTimeline(_ source: PersonalProjectTimeline.Placement, at pointer: AccountDay, grip: Int,
                          viewport: PersonalProjectTimeline.Viewport, placed: @escaping () -> Void) {
         guard canChangeLists, !savingDetail, !hasTaskDraft, let owner = workspace, source.isCurrent(in: owner),
               let nav = navigation, nav.isProject, nav.project == source.project.key.id,
               let timeline = lists?.timelines[nav.project], nav.projectViewport(timeline) == viewport else { return }
         let page = nav.timelinePage(timeline)
-        guard page.days.contains(day), page.unscheduled.contains(where: { $0.record.key == source.task.key }) else { return }
-        writeTask(source.task, in: owner, change: .timelineStart(source, day), placed: placed)
+        guard page.days.contains(pointer) else { return }
+        if source.schedule != nil {
+            guard page.scheduled.contains(where: { $0.entry == nil && $0.row.record.key == source.task.key }) else { return }
+        } else {
+            guard page.unscheduled.contains(where: { $0.record.key == source.task.key }) else { return }
+        }
+        let span = source.range(at: pointer, grip: grip)
+        let day = source.resizing ? span.upperBound : span.lowerBound
+        writeTask(source.task, in: owner, change: .timelinePlacement(source, day), placed: placed)
     }
 
     private func writeTask(_ task: AccountRecord, in owner: AccountWorkspace, change: PersonalTaskChange,

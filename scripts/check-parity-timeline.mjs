@@ -6,14 +6,14 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [mode, folder] = process.argv.slice(2);
-assert.ok(['tray', 'navigation', 'display', 'sections'].includes(mode) && folder);
+assert.ok(['tray', 'navigation', 'display', 'sections', 'blocks'].includes(mode) && folder);
 const read = name => JSON.parse(readFileSync(join(folder, name)));
 const {email, password, accountId, inboxId, origin} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
 assert.equal(before.nextPageToken, null);
-assert.equal(before.entities.length, mode === 'sections' ? 12 : mode === 'display' ? 9 : 8);
+assert.equal(before.entities.length, mode === 'sections' ? 12 : ['display', 'blocks'].includes(mode) ? 9 : 8);
 function changed(kind, id, version = 1) {
     const row = before.entities.find(e => e.kind === kind && e.entityId === id);
     assert.equal(row.version, String(version));
@@ -30,6 +30,16 @@ if (mode === 'tray') {
         assert.equal(task.schedule, null);
         task.schedule = {mode: 'allDay', start, due: null, timeZone: null};
     }
+}
+if (mode === 'blocks') {
+    const map = changed('task', 'T-map');
+    assert.equal(map.columnId, 'T-desk');
+    assert.equal(map.schedule.mode, 'floating');
+    changed('task', 'T-map', 2);
+    Object.assign(map.schedule, {start: '2026-03-06T08:00:00', due: '2026-03-12T16:00:00'});
+    const tide = changed('task', 'T-tide');
+    changed('task', 'T-tide', 2);
+    Object.assign(tide.schedule, {start: '2026-03-05', due: '2026-03-06'});
 }
 if (mode === 'sections') {
     changed('column', 'T-desk').name = 'Bridge';

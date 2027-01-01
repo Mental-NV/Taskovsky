@@ -18,7 +18,7 @@ extension AccountRecord {
 
 public enum PersonalTaskChange: Sendable {
     case date(PersonalTaskDate)
-    case timelineStart(PersonalProjectTimeline.Placement, AccountDay)
+    case timelinePlacement(PersonalProjectTimeline.Placement, AccountDay)
     case clearDate
     case priority(CapturePriority)
     case pin(Bool)
@@ -42,13 +42,11 @@ public enum PersonalTaskChange: Sendable {
         switch self {
         case .date(let value):
             try value.apply(to: task, fields: &fields)
-        case .timelineStart(let source, let day):
+        case .timelinePlacement(let source, let day):
             guard source.task.key == task.key, try source.task.payload.encoded() == task.payload.encoded() else {
                 throw ReplicaError.staleRecord
             }
-            fields["schedule"] = .object([
-                "mode": .string("allDay"), "start": .string(day.value), "due": .null, "timeZone": .null
-            ])
+            try source.apply(day, to: &fields)
         case .clearDate:
             fields["schedule"] = .null
             fields["reminders"] = .array([])

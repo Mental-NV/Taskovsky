@@ -39,6 +39,8 @@ public struct PersonalProjectTimeline: Sendable {
         public let id: String
         public let start: Int
         public let length: Int
+        public let schedule: AccountSchedule
+        fileprivate let displayZone: TimeZone
         public let tagColor: String?
         public var title: String { entry?.title ?? row.record.title ?? "" }
         public var done: Bool { entry?.completed ?? row.record.isClosed }
@@ -71,18 +73,64 @@ public struct PersonalProjectTimeline: Sendable {
         public let session: UUID
         public let generation: String
 
+        public let schedule: AccountSchedule?
+        public let resizing: Bool
+        private let draft: PersonalTaskDate?
+        private let displayZone: TimeZone
+
         public init?(_ task: AccountRecord, in owner: AccountWorkspace) {
+            guard task.payload["schedule"] == .null, task.payload["reminders"] == .array([]) else { return nil }
+            self.init(task, in: owner, block: nil, resizing: false)
+        }
+
+        public init?(_ block: Block, in owner: AccountWorkspace, resizing: Bool) {
+            guard block.entry == nil else { return nil }
+            self.init(block.row.record, in: owner, block: block, resizing: resizing)
+        }
+
+        private init?(_ task: AccountRecord, in owner: AccountWorkspace, block: Block?, resizing: Bool) {
             guard owner.state.schema == 3, task.schema == 3, owner.canEditTitle(task),
-                  task.payload["schedule"] == .null, task.payload["reminders"] == .array([]),
                   let current = owner.state.records[task.key], current.payload == task.payload,
                   let id = task.projectID,
                   let key = try? RecordKey(profile: owner.profile, scope: .personal, kind: "project", id: id),
                   let project = owner.state.records[key], project.payload["layout"] == .string("timeline")
             else { return nil }
+            if let block {
+                guard let value = try? PersonalTaskDate(task, in: owner, today: block.schedule.start.day) else { return nil }
+                draft = value
+            } else {
+                draft = nil
+            }
+            schedule = block?.schedule
+            displayZone = block?.displayZone ?? .gmt
+            self.resizing = resizing
             self.task = task
             self.project = project
             session = owner.session
             generation = owner.state.generation
+        }
+
+        /// Preserve the grabbed day of a span even when its beginning is offscreen.
+        /// The end gesture changes only the due day and cannot precede the start.
+        public func range(at pointer: AccountDay, grip: Int) -> ClosedRange<AccountDay> {
+            guard let schedule else { return pointer...pointer }
+            let start = schedule.start.day
+            if resizing { return start...max(start, pointer) }
+            let offset = min(max(0, grip), max(0, start.days(until: schedule.lastDay)))
+            let first = pointer.adding(days: -offset) ?? AccountDay(ordinal: 0)
+            let last = first.adding(days: max(0, start.days(until: schedule.lastDay))) ?? AccountDay(ordinal: AccountDay.last)
+            return first...last
+        }
+
+        func apply(_ day: AccountDay, to fields: inout [String: WireValue]) throws {
+            if var draft {
+                try draft.place(task, at: .calendarDay(day), resize: resizing, device: displayZone)
+                try draft.apply(to: task, fields: &fields)
+            } else {
+                fields["schedule"] = .object([
+                    "mode": .string("allDay"), "start": .string(day.value), "due": .null, "timeZone": .null
+                ])
+            }
         }
 
         public func isCurrent(in owner: AccountWorkspace) -> Bool {
@@ -112,12 +160,14 @@ public struct PersonalProjectTimeline: Sendable {
 
     public let today: AccountDay
     public let color: String
+    private let displayZone: TimeZone
     private let entries: [Entry]
     public let sectionOrder: PersonalListOrder
 
     init(_ project: AccountRecord, tasks: [AccountRecord], tags: [String: String], tagRecords: [String: AccountRecord],
          sectionOrder: PersonalListOrder, clock: AccountClock, today: AccountDay) {
         self.today = today
+        displayZone = clock.zone
         color = project.payload["color"]?.string ?? "#4772FA"
         self.sectionOrder = sectionOrder
         var source = [Entry]()
@@ -168,7 +218,7 @@ public struct PersonalProjectTimeline: Sendable {
             let last = min(days.count - 1, anchor.days(until: schedule.lastDay))
             guard first <= last else { continue }
             let block = Block(row: entry.row, entry: entry.check, id: entry.id, start: first, length: last - first + 1,
-                              tagColor: entry.tag?.payload["color"]?.string)
+                              schedule: schedule, displayZone: displayZone, tagColor: entry.tag?.payload["color"]?.string)
             sections[heading, default: Section(id: heading)].blocks.append(block)
         }
         switch group {

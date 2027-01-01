@@ -185,7 +185,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | ~ | ~ | · | · | · | · | · | [Tray drag, cancellation and replay](phase-0.md#timeline-tray-placement). Check packaged focus, Windows round trips and [TickTick filter and drag](evidence/LINE1-01.json). |
 | [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | ~ | · | · | · | · | · | [Navigation and boundary checks](phase-0.md#timeline-navigation). Verify packaged hover, [Years and date focus](evidence/LINE1-02.json) and local ownership review. |
 | [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | ~ | ~ | · | · | · | · | · | [Display, checklist and restart](phase-0.md#timeline-display). [Section writes and replay](phase-0.md#timeline-section-actions). Verify Windows readback, [reference states](evidence/LINE1-03.json) and an external layout change during rename. |
-| [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | · | · | · | · | · | · | · | — |
+| [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | ~ | ~ | · | · | · | · | · | [Scheduled moves, resizing and replay](phase-0.md#timeline-block-movement). Check instance scope, accessibility focus, Windows and [reference bars](evidence/LINE1-04.json). |
 
 ## MATRIX1
 

@@ -1572,6 +1572,24 @@ The [seeder](../../scripts/seed-parity-fixture.mjs) verified 41 images across 19
 
 **Evidence boundary** · This establishes a reachable UI route. Use fresh marked private records for mutations. The prior Inbox-only observation did not cover this route. Updated the provisional LINE1-01 through LINE1-03 plans for future review. Keep transfer of dates, counts, keyboard behavior, exact content bounds, scale and the full-window pilot open. No measurement, native approval or credit.
 
+## Timeline block movement
+
+**Candidate · 2027-01-01** · [LINE1-04](groups/LINE1.md#line1-04) over [29445ca](https://github.com/Mental-NV/Taskovsky/commit/29445ca6391e1f22b23ce3d6dab6d99f82b55aac). Sources `d0168b6a15ae2a911b163d774ec401a32abc0159`, Tests `11eba917161b36bd18b547c0d22b88e7c64048f0`, scripts `eb303f69b6be3883f23171948af1cc604714f68a`. Pinned TaskovskyNet `b4c6ce05` and disposable PostgreSQL on loopback. Connected TickTick access available. The [plan](evidence/LINE1-04.json) records blocked scheduled states. Retry with marked bars on visible dates. Screen Recording preflight still false, the window adapter returned JPEG and no Windows x64 host was available.
+
+**Behavior** · [Window test](../../Tests/TaskovskyMacTests/ProjectTimelineBlockTests.swift) on an active personal project. Grabbed day two of Chart the route and moved March 3–5 to March 6–8 over a different row without changing Desk. Held the last 8 points near the right edge and checked that scrolling advanced the preview against the fixed viewport. Extended to March 12, retaining 08:00 and 16:00. Cancelled both edge holds on Check the tide before moving it to March 5 and extending through March 6. Verified click after drag, unchanged day, Escape through release over the bar, earlier clamp, headings, outside, simulated window resignation, stale task, wrong viewport and checklist exclusion. [Shared tests](../../Tests/TaskovskySyncTests/ReplicaTests.swift) include a daylight adjustment, saved zone, due-only seconds and clipped midnight.
+
+**Persistence** · Reopened offline with two pending task keys. Dropped a successful server response and checked the retried four dependent task puts, drained queue and clean pull. The [reader](../../scripts/check-parity-timeline.mjs) confirmed all nine entities including both version 3 tasks, reminders, rich text, checklist and unchanged fields. The other four Timeline readers verified 8, 8, 9 and 12 entities respectively.
+
+**Visual observations** · Inspected held, clamped, cancelled and saved spans with English light at 800 × 480 and Russian dark at 799 × 520. The label lane stayed clear and the tray moved below the grid. Nine synthetic PNGs in `build/qa/line1-29445ca/runblock7` matched the full rerun byte for byte. No measured reference failure or score.
+
+**Packaged app** · On a separate synthetic January fixture at 400 pt, a drop on a pinned title kept January 3. Moved Check the tide to January 2 and resized to January 3. Detail showed January 2–3 before and after quit and relaunch. An independent reader compared nine records with the expected layout and two task writes. Click, Return and Space opened detail and Escape returned to the focused bar. Signed out and quit.
+
+**Defects** · During development a separate transparent grip missed resize, Escape depended on focus and release after cancellation could open detail. A single bar gesture and window cancellation now cover those paths. One accessibility activation after restart left focus on the window and Escape did not dismiss detail. The visible close action dismissed it despite an accessibility adapter error. Recheck with assistive input and distinguish adapter failure from app focus. Ordinary pointer and keyboard use passed again.
+
+**Verification** · macOS 27.0.1 arm64, Swift 6.4.4 and Xcode 27.3. The seeded Mac run passed 1,277 XCTest cases and 49 Swift Testing cases. The one opt-in proxy skip passed separately with exactly one replay. Release build and strict deep signature verification passed. Built the iPhone app and both test bundles. On a fresh iPhone 17 simulator with iOS 27.0, 211 MobileContracts and the Timeline move, resize and capture UI check passed. Earlier full schemes do not cover this tree.
+
+**Open** · Verify the full iPhone scheme on the final candidate, [recurring scope](groups/REPEAT2.md#repeat2-03), accessibility return, Windows writes in both directions and matched reference states. The release audit refused qualification with 0/173 Mac, 0/6 shared and 0/12 iPhone. Next verification is the [TIME1-01 pilot](groups/TIME1.md#time1-01) once lossless full-window access returns. Next independent Mac work is [FIND2-01](groups/FIND2.md#find2-01).
+
 ## Historical milestone index
 
 These links preserve the prior roadmap history. Apply the current reference rules when revisiting old open items.
