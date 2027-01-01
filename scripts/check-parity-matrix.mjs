@@ -10,13 +10,14 @@ const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
+const batch = history[0] === '--batch';
 const transferring = history[0] === '--transfer';
 const editing = history[0] === '--editor';
 const ordering = history[0] === '--order';
 const capture = history[0] === '--capture';
 const legacy = history[0] === '--legacy';
 const before = read(legacy ? 'v1.json' : 'populated.json');
-assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : ordering ? 7 : transferring ? 11 : 8);
+assert.equal(before.entities.length, batch ? 4 : legacy ? 5 : capture ? 2 : ordering ? 7 : transferring ? 11 : 8);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -34,7 +35,15 @@ try {
         assert.deepEqual(history, ['--legacy']);
         checkUpgrade(current);
     } else if (capture) await checkCreation(current);
-    else if (transferring) await checkTransfer(current);
+    else if (batch) {
+        assert.deepEqual(history, ['--batch']);
+        assert.equal(before.generation, current.generation);
+        assert.equal(before.asOfSequence, current.asOfSequence);
+        assert.deepEqual(await readChanges(), []);
+        assert.deepEqual(current.entities, before.entities);
+        assert.deepEqual(before.entities.filter(e => e.kind === 'task').map(e => e.payload.itemType).sort(), ['note', 'task']);
+        console.log('Verified both original tasks, rank and settings with an unchanged Matrix cursor and no writes.');
+    } else if (transferring) await checkTransfer(current);
     else if (history[0] === '--swap') await checkSwap(current);
     else if (editing) await checkEditor(current);
     else if (ordering) await checkOrder(current);

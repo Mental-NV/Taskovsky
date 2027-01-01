@@ -1,0 +1,256 @@
+{
+  "id": "MATRIX2-04",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Synthetic v3 personal account. A. Check the operating logs and B. Radio terminology are undated. B is a note. All four levels sort by Title. One requires priority 5, two requires Today, three requires priority 1 and four requires No Date. Keep original mixed Markdown, large order and combining characters. The connected selection probe used two uniquely marked private tasks and could not establish Note conversion.",
+  "expected": "Select task and note on level four with Shift–Down. Hold on one. The note forbids priority, so show the localized rejection while held and after release without changing the target bounds. Drag the same selection to Today, show availability and Escape. Both IDs stay selected on four. Check no field, rank, task, selection owner or outbox change. Reopen offline and on another device. Verify the original data and no server changes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "MatrixPane.BuildCard, BatchSelection, PreviewKeyDown and ClearBatchSelection → MatrixActions.BindDrag, Allowed, WithChildren and PlanMove → Quadrant.Apply. An incompatible selection or Escape must never reach Replica.CommitMatrixChange.",
+  "macRoute": "AccountPanel → AccountMatrixView selection and keyboard handling → MatrixDragInput → AccountMatrixDrop → PersonalMatrix.transfer. Mac window owns selection, feedback and cancellation. Verify absence of ProfileReplica and server writes.",
+  "states": [
+    {
+      "key": "start",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "start",
+      "state": "Level four with both titles and no selection",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "single",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "start",
+      "state": "Selected task, note still unselected",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "range",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "start",
+      "state": "Shift–Down selects task and note with a count of two",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "pointer",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "static",
+      "state": "Shift-click selects both and Command-click toggles one",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "invalid",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "midpoint",
+      "state": "Both rows held over priority five with the rejection in view and no available outline",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "rejected",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "final",
+      "state": "Rejected release with message still visible, grid and selection unchanged",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "valid",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "midpoint",
+      "state": "Same two rows over Today with one outlined target, no rejection",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "cancelled",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "cancel",
+      "state": "Escape clears the held proposal and preserves both selected IDs",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "outside",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "cancel",
+      "state": "Release outside the four quadrants with selection and data retained",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "lost-focus",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "cancel",
+      "state": "Window interruption clears the drag without committing",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "cleared",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "final",
+      "state": "Escape on idle multi-selection clears it and returns keyboard focus to the grid",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "restored",
+      "case": "matrix-incompatible-drag-held",
+      "phase": "final",
+      "state": "After restart both original records occupy the original quadrant without queued changes",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "start-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "start",
+      "state": "Level four with both titles and no selection",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "single-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "start",
+      "state": "Selected task, note still unselected",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "range-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "start",
+      "state": "Shift–Down selects task and note with a count of two",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "pointer-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "static",
+      "state": "Shift-click selects both and Command-click toggles one",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "invalid-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "midpoint",
+      "state": "Both rows held over priority five with the rejection in view and no available outline",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "rejected-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "final",
+      "state": "Rejected release with message still visible, grid and selection unchanged",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "valid-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "midpoint",
+      "state": "Same two rows over Today with one outlined target, no rejection",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "cancelled-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "cancel",
+      "state": "Escape clears the held proposal and preserves both selected IDs",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "outside-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "cancel",
+      "state": "Release outside the four quadrants with selection and data retained",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "lost-focus-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "cancel",
+      "state": "Window interruption clears the drag without committing",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "cleared-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "final",
+      "state": "Escape on idle multi-selection clears it and returns keyboard focus to the grid",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    },
+    {
+      "key": "restored-100",
+      "case": "matrix-incompatible-drag-held-100",
+      "phase": "final",
+      "state": "After restart both original records occupy the original quadrant without queued changes",
+      "class": "blocked",
+      "reason": "Two marked tasks supported Shift-click and Command-click in the connected grid. Note conversion and matching rule targets were not established. Unrelated rows remain in the same frame.",
+      "nextObservation": "Inspect selection, count, focus, drag feedback and Escape on a private mixed grid without subscription cues. Record geometry and read back the original rows.",
+      "retry": "Retry after a comparable private mixed selection and lossless capture are available. Keep project owner review open and freeze the reviewed configurations before measurement."
+    }
+  ]
+}

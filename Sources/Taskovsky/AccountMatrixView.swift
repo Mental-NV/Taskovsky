@@ -11,10 +11,7 @@ struct AccountMatrixView: View {
     @Environment(\.colorScheme) private var scheme
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
-    private struct Pick: Hashable {
-        let level: Int
-        let key: RecordKey
-    }
+    private typealias Pick = MatrixRowSelection.Pick
     private struct Draft {
         let rules: PersonalMatrixRules
         var text = ""
@@ -25,8 +22,6 @@ struct AccountMatrixView: View {
     @State private var drafts: [Int: Draft] = [:]
     @State private var collapsed: [Int: Set<PersonalMatrix.Section>] = [:]
     @State private var drop = AccountMatrixDrop()
-    @State private var selection: Pick?
-    @State private var selectedKeys: Set<RecordKey> = []
     @FocusState private var focused: Int?
 
     var body: some View {
@@ -34,11 +29,15 @@ struct AccountMatrixView: View {
             HStack {
                 Text(ru ? "Матрица Эйзенхауэра" : "Eisenhower Matrix")
                     .font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if drop.available {
-                    Text(ru ? "Перемещение доступно" : "Drop available")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .accessibilityIdentifier("MatrixDropAvailable")
+                if workspace.state.schema >= 3, drop.selection.keys.count > 1 {
+                    let count = drop.selection.keys.count
+                    let caption = ru ? "Выбрано \(count)" : "\(count) selected"
+                    Text(verbatim: caption)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                        .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: caption))
+                        .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("BatchCount")
                 }
                 Menu {
                     Button(matrix.rules.showCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
@@ -61,6 +60,7 @@ struct AccountMatrixView: View {
                 .accessibilityIdentifier("MatrixMenu")
                 .disabled(!model.canChangeMatrix || !matrix.rules.canEdit(in: workspace))
             }
+            .accessibilityElement(children: .contain)
             if let error = model.matrixError {
                 Text(verbatim: error).foregroundStyle(.red).accessibilityIdentifier("MatrixError")
             }
@@ -77,27 +77,24 @@ struct AccountMatrixView: View {
         .disabled(model.matrixTask != nil)
         .overlay(alignment: .bottom) {
             if let issue = drop.issue {
-                Label(message(issue), systemImage: "nosign")
-                    .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                    .padding().allowsHitTesting(false).accessibilityIdentifier("MatrixDropRejected")
+                feedback(message(issue), symbol: "nosign", identifier: "MatrixDropRejected")
+            } else if drop.available {
+                feedback(ru ? "Перемещение доступно" : "Drop available", symbol: "checkmark.circle",
+                         identifier: "MatrixDropAvailable")
             }
         }
         .onChange(of: matrix.rules) { _, _ in
             // Rebuilding the cards creates fresh, expanded groups.
             collapsed.removeAll()
-            selection = nil
-            selectedKeys.removeAll()
+            drop.selection = MatrixRowSelection()
             drop.cancel()
         }
         .onChange(of: matrix.quadrants.map { $0.rows.map(\.id) }) { old, new in
             for (index, card) in matrix.quadrants.enumerated() where !old.indices.contains(index) || old[index] != new[index] {
                 collapsed[card.id] = nil
             }
-            if let selection, !matrix.quadrants.contains(where: { quadrant in
-                quadrant.id == selection.level && quadrant.rows.contains { $0.id == selection.key }
-            }) { self.selection = nil; selectedKeys.removeAll() }
-            if let selection, let card = matrix.quadrants.first(where: { $0.id == selection.level }) {
-                selectedKeys.formIntersection(card.rows.map(\.id))
+            for card in matrix.quadrants {
+                drop.selection.retain(visibleRows(card), level: card.id)
             }
             drop.cancel()
         }
@@ -107,7 +104,12 @@ struct AccountMatrixView: View {
             if let window = event.object as? NSWindow, window === drop.window { drop.cancel() }
         }
         .onKeyPress(.escape) {
-            guard drop.active != nil else { return .ignored }
+            if drop.active != nil {
+                drop.cancel()
+                return .handled
+            }
+            guard drop.issue != nil || drop.selection.keys.count > 1 else { return .ignored }
+            if drop.selection.keys.count > 1 { drop.selection = MatrixRowSelection() }
             drop.cancel()
             return .handled
         }
@@ -125,6 +127,15 @@ struct AccountMatrixView: View {
                 drop.tick()
             }
         }
+    }
+
+    private func feedback(_ text: String, symbol: String, identifier: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .padding().allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
+            .accessibilityAddTraits(.isStaticText).accessibilityIdentifier(identifier)
     }
 
     private func heading(_ quadrant: PersonalMatrix.Quadrant, tint: Color) -> some View {
@@ -188,12 +199,7 @@ struct AccountMatrixView: View {
         drop.cancel()
         if expanded {
             collapsed[level, default: []].insert(section)
-            if selection?.level == level {
-                selectedKeys.subtract(card.rows.lazy.filter { $0.section == section }.map(\.id))
-                if let selection, !selectedKeys.contains(selection.key) {
-                    self.selection = selectedKeys.first.map { Pick(level: level, key: $0) }
-                }
-            }
+            drop.selection.retain(card.rows.filter { $0.section != section }, level: level)
         } else {
             collapsed[level]?.remove(section)
         }
@@ -241,13 +247,18 @@ struct AccountMatrixView: View {
                 }
                 .focusable().focused($focused, equals: level).focusEffectDisabled()
                 .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { key in
-                    guard key.modifiers.isDisjoint(with: [.command, .control, .shift, .option]), !rows.isEmpty else { return .ignored }
-                    let index = rows.firstIndex { Pick(level: level, key: $0.id) == selection }
-                    if key.key == .upArrow || key.key == .downArrow {
+                    let vertical = key.key == .upArrow || key.key == .downArrow
+                    let extend = key.modifiers.contains(.shift)
+                    guard drop.active == nil, key.modifiers.isDisjoint(with: [.command, .control, .option]),
+                          !extend || vertical, !rows.isEmpty else { return .ignored }
+                    let index = rows.firstIndex { Pick(level: level, key: $0.id) == drop.selection.lead }
+                    drop.cancel()
+                    if vertical {
                         let target = index.map { $0 + (key.key == .downArrow ? 1 : -1) } ?? 0
                         let row = rows[min(rows.count - 1, max(0, target))]
-                        selection = Pick(level: level, key: row.id)
-                        selectedKeys = [row.id]
+                        let pick = Pick(level: level, key: row.id)
+                        if extend { drop.selection.extend(to: pick, rows: rows) }
+                        else { drop.selection.single(pick) }
                         reader.scrollTo(row.id)
                     } else if let index {
                         let row = rows[index]
@@ -343,27 +354,17 @@ struct AccountMatrixView: View {
         focused = pick.level
         guard let card = matrix.quadrants.first(where: { $0.id == pick.level }) else { return nil }
         let rows = visibleRows(card)
-        let prior = selection
-        var keys = prior?.level == pick.level ? selectedKeys : []
-        if open {
-            keys = [pick.key]
-        } else if modifiers.contains(.shift), let prior, prior.level == pick.level,
-                  let a = rows.firstIndex(where: { $0.id == prior.key }),
-                  let b = rows.firstIndex(where: { $0.id == pick.key }) {
-            keys = Set(rows[min(a,b)...max(a,b)].map(\.id))
-        } else if modifiers.contains(.command) {
-            if !keys.insert(pick.key).inserted { keys.remove(pick.key) }
-        } else if !keys.contains(pick.key) { keys = [pick.key] }
-        selectedKeys = keys
-        selection = keys.contains(pick.key) ? pick : keys.first.map { Pick(level: pick.level, key: $0) }
+        drop.cancel()
+        drop.selection.press(pick, in: rows, modifiers: modifiers, open: open)
         if open { model.selection = pick.key; return nil }
+        let keys = drop.selection.keys
         guard model.canChangeMatrix, matrix.rules.canEdit(in: workspace), keys.contains(pick.key) else { return nil }
         return .init(matrix: matrix, keys: keys, level: pick.level)
     }
 
     private func task(_ row: PersonalMatrix.Row, level: Int) -> some View {
         let pick = Pick(level: level, key: row.id)
-        let selected = selection?.level == level && selectedKeys.contains(row.id)
+        let selected = drop.selection.contains(pick)
         let content = compactHeaders
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
             : AnyLayout(HStackLayout(spacing: 5))
@@ -404,8 +405,7 @@ struct AccountMatrixView: View {
                 MatrixDragInput(drop: drop, model: model, select: { modifiers, open in
                     pickRows(pick, modifiers: modifiers, open: open)
                 }, single: {
-                    selection = pick
-                    selectedKeys = [row.id]
+                    drop.selection.single(pick)
                 }).accessibilityHidden(true)
             }
             .accessibilityElement(children: .combine)

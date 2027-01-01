@@ -15,7 +15,8 @@ const matrixOrder = process.argv[3] === '--matrix-order';
 const matrixSwap = process.argv[3] === '--matrix-swap';
 const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
-const matrix = matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
+const matrixBatch = process.argv[3] === '--matrix-batch';
+const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
@@ -203,6 +204,26 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (matrixBatch) {
+    const quadrants = [
+        {level: 1, priority: [5], dates: []}, {level: 2, priority: [], dates: ['today']},
+        {level: 3, priority: [1], dates: []}, {level: 4, priority: [], dates: ['undated']}
+    ].map(q => ({...q, name: '', emoji: '', sort: 'title', manualOrder: []}));
+    const rows = [
+        task('D-logs', 'A. Check the operating logs', '9007199254740993',
+            {content: '> **First** [record](./log) e\u0301\r\n', progress: 25}),
+        task('D-radio', 'B. Radio terminology', 2, {itemType: 'note', content: '~~Call~~\r\n==Deck==\n'}),
+        put('matrixSettings', 'matrix', {showCompleted: true, quadrants})
+    ];
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified mixed Matrix task, note and four rules.');
+    process.exit(0);
 }
 if (matrixTransfer) {
     const quadrants = [5, 3, 1, 0].map((p, i) => ({
@@ -1051,6 +1072,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'matrix-batch'), '--matrix-batch'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-swap'), '--matrix-swap'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-editor'), '--matrix-editor'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-order'), '--matrix-order'], {stdio: 'inherit'});

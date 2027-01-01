@@ -200,6 +200,8 @@ Drag a task title toward a sibling. Command-click toggles individual rows and Sh
 
 Drag a title across quadrants to apply the destination conditions. The target outline and **Drop available** indicate a valid move. An insertion line appears only when the target uses saved ordering and the pointer is over a row. An incompatible drop shows the reason. Press Escape or release outside the grid to abandon the move. Expand the moved parent to see children that match the destination. In a narrow window the date appears below the title.
 
+To move several Matrix rows, Shift-click or hold Shift with Up or Down to change a range. Command-click adds or removes one title. Drag a selected title to keep the batch together. A note cannot take priority. The message stays visible after rejection. Press Escape during a drag to cancel with all selected rows intact. Press Escape when idle to clear the batch.
+
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
 
 On v1 the settings commands are disabled. On v2 the heading menu also contains the two presets and the settings stay on this Mac. Use the account menu to upgrade by one version. Check the version in the confirmation before continuing. Cancel or Escape leaves the workspace unchanged.

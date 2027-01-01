@@ -2,6 +2,65 @@ import AppKit
 import SwiftUI
 import TaskovskySync
 
+/// The selected IDs belong to one quadrant, even if a task matches two.
+/// Keep the range anchor stable while the keyboard lead moves back and forth.
+struct MatrixRowSelection {
+    struct Pick: Hashable {
+        let level: Int
+        let key: RecordKey
+    }
+
+    private(set) var lead: Pick?
+    private var anchor: Pick?
+    private(set) var keys: Set<RecordKey> = []
+
+    func contains(_ pick: Pick) -> Bool {
+        lead?.level == pick.level && keys.contains(pick.key)
+    }
+
+    mutating func single(_ pick: Pick) {
+        lead = pick
+        anchor = pick
+        keys = [pick.key]
+    }
+
+    mutating func retain(_ rows: [PersonalMatrix.Row], level: Int) {
+        guard lead?.level == level else { return }
+        keys.formIntersection(rows.map(\.id))
+        if let lead, !keys.contains(lead.key) {
+            self.lead = rows.first(where: { keys.contains($0.id) }).map { Pick(level: level, key: $0.id) }
+        }
+        if let anchor, !keys.contains(anchor.key) { self.anchor = lead }
+    }
+
+    mutating func extend(to pick: Pick, rows: [PersonalMatrix.Row]) {
+        guard let anchor, anchor.level == pick.level,
+              let a = rows.firstIndex(where: { $0.id == anchor.key }),
+              let b = rows.firstIndex(where: { $0.id == pick.key }) else {
+            single(pick)
+            return
+        }
+        keys = Set(rows[min(a,b)...max(a,b)].map(\.id))
+        lead = pick
+    }
+
+    mutating func press(_ pick: Pick, in rows: [PersonalMatrix.Row], modifiers: NSEvent.ModifierFlags, open: Bool) {
+        if open || pick.level != lead?.level { single(pick) }
+        else if modifiers.contains(.shift) { extend(to: pick, rows: rows) }
+        else if modifiers.contains(.command) {
+            if !keys.insert(pick.key).inserted {
+                keys.remove(pick.key)
+                retain(rows, level: pick.level)
+            } else { lead = pick }
+            anchor = lead
+        } else if !contains(pick) {
+            single(pick)
+        }
+        // Plain mouse-down on an existing member keeps the batch for drag.
+        // Only a mouse-up without dragging reduces the selection to one.
+    }
+}
+
 /// One drag in one account window. Measure live, clipped row rectangles in
 /// window coordinates so an offscreen row cannot intercept a drop.
 @MainActor @Observable
@@ -17,6 +76,7 @@ final class AccountMatrixDrop: AccountDragScroller {
     @ObservationIgnored weak var scroll: NSScrollView?
     @ObservationIgnored private var location = CGPoint.zero
     @ObservationIgnored private var placement: PersonalMatrixRules.Placement?
+    var selection = MatrixRowSelection()
     private(set) var active: Source?
     private(set) var target: RecordKey?
     private(set) var available = false
@@ -26,6 +86,7 @@ final class AccountMatrixDrop: AccountDragScroller {
     private(set) var edge: CGSize = .zero
 
     func begin(_ source: Source, in window: NSWindow) {
+        clearTarget()
         self.window = window
         active = source
     }
@@ -80,8 +141,14 @@ final class AccountMatrixDrop: AccountDragScroller {
 
     func release(at point: CGPoint, model: MacAccount) {
         update(point)
-        defer { cancel() }
         guard let active else { return }
+        // Keep a failed drop's reason readable after mouse-up. A new
+        // interaction or Escape dismisses it. No proposal survives release.
+        let rejection = issue
+        defer {
+            cancel()
+            issue = rejection
+        }
         if active.header {
             guard available, let destination else { return }
             model.changeMatrix(.swap(active.level, destination), rules: active.matrix.rules)
