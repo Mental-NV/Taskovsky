@@ -19,6 +19,9 @@ final class AccountMatrixDrop: AccountDragScroller {
     private(set) var active: Source?
     private(set) var target: RecordKey?
     private(set) var available = false
+    private(set) var destination: Int?
+    private(set) var issue: PersonalMatrix.TransferIssue?
+    @ObservationIgnored private var hit: RecordKey?
     private(set) var edge: CGSize = .zero
 
     func begin(_ source: Source, in window: NSWindow) {
@@ -29,12 +32,13 @@ final class AccountMatrixDrop: AccountDragScroller {
     func update(_ point: CGPoint) {
         location = point
         edge = .zero
-        target = nil
-        available = false
-        placement = nil
         guard let source = active, let window else { return }
-        let areas = sites.allObjects.filter { $0.window === window && $0.level == source.level && !$0.isHiddenOrHasHiddenAncestor }
-        guard let panel = areas.first(where: { $0.key == nil }), panel.contains(point) else { return }
+        let visible = sites.allObjects.filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }
+        guard let panel = visible.first(where: { $0.key == nil && $0.contains(point) }) else {
+            clearTarget()
+            return
+        }
+        let areas = visible.filter { $0.level == panel.level }
         scroll = areas.lazy.compactMap(\.enclosingScrollView).first
         if let clip = scroll?.contentView {
             let bounds = clip.convert(clip.bounds, to: nil)
@@ -43,11 +47,23 @@ final class AccountMatrixDrop: AccountDragScroller {
                 else if point.y < bounds.minY + 20 { edge.height = 14 }
             }
         }
-        target = areas.first(where: { $0.key != nil && $0.contains(point) })?.key
-        placement = source.matrix.placement(level: source.level, moving: source.keys, before: target)
+        let row = areas.first(where: { $0.key != nil && $0.contains(point) })?.key
+        guard destination != panel.level || hit != row else { return }
+        destination = panel.level
+        hit = row
+        issue = nil
+        placement = nil
+        if source.level == panel.level {
+            placement = source.matrix.placement(level: panel.level, moving: source.keys, before: row)
+        } else {
+            do {
+                placement = try source.matrix.transfer(from: source.level, to: panel.level, moving: source.keys, before: row)
+            } catch { issue = error as? PersonalMatrix.TransferIssue ?? .unavailable }
+        }
         available = placement != nil
-        // The client appends the selection if the hit row is itself moving.
-        if let target, source.keys.contains(target) { self.target = nil }
+        // An unranked cross-quadrant move updates fields without inserting
+        // at a particular row. Keep the card outline but omit the line.
+        target = row.flatMap { source.keys.contains($0) || placement?.showsInsertion == false ? nil : $0 }
     }
 
     func tick() {
@@ -59,18 +75,27 @@ final class AccountMatrixDrop: AccountDragScroller {
     func release(at point: CGPoint, model: MacAccount) {
         update(point)
         defer { cancel() }
-        guard let active, let placement else { return }
+        guard let active, let placement, let navigation = model.navigation,
+              placement.acceptsDrop(now: model.localNow(), clock: AccountClock(zone: model.lists?.smart?.zone ?? .current),
+                                    folded: navigation.folded) else { return }
         model.changeMatrix(.move(placement), rules: active.matrix.rules)
     }
 
     func cancel() {
         active = nil
+        clearTarget()
+        window = nil
+    }
+
+    private func clearTarget() {
+        destination = nil
+        issue = nil
+        hit = nil
         target = nil
         placement = nil
         available = false
         edge = .zero
         scroll = nil
-        window = nil
     }
 }
 

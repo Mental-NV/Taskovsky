@@ -196,6 +196,8 @@ Choose **Edit** to [edit a quadrant](../../Sources/Taskovsky/AccountMatrixEditSh
 
 Drag a task title toward a sibling. Command-click toggles individual rows and Shift-click selects a range. A valid target highlights the quadrant and shows **Drop available**. A line marks insertion before a row. Escape cancels. To clear the saved order, reopen that quadrant’s menu and restore the current sort. Other groupings retain their orders.
 
+Drag a title across quadrants to apply the destination conditions. The target outline and **Drop available** indicate a valid move. An insertion line appears only when the target uses saved ordering and the pointer is over a row. An incompatible drop shows the reason. Press Escape or release outside the grid to abandon the move. Expand the moved parent to see children that match the destination. In a narrow window the date appears below the title.
+
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
 
 On v1 the settings commands are disabled. On v2 the heading menu also contains the two presets and the settings stay on this Mac. Use the account menu to upgrade by one version. Check the version in the confirmation before continuing. Cancel or Escape leaves the workspace unchanged.

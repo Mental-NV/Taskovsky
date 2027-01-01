@@ -335,6 +335,28 @@ extension ProfileReplica {
         }
     }
 
+    private func stageMatrixTransfer(_ move: PersonalMatrixTransfer, placement: PersonalMatrixRules.Placement,
+                                     owner: AccountWorkspace, position: Position) throws -> UUID? {
+        let changes = try move.checked(placement, in: owner)
+        var last: UUID?
+        for change in changes {
+            let item = change.before
+            // A preceding project move may have predicted this child's
+            // image. Retire that effect before assigning its next base.
+            let previous = try predecessor(of: item.key)
+            let mutation = try Mutation(key: item.key, schema: position.schema, base: item.version,
+                                        operation: .put, payload: change.after)
+            let list = try change.after["projectId"]?.string.map {
+                try RecordKey(profile: profile, scope: .personal, kind: "project", id: $0)
+            }
+            let dependency = try list.flatMap { try predecessor(of: $0) }.flatMap(UUID.init(uuidString:))
+            try enqueue(mutation, base: item.version, position: position, predecessor: previous, dependency: dependency)
+            try predict(change.effects, for: mutation, position: position)
+            last = mutation.id
+        }
+        return last
+    }
+
     func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) throws {
         try db.transaction {
             let position = try writablePosition()
@@ -347,28 +369,36 @@ extension ProfileReplica {
             let owner = AccountWorkspace(session: rules.session, profile: profile, email: "", inbox: inbox,
                                          state: snapshot, profileDirectory: directory)
             guard owner.matrixVisible else { throw ReplicaError.staleRecord }
-            if case let .move(placement) = action { try placement.validate(in: snapshot) }
+            let current = snapshot.records[rules.key]
+            let before = position.schema == 2 ? try localMatrix(in: position.generation) : current?.payload
+            guard try before?.encoded() == rules.original?.encoded(), before != .null else {
+                throw ReplicaError.staleRecord
+            }
+            let payload = try rules.applying(action)
+            var dependency: UUID?
+            if case let .move(placement) = action {
+                try placement.validate(in: snapshot)
+                if let transfer = placement.transfer {
+                    var live = owner
+                    live.supportsMatrixFilters = rules.filtersEnabled
+                    live.supportsMatrixPresentation = rules.presentationEnabled
+                    dependency = try stageMatrixTransfer(transfer, placement: placement, owner: live, position: position)
+                    if !transfer.ranks { return }
+                }
+            }
             if position.schema == 2 {
-                let before = try localMatrix(in: position.generation)
-                guard try before?.encoded() == rules.original?.encoded() else { throw ReplicaError.staleRecord }
-                let payload = try rules.applying(action)
                 guard try payload.encoded() != before?.encoded() else { return }
                 guard try Contract.load(3).acceptsPayload("matrixSettings", payload) else { throw ReplicaError.staleRecord }
                 try db.run("INSERT OR REPLACE INTO local_matrix(singleton,generation,payload) VALUES(1,?,?)",
                            [.text(position.generation), .blob(try payload.encoded())])
                 return
             }
-            let current = snapshot.records[rules.key]
-            let before = current?.payload
-            guard try before?.encoded() == rules.original?.encoded(), before != .null else {
-                throw ReplicaError.staleRecord
-            }
-            let payload = try rules.applying(action)
             if case .arrange = action, rules.presentationEnabled, payload == rules.value { return }
             if try payload.encoded() == before?.encoded() { return }
             try rules.checkReferences(payload, in: snapshot)
             let mutation = try Mutation(key: rules.key, schema: 3, base: current?.version, operation: .put, payload: payload)
-            try enqueue(mutation, base: current?.version, position: position, predecessor: predecessor(of: rules.key))
+            try enqueue(mutation, base: current?.version, position: position, predecessor: predecessor(of: rules.key),
+                        dependency: dependency)
         }
     }
 

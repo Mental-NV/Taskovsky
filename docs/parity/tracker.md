@@ -200,7 +200,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [MATRIX2-01](groups/MATRIX2.md#matrix2-01) Save a quadrant name and emoji and preserve them on Cancel | ~ | ~ | · | · | · | · | · | [Editor and scope](phase-0.md#matrix-editor). Verify [editor and popup states](mac-design.md#matrix-editor), Windows interoperability and matched pairs. |
-| [MATRIX2-02](groups/MATRIX2.md#matrix2-02) Move a folded branch into a custom quadrant | · | · | · | · | · | · | · | — |
+| [MATRIX2-02](groups/MATRIX2.md#matrix2-02) Move a folded branch into a custom quadrant | ~ | ~ | · | · | · | · | · | [Transfer and scope](phase-0.md#matrix-branch-transfer). Verify [drag and fold states](mac-design.md#matrix-branch-transfer), Windows interoperability and matched pairs. |
 | [MATRIX2-03](groups/MATRIX2.md#matrix2-03) Collapse a group and swap two quadrant headers | · | · | · | · | · | · | · | — |
 | [MATRIX2-04](groups/MATRIX2.md#matrix2-04) Reject an unsatisfiable or cancelled multi-task drop | · | · | · | · | · | · | · | — |
 

@@ -1,0 +1,216 @@
+{
+  "id": "MATRIX2-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Synthetic personal v3 account with Dockyard, hidden Inspections, Tide log and a fresh merge target. Check pilot ladder has Inspect rungs, whose child Photograph serial number has priority 3. Bridge note starts in Inspections. First quadrant uses Manual. Keep exact formatted task content and one unrelated tag. Check older schemas, protected records, incompatible scopes and stale selections separately. Observe only on connected TickTick while unrelated rows remain.",
+  "expected": "Cancel the folder choice and discard the sheet. Save Dockyard, Tide log, Task and Next Week on level one. Save note-only scope for Inspections on level three. Fold the parent on level four. Escape a valid drop, then drag it to level one offline. Parent and child gain priority 5, Tide log and the start of next week. All three move to Inspections with hierarchy intact. The grandchild retains priority 3, no tags and no date. Save parent then child in manual order. Reopen, retry a lost accepted response and verify the fresh account. Merge Tide log into the target and preserve membership, note and unrelated fields. Invalid and stale drops leave no writes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "MatrixPane.TreeRows and OnFold → MatrixActions.BindDrag, WithChildren, Allowed, PlanMove and Quadrant.Apply → MatrixWorkspace.Destination, CalendarTask.Reschedule, TaskTemplates.SetItemType → Replica.CommitMatrixChange and StageTaskSelection, related effects, server validation. Merge through TagOrganization and MatrixScope.MergeTag.",
+  "macRoute": "AccountPanel → AccountMatrixView → AccountMatrixDrop and MacAccount → PersonalMatrix rules → AccountClient and ProfileReplica. Account navigation owns folded task IDs. Existing tag merge action and PersonalTagMerge own tag retirement.",
+  "states": [
+    {
+      "key": "folder",
+      "case": "matrix-custom-list-condition",
+      "phase": "start",
+      "state": "Lists popup with Dockyard checked and Inspections included, prior selection restored on Cancel",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "conditions",
+      "case": "matrix-custom-list-condition",
+      "phase": "start",
+      "state": "First quadrant scope with folder, tag, task, Next Week and priority High",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "notes",
+      "case": "matrix-custom-list-condition",
+      "phase": "start",
+      "state": "Third quadrant with hidden list selected and notes only",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "fold",
+      "case": "matrix-custom-list-condition",
+      "phase": "start",
+      "state": "Parent collapsed on level four, hidden child and separate medium grandchild",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "hover",
+      "case": "matrix-custom-list-condition",
+      "phase": "midpoint",
+      "state": "Held folded branch over a valid empty quadrant with available feedback",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "cancel",
+      "case": "matrix-custom-list-condition",
+      "phase": "cancel",
+      "state": "Escape keeps original memberships, selection and rank",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "drop",
+      "case": "matrix-custom-list-condition",
+      "phase": "final",
+      "state": "Moved branch, hierarchy and manual order after expanding",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "restart",
+      "case": "matrix-custom-list-condition",
+      "phase": "final",
+      "state": "Same memberships after relaunch and replay",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "merge",
+      "case": "matrix-custom-list-condition",
+      "phase": "final",
+      "state": "Retired scope tag replaced and membership retained",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "stale",
+      "case": "matrix-custom-list-condition",
+      "phase": "final",
+      "state": "Rejected stale drag with no placement, field or rank writes",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "folder-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "start",
+      "state": "Lists popup with Dockyard checked and Inspections included, prior selection restored on Cancel",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "conditions-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "start",
+      "state": "First quadrant scope with folder, tag, task, Next Week and priority High",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "notes-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "start",
+      "state": "Third quadrant with hidden list selected and notes only",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "fold-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "start",
+      "state": "Parent collapsed on level four, hidden child and separate medium grandchild",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "hover-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "midpoint",
+      "state": "Held folded branch over a valid empty quadrant with available feedback",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "cancel-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "cancel",
+      "state": "Escape keeps original memberships, selection and rank",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "drop-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "final",
+      "state": "Moved branch, hierarchy and manual order after expanding",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "restart-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "final",
+      "state": "Same memberships after relaunch and replay",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "merge-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "final",
+      "state": "Retired scope tag replaced and membership retained",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    },
+    {
+      "key": "stale-100",
+      "case": "matrix-custom-list-condition-100",
+      "phase": "final",
+      "state": "Rejected stale drag with no placement, field or rank writes",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated records. Neither Matrix entry route nor the Task menu established the matching custom rule and branch controls.",
+      "nextObservation": "Inspect the private scoped grid, folding, nested selection, drag feedback, rejection, cancellation, reopening and tag replacement without subscription cues.",
+      "retry": "Retry with an entirely private matching grid and access to the rule editor. Keep owner review open and freeze reviewed lossless configurations before scoring."
+    }
+  ]
+}

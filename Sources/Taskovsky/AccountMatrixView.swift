@@ -74,6 +74,13 @@ struct AccountMatrixView: View {
         .padding(14)
         .background(Color(nsColor: .windowBackgroundColor))
         .disabled(model.matrixTask != nil)
+        .overlay(alignment: .bottom) {
+            if let issue = drop.issue {
+                Label(message(issue), systemImage: "nosign")
+                    .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .padding().allowsHitTesting(false).accessibilityIdentifier("MatrixDropRejected")
+            }
+        }
         .onChange(of: matrix.quadrants.map { $0.rows.map(\.id) }) { _, _ in
             if let selection, !matrix.quadrants.contains(where: { quadrant in
                 quadrant.id == selection.level && quadrant.rows.contains { $0.id == selection.key }
@@ -182,9 +189,9 @@ struct AccountMatrixView: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
         .background(MatrixDropSite(drop: drop, level: level, key: nil))
         .overlay {
-            let valid = drop.active?.level == level && drop.available
+            let valid = drop.destination == level && drop.available
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(valid || focused == level ? Color.accentColor : .secondary.opacity(0.16), lineWidth: valid ? 2 : 1)
+                .strokeBorder(valid || drop.active == nil && focused == level ? Color.accentColor : .secondary.opacity(0.16), lineWidth: valid ? 2 : 1)
                 .allowsHitTesting(false)
         }
         .accessibilityElement(children: .contain)
@@ -276,6 +283,9 @@ struct AccountMatrixView: View {
     private func task(_ row: PersonalMatrix.Row, level: Int) -> some View {
         let pick = Pick(level: level, key: row.id)
         let selected = selection?.level == level && selectedKeys.contains(row.id)
+        let content = compactHeaders
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            : AnyLayout(HStackLayout(spacing: 5))
         return HStack(spacing: 6) {
             if row.hasChildren {
                 let folded = navigation.folded.contains(row.id.id)
@@ -294,13 +304,13 @@ struct AccountMatrixView: View {
                 .frame(width: 26, height: 26)
                 .disabled(!model.canChangeMatrixTask || row.record.schema == 3 && !model.canComplete(row.record))
             }
-            HStack(spacing: 5) {
+            content {
                 Text(verbatim: row.record.title ?? "").strikethrough(row.record.isCompleted).lineLimit(2)
-                Spacer(minLength: 0)
+                if !compactHeaders { Spacer(minLength: 0) }
                 if let day = row.start {
                     Text(verbatim: TaskDateText.day(day, ru: ru, year: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                if !row.inbox {
+                if !compactHeaders && !row.inbox {
                     ViewThatFits(in: .horizontal) {
                         Text(verbatim: row.projectName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Color.clear.frame(width: 0, height: 0)
@@ -308,6 +318,7 @@ struct AccountMatrixView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
+            .padding(.vertical, compactHeaders ? 3 : 0)
             .overlay {
                 MatrixRowInput(drop: drop, model: model, select: { modifiers, open in
                     pickRows(pick, modifiers: modifiers, open: open)
@@ -325,9 +336,25 @@ struct AccountMatrixView: View {
         .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .overlay { MatrixDropSite(drop: drop, level: level, key: row.id).allowsHitTesting(false) }
         .overlay(alignment: .top) {
-            if drop.active?.level == level, drop.available, drop.target == row.id {
+            if drop.destination == level, drop.available, drop.target == row.id {
                 Color.accentColor.frame(height: 2).allowsHitTesting(false)
             }
+        }
+    }
+
+    private func message(_ issue: PersonalMatrix.TransferIssue) -> String {
+        switch issue {
+        case .destination: return ru ? "Выберите доступный список для квадранта." : "Choose an available list for the quadrant."
+        case .notePriority: return ru ? "У заметок нет приоритета." : "Notes cannot have a priority."
+        case .noteConversion:
+            return ru ? "Нельзя превратить завершённую, повторяющуюся или вложенную задачу в заметку."
+                : "A completed, repeating or nested task cannot be converted to a note."
+        case .conditions:
+            return ru ? "Элемент не соответствует условиям квадранта." : "This item cannot satisfy the quadrant conditions."
+        case .occurrence:
+            return ru ? "Измените это повторение в настройках повтора." : "Use the repeat settings to change this occurrence."
+        case .limit: return ru ? "Переместите часть задач отдельно." : "Move some items separately."
+        case .unavailable: return ru ? "Перемещение недоступно." : "Move unavailable."
         }
     }
 

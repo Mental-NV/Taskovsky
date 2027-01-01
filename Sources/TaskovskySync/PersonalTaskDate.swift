@@ -36,12 +36,16 @@ public struct PersonalTaskDate: Sendable {
     public init(_ task: AccountRecord, in workspace: AccountWorkspace, today: AccountDay) throws {
         guard task.schema == 3, workspace.canEditTitle(task),
               workspace.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
+        try self.init(task, today: today, defaults: workspace.preferencePayload("captureDefaults")?["value"])
+    }
+
+    private init(_ task: AccountRecord, today: AccountDay, defaults: WireValue?) throws {
         owner = task.key
         canSnooze = !task.isClosed
         initialDay = today
         originalReminders = task.payload["reminders"]
         note = task.payload["itemType"] == .string("note")
-        defaults = workspace.preferencePayload("captureDefaults")?["value"]
+        self.defaults = defaults
         reminders = task.payload["reminders"]?.array ?? []
         original = task.payload["schedule"] ?? .null
         prior = original
@@ -391,6 +395,21 @@ public struct PersonalTaskDate: Sendable {
         if let a = first.string, let b = end.string, a > b { throw Issue.invalidRange }
         return .object(["mode": .string(mode), "timeZone": zone.map(WireValue.string) ?? .null,
                         "start": first, "due": end])
+    }
+
+    // Matrix rescheduling uses the calendar day lane. It keeps anchored
+    // reminders as supplied and never installs capture defaults.
+    static func rescheduleForMatrix(_ task: AccountRecord, on day: AccountDay?, device: TimeZone,
+                                    fields: inout [String: WireValue]) throws {
+        guard let day else {
+            fields["schedule"] = .null
+            fields["reminders"] = .array([])
+            return
+        }
+        var date = try Self(task, today: day, defaults: nil)
+        if date.original != .null { try date.place(task, at: .calendarDay(day), resize: false, device: device) }
+        fields["schedule"] = try date.schedule()
+        fields["reminders"] = .array(date.reminders.filter { $0["anchor"] != .string("due") || date.due != nil })
     }
 
     func apply(to task: AccountRecord, fields: inout [String: WireValue]) throws {

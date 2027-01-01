@@ -568,8 +568,13 @@ public actor AccountClient {
     public func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) async throws -> AccountWorkspace {
         let session = try current(rules.session)
         guard !upgrading else { throw ServerError.inProgress }
-        if case .edit = action, rules.filtersEnabled != (rules.schema == 3 && session.supportsMatrixFilters) {
-            throw ReplicaError.staleRecord
+        let filters = rules.schema == 3 && session.supportsMatrixFilters
+        if rules.filtersEnabled != filters {
+            switch action {
+            case .edit: throw ReplicaError.staleRecord
+            case .move(let placement) where placement.transfer != nil: throw ReplicaError.staleRecord
+            default: break
+            }
         }
         guard rules.supports(action, presentation: session.supportsMatrixPresentation),
               rules.supported(filters: session.supportsMatrixFilters, presentation: session.supportsMatrixPresentation) else {

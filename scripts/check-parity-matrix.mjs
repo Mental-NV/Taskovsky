@@ -10,12 +10,13 @@ const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
+const transferring = history[0] === '--transfer';
 const editing = history[0] === '--editor';
 const ordering = history[0] === '--order';
 const capture = history[0] === '--capture';
 const legacy = history[0] === '--legacy';
 const before = read(legacy ? 'v1.json' : 'populated.json');
-assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : ordering ? 7 : 8);
+assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : ordering ? 7 : transferring ? 11 : 8);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -33,6 +34,7 @@ try {
         assert.deepEqual(history, ['--legacy']);
         checkUpgrade(current);
     } else if (capture) await checkCreation(current);
+    else if (transferring) await checkTransfer(current);
     else if (editing) await checkEditor(current);
     else if (ordering) await checkOrder(current);
     else await checkHistory(current);
@@ -105,6 +107,60 @@ async function checkCreation(current) {
     assert.deepEqual(current.entities.filter(e => e.entityId === id), [tasks[2]]);
     assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), [settings[1]]);
     console.log('Verified creation, title change and completion of one Matrix task, both visibility changes and intact controls.');
+}
+
+async function checkTransfer(current) {
+    const start = history[1] ?? '2026-03-08';
+    assert.match(start, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(new Date(start + 'T00:00:00Z').getUTCDay(), 0);
+    assert.equal(current.generation, before.generation);
+    const changes = await readChanges();
+    assert.equal(changes.length, 6);
+    const records = new Map(structuredClone(before.entities).map(e => [e.entityId, e]));
+    const payload = id => records.get(id).payload;
+    const quadrants = payload('matrix').quadrants;
+    function step(index, ...ids) {
+        const expected = ids.map(id => {
+            const item = records.get(id);
+            item.version = String(Number(item.version) + 1);
+            return item;
+        });
+        const ordered = items => items.toSorted((a, b) => a.entityId.localeCompare(b.entityId));
+        assert.deepEqual(ordered(changes[index].entities), ordered(expected));
+    }
+    quadrants[0].scope = {projectIds: [], folderIds: ['B-folder'], tagIds: ['B-tide'], types: ['task'],
+        tagged: false, untagged: false, datePresets: ['nextWeek']};
+    step(0, 'matrix');
+    quadrants[2].priority = [];
+    quadrants[2].scope = {projectIds: ['B-list'], folderIds: [], tagIds: [], types: ['note'], tagged: false, untagged: false};
+    step(1, 'matrix');
+    // The service first predicts a change of list for the whole branch.
+    // Only then can the second selected row use its new version.
+    const parent = 'B-ladder', child = 'B-rungs', other = 'B-serial';
+    for (const id of [parent, child, other]) payload(id).projectId = 'B-list';
+    function apply(id) {
+        const row = payload(id);
+        row.tagIds.push('B-tide');
+        row.priority = 5;
+        row.schedule = {mode: 'allDay', start, due: null, timeZone: null};
+    }
+    apply(parent);
+    step(2, parent, child, other);
+    apply(child);
+    step(3, child);
+    quadrants[0].manualOrder = [parent, child];
+    step(4, 'matrix');
+    quadrants[0].scope.tagIds = ['B-merged'];
+    for (const id of [parent, child, 'B-note']) {
+        const row = payload(id);
+        row.tagIds = row.tagIds.map(tag => tag === 'B-tide' ? 'B-merged' : tag);
+    }
+    Object.assign(records.get('B-tide'), {deleted: true, payload: null});
+    step(5, 'matrix', parent, child, 'B-note', 'B-tide');
+    records.delete('B-tide');
+    assert.equal(changes.at(-1).sequence, current.asOfSequence);
+    assert.deepEqual(current.entities, [...records.values()]);
+    console.log('Verified six Matrix changes, exact branch effects, order, merged scope and all ten surviving records.');
 }
 
 async function checkEditor(current) {

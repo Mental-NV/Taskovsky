@@ -13,7 +13,8 @@ const legacyMatrix = reservedMatrix || process.argv[3] === '--legacy-matrix';
 const matrixCapture = process.argv[3] === '--matrix-capture';
 const matrixOrder = process.argv[3] === '--matrix-order';
 const matrixEditor = process.argv[3] === '--matrix-editor';
-const matrix = matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
+const matrixTransfer = process.argv[3] === '--matrix-transfer';
+const matrix = matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
@@ -201,6 +202,33 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (matrixTransfer) {
+    const quadrants = [5, 3, 1, 0].map((p, i) => ({
+        level: i + 1, name: '', emoji: '', priority: [p], dates: [], sort: i ? 'date' : 'manual', manualOrder: []
+    }));
+    const rows = [
+        put('listGroup', 'B-folder', named('Dockyard')),
+        put('tag', 'B-tide', named('Tide log')),
+        put('tag', 'B-merged', named('Port log', 1)),
+        put('tag', 'B-extra', named('Inventory', 2)),
+        list('B-list', 'Inspections', 2, {showInSmartLists: false, groupId: 'B-folder'}),
+        task('B-ladder', 'Check pilot ladder', '9007199254740993', {
+            content: '> **Check** [original](./log) e\u0301\r\n', progress: 25, focusEstimate: {unit: 'pomo', value: 2}
+        }),
+        task('B-rungs', 'Inspect rungs', 2, {parentId: 'B-ladder', tagIds: ['B-extra']}),
+        task('B-serial', 'Photograph serial number', 3, {parentId: 'B-rungs', priority: 3}),
+        task('B-note', 'Bridge note', 4, {itemType: 'note', projectId: 'B-list', tagIds: ['B-tide']}),
+        put('matrixSettings', 'matrix', {showCompleted: true, quadrants})
+    ];
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified folded branch seed, three tags, hidden list, note and manual destination.');
+    process.exit(0);
 }
 if (matrixEditor) {
     const rows = [
@@ -1016,6 +1044,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'delete-filter'), '--delete-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-editor'), '--matrix-editor'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-order'), '--matrix-order'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-capture'), '--matrix-capture'], {stdio: 'inherit'});

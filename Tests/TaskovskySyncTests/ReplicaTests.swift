@@ -4991,6 +4991,130 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(unchanged.pending, [rules.key])
     }
 
+    func testMatrixTransferV2ChangesTheTaskAndKeepsManualRanksLocal() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("v2"), schema: 2)
+        let owner = try await defaultsWorkspace(replica)
+        let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+        let task = try await replica.createMatrixTask("Alpha", level: 4, rules: rules, clock: .init(zone: .gmt), now: Date())
+        try await replica.applyMatrix(.arrange(1, .sort(.manual)), to: rules)
+        let latest = try await defaultsWorkspace(replica)
+        let grid = try XCTUnwrap(PersonalMatrix(latest))
+        let placement = try grid.transfer(from: 4, to: 1, moving: [task], before: nil)
+        XCTAssertTrue(placement.showsInsertion)
+        try await replica.applyMatrix(.move(placement), to: grid.rules)
+        let result = try await replica.snapshot()
+        XCTAssertEqual(result.records[task]?.payload["priority"], .integer(5))
+        XCTAssertEqual(result.localMatrix?["quadrants"]?.array?.first?["manualOrder"]?.array?.last, .string(task.id))
+        XCTAssertEqual(result.pending, [task])
+        XCTAssertNil(result.records[rules.key])
+    }
+
+    func testMatrixTransferTreeBoundaryMismatchedSelectionAndStaleChild() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let base = try await defaultsWorkspace(replica)
+        let settings = try XCTUnwrap(PersonalMatrixRules(base))
+        var source = try XCTUnwrap(PersonalMatrixEdit(rules: settings, level: 4, defaultName: "Default"))
+        source.togglePriority(nil)
+        try await replica.applyMatrix(.edit(source), to: settings)
+        let owner = try await defaultsWorkspace(replica)
+        let grid = try XCTUnwrap(PersonalMatrix(owner, folded: ["A-root", "A-level1"]))
+        func row(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(owner.state.records.values.first { $0.key.id == id })
+        }
+        let root = try row("A-root")
+        let first = try row("A-level1")
+        let plan = try grid.transfer(from: 4, to: 1, moving: [root.key], before: nil)
+        XCTAssertEqual(plan.selection.map(\.key), [root.key, first.key])
+        XCTAssertFalse(plan.showsInsertion)
+        XCTAssertFalse(plan.acceptsDrop(now: grid.now, clock: grid.clock, folded: []))
+        XCTAssertFalse(plan.acceptsDrop(now: grid.now.addingTimeInterval(172800), clock: grid.clock, folded: grid.folded))
+        XCTAssertThrowsError(try grid.transfer(from: 4, to: 1, moving: [first.key], before: nil))
+        XCTAssertThrowsError(try grid.transfer(from: 4, to: 1, moving: [root.key, row("A-note").key], before: nil)) {
+            XCTAssertEqual($0 as? PersonalMatrix.TransferIssue, .notePriority)
+        }
+        let recurring = try XCTUnwrap(grid.quadrants[3].rows.first { $0.record.occurrence != nil })
+        XCTAssertThrowsError(try grid.transfer(from: 4, to: 1, moving: [recurring.id], before: nil)) {
+            XCTAssertEqual($0 as? PersonalMatrix.TransferIssue, .occurrence)
+        }
+        try await replica.retitle(first, generation: owner.state.generation, title: "Changed during drag")
+        let changed = try await replica.snapshot()
+        do {
+            try await replica.applyMatrix(.move(plan), to: grid.rules)
+            XCTFail("Stale drag overwrote a child")
+        } catch ReplicaError.staleRecord {}
+        let result = try await replica.snapshot()
+        XCTAssertEqual(result.pending, changed.pending)
+        XCTAssertEqual(result.records[root.key]?.payload, root.payload)
+        XCTAssertEqual(result.records[first.key]?.title, "Changed during drag")
+        XCTAssertEqual(result.records[settings.key]?.payload, changed.records[settings.key]?.payload)
+    }
+
+    func testMatrixTransferTimedDueOnlyAndNoteConversionWithoutRankWrites() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var rows = try XCTUnwrap(page["entities"]?.array)
+            for i in rows.indices {
+                var image = try XCTUnwrap(rows[i].object)
+                guard let id = image["entityId"]?.string, var fields = image["payload"]?.object else { continue }
+                switch id {
+                case "matrix":
+                    var cards = try XCTUnwrap(fields["quadrants"]?.array)
+                    for n in [0, 1, 2] {
+                        var rule = try XCTUnwrap(cards[n].object)
+                        if n == 0 { rule["dates"] = .array([.string("tomorrow")]) }
+                        else {
+                            rule["priority"] = .array([])
+                            rule["scope"] = .object(["projectIds": .array([]), "folderIds": .array([]),
+                                "tagIds": .array([]), "types": .array([.string(n == 1 ? "note" : "task")]),
+                                "tagged": .bool(false), "untagged": .bool(false)])
+                        }
+                        cards[n] = .object(rule)
+                    }
+                    fields["quadrants"] = .array(cards)
+                case "A-level1": fields["parentId"] = .null
+                default: continue
+                }
+                image["payload"] = .object(fields)
+                rows[i] = .object(image)
+            }
+            page["entities"] = .array(rows)
+        }
+        try await replica.stage(input, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsMatrixFilters = true
+        let clock = AccountClock(zone: try XCTUnwrap(TimeZone(identifier: "America/New_York")))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-02T14:00:00Z"))
+        let grid = try XCTUnwrap(PersonalMatrix(owner, clock: clock, now: now))
+        func row(_ id: String) throws -> AccountRecord {
+            try XCTUnwrap(owner.state.records.values.first { $0.key.id == id })
+        }
+        let timed = try row("A-slot0"), due = try row("A-due")
+        let placement = try grid.transfer(from: 4, to: 1, moving: [timed.key, due.key], before: nil)
+        XCTAssertFalse(placement.showsInsertion)
+        try await replica.applyMatrix(.move(placement), to: grid.rules)
+        let result = try await replica.snapshot()
+        let date = try XCTUnwrap(result.records[timed.key]?.payload["schedule"])
+        XCTAssertEqual(date["start"], .string("2026-03-03T14:00:00Z"))
+        XCTAssertEqual(date["due"], .string("2026-03-03T15:00:00Z"))
+        XCTAssertEqual(date["timeZone"], timed.payload["schedule"]?["timeZone"])
+        XCTAssertEqual(result.records[due.key]?.payload["schedule"]?["start"], .null)
+        XCTAssertEqual(result.records[due.key]?.payload["schedule"]?["due"], .string("2026-03-03"))
+        XCTAssertEqual(result.pending, [timed.key, due.key])
+        let root = try row("A-root")
+        let note = try grid.transfer(from: 3, to: 2, moving: [root.key], before: nil)
+        try await replica.applyMatrix(.move(note), to: grid.rules)
+        let converted = try await replica.snapshot()
+        let item = try XCTUnwrap(converted.records[root.key])
+        XCTAssertTrue(item.isNote)
+        XCTAssertEqual(item.payload["checklist"], .array([]))
+        XCTAssertEqual(item.payload["priority"], .integer(0))
+        XCTAssertEqual(item.payload["content"], .string(try XCTUnwrap(root.content) + "\r\n  \r\nPack\r\nCheck lens"))
+        XCTAssertEqual(item.payload["focusEstimate"], root.payload["focusEstimate"])
+        XCTAssertEqual(converted.records[grid.rules.key]?.payload, grid.rules.original)
+    }
+
     func testMatrixOrderLegacyManualRequiresManualAndStaysOnDevice() async throws {
         let replica = try open()
         try await replica.stage(fixture("v2"), schema: 2)

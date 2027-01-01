@@ -84,7 +84,9 @@ public struct PersonalMatrixRules: Sendable {
         case let .move(placement):
             guard placement.session == session, placement.generation == generation, placement.profile == key.profile,
                   try placement.original?.encoded() == original?.encoded() else { throw ReplicaError.staleRequest }
-            fields["quadrants"] = try changing(placement.level, change: .reset, placing: placement)
+            if placement.transfer?.ranks != false {
+                fields["quadrants"] = try changing(placement.level, change: .reset, placing: placement)
+            }
         case .simple, .complex:
             let simple: Bool
             if case .simple = action { simple = true } else { simple = false }
@@ -133,11 +135,19 @@ public struct PersonalMatrix: Sendable {
     }
     public let rules: PersonalMatrixRules
     public let quadrants: [Quadrant]
+    let owner: AccountWorkspace
+    let clock: AccountClock
+    let now: Date
+    let folded: Set<String>
 
     public init?(_ workspace: AccountWorkspace, clock: AccountClock = AccountClock(zone: .current), now: Date = Date(),
                  folded: Set<String> = []) {
         guard let rules = PersonalMatrixRules(workspace) else { return nil }
         self.rules = rules
+        self.owner = workspace
+        self.clock = clock
+        self.now = now
+        self.folded = folded
         let records = workspace.state.planningRecords.filter { !$0.deleted && $0.key.scope == .personal }
         let projects = Dictionary(uniqueKeysWithValues: records.filter {
             $0.key.kind == "project" && $0.payload["archived"] != .bool(true)
@@ -159,7 +169,7 @@ public struct PersonalMatrix: Sendable {
         }
     }
 
-    private struct Task {
+    struct Task {
         let record: AccountRecord
         let project: AccountRecord
         let schedule: AccountSchedule?
@@ -171,7 +181,7 @@ public struct PersonalMatrix: Sendable {
 }
 
 extension PersonalMatrix {
-    private struct Scope {
+    struct Scope {
         let level: Int
         let name: String
         let emoji: String
@@ -243,6 +253,13 @@ extension PersonalMatrix {
             return projects.contains(project.key.id) || project.payload["groupId"]?.string.map(folders.contains) == true
         }
 
+        func destination(in owner: AccountWorkspace, projects: [AccountRecord]) -> AccountRecord? {
+            let preferred = owner.preferencePayload("captureDefaults")?["value"]?["projectId"]?.string
+            let target = projects.first { $0.key.id == preferred } ?? projects.first(where: \.isInbox)
+            if let target, includes(target), unrestricted || self.projects.contains(target.key.id) { return target }
+            return projects.filter(includes).min(by: PersonalTag.precedes)
+        }
+
         var creationOffset: Int? {
             var choices = dateRanges.map { min(max(0, $0.lowerBound), $0.upperBound) }
             if overdue { choices.append(-1) }
@@ -256,6 +273,10 @@ extension PersonalMatrix {
             if tagged || untagged || !tags.isEmpty {
                 guard task.tags.isEmpty ? untagged : tagged || !tags.isDisjoint(with: task.tags) else { return false }
             }
+            return matchesDate(task, today: today)
+        }
+
+        func matchesDate(_ task: Task, today: AccountDay) -> Bool {
             if anyDate || recurring && task.record.occurrence != nil { return true }
             guard let schedule = task.schedule else { return undated }
             let first = today.days(until: schedule.start.day), last = today.days(until: schedule.lastDay)
@@ -370,14 +391,7 @@ extension PersonalMatrix {
 
         let records = owner.state.records.values.filter { !$0.deleted && $0.key.scope == .personal }
         let projects = records.filter { $0.key.kind == "project" && $0.payload["archived"] == .bool(false) }
-        let preferred = owner.preferencePayload("captureDefaults")?["value"]?["projectId"]?.string
-        let target = projects.first { $0.key.id == preferred } ?? projects.first(where: \.isInbox)
-        let project: AccountRecord
-        if let target, scope.includes(target), scope.unrestricted || scope.projects.contains(target.key.id) {
-            project = target
-        } else if let first = projects.filter(scope.includes).min(by: PersonalTag.precedes) {
-            project = first
-        } else { throw CreationIssue.destination }
+        guard let project = scope.destination(in: owner, projects: projects) else { throw CreationIssue.destination }
 
         let noteList = project.payload["listType"] == .string("note")
         let note = scope.types.count == 1 ? scope.types.contains("note") : noteList
@@ -462,6 +476,14 @@ extension PersonalMatrixRules {
         let level: Int
         let selection: [AccountRecord]
         let ids: [String]
+        var transfer: PersonalMatrixTransfer?
+        public var showsInsertion: Bool { transfer?.ranks ?? true }
+
+        public func acceptsDrop(now: Date, clock: AccountClock, folded: Set<String>) -> Bool {
+            guard let transfer else { return true }
+            return transfer.folded == folded && transfer.clock.zone == clock.zone &&
+                clock.local(now).day == transfer.clock.local(transfer.now).day
+        }
 
         func validate(in state: ReplicaSnapshot) throws {
             let selected = Set(selection.map(\.key))
@@ -494,7 +516,8 @@ extension PersonalMatrixRules {
             order = value
         case .reset:
             if let placing {
-                guard order != .title, presentationEnabled || order == .manual else { throw ReplicaError.staleRecord }
+                guard (order != .title || placing.transfer != nil && layout.hasOrder),
+                      presentationEnabled || order == .manual else { throw ReplicaError.staleRecord }
                 replacement = placing.ids
             } else {
                 if presentationEnabled && !layout.hasOrder { return .array(all) }
