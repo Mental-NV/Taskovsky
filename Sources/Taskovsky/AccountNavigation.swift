@@ -183,7 +183,7 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func openFilter(_ filter: PersonalSavedFilter, task: String? = nil) {
         guard let rule = filter.rule else { return }
-        search(rule.words, task: task, filters: rule.filters)
+        search(rule.words, task: task)
         filterID = filter.id
         filtersFolded = false
     }
@@ -199,17 +199,17 @@ struct AccountNavigation: Equatable, Codable {
         filtersFolded = folded
     }
 
-    func results(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) -> [AccountSearch.Hit] {
+    func results(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) -> [AccountSearch.Hit] {
         guard let query = searchQuery else { return [] }
-        if filterID != nil {
-            return index.results(for: .init(words: query, filters: filters), completed: showsCompleted, clock: clock)
+        if let filterID {
+            return index.results(saved: filterID, completed: showsCompleted, clock: clock, now: now)
         }
-        return index.results(query, filters: filters, clock: clock)
+        return index.results(query, filters: filters, clock: clock, now: now)
     }
 
-    mutating func reconcileSearch(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) {
+    mutating func reconcileSearch(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) {
         guard searchQuery != nil, let selected = searchSelection else { return }
-        if !results(index, clock: clock).contains(where: { $0.id.searchID == selected }) {
+        if !results(index, clock: clock, now: now).contains(where: { $0.id.searchID == selected }) {
             searchSelection = nil
         }
     }

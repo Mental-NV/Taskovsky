@@ -1,17 +1,18 @@
-// Fresh device readback for testNormalSavedFilterSearchSidebarOfflineRestartAndReplay.
+// Independent device readback on disposable --search and --scoped-filter accounts.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, option] = process.argv.slice(2);
-assert.ok(folder && (!option || option === '--rejections') && process.argv.length <= 4);
+const scoped = option === '--scoped';
+assert.ok(folder && (!option || scoped || option === '--rejections') && process.argv.length <= 4);
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, 48);
+assert.equal(before.entities.length, scoped ? 51 : 48);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -37,13 +38,24 @@ try {
 }
 
 function verifyCreations(current) {
-    assert.equal(current.entities.length, before.entities.length + 2);
+    assert.equal(current.entities.length, before.entities.length + (scoped ? 1 : 2));
     const records = new Map(current.entities.map(e => [e.kind + '/' + e.entityId, e]));
     assert.equal(records.size, current.entities.length);
     for (const row of before.entities) {
         const key = row.kind + '/' + row.entityId;
         assert.deepEqual(records.get(key), row);
         records.delete(key);
+    }
+    if (scoped) {
+        assert.equal(records.size, 1);
+        const [filter] = records.values();
+        assert.equal(filter.kind, 'savedFilter');
+        assert.match(filter.entityId, /^[a-f\d-]{36}$/);
+        assert.equal(filter.version, '1');
+        assert.deepEqual(filter.payload, {name: 'Station review', editorMode: 'normal', match: 'all', sortOrder: '0',
+            conditions: [{folderId: 'R-folder'}, {tagState: 'untagged'}, {relativeSpan: {from: 0, to: 7}}]});
+        console.log('Verified one folder ID, untagged state, rolling offsets and 51 unchanged v3 entities.');
+        return;
     }
     const names = new Set(['💼Harbor review', 'Watch']);
     for (const row of records.values()) {
@@ -72,7 +84,16 @@ async function rejectInvalidFilters(current) {
         [{editorMode: undefined}, 'invalid_payload'],
         [{match: 'any'}, 'invalid_payload'],
         [{conditions: [{projectId: 'missing'}]}, 'invalid_reference'],
-        [{conditions: [{tagId: 'missing'}]}, 'invalid_reference']
+        [{conditions: [{tagId: 'missing'}]}, 'invalid_reference'],
+        [{conditions: [{folderId: 'missing'}]}, 'invalid_reference'],
+        [{conditions: [{any: [{folderId: 'A-folder'}, {projectId: 'missing'}]}]}, 'invalid_reference'],
+        [{conditions: [{relativeSpan: {from: 7, to: 0}}]}, 'invalid_payload'],
+        [{conditions: [{relativeSpan: {from: null, to: 31}}]}, 'invalid_payload'],
+        [{conditions: [{span: {from: '2026-03-10', to: '2026-03-01'}}]}, 'invalid_payload'],
+        [{conditions: [{keyword: '  '}]}, 'invalid_payload'],
+        [{conditions: [{any: Array.from({length: 32}, () => ({status: 'open'}))}]}, 'invalid_payload'],
+        [{conditions: [{tagState: 'untagged'}], match: 'any'}, 'invalid_payload'],
+        [{conditions: [{tagState: 'tagged'}], editorMode: undefined}, 'invalid_payload']
     ];
     const mutations = cases.map(([values]) => ({
         entityId: randomUUID(), kind: 'savedFilter', payload: {...definition, ...values}, baseVersion: null,
@@ -91,5 +112,5 @@ async function rejectInvalidFilters(current) {
     const after = await reply.json();
     assert.equal(after.nextPageToken, null);
     assert.deepEqual(after.entities, current.entities);
-    console.log('Verified 11 rejected saved filter writes and all 48 original v3 entities.');
+    console.log('Verified', cases.length, 'rejected saved filter writes and all 48 original v3 entities.');
 }

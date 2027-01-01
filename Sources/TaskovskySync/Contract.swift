@@ -116,10 +116,27 @@ struct Contract: Sendable {
         case "Email":
             guard let email = value.string else { return false }
             return Self.validEmail(email)
+        case "RelativeDayRange":
+            return (value["from"]?.integer ?? -30) <= (value["to"]?.integer ?? 30)
+        case "FilterClause" where version == 3:
+            if let span = value["span"], let from = span["from"]?.string, let to = span["to"]?.string { return from <= to }
+            if let word = value["keyword"]?.string { return !word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            return true
         case "savedFilter" where version == 3:
             let normal = value["editorMode"] == .string("normal")
-            if value["conditions"]?.array?.isEmpty == true && !normal { return false }
-            return !normal || value["match"] == .string("all")
+            guard let clauses = value["conditions"]?.array, !normal || value["match"] == .string("all") else { return false }
+            if clauses.isEmpty { return normal }
+            var count = 0
+            func valid(_ clause: WireValue, depth: Int) -> Bool {
+                count += 1
+                guard depth <= 6, count <= 32 else { return false }
+                if value["editorMode"] == nil, clause["folderId"] != nil || clause["tagState"] != nil || clause["relativeSpan"] != nil ||
+                    ["nextMonth", "overdue", "later", "recurring"].contains(clause["datePreset"]?.string ?? "") { return false }
+                if let child = clause["not"] { return valid(child, depth: depth + 1) }
+                let group = (clause["all"] ?? clause["any"])?.array ?? []
+                return group.allSatisfy { valid($0, depth: depth + 1) }
+            }
+            return clauses.allSatisfy { valid($0, depth: 1) }
         case "Task", "taskTemplate", "event", "EventFields":
             for field in ["checklist", "reminders"] {
                 let children = value[field]?.array ?? []

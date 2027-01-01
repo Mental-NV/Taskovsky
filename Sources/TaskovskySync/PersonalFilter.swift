@@ -1,67 +1,199 @@
 import Foundation
 
-/// The Normal editor stores each category once, in SavedFilterDraft.Fields order.
-/// Unsupported predicates must never become an empty match-all query.
+/// A Normal filter joins different fields with AND. Within a field, two
+/// or more choices form an ordered OR group. Keep the user's selection order.
 public struct PersonalFilterRule: Equatable, Sendable {
+    public enum Field: String, CaseIterable, Sendable {
+        case lists, tags, dates, priority, assignee, keyword, type, status
+    }
+
+    public enum Choice: Hashable, Sendable {
+        case folder(String), project(String), tag(String), tagged(Bool)
+        case period(String), span(String, String), relative(Int?, Int?), due(String?)
+        case priority(Int64), assignee(String), type(String), status(String)
+
+        public var field: Field {
+            switch self {
+            case .folder, .project: .lists
+            case .tag, .tagged: .tags
+            case .period, .span, .relative, .due: .dates
+            case .priority: .priority
+            case .assignee: .assignee
+            case .type: .type
+            case .status: .status
+            }
+        }
+
+        var wire: WireValue {
+            func entry(_ key: String, _ text: String) -> WireValue { .object([key: .string(text)]) }
+            func offset(_ number: Int?) -> WireValue { number.map { .integer(Int64($0)) } ?? .null }
+            switch self {
+            case .folder(let id): return entry("folderId", id)
+            case .project(let id):
+                return id.hasPrefix("shared/") ? entry("sharedListId", String(id.dropFirst(7))) : entry("projectId", id)
+            case .tag(let id): return entry("tagId", id)
+            case .tagged(let value): return entry("tagState", value ? "tagged" : "untagged")
+            case .period(let value): return entry("datePreset", value)
+            case .span(let first, let last): return .object(["span": .object(["from": .string(first), "to": .string(last)])])
+            case .relative(let first, let last): return .object(["relativeSpan": .object(["from": offset(first), "to": offset(last)])])
+            case .due(let value): return .object(["due": value.map(WireValue.string) ?? .null])
+            case .priority(let value): return .object(["priority": .integer(value)])
+            case .assignee(let person): return entry("assignee", person)
+            case .type(let value): return entry("itemType", value)
+            case .status(let value): return entry("status", value)
+            }
+        }
+
+        init?(_ clause: WireValue) {
+            guard let pair = clause.object?.first, clause.object?.count == 1 else { return nil }
+            let value = pair.value
+            switch pair.key {
+            case "due": self = .due(value.string)
+            case "relativeSpan": self = .relative(value["from"]?.integer.map(Int.init), value["to"]?.integer.map(Int.init))
+            case "span":
+                guard let from = value["from"]?.string, let to = value["to"]?.string else { return nil }
+                self = .span(from, to)
+            case "priority":
+                guard let number = value.integer else { return nil }
+                self = .priority(number)
+            default:
+                guard let text = value.string else { return nil }
+                switch pair.key {
+                case "folderId": self = .folder(text)
+                case "projectId": self = .project(text)
+                case "sharedListId": self = .project("shared/" + text)
+                case "tagId": self = .tag(text)
+                case "tagState": self = .tagged(text == "tagged")
+                case "datePreset": self = .period(text)
+                case "assignee": self = .assignee(text)
+                case "itemType": self = .type(text)
+                case "status": self = .status(text)
+                default: return nil
+                }
+            }
+            guard wire == clause else { return nil }
+        }
+    }
+
     public var words: String
-    public var filters: AccountSearch.Filters
+    private var values = [Field: [Choice]]()
+    private var legacyDates = false
+    public subscript(field: Field) -> [Choice] {
+        get { values[field] ?? [] }
+        set {
+            precondition(newValue.allSatisfy { $0.field == field })
+            values[field] = newValue.isEmpty ? nil : newValue
+        }
+    }
 
     public init(words: String = "", filters: AccountSearch.Filters = .init()) {
         self.words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.filters = filters.applied
+        if let id = filters.project { self[.lists] = [.project(id)] }
+        if let tag = filters.tag { self[.tags] = [.tag(tag)] }
+        if let period = filters.period {
+            self[.dates] = [period == .custom ? .span(filters.from, filters.through) : .period(period.rawValue)]
+        }
+        if let priority = filters.priority { self[.priority] = [.priority(priority.rawValue)] }
+        if let person = filters.assignee { self[.assignee] = [.assignee(person)] }
+        if let type = filters.type { self[.type] = [.type(type.rawValue)] }
+        if let status = filters.status { self[.status] = [.status(status.rawValue)] }
     }
 
     private var keyword: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
-    public var empty: Bool { keyword.isEmpty && filters.isEmpty }
-    var usesTeam: Bool { filters.project?.hasPrefix("shared/") == true || filters.assignee != nil }
+    public var empty: Bool { keyword.isEmpty && values.isEmpty }
+    var usesTeam: Bool {
+        !self[.assignee].isEmpty || self[.lists].contains { if case .project(let id) = $0 { return id.hasPrefix("shared/") }; return false }
+    }
+    public var exceedsLimit: Bool {
+        values.values.reduce(keyword.isEmpty ? 0 : 1) { $0 + $1.count + ($1.count > 1 ? 1 : 0) } > 32
+    }
+    public var invalidDates: Bool {
+        self[.dates].contains {
+            switch $0 {
+            case .span(let first, let last):
+                guard let a = AccountDay(first), let b = AccountDay(last) else { return true }
+                return a > b
+            case .relative(let a, let b): return (a ?? -30) < -30 || (b ?? 30) > 30 || (a ?? -30) > (b ?? 30)
+            default: return false
+            }
+        }
+    }
 
     var clauses: [WireValue] {
-        var result = [WireValue]()
-        func add(_ key: String, _ value: String?) {
-            if let value { result.append(.object([key: .string(value)])) }
+        Field.allCases.compactMap { field in
+            if field == .keyword { return keyword.isEmpty ? nil : .object(["keyword": .string(keyword)]) }
+            let group = self[field].map(\.wire)
+            return group.count > 1 ? .object(["any": .array(group)]) : group.first
         }
-        if let id = filters.project, id.hasPrefix("shared/") {
-            add("sharedListId", String(id.dropFirst(7)))
-        } else { add("projectId", filters.project) }
-        add("tagId", filters.tag)
-        if filters.period == .custom {
-            result.append(.object(["span": .object(["from": .string(filters.from), "to": .string(filters.through)])]))
-        } else { add("datePreset", filters.period?.rawValue) }
-        if let priority = filters.priority { result.append(.object(["priority": .integer(priority.rawValue)])) }
-        add("assignee", filters.assignee)
-        if !keyword.isEmpty { add("keyword", keyword) }
-        add("itemType", filters.type?.rawValue)
-        add("status", filters.status?.rawValue)
-        return result
     }
 
     init?(_ payload: WireValue) {
         guard payload["match"] == .string("all"), payload["editorMode"] != .string("advanced"),
               let clauses = payload["conditions"]?.array, !clauses.isEmpty || payload["editorMode"] == .string("normal") else { return nil }
-        var fields = AccountSearch.Filters()
-        var keyword = ""
+        self.init()
+        legacyDates = payload["editorMode"] == nil
         for clause in clauses {
-            guard let pair = clause.object?.first, clause.object?.count == 1 else { return nil }
-            let text = pair.value.string
-            switch pair.key {
-            case "projectId": fields.project = text
-            case "sharedListId": fields.project = text.map { "shared/" + $0 }
-            case "tagId": fields.tag = text
-            case "span":
-                fields.period = .custom
-                fields.from = pair.value["from"]?.string ?? ""
-                fields.through = pair.value["to"]?.string ?? ""
-            case "datePreset": fields.period = text.flatMap(AccountSearch.Filters.Period.init(rawValue:))
-            case "priority": fields.priority = pair.value.integer.flatMap(CapturePriority.init(rawValue:))
-            case "assignee": fields.assignee = text
-            case "keyword": keyword = text ?? ""
-            case "itemType": fields.type = text.flatMap(AccountSearch.Filters.Item.init(rawValue:))
-            case "status": fields.status = text.flatMap(AccountSearch.Filters.Status.init(rawValue:))
-            default: return nil
+            if let words = clause["keyword"]?.string {
+                guard self.words.isEmpty, clause.object?.count == 1, !words.isEmpty else { return nil }
+                self.words = words
+                continue
+            }
+            let group = clause["any"]?.array ?? [clause]
+            let decoded = group.compactMap(Choice.init)
+            guard clause.object?.count == 1, let field = decoded.first?.field, self[field].isEmpty,
+                  decoded.count == group.count, decoded.allSatisfy({ $0.field == field }) else { return nil }
+            self[field] = decoded
+        }
+        guard !invalidDates, !exceedsLimit else { return nil }
+    }
+
+    func matches(_ hit: AccountSearch.Hit, text: String, folder: String?, recurring: Bool, clock: AccountClock,
+                 today: AccountDay, firstWeekday: Int) -> Bool {
+        let row = hit.record, payload = row.payload
+        let schedule = self[.dates].isEmpty ? nil : row.schedule(clock: clock)
+        func test(_ value: Choice) -> Bool {
+            switch value {
+            case .project(let id): return id == hit.project
+            case .folder(let id): return id == folder
+            case .tag(let id): return payload["tagIds"]?.array?.contains(.string(id)) == true
+            case .tagged(let yes): return (payload["tagIds"]?.array?.isEmpty == false) == yes
+            case .type(let type): return (payload["itemType"]?.string ?? "task") == type
+            case .priority(let priority): return payload["priority"]?.integer == priority
+            case .status(let status): return payload["status"]?.string == status
+            case .assignee(let person):
+                var filter = AccountSearch.Filters()
+                filter.assignee = person
+                return filter.matches(hit, range: nil, clock: clock)
+            case .due(let date):
+                let zone = payload["schedule"]?["timeZone"]?.string.flatMap(TimeZone.init(identifier:)) ?? clock.zone
+                return row.schedule(clock: AccountClock(zone: zone))?.due?.day.value == date
+            case .period("undated"): return payload["schedule"] == .null
+            case .period("recurring"): return recurring
+            default: break
+            }
+            guard let schedule else { return false }
+            let start = schedule.start.day
+            let end = legacyDates ? schedule.listDate.day : schedule.lastDay
+            switch value {
+            case .relative(let from, let to):
+                return (from.map { today.days(until: end) >= $0 } ?? true) && (to.map { today.days(until: start) <= $0 } ?? true)
+            case .span(let from, let to): return start.value <= to && end.value >= from
+            case .period("overdue"): return end < today
+            case .period("later"): return today.days(until: end) >= 2
+            case .period("nextMonth"):
+                guard today.components.year != 9999 || today.components.month != 12 else { return false }
+                guard let first = today.adding(days: 1 - today.components.day)?.nextMonth else { return false }
+                return end >= first && (start < first || start.components.month == first.components.month && start.components.year == first.components.year)
+            case .period(let name):
+                var filter = AccountSearch.Filters()
+                filter.period = AccountSearch.Filters.Period(rawValue: name)
+                guard let range = filter.range(today: today, firstWeekday: firstWeekday) else { return false }
+                return start <= range.upperBound && end >= range.lowerBound
+            default: return false
             }
         }
-        self.init(words: keyword, filters: fields)
-        guard fields.issue == nil, self.clauses.count == clauses.count else { return nil }
+        return values.values.allSatisfy { $0.contains(where: test) }
+            && (keyword.isEmpty || AccountSearch.matchRank(text, words: keyword) != nil)
     }
 }
 
@@ -94,7 +226,7 @@ public struct PersonalFilterDraft: Sendable {
 
     public init?(_ owner: AccountWorkspace, seed: PersonalFilterRule = .init()) {
         guard owner.supportsFilterEditor, owner.state.schema == 3, !owner.state.paused,
-              !seed.usesTeam || owner.supportsTeamFilters, seed.filters.issue == nil,
+              !seed.usesTeam || owner.supportsTeamFilters, !seed.invalidDates, !seed.exceedsLimit,
               let key = try? RecordKey(profile: owner.profile, scope: .personal, kind: "savedFilter",
                                        id: UUID().uuidString.lowercased()) else { return nil }
         self.key = key
@@ -117,7 +249,7 @@ public struct PersonalFilterDraft: Sendable {
         if value.unicodeScalars.first == "#" { return .prefix }
         guard value.utf16.count <= 64, value.rangeOfCharacter(from: CharacterSet(charactersIn: "\\/\":*?><|")) == nil,
               icon.isEmpty || ListIconCatalog.shared?.icon(icon) != nil,
-              rule.filters.issue == nil else { return .invalid }
+              !rule.invalidDates, !rule.exceedsLimit else { return .invalid }
         return existing.contains(where: { $0.utf8.elementsEqual(value.utf8) }) ? .duplicate : nil
     }
 
@@ -129,14 +261,22 @@ public struct PersonalFilterDraft: Sendable {
         if let issue = check(live.filter { $0.key.kind == "savedFilter" }.compactMap { $0.payload["name"]?.string }) {
             throw issue
         }
-        if let id = rule.filters.project {
-            let exists = id.hasPrefix("shared/") ? state.sharedReviews.contains { $0.project == id }
-                : live.contains { $0.key.kind == "project" && $0.key.id == id }
-            guard exists else { throw Issue.reference }
+        for field in [PersonalFilterRule.Field.lists, .tags, .assignee] {
+            for value in rule[field] {
+                let exists: Bool
+                switch value {
+                case .project(let id) where id.hasPrefix("shared/"):
+                    exists = state.sharedReviews.contains { $0.project == id }
+                case .project(let id): exists = live.contains { $0.key.kind == "project" && $0.key.id == id }
+                case .folder(let id): exists = live.contains { $0.key.kind == "listGroup" && $0.key.id == id }
+                case .tag(let id): exists = live.contains { $0.key.kind == "tag" && $0.key.id == id }
+                case .assignee(let id) where UUID(uuidString: id) != nil:
+                    exists = state.sharedReviews.contains { $0.members[id] != nil }
+                default: continue
+                }
+                guard exists else { throw Issue.reference }
+            }
         }
-        if let tag = rule.filters.tag, !live.contains(where: { $0.key.kind == "tag" && $0.key.id == tag }) { throw Issue.reference }
-        if let person = rule.filters.assignee, UUID(uuidString: person) != nil,
-           !state.sharedReviews.contains(where: { $0.members[person] != nil }) { throw Issue.reference }
         let payload = WireValue.object(["name": .string(fullName), "sortOrder": .string("0"), "editorMode": .string("normal"),
                                         "match": .string("all"), "conditions": .array(rule.clauses)])
         guard try Contract.load(3).acceptsPayload("savedFilter", payload) else { throw Issue.invalid }

@@ -14,7 +14,7 @@ struct AccountResultsView: View {
     private var query: String { navigation.searchQuery ?? "" }
 
     var body: some View {
-        let hits = navigation.results(AccountSearch(workspace))
+        let hits = navigation.results(AccountSearch(workspace), now: model.localNow())
         let active = hits.first { $0.id.searchID == navigation.searchSelection }
         GeometryReader { proxy in
             let docked = proxy.size.width >= 896

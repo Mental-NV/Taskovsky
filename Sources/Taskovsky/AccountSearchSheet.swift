@@ -179,7 +179,7 @@ struct AccountSearchFacets: View {
             field("TypeFacet", ru ? "Тип" : "Task type", ru ? "Задачи и заметки" : "Tasks and notes",
                   [("task", ru ? "Задачи" : "Tasks"), ("note", ru ? "Заметки" : "Notes")], value: raw($filters.type))
             field("DateFacet", ru ? "Дата" : "Date filter", ru ? "Все даты" : "All dates",
-                  Filters.Period.allCases.map { ($0.rawValue, periodLabel($0)) }, value: raw($filters.period))
+                  Filters.Period.allCases.map { ($0.rawValue, Self.periodLabel($0, ru: ru)) }, value: raw($filters.period))
         }
         if teamFilters || filters.assignee != nil {
             field("AssigneeFacet", ru ? "Исполнитель" : "Assignee", ru ? "Все" : "Everyone",
@@ -206,7 +206,7 @@ struct AccountSearchFacets: View {
         Binding(get: { value.wrappedValue?.rawValue }, set: { value.wrappedValue = $0.flatMap(T.init(rawValue:)) })
     }
 
-    private func periodLabel(_ value: Filters.Period) -> String {
+    static func periodLabel(_ value: AccountSearch.Filters.Period, ru: Bool) -> String {
         switch value {
         case .today: ru ? "Сегодня" : "Today"
         case .tomorrow: ru ? "Завтра" : "Tomorrow"
@@ -222,6 +222,18 @@ struct AccountSearchFacets: View {
     }
 
     private func boundary(_ bound: Bound, text: Binding<String>) -> some View {
+        AccountRangeBoundary(bound: bound, text: text, dateField: $dateField, firstWeekday: firstWeekday, ru: ru)
+    }
+}
+
+struct AccountRangeBoundary: View {
+    let bound: AccountSearchFacets.Bound
+    let text: Binding<String>
+    @Binding var dateField: AccountSearchFacets.Bound?
+    let firstWeekday: Int
+    let ru: Bool
+
+    var body: some View {
         let label = bound == .from ? (ru ? "С" : "From") : (ru ? "По" : "Through")
         let id = bound == .from ? "SearchFrom" : "SearchThrough"
         return HStack(spacing: 4) {

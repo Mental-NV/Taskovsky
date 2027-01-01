@@ -5,6 +5,167 @@ import XCTest
 @testable import Taskovsky
 
 extension MacAccountTests {
+    func testNormalScopedFilterFolderPickerMidnightRestartAndReplay() async throws {
+        let (root, _, owner) = try await populatedAccount(layout: .scopedFilter)
+        XCTAssertTrue(owner.supportsFilterEditor)
+        let origin = owner.profile.origin
+        let vault = DeviceKeychain(root: root)
+        let device = try Installation(root: root).device(for: origin, create: false)
+        let credential = origin.directory + "/" + owner.profile.account.uuidString + "/" + device.uuidString
+        addTeardownBlock { try vault.remove(credential) }
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: vault) { _ in http })
+            model.restore()
+            try await waitForIdle(model)
+            return model
+        }
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 510, height: 408),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.center()
+        defer { window.close() }
+        func show<V: View>(_ body: V, width: Int = 510, height: Int = 408, russian: Bool = false) async throws {
+            window.contentView = NSHostingView(rootView: body.environment(\.locale, Locale(identifier: russian ? "ru_RU" : "en_US"))
+                .frame(width: CGFloat(width), height: CGFloat(height)).background(Color(nsColor: .windowBackgroundColor)))
+            window.setContentSize(NSSize(width: width, height: height))
+            window.appearance = NSAppearance(named: russian ? .darkAqua : .aqua)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(320))
+        }
+        func frame(_ name: String) throws {
+            let view = try XCTUnwrap(window.contentView)
+            view.layoutSubtreeIfNeeded()
+            try capture(view, name: "scoped-filter-" + name, width: Int(view.bounds.width))
+        }
+        let choices = FilterChoices(owner)
+        let folder = PersonalFilterRule.Choice.folder("R-folder")
+        let north = PersonalFilterRule.Choice.project("R-north")
+        let south = PersonalFilterRule.Choice.project("R-south")
+        model.newFilter()
+        let editor = try XCTUnwrap(model.filterEditor)
+        editor.rename("Station review")
+        let listPicker = FilterSelectionDraft([])
+        var cancellations = 0
+        func picker(_ field: PersonalFilterRule.Field, _ draft: FilterSelectionDraft) -> some View {
+            NormalFilterPicker(category: field, options: choices, firstWeekday: owner.firstWeekday, draft: draft) { values in
+                if let values { editor.draft.rule[field] = values }
+                else { cancellations += 1 }
+            }
+        }
+        try await show(picker(.lists, listPicker), width: 300, height: 410)
+        choices.toggle(folder, in: &listPicker.chosen)
+        XCTAssertEqual(choices.state(of: north, in: listPicker.chosen), .checked)
+        XCTAssertEqual(choices.state(of: south, in: listPicker.chosen), .checked)
+        try await Task.sleep(for: .milliseconds(120))
+        try frame("folder")
+        choices.toggle(north, in: &listPicker.chosen)
+        choices.toggle(.project(owner.inbox), in: &listPicker.chosen)
+        XCTAssertEqual(listPicker.chosen, [south, .project(owner.inbox)])
+        XCTAssertEqual(choices.state(of: folder, in: listPicker.chosen), .mixed)
+        try await show(picker(.lists, listPicker), width: 300, height: 410, russian: true)
+        try frame("mixed-ru")
+        try await key(window, 53, "\u{1b}")
+        XCTAssertEqual(cancellations, 1)
+        XCTAssertTrue(editor.draft.rule.empty)
+        model.cancelFilter(editor)
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        model.newFilter()
+        let save = try XCTUnwrap(model.filterEditor)
+        save.rename("Station review")
+        let duration = FilterSelectionDraft([])
+        duration.from = 10
+        duration.duration(true)
+        XCTAssertEqual(duration.to, 10)
+        duration.from = nil
+        duration.duration(true)
+        XCTAssertEqual(duration.chosen, [.relative(nil, 10)])
+        duration.start = "2026-03-05"
+        duration.through = "2026-03-04"
+        duration.span(true)
+        XCTAssertTrue(duration.invalid)
+        duration.span(false)
+        XCTAssertFalse(duration.invalid)
+        for (field, values) in [(PersonalFilterRule.Field.lists, [folder]), (.tags, [.tagged(false)]), (.dates, [.relative(0, 7)])] {
+            let draft = FilterSelectionDraft(values)
+            let popup = NormalFilterPicker(category: field, options: choices, firstWeekday: owner.firstWeekday, draft: draft) {
+                if let result = $0 { save.draft.rule[field] = result }
+            }
+            try await show(popup, width: field == .dates ? 354 : 300, height: 410)
+            try await key(window, 36, "\r")
+            XCTAssertEqual(save.draft.rule[field], values)
+        }
+        let first = save.draft.key
+        XCTAssertNil(save.draft.issue)
+        try await show(AccountSavedFilterSheet(model: model, editor: save, owner: owner, width: 368, height: 384),
+                       width: 368, height: 384)
+        try frame("rule")
+        try await key(window, 36, "\r")
+        try await waitForIdle(model)
+        XCTAssertNil(model.filterEditor)
+        let before = owner.state.records
+        let expected: Set<String> = ["R-start", "R-inside", "R-end"]
+        func check(_ account: MacAccount, ids: Set<String> = expected) throws {
+            let current = try XCTUnwrap(account.workspace)
+            let navigation = try XCTUnwrap(account.navigation)
+            XCTAssertEqual(navigation.filterID, first.id)
+            XCTAssertEqual(account.savedFilters.first { $0.id == first.id }?.rule, save.draft.rule)
+            XCTAssertEqual(Set(navigation.results(AccountSearch(current), now: account.localNow()).map(\.id.id)), ids)
+            for (key, original) in before {
+                XCTAssertEqual(current.state.records[key]?.payload, original.payload)
+            }
+        }
+        try check(model)
+        model.showFilter(first.id, selected: "R-start")
+        XCTAssertEqual(model.navigation?.searchSelection, "R-start")
+        let today = Date()
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))
+        model.localNow = { tomorrow }
+        model.refreshHistoryClock()
+        XCTAssertNil(model.navigation?.searchSelection)
+        try check(model, ids: ["R-inside", "R-end", "R-next"])
+        XCTAssertEqual(model.workspace?.state.pending, [first])
+        model.localNow = { today }
+        model.refreshHistoryClock()
+        try check(model)
+        try await show(AccountResultsView(model: model, workspace: XCTUnwrap(model.workspace),
+                                         navigation: XCTUnwrap(model.navigation)), width: 1024, height: 768)
+        try frame("results")
+        window.orderOut(nil)
+        window.contentView = nil
+        let retry = SearchReplayTransport(origin: origin)
+        let restored = try await launch(retry)
+        XCTAssertEqual(restored.workspace?.state.pending, [first])
+        try check(restored)
+        await retry.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let lost = await retry.changes
+        let replies = await retry.replies
+        XCTAssertEqual(replies.count, 1)
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let synced = try await launch(http)
+        synced.syncNow()
+        try await waitForIdle(synced)
+        let writes = await http.changes
+        XCTAssertEqual(try XCTUnwrap(lost.first), try XCTUnwrap(writes.first))
+        let puts = try writes.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(puts.compactMap { $0["entityId"]?.string }, [first.id])
+        XCTAssertEqual(puts.compactMap { $0["kind"]?.string }, ["savedFilter"])
+        XCTAssertTrue(try XCTUnwrap(synced.workspace).state.pending.isEmpty)
+        try check(synced)
+        synced.signOut()
+        try await waitForIdle(synced)
+        let (_, clean, fresh) = try await populatedAccount(layout: .scopedFilter)
+        XCTAssertEqual(fresh.state.records.count, before.count + 1)
+        XCTAssertEqual(fresh.state.records[first]?.version, 1)
+        clean.showFilter(first.id)
+        try check(clean)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testNormalSavedFilterSearchSidebarOfflineRestartAndReplay() async throws {
         let (root, _, owner) = try await populatedAccount(layout: .savedFilter)
         XCTAssertTrue(owner.supportsFilterEditor)

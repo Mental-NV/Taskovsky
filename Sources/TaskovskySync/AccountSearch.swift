@@ -20,6 +20,9 @@ public struct AccountSearch: Sendable {
 
     private let tasks: [Indexed]
     private let firstWeekday: Int
+    private let folders: [String: String]
+    private let linkedSeries: Set<String>
+    private let savedFilters: [String: PersonalFilterRule]
     public let projects: [Option]
     public let tags: [Option]
     public let members: [Option]
@@ -51,6 +54,11 @@ public struct AccountSearch: Sendable {
             default: break
             }
         }
+        var groups = lists.compactMapValues { $0.payload["groupId"]?.string }
+        linkedSeries = Set(linked.keys)
+        savedFilters = Dictionary(uniqueKeysWithValues: PersonalSavedFilter.all(in: workspace).compactMap { saved in
+            saved.rule.map { (saved.id, $0) }
+        })
         var projects = lists.values.map { Option(id: $0.key.id, name: $0.payload["name"]?.string ?? "") }
         tags = labels.sorted(by: Option.precedes)
         var entries = rows.compactMap { row -> Indexed? in
@@ -66,6 +74,7 @@ public struct AccountSearch: Sendable {
         var people = [String: String]()
         if !personalOnly, workspace.supportsTeamFilters, workspace.state.schema == 3, !workspace.state.paused {
             for list in workspace.state.sharedReviews {
+                groups[list.project] = list.folder
                 projects.append(Option(id: list.project, name: list.name))
                 people.merge(list.members) { first, _ in first }
                 for entry in list.tasks {
@@ -78,6 +87,7 @@ public struct AccountSearch: Sendable {
                 }
             }
         }
+        folders = groups
         self.projects = projects.sorted(by: Option.precedes)
         members = people.map { Option(id: $0.key, name: $0.value) }.sorted(by: Option.precedes)
         tasks = entries
@@ -106,9 +116,20 @@ public struct AccountSearch: Sendable {
 
     public func results(for rule: PersonalFilterRule, completed: Bool,
                         clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) -> [Hit] {
-        matches(rule.words, filters: rule.filters, preview: false, clock: clock, now: now)
-            .filter { completed || $0.record.payload["status"] != .string("completed") }
-            .sorted { PersonalTag.precedes($0.record, $1.record) }
+        let today = clock.local(now).day
+        return tasks.compactMap { item -> Hit? in
+            let hit = item.hit
+            guard completed || hit.record.payload["status"] != .string("completed"),
+                  rule.matches(hit, text: item.text, folder: folders[hit.project],
+                               recurring: hit.record.occurrence != nil || (hit.id.scope == .personal && linkedSeries.contains(hit.id.id)),
+                               clock: clock, today: today, firstWeekday: firstWeekday) else { return nil }
+            return hit
+        }.sorted { PersonalTag.precedes($0.record, $1.record) }
+    }
+
+    public func results(saved id: String, completed: Bool, clock: AccountClock, now: Date) -> [Hit] {
+        guard let rule = savedFilters[id] else { return [] }
+        return results(for: rule, completed: completed, clock: clock, now: now)
     }
 
     private func matches(_ words: String, filters: Filters, preview: Bool, clock: AccountClock, now: Date) -> [Hit] {

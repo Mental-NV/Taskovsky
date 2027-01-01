@@ -170,6 +170,8 @@ In [full results](../../Sources/Taskovsky/AccountResultsView.swift), use **Filte
 
 Use **+** beside **Filters** in the list sidebar to open [Add Filter](../../Sources/Taskovsky/AccountSavedFilterSheet.swift). The name has focus. Choose an icon beside the name. With no conditions the Normal filter includes all eligible items. In full Search, **Save as filter** becomes available with a keyword or an applied condition. Clearing the keyword inside Add Filter keeps the name. Escape cancels and Return in a valid name saves. Select a saved filter in the sidebar, ⌘F or ⌘K. Use the checkmark in its heading to hide or show completed results.
 
+In [Normal conditions](../../Sources/Taskovsky/NormalFilterFields.swift), open a category and select the values to include. A checked folder includes its lists. A dash marks a partially selected folder. **All** clears just that category. Confirm with **OK** or press Escape to discard picker changes. **Duration** follows today, while **Date range** uses fixed days. A Search status appears when supplied and disappears when cleared.
+
 On servers with team filters, the assignee menu includes Assigned to me, Assigned to others, Assigned, Unassigned and each joined member’s email. Choose Everyone to remove that condition. When a list is revoked, its results disappear. An open filter can show Unavailable list or Former member until you change the selection.
 
 The full results list keeps the selected row when the window narrows. Select a row to show compact detail. Eligible personal titles use the same local save and validation as list detail. The description stays read-only here. Returning to Inbox saves a valid title first.

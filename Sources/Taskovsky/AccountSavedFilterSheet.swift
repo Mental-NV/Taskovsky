@@ -36,7 +36,8 @@ import TaskovskySync
         case .duplicate: return ru ? "Это имя фильтра уже существует." : "This filter name already exists."
         case .reference: return ru ? "Условие больше недоступно." : "A selected item is no longer available."
         case .invalid:
-            if draft.rule.filters.issue != nil { return ru ? "Проверьте диапазон дат." : "Check the date range." }
+            if draft.rule.exceedsLimit { return ru ? "Не более 32 условий." : "A filter supports up to 32 conditions." }
+            if draft.rule.invalidDates { return ru ? "Проверьте диапазон дат." : "Check the date range." }
             return ru ? "Введите допустимое имя до 64 символов." : "Enter a valid filter name of up to 64 characters."
         case nil: return nil
         }
@@ -68,12 +69,12 @@ struct AccountSavedFilterSheet: View {
     @Environment(\.locale) private var locale
     @FocusState private var focused: Bool
     @State private var icons = false
-    @State private var dateField: AccountSearchFacets.Bound?
+    @State private var field: PersonalFilterRule.Field?
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     private func cancel() {
         if icons { icons = false }
-        else if dateField != nil { dateField = nil }
+        else if field != nil { field = nil }
         else { model.cancelFilter(editor) }
     }
 
@@ -85,7 +86,7 @@ struct AccountSavedFilterSheet: View {
                 TextField(ru ? "Имя" : "Name", text: Binding(get: { editor.draft.name }, set: editor.rename))
                     .textFieldStyle(.plain).focused($focused).accessibilityIdentifier("FilterName")
                     .accessibilityLabel(ru ? "Имя фильтра" : "Filter name")
-                    .onSubmit { model.saveFilter(editor) }.onExitCommand(perform: cancel)
+                    .onSubmit { if field == nil && !icons { model.saveFilter(editor) } }.onExitCommand(perform: cancel)
             }.padding(.horizontal, 10).frame(height: 36)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
             if let message = editor.message(ru) {
@@ -95,8 +96,8 @@ struct AccountSavedFilterSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(ru ? "Обычный" : "Normal").font(.headline).accessibilityIdentifier("Normal")
-                    AccountSearchFacets(filters: $editor.draft.rule.filters, dateField: $dateField, index: AccountSearch(owner),
-                                        teamFilters: owner.supportsTeamFilters, firstWeekday: owner.firstWeekday, narrow: width < 480)
+                    NormalFilterFields(rule: $editor.draft.rule, field: $field, options: FilterChoices(owner),
+                                       team: owner.supportsTeamFilters, firstWeekday: owner.firstWeekday)
                     TextField(ru ? "Ключевое слово" : "Keyword", text: Binding(get: { editor.draft.rule.words }, set: { value in
                         if value.utf16.count <= editor.keywordLimit { editor.draft.rule.words = value }
                     }))
@@ -109,7 +110,7 @@ struct AccountSavedFilterSheet: View {
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("CancelFilter")
                 Button(ru ? "Сохранить" : "Save") { model.saveFilter(editor) }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).accessibilityIdentifier("SaveFilter")
-                    .disabled(editor.draft.issue != nil || editor.rejection != nil || !owner.supportsFilterEditor || owner.state.paused)
+                    .disabled(field != nil || icons || editor.draft.issue != nil || editor.rejection != nil || !owner.supportsFilterEditor || owner.state.paused)
             }
         }.padding(20).frame(width: width, height: height)
             .disabled(model.operation != nil).interactiveDismissDisabled(model.operation != nil)

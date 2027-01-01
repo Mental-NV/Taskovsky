@@ -4460,6 +4460,169 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testNormalFilterMembershipFolderAndStaleReferenceAfterRemoval() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await replica.snapshot()
+        let row = try XCTUnwrap(initial.records.values.first { $0.key.id == "A-journal" })
+        let id = UUID().uuidString.lowercased(), other = UUID().uuidString.lowercased()
+        var detail = try XCTUnwrap(sharedDetail(row, list: id, role: "owner").object)
+        detail["workspace"] = .object(["project": .object(["groupId": .string("A-folder")])])
+        try await replica.receiveReview(.object(detail), id: id)
+        try await replica.receiveReview(sharedDetail(row, list: other), id: other)
+        var owner = try await defaultsWorkspace(open())
+        owner.supportsFilterEditor = true
+        let folder = PersonalFilterRule.Choice.folder("A-folder")
+        let linked = PersonalFilterRule.Choice.project("shared/" + id)
+        var rule = PersonalFilterRule(words: "track.log")
+        rule[.lists] = [folder]
+        rule[.assignee] = [.assignee("me"), .assignee("others")]
+        XCTAssertNil(PersonalFilterDraft(owner, seed: rule))
+        XCTAssertTrue(AccountSearch(owner).results(for: rule, completed: true).isEmpty)
+        owner.supportsTeamFilters = true
+        let options = FilterChoices(owner)
+        XCTAssertEqual(options.state(of: linked, in: [folder]), .checked)
+        XCTAssertEqual(options.state(of: .project("shared/" + other), in: [folder]), .off)
+        XCTAssertEqual(AccountSearch(owner).results(for: rule, completed: true).map(\.id.searchID), ["shared/" + id + "/A-journal"])
+        var repeating = PersonalFilterRule()
+        repeating[.dates] = [.period("recurring")]
+        let occurrences = AccountSearch(owner).results(for: repeating, completed: true).map(\.id.searchID)
+        XCTAssertTrue(occurrences.contains("A-journal"))
+        XCTAssertFalse(occurrences.contains("shared/" + id + "/A-journal"))
+        rule[.lists] = [linked]
+        rule[.assignee] = [.assignee(account.uuidString.lowercased())]
+        var draft = try XCTUnwrap(PersonalFilterDraft(owner, seed: rule))
+        draft.name = "My inspections"
+        let image = try draft.change(in: owner.state)
+        XCTAssertEqual(image["conditions"]?.array?.first, .object(["sharedListId": .string(id)]))
+        XCTAssertEqual(PersonalFilterRule(image), rule)
+        try await replica.retainReviews([:])
+        var after = try await defaultsWorkspace(open())
+        after.supportsTeamFilters = true
+        XCTAssertTrue(AccountSearch(after).results(for: rule, completed: true).isEmpty)
+        do { try await replica.saveFilter(draft); XCTFail("Revoked project") }
+        catch PersonalFilterDraft.Issue.reference {}
+        draft.rule[.lists] = []
+        do { try await replica.saveFilter(draft); XCTFail("Revoked member") }
+        catch PersonalFilterDraft.Issue.reference {}
+        let clean = try await replica.snapshot()
+        XCTAssertTrue(clean.pending.isEmpty)
+        XCTAssertEqual(clean.records[row.key]?.payload, row.payload)
+    }
+
+    func testNormalFilterInheritanceMixedChoicesLimitsAndDates() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsFilterEditor = true
+        let index = AccountSearch(owner), options = FilterChoices(owner)
+        typealias Choice = PersonalFilterRule.Choice
+        let folder = Choice.folder("A-folder"), board = Choice.project("A-board"), line = Choice.project("A-line")
+        let inbox = Choice.project("Inbox_A")
+        XCTAssertFalse(options.lists.contains { $0.choice == .project("A-archive") })
+        var selected = [Choice]()
+        options.toggle(folder, in: &selected)
+        XCTAssertEqual(selected, [folder])
+        XCTAssertEqual(options.state(of: board, in: selected), .checked)
+        options.toggle(board, in: &selected)
+        XCTAssertEqual(selected, [line])
+        XCTAssertEqual(options.state(of: folder, in: selected), .mixed)
+        options.toggle(inbox, in: &selected)
+        var draft = try XCTUnwrap(PersonalFilterDraft(owner))
+        draft.name = "Shift review"
+        draft.rule[.lists] = selected
+        draft.rule[.tags] = [.tagged(false), .tag("A-childTag")]
+        draft.rule[.dates] = [.relative(nil, 3)]
+        draft.rule[.priority] = [.priority(5), .priority(3)]
+        draft.rule.words = "Check"
+        draft.rule[.type] = [.type("task")]
+        draft.rule[.status] = [.status("open")]
+        let query = try draft.change(in: owner.state)
+        XCTAssertEqual(query["match"], .string("all"))
+        XCTAssertEqual(query["conditions"]?.array?.first, .object(["any": .array([line.wire, inbox.wire])]))
+        XCTAssertEqual(PersonalFilterRule(query), draft.rule)
+        draft.rule[.tags] = []
+        XCTAssertEqual(try draft.change(in: owner.state)["conditions"]?.array?.count, 6)
+        XCTAssertEqual(draft.rule[.lists], [line, inbox])
+        options.toggle(folder, in: &selected)
+        XCTAssertEqual(selected, [inbox, folder])
+        options.toggle(folder, in: &selected)
+        XCTAssertEqual(selected, [inbox])
+        selected = [.type("note")]
+        options.toggle(.type("task"), in: &selected)
+        XCTAssertTrue(selected.isEmpty)
+        for value in [5, 3, 1, 0] { options.toggle(.priority(Int64(value)), in: &selected) }
+        XCTAssertTrue(selected.isEmpty)
+        for bad in [Choice.folder("missing"), .project("missing"), .project("shared/" + UUID().uuidString.lowercased())] {
+            draft.rule[.lists] = [folder, bad]
+            XCTAssertThrowsError(try draft.change(in: owner.state)) {
+                XCTAssertEqual($0 as? PersonalFilterDraft.Issue, .reference)
+            }
+        }
+        draft.rule = .init()
+        draft.rule[.tags] = (0...30).map { .tag("tag-\($0)") }
+        XCTAssertNil(draft.issue)
+        draft.rule[.tags].append(.tagged(false))
+        XCTAssertTrue(draft.rule.exceedsLimit)
+        XCTAssertEqual(draft.issue, .invalid)
+        let contract = try Contract.load(3)
+        func valid(_ clauses: [WireValue], legacy: Bool = false) -> Bool {
+            var payload = query.object!
+            if legacy { payload["editorMode"] = nil }
+            payload["conditions"] = .array(clauses)
+            return contract.acceptsPayload("savedFilter", .object(payload))
+        }
+        XCTAssertFalse(valid(draft.rule.clauses))
+        XCTAssertFalse(valid([.object(["keyword": .string(" \n")])]))
+        XCTAssertFalse(valid([Choice.relative(7, 1).wire]))
+        XCTAssertFalse(valid([Choice.relative(-31, nil).wire]))
+        XCTAssertTrue(valid([Choice.relative(nil, nil).wire]))
+        XCTAssertFalse(valid([Choice.span("2026-03-04", "2026-03-01").wire]))
+        XCTAssertFalse(valid([folder.wire], legacy: true))
+        var nested = line.wire
+        for _ in 1..<6 { nested = .object(["not": nested]) }
+        XCTAssertTrue(valid([nested]))
+        XCTAssertFalse(valid([.object(["not": nested])]))
+        let utc = AccountClock(zone: .gmt)
+        let day = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-02T12:00:00Z"))
+        func results(_ dates: [Choice], _ tags: [Choice] = [], now: Date = day) -> Set<String> {
+            var rule = PersonalFilterRule()
+            rule[.lists] = [folder]
+            rule[.tags] = tags
+            rule[.dates] = dates
+            return Set(index.results(for: rule, completed: true, clock: utc, now: now).map(\.id.id))
+        }
+        let rolling = results([.relative(0, 7)])
+        XCTAssertTrue(rolling.contains("A-range"))
+        XCTAssertEqual(rolling, results([.relative(nil, nil)]))
+        XCTAssertEqual(rolling, results([.period("today")]))
+        XCTAssertEqual(results([.period("later")]), ["A-range"])
+        XCTAssertEqual(results([.relative(2, nil)]), ["A-range"])
+        XCTAssertEqual(results([.period("tomorrow"), .period("yesterday")]), ["A-range"])
+        XCTAssertEqual(results([.period("overdue")], now: day.addingTimeInterval(86400 * 4)), rolling)
+        XCTAssertEqual(results([.period("nextMonth")], now: day.addingTimeInterval(-86400 * 3)), rolling)
+        XCTAssertEqual(results([], [.tagged(true)]).union(results([], [.tagged(false)])), results([]))
+        XCTAssertTrue(results([], [.tagged(true)]).isDisjoint(with: results([], [.tagged(false)])))
+        XCTAssertTrue(results([.period("undated")]).contains("A-note"))
+        let slot = try XCTUnwrap(index.hits.first { $0.id.id == "A-slot0" })
+        var image = try XCTUnwrap(slot.record.payload.object)
+        image["schedule"] = .object(["mode": .string("floating"), "timeZone": .null,
+                                     "start": .string("2026-03-02T23:30:00"), "due": .string("2026-03-03T00:00:00")])
+        let record = try AccountRecord(image: .object(["entityId": .string("A-slot0"), "kind": .string("task"),
+            "version": .string("1"), "schemaVersion": .integer(3), "deleted": .bool(false), "payload": .object(image)]),
+                                       profile: owner.profile, contract: contract)
+        let hit = AccountSearch.Hit(record: record, project: slot.project, projectName: slot.projectName)
+        func midnight(_ choice: Choice) -> Bool {
+            var rule = PersonalFilterRule()
+            rule[.dates] = [choice]
+            return rule.matches(hit, text: "", folder: nil, recurring: false, clock: utc, today: utc.local(day).day, firstWeekday: 1)
+        }
+        XCTAssertFalse(midnight(.relative(1, 1)))
+        XCTAssertFalse(midnight(.period("tomorrow")))
+        XCTAssertTrue(midnight(.due("2026-03-03")))
+        XCTAssertTrue(midnight(.period("today")))
+    }
+
     func testNormalSavedFilterValidationReferencesAndAtomicCreate() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)
@@ -4500,25 +4663,23 @@ final class ReplicaTests: XCTestCase {
         draft.name = existing.name.uppercased() == existing.name ? existing.name.lowercased() : existing.name.uppercased()
         XCTAssertNil(draft.issue)
         draft.name = "  Coast  "
-        draft.rule.filters.assignee = "me"
+        draft.rule[.assignee] = [.assignee("me")]
         XCTAssertNil(PersonalFilterDraft(owner, seed: draft.rule))
-        draft.rule.filters.assignee = nil
-        draft.rule.filters.tag = "missing"
+        draft.rule[.assignee] = []
+        draft.rule[.tags] = [.tag("missing")]
         do { try await replica.saveFilter(draft); XCTFail("Unknown tag") }
         catch PersonalFilterDraft.Issue.reference {}
-        draft.rule.filters.tag = "A-tag"
-        draft.rule.filters.project = "Inbox_A"
-        draft.rule.filters.period = .custom
-        draft.rule.filters.from = "2026-03-08"
-        draft.rule.filters.through = "2026-03-06"
+        draft.rule[.tags] = [.tag("A-tag")]
+        draft.rule[.lists] = [.project("Inbox_A")]
+        draft.rule[.dates] = [.span("2026-03-08", "2026-03-06")]
         XCTAssertEqual(draft.issue, .invalid)
-        draft.rule.filters.through = "2026-03-12"
+        draft.rule[.dates] = [.span("2026-03-08", "2026-03-12")]
         draft.rule.words = "  Desk  "
-        draft.rule.filters.status = .open
+        draft.rule[.status] = [.status("open")]
         let query = try draft.change(in: owner.state)
         XCTAssertEqual(query["conditions"]?.array?.map { $0.object?.keys.first ?? "" }, ["projectId", "tagId", "span", "keyword", "status"])
         XCTAssertEqual(PersonalFilterRule(query)?.words, "Desk")
-        XCTAssertEqual(PersonalFilterRule(query)?.filters, draft.rule.filters)
+        XCTAssertEqual(PersonalFilterRule(query)?.clauses, draft.rule.clauses)
         draft.rule = .init()
         let payload = try draft.change(in: owner.state)
         XCTAssertEqual(payload, .object(["name": .string("Coast"), "sortOrder": .string("0"), "match": .string("all"),
@@ -4533,6 +4694,8 @@ final class ReplicaTests: XCTestCase {
         XCTAssertFalse(contract.acceptsPayload("savedFilter", .object(invalid)))
         invalid["match"] = .string("all")
         invalid["conditions"] = .array([.object(["folderId": .string("A-group")])])
+        XCTAssertEqual(PersonalFilterRule(.object(invalid))?[.lists], [.folder("A-group")])
+        invalid["conditions"] = .array([.object(["unknown": .string("A-group")])])
         XCTAssertNil(PersonalFilterRule(.object(invalid)))
         let original = owner.state
         let stale = ReplicaSnapshot(generation: "different", sequence: original.sequence, schema: 3, paused: false,

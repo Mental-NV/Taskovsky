@@ -24,6 +24,7 @@ struct SharedReview: Sendable {
     let project: String
     let name: String
     let rank: Int64
+    let folder: String?
     let showInSmartLists: Bool
     let permission: Permission
     let members: [String: String]
@@ -60,6 +61,8 @@ struct SharedReview: Sendable {
         }
         var result = fields(detail, ["id", "name", "permission"]).object ?? [:]
         result["rank"] = detail["workspace"]?["project"]?["sortOrder"] ?? .string("0")
+        // SharedLists supplies the source folder only to its source owner.
+        result["groupId"] = detail["workspace"]?["project"]?["groupId"]
         result["showInSmartLists"] = detail["workspace"]?["project"]?["showInSmartLists"] ?? .bool(true)
         result["members"] = .array(rows.filter { $0["joined"] != .bool(false) }.map {
             fields($0, ["joined", "accountId", "email", "permission"])
@@ -82,6 +85,12 @@ struct SharedReview: Sendable {
         project = "shared/" + id
         self.name = name
         self.rank = rank
+        if let value = data["groupId"], value != .null {
+            guard try Contract.load(3).accepts("EntityId", value) else { throw ServerError.invalidResponse }
+            folder = value.string
+        } else {
+            folder = nil
+        }
         // Older caches predate smart-list visibility. Wait for a detailed
         // membership refresh before exposing these rows in Assigned to Me.
         showInSmartLists = data["showInSmartLists"] == .bool(true)

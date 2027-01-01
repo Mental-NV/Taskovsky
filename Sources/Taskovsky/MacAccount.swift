@@ -1612,7 +1612,7 @@ final class MacAccount: ObservableObject {
         visibleRows = next.reconcile(projection, inbox: workspace.inbox)
         if next.searchQuery != nil {
             let index = AccountSearch(workspace)
-            next.reconcileSearch(index, clock: AccountClock(zone: zone))
+            next.reconcileSearch(index, clock: AccountClock(zone: zone), now: localNow())
             searchEditor?.refresh(index, teamFilters: workspace.supportsTeamFilters)
         }
         updateNavigation(next)

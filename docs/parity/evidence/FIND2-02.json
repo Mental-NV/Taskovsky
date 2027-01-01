@@ -1,0 +1,177 @@
+{
+  "id": "FIND2-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Separate disposable v3 --scoped-filter profile. Field inspections contains North station and South station. Inside +2, outside +1, tagged +1 and late +11. Additional tasks at 0, +7 and +8 days. Reference observation only until a private recoverable equivalent is available.",
+  "expected": "Station review with the folder, without tags and Duration 0 to +7. Check the inherited rows, remove one, retain explicit siblings and add Inbox, then clear one category. Discard a staged picker and the entire editor with no put. Save one personal Normal filter matching all categories with any within multi-value categories. Keep exact folder and task IDs through local midnight, offline restart, lost reply and fresh service download.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "SavedFilterWindow.BuildNormal → PickValues and PickLists → SavedFilterDraft.NormalClauses → TaskSearch.Matches and CalendarTask.LastDay → FilterConditions.Valid and References → Payloads",
+  "macRoute": "AccountSidebar → MacAccount.newFilter → AccountSavedFilterSheet → staged Normal choices → PersonalFilterRule → AccountClient.saveFilter → ProfileReplica and AccountSearch → AccountResultsView",
+  "readiness": "Connected TickTick 8.2.20 Filters placeholder reached. The editor remains inaccessible with available controls. Native hover is unavailable on this host. Retry when the interactive trailing control can be verified. No paid cues, native exception or measurement.",
+  "states": [
+    {
+      "key": "folder",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Field inspections checked with both station lists inherited",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "folder-100",
+      "case": "filter-folder-selected-100",
+      "phase": "midpoint",
+      "state": "Field inspections checked with both station lists inherited",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "folder-125",
+      "case": "filter-folder-selected-125",
+      "phase": "midpoint",
+      "state": "Field inspections checked with both station lists inherited",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "folder-compact-100",
+      "case": "filter-folder-selected-compact-100",
+      "phase": "midpoint",
+      "state": "Field inspections checked with both station lists inherited",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "blank",
+      "case": "filter-folder-selected",
+      "phase": "start",
+      "state": "Fresh name and all categories",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "mixed",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Cleared inherited child, mixed parent, sibling and Inbox retained",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "tags",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Without tags",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "dates",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Duration, dates and open endpoints",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "invalid",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Invalid date range cannot apply",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "combined",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Priority, keyword, type, status and member choices",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "clear",
+      "case": "filter-folder-selected",
+      "phase": "midpoint",
+      "state": "Clear one category only",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "escape",
+      "case": "filter-folder-selected",
+      "phase": "cancel",
+      "state": "Cancel picker and return to its control",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "discard",
+      "case": "filter-folder-selected",
+      "phase": "cancel",
+      "state": "Dismiss editor and restore sidebar",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "results",
+      "case": "filter-folder-selected",
+      "phase": "final",
+      "state": "Saved Station review results",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "reopen",
+      "case": "filter-folder-selected",
+      "phase": "final",
+      "state": "Same folder and matching task IDs after restart",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    },
+    {
+      "key": "midnight",
+      "case": "filter-folder-selected",
+      "phase": "final",
+      "state": "Next civil date updates endpoints without changing the definition",
+      "class": "blocked",
+      "reason": "No verified equivalent editor or matched fixture in the connected reference.",
+      "nextObservation": "Open the trailing control by interactive hover and check private folder selection, inheritance and keyboard return.",
+      "retry": "Verify equivalent editor, reversible fixture, bounds, scale, focus and civil clock before freezing a reviewed plan."
+    }
+  ]
+}

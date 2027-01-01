@@ -11,6 +11,7 @@ const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
+const scopedFilter = process.argv[3] === '--scoped-filter';
 const search = process.argv[3] === '--search';
 const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
@@ -38,7 +39,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -797,6 +798,28 @@ if (dates) {
     ]);
 }
 
+if (scopedFilter) {
+    const base = new Date();
+    const schedule = offset => {
+        const value = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12);
+        const start = [value.getFullYear(), value.getMonth() + 1, value.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        return {...allDay, start};
+    };
+    const north = {projectId: 'R-north', priority: 5};
+    await submit([
+        put('listGroup', 'R-folder', named('Field inspections', -3)),
+        list('R-north', 'North station', -2, {groupId: 'R-folder'}),
+        list('R-south', 'South station', -1, {groupId: 'R-folder'}),
+        task('R-inside', 'Check tide gauge', 1, {...north, schedule: schedule(2), content: '> Keep **calibration** [notes](./log)\r\n'}),
+        task('R-outside', 'Other desk', 2, {schedule: schedule(1)}),
+        task('R-tagged', 'Check logbook', 3, {...north, schedule: schedule(1), tagIds: ['A-tag']}),
+        task('R-late', 'Late inspection', 4, {...north, schedule: schedule(11)}),
+        task('R-start', 'Departure', 5, {...north, schedule: schedule(0)}),
+        task('R-end', 'Check dock', 6, {projectId: 'R-south', schedule: schedule(7)}),
+        task('R-next', 'Recalibrate', 7, {...north, schedule: schedule(8)})
+    ]);
+}
+
 if (search) {
     const projectId = 'F-log';
     const common = {projectId, priority: 3, tagIds: ['A-childTag']};
@@ -875,6 +898,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'scoped-filter'), '--scoped-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'saved-filter'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'search'), '--search'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mac')], {stdio: 'inherit'});
