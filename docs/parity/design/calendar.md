@@ -17,3 +17,9 @@
 **Mac adaptation pending review** · Use the Calendar rail selection, month heading and toolbar. Share five immediate visibility switches between Calendar filters and the display sheet. Focus Show completed first. Tab cycles through controls and Escape closes. Use separate keyboard targets and hints for same-title entries. Show countdown detail with a scrollable remark, habit detail on the selected owner day and focus history by record ID. Keep the Calendar behind the sheets for keyboard return. Stack habit actions when their translations exceed the row width. Omit paid cues.
 
 **Project owner review open** · Recheck the interactive toolbar, private countdown, dated habit, focus record, layer switches, keyboard return, geometry and motion with the owner when these controls and comparable private data can be identified. Recheck both languages. Keep [both setups](../evidence/CAL2-01.json) blocked pending that access and the lossless pilot.
+
+## Calendar display options
+
+**2027-01-01 · [CAL2-02](../groups/CAL2.md#cal2-02)** · In TickTick 8.2.20 (922), List → Open Calendar showed the current month. Tab left focus on the table. The toolbar and Task menu did not identify switches for weekends, steps, appearance or icons. App Settings exposed Smart Lists and Appearance, including theme badges. Those settings did not establish an equivalent Calendar control.
+
+**Pending owner review** · Keep Calendar filters as the entry point. Use a compact sheet with keyboard-selectable Visibility, Appearance and Item icons tabs, immediately saved choices, accessible checkboxes and a fixed Close button. Restore focus to Filters on Escape. Use Mac symbols and the original user text. Omit upgrade cues. Recheck the [planned states](../evidence/CAL2-02.json) when the corresponding controls and private display data can be identified.

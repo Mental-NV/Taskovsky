@@ -43,6 +43,10 @@ Windows · `calendar-local-overlay-controls` · `calendar-local-overlay-controls
 
 Toggle list sources, completed rows, weekends, children, steps and future repeats. Compare filtered IDs, line wrapping, icons and colors before and after relaunch.
 
+[Source and visibility test](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L13225-L13287) · Start in Week. Filter each list independently. Turn on completed tasks, dated steps and future repeats. Turn off weekends and subtasks. Choose the task icon, Modern and By priority. Check the same targets and persisted choices after restart. Restoring the second list restores only its matching rows.
+
+[Month icon test](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L13310-L13345) · Use November 29 from CAL2-01. Open [DisplayOptions](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarDisplayOptions.cs#L67-L122) through Calendar filters. Check icon defaults, all six exercised kinds and the seventh Course control at compact size. Test arrow keys across tabs, Escape back to Filters and a live countdown target. [ScheduledCalendarItems](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarPane.cs#L343-L367) owns eligibility. [TaskBar](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarGestures.cs#L181-L207) and [overflow](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarViews.cs#L451-L477) apply display choices. Keep every setting in the active profile and verify no service writes.
+
 Windows · `calendar-item-icon-choices` · `calendar-item-icon-choices-100`
 
 <a id="cal2-03"></a>

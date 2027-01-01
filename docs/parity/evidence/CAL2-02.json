@@ -1,0 +1,596 @@
+{
+  "id": "CAL2-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Disposable v3. Month on 2026-11-29 with Harbor light test and Check the desk. Separately, Week with Harbor inspections and Pilot notes, priority parent, child, completed task, dated checklist item, weekend event and daily series. Include note, habit, focus and course controls. Use another untouched profile.",
+  "handler": "CalendarPane filters → CalendarDisplayOptions.LoadDisplayOptions, DisplayOptions and SetDisplayToggle → profile Save and Draw → ScheduledCalendarItems, CalendarViews, CalendarGestures.TaskBar and overflow. Checklist opens the owning task.",
+  "macRoute": "Active account → Calendar → Calendar filters → Calendar display options. AccountWeekView reads AccountNavigation. Keep settings local. Share projection rules between AccountCalendarPage and the mini grid where applicable. See design/calendar.md#calendar-display-options.",
+  "expected": "Apply immediately and persist across restart. Check keyboard tab order, focus return, visibility, wrap, glyphs, year and colors. Escape keeps earlier choices. Reject stale sessions and show interrupted writes. Never alter task text, checklists, events, series, outbox or server cursor. Exercise narrow and wide Mac windows, restart offline and compare an independent v3 snapshot. Omit paid cues.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "week",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "Week with both lists and the default layers",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "list-off",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Hide the parent list and check that its child and step are absent",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "list-switch",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Restore the first list, hide the second and reveal completed tasks",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "options",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "Open Visibility from Filters with initial keyboard focus",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "switches",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Hide weekends and children, enable dated steps and future repeats",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "step",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Open a dated step through its parent and close without changing data",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "appearance",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "Open Appearance with current style, year and task colors",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "priority",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Select Modern and By priority and compare long and short bars",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "tag",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Select By tag and check first color and list fallback",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "year",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Compare Standard against Heat map without changing dates",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "month",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "November 29 with a countdown and task and the sidebar collapsed",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "icon-defaults",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "Item icons before edits with only Countdown checked",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "icons",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Enable task, event, note, habit, focus and countdown and hover the active tab",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "course",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Toggle Course without changing the other six kinds",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "overflow",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Verify the same icons, colors and targets in Month overflow",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "dismiss",
+      "case": "calendar-item-icon-choices",
+      "phase": "cancel",
+      "state": "Close and check task icon, countdown target and Filters focus",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "compact",
+      "case": "calendar-item-icon-choices",
+      "phase": "start",
+      "state": "Compact Visibility with initial tab focus and Close visible",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "arrow",
+      "case": "calendar-item-icon-choices",
+      "phase": "midpoint",
+      "state": "Right arrow from Visibility puts focus on Appearance",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "last-tab",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Right arrow reaches Item icons and the last Course control is reachable",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "escape",
+      "case": "calendar-item-icon-choices",
+      "phase": "cancel",
+      "state": "Escape retains switches and restores focus to Calendar filters",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "restart",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Offline relaunch restores choices and filtered IDs",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "other",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "A different profile retains its defaults",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "write-error",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Interrupted settings write shows an error and restart reads the last saved choices",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "motion",
+      "case": "calendar-item-icon-choices",
+      "phase": "final",
+      "state": "Repeat tab selection and dismissal with reduced motion",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "week-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "Week with both lists and the default layers",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "list-off-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Hide the parent list and check that its child and step are absent",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "list-switch-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Restore the first list, hide the second and reveal completed tasks",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "options-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "Open Visibility from Filters with initial keyboard focus",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "switches-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Hide weekends and children, enable dated steps and future repeats",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "step-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Open a dated step through its parent and close without changing data",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "appearance-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "Open Appearance with current style, year and task colors",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "priority-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Select Modern and By priority and compare long and short bars",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "tag-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Select By tag and check first color and list fallback",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "year-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Compare Standard against Heat map without changing dates",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "month-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "November 29 with a countdown and task and the sidebar collapsed",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "icon-defaults-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "Item icons before edits with only Countdown checked",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "icons-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Enable task, event, note, habit, focus and countdown and hover the active tab",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "course-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Toggle Course without changing the other six kinds",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "overflow-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Verify the same icons, colors and targets in Month overflow",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "dismiss-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "cancel",
+      "state": "Close and check task icon, countdown target and Filters focus",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "compact-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "start",
+      "state": "Compact Visibility with initial tab focus and Close visible",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "arrow-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "midpoint",
+      "state": "Right arrow from Visibility puts focus on Appearance",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "last-tab-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Right arrow reaches Item icons and the last Course control is reachable",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "escape-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "cancel",
+      "state": "Escape retains switches and restores focus to Calendar filters",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture.",
+      "extra": [
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "en-US", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "en-US", "appearance": "dark", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 1},
+        {"locale": "ru-RU", "appearance": "light", "bounds": [510, 600], "scale": 2},
+        {"locale": "ru-RU", "appearance": "dark", "bounds": [510, 600], "scale": 2}
+      ]
+    },
+    {
+      "key": "restart-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Offline relaunch restores choices and filtered IDs",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "other-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "A different profile retains its defaults",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "write-error-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Interrupted settings write shows an error and restart reads the last saved choices",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    },
+    {
+      "key": "motion-100",
+      "case": "calendar-item-icon-choices-100",
+      "phase": "final",
+      "state": "Repeat tab selection and dismissal with reduced motion",
+      "class": "blocked",
+      "reason": "TickTick Calendar controls and equivalent private states remain unidentified.",
+      "nextObservation": "Review the Calendar toolbar, visible choices and keyboard effects with the owner.",
+      "retry": "Retry when the corresponding controls and private data are identifiable. Review and freeze before capture."
+    }
+  ]
+}
