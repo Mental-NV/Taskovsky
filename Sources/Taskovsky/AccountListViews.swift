@@ -846,6 +846,7 @@ struct AccountTaskList: View {
                 .font(.system(size: 14)).frame(height: 40).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(item.title ?? "").accessibilityIdentifier(row.joinedList == nil ? "task-" + row.id : row.id)
+            .accessibilityValue(item.itemTypeLabel(ru: locale.language.languageCode?.identifier == "ru"))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .focusable(true, interactions: .edit).focused($focused, equals: item.key)
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .return],

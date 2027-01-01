@@ -964,8 +964,7 @@ struct AccountPanel: View {
                         }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {
-                            let titleLabel = item.isNote ? (ru ? "Название заметки" : "Note title")
-                                : (ru ? "Название задачи" : "Task title")
+                            let titleLabel = item.titleFieldLabel(ru: ru)
                             TextField(titleLabel, text: Binding(get: {
                                 model.detailDraft?.text.title ?? item.title ?? ""
                             }, set: { model.changeTitle($0, of: item) }), axis: .vertical)

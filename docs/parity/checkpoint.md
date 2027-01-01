@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · [Task and note conversion](history/conversion.md)**
+**2027-01-01 · [Mixed list note filters](history/note-filter.md)**
 
-Task and note conversion, batch checks and Undo passed local Mac checks and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
+The Mac action passed local tests, signed interaction checks and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
 
 ## Phase 0 readiness
 
@@ -20,7 +20,7 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [NOTE1-03](groups/NOTE1.md#note1-03). Check identical titles across List, Board, preview and saved results, then verify the selected key and original records on replay. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE2-01](groups/NOTE2.md#note2-01). Check bold, slash headings, exact content and keyboard selection across reopen and replay. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 

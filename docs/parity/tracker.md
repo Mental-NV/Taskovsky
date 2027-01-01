@@ -252,7 +252,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [NOTE1-01](groups/NOTE1.md#note1-01) Capture a note in a note list and move it to a mixed list | ~ | ~ | · | · | · | · | · | [Capture and move](history/notes.md), List and Board, restart and replay. Private reference lists pending. |
 | [NOTE1-02](groups/NOTE1.md#note1-02) Convert a task to a note and back with the same identity | ~ | ~ | · | · | · | · | · | [Conversion and Undo](history/conversion.md), batch validation, restart and replay. Reference outcomes pending. |
-| [NOTE1-03](groups/NOTE1.md#note1-03) Filter a mixed collection by item type | · | · | · | · | · | · | · | — |
+| [NOTE1-03](groups/NOTE1.md#note1-03) Filter a mixed collection by item type | ~ | ~ | · | · | · | · | · | [Filtering](history/note-filter.md) by type with identical names. Reference comparison pending. |
 
 ## NOTE2
 

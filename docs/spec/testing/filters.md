@@ -10,6 +10,12 @@ Use `--search` by itself for the search fixture with tied titles, a protected de
 
 The [joined search fixture](../../../Tests/TaskovskyMacTests/SharedSearchFixture.swift) creates its own owner and reader on the same disposable service for each run. Both lists use one task ID. Exercise assignment, comments, files, offline restart, a role change and removal at both points in the refresh.
 
+## Same-title tasks and notes
+
+For [NOTE1-03](../../parity/groups/NOTE1.md#note1-03), use a fresh `note-filter` child from `--note-filter` or `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to its parent and `TASKOVSKY_ACCOUNT_CAPTURES` to a private empty directory. Run `swift test --disable-sandbox --filter testMixedListNoteFilter` once. Check both Station names rows in List and Board. Only N-radio can complete. Preview Task alone, both types, then Note alone. Escape must retain the draft. Reject invalid and dismissed drafts. Verify that only N-station remains after Save, offline restart and replay.
+
+For live readback use `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/note-filter" --filtered`. Expect three revisions and eleven records. For a fresh packaged-app run, check `--filter-initial`, `--filter-board` and `--filter-list` before saving. Use Harbor notes with Lists set to Harbor reference and Type to Note. Check `--filtered` after Save, relaunch and cancelling removal.
+
 ## Normal creation
 
 For Normal filter creation, seed a new `saved-filter` child with `--search` or use a fresh `--duplicate` parent. Point `TASKOVSKY_DISPOSABLE_FIXTURE` at the parent and `TASKOVSKY_ACCOUNT_CAPTURES` at an empty private directory. Run `swift test --disable-sandbox --filter testNormalSavedFilter`. Check rejection, name focus, Escape, Return, icon prefix, Search seeding, matching and replay. Run `node scripts/check-parity-filters.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/saved-filter"` to [compare the two puts and all 48 original entities](../../../scripts/check-parity-filters.mjs).

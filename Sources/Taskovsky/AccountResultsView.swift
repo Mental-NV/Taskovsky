@@ -1,6 +1,16 @@
 import SwiftUI
 import TaskovskySync
 
+extension AccountRecord {
+    func itemTypeLabel(ru: Bool) -> String {
+        isNote ? (ru ? "Заметка" : "Note") : (ru ? "Задача" : "Task")
+    }
+
+    func titleFieldLabel(ru: Bool) -> String {
+        isNote ? (ru ? "Название заметки" : "Note title") : (ru ? "Название задачи" : "Task title")
+    }
+}
+
 struct AccountResultsView: View {
     @ObservedObject var model: MacAccount
     let workspace: AccountWorkspace
@@ -156,6 +166,7 @@ struct AccountResultsView: View {
                             return .handled
                         }
                         .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityValue(hit.record.itemTypeLabel(ru: ru))
                         .accessibilityIdentifier("search-result-" + hit.id.searchID).id(hit.id.searchID)
                     }
                 }
@@ -190,12 +201,13 @@ struct AccountResultsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if workspace.canEditTitle(item) {
-                            TextField(ru ? "Название задачи" : "Task title", text: Binding(get: {
+                            let titleLabel = item.titleFieldLabel(ru: ru)
+                            TextField(titleLabel, text: Binding(get: {
                                 model.detailDraft?.text.title ?? item.title ?? ""
                             }, set: { model.changeTitle($0, of: item) }), axis: .vertical)
                                 .textFieldStyle(.plain).font(.system(size: 19, weight: .semibold))
                                 .frame(minHeight: 32, alignment: .topLeading).focused($focus, equals: .title)
-                                .accessibilityIdentifier("TitleBox").disabled(model.operation != nil || model.adding)
+                                .accessibilityLabel(titleLabel).accessibilityIdentifier("TitleBox").disabled(model.operation != nil || model.adding)
                                 .onSubmit { model.saveDetail() }.id(item.key)
                             if let error = model.detailDraft?.error { Text(error).font(.callout).foregroundStyle(.red) }
                         } else {

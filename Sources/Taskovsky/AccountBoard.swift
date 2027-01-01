@@ -225,6 +225,7 @@ struct AccountBoard: View {
             .buttonStyle(.plain).help(item.title ?? "")
             .foregroundStyle(item.isClosed ? .secondary : .primary)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityValue(item.itemTypeLabel(ru: russian))
             .accessibilityIdentifier("board-card-" + row.id)
             .focusable(true, interactions: .edit).focused($cardFocus, equals: item.key)
             .onKeyPress(keys: [.space, .return]) { _ in

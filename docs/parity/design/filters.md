@@ -10,6 +10,10 @@
 
 **Retry** · [Comparison states](../evidence/FIND2-01.json) are blocked. Check the trailing control with interactive hover on this build. Confirm equivalent fixture counts, focused editor, recoverable cleanup and bounds before paired capture. Escalate a persistently inaccessible editor to the project owner. No native exception.
 
+## Mixed list item type
+
+[NOTE1-03](../groups/NOTE1.md#note1-03) uses the same observed heading and provisional [normal conditions](#normal-filter-conditions). Distinguish identical titles with the existing document and task controls in List, Board, preview and saved results. Announce the type with each result and name the title field accordingly. Preserve the default action and selected key. Keep the sheet’s Type popover with explicit OK and Cancel. Choosing both types restores All. No paid cues. Keep [comparison](../evidence/NOTE1-03.json) blocked until the editor and private, recoverable mixed list can be inspected on the reference.
+
 ## Normal filter conditions
 
 **Reference status · 2027-01-01** · [FIND2-02](../groups/FIND2.md#find2-02), all four inherited setups. The [connected observation](#saved-filter-editor) on TickTick 8.2.20 (922) establishes the Filters heading and hint only. The native host cannot hover the trailing action independently. The editor and its multi-selection states remain [blocked](../evidence/FIND2-02.json). Project owner review is required if interactive inspection still cannot reach the editor. No entitlement conclusion, subscription cues, inferred reference dimensions or scoring exception.

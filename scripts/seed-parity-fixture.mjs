@@ -55,7 +55,8 @@ const smart = process.argv[3] === '--smart';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
-const notes = noteConversion || process.argv[3] === '--notes';
+const noteFilter = process.argv[3] === '--note-filter';
+const notes = noteFilter || noteConversion || process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
 const calendarPreferences = process.argv[3] === '--calendar-preferences';
@@ -245,7 +246,7 @@ if (notes) {
             content: '> **Keep** [tides](./tides) 🌊 e\u0301\r\n', schedule: allDay,
             reminders: [{id: 'N-alarm', anchor: 'start', offsetMinutes: -30}]}),
         task('N-station', 'Station names', 2, {projectId: 'N-mixed', itemType: 'note', columnId: 'N-berth'}),
-        task('N-radio', 'Radio checks', 3, {projectId: 'N-mixed', columnId: 'N-berth', priority: 5, progress: 25})
+        task('N-radio', noteFilter ? 'Station names' : 'Radio checks', 3, {projectId: 'N-mixed', columnId: 'N-berth', priority: 5, progress: 25})
     ];
     if (noteConversion) {
         const projectId = 'N-mixed';
@@ -1309,6 +1310,7 @@ if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'date-pilot'), '--date-pilot'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'notes'), '--notes'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'note-filter'), '--note-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});

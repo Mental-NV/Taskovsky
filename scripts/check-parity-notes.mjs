@@ -1,4 +1,4 @@
-// Independent v3 readback for NOTE1-01 and NOTE1-02. Never use the Mac session or its local cache.
+// Independent v3 readback for NOTE1. Never use the Mac session or its local cache.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -6,7 +6,8 @@ import {join} from 'node:path';
 
 const [folder, variant = '--replay'] = process.argv.slice(2);
 const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
-assert.ok(folder && process.argv.length <= 4 && (conversion ||
+const filtering = ['--filter-initial', '--filter-board', '--filter-list', '--filtered'].includes(variant);
+assert.ok(folder && process.argv.length <= 4 && (conversion || filtering ||
     ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -53,7 +54,28 @@ try {
         expectWrite({...original, version: String(BigInt(original.version) + 1n),
             payload: {...original.payload, ...patch}});
     }
-    if (conversion) {
+    if (filtering) {
+        const note = expected.get('task/N-station').payload;
+        const task = expected.get('task/N-radio').payload;
+        assert.equal(task.title, note.title);
+        assert.equal(note.title, 'Station names');
+        assert.equal(note.itemType, 'note');
+        assert.equal(task.itemType, 'task');
+        assert.equal(note.projectId, 'N-mixed');
+        assert.equal(task.projectId, note.projectId);
+        if (variant !== '--filter-initial') revise('project/N-mixed', {layout: 'board'});
+        if (variant === '--filter-list' || variant === '--filtered') revise('project/N-mixed', {layout: 'list'});
+        if (variant === '--filtered') {
+            const filters = current.entities.filter(e => e.kind === 'savedFilter');
+            assert.equal(filters.length, 1);
+            const id = filters[0].entityId;
+            assert.match(id, /^[a-f\d-]{36}$/);
+            expectWrite({kind: 'savedFilter', entityId: id, version: '1', schemaVersion: 3, deleted: false, payload: {
+                name: 'Harbor notes', sortOrder: '0', editorMode: 'normal', match: 'all',
+                conditions: [{projectId: 'N-mixed'}, {itemType: 'note'}]
+            }});
+        }
+    } else if (conversion) {
         const closed = expected.get('task/N-done').payload;
         assert.equal(closed.status, 'completed');
         assert.deepEqual(closed.checklist.map(c => c.title), ['Log results', 'Fill vial']);
