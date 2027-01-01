@@ -27,6 +27,7 @@ struct AccountSidebar: View {
     private enum Target: Hashable {
         case record(RecordKey)
         case smart(PersonalSmartRoute)
+        case newFilter
     }
     @Environment(\.locale) private var locale
     @FocusState private var focused: Target?
@@ -115,7 +116,10 @@ struct AccountSidebar: View {
         let sections = model.smartSections
         let expanded = model.navigation?.tagsExpanded == true
         let tags = expanded ? lists?.tags ?? [] : []
-        let keys = sections.top.map(Target.smart) + projects.map(Target.record)
+        let filters = model.navigation?.filtersFolded == true ? [] : model.savedFilters
+        let actions: [Target] = model.canAddFilter ? [.newFilter] : []
+        let filterKeys = filters.filter { $0.rule != nil }.map { Target.record($0.key) }
+        let keys = sections.top.map(Target.smart) + projects.map(Target.record) + actions + filterKeys
             + tags.map { Target.record($0.key) } + sections.bottom.map(Target.smart)
         ScrollViewReader { reader in
             ScrollView {
@@ -141,6 +145,7 @@ struct AccountSidebar: View {
                     }
                     ForEach(lists?.archived ?? []) { listButton($0) }
                     if model.workspace?.state.schema == 3 {
+                        filterSection(filters, ru: ru)
                         tagHeader(expanded)
                         if expanded, tags.isEmpty { emptyTags }
                         ForEach(tags, id: \.key) { tag in
@@ -166,7 +171,8 @@ struct AccountSidebar: View {
                 let active = model.navigation?.route.map(Target.smart).flatMap { keys.contains($0) ? $0 : nil }
                 let fallback = model.navigation.flatMap { lists?.projectsByID[$0.project]?.key }.map(Target.record)
                 let tag = tags.first { $0.key.id == model.navigation?.tag }.map { Target.record($0.key) }
-                if let id = active ?? tag ?? fallback, keys.contains(id) {
+                let saved = filters.first { $0.id == model.navigation?.filterID }.map { Target.record($0.key) }
+                if let id = active ?? saved ?? tag ?? fallback, keys.contains(id) {
                     reader.scrollTo(id)
                     if compact { focused = id }
                 }
@@ -268,6 +274,48 @@ struct AccountSidebar: View {
             open()
         }
         return .handled
+    }
+
+    @ViewBuilder private func filterSection(_ items: [PersonalSavedFilter], ru: Bool) -> some View {
+        let expanded = model.navigation?.filtersFolded != true
+        let create = { model.newFilter() }
+        HStack {
+            Button { model.toggleFilters() } label: {
+                Label(ru ? "Фильтры" : "Filters", systemImage: expanded ? "chevron.down" : "chevron.right")
+                    .lineLimit(1).font(.headline).foregroundStyle(.secondary)
+            }.buttonStyle(.plain).accessibilityIdentifier("FiltersDisclosure")
+            Spacer(minLength: 0)
+            Button(action: create) { Image(systemName: "plus").frame(width: 26, height: 28) }
+                .buttonStyle(.plain).focusable(true, interactions: .edit).focused($focused, equals: .newFilter)
+                .onKeyPress(keys: [.return, .space], phases: .down) { activate(create, press: $0) }
+                .accessibilityLabel(ru ? "Новый фильтр" : "New filter").accessibilityIdentifier("AddSidebar-filters")
+                .disabled(!model.canAddFilter).id(Target.newFilter)
+        }.frame(height: 32).padding(.leading, 12)
+        if expanded && items.isEmpty {
+            Button(action: create) {
+                Text(ru ? "Отбирайте задачи по списку, дате, приоритету и тегу." : "Filter tasks by list, date, priority or tag.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8)
+            }.buttonStyle(.plain).accessibilityIdentifier("EmptyFilters").disabled(!model.canAddFilter)
+        }
+        ForEach(items) { item in
+            let selected = model.navigation?.filterID == item.id
+            let target = Target.record(item.key)
+            let open = { model.showFilter(item.id); close() }
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    Image(systemName: "line.3.horizontal.decrease").frame(width: 18)
+                    Text(verbatim: item.name).lineLimit(1)
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 12).font(.system(size: 14)).frame(height: 37)
+                    .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).focusable(true, interactions: .edit).focused($focused, equals: target)
+                .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
+                .disabled(item.rule == nil).accessibilityIdentifier(item.id).id(target)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(item.rule == nil ? (ru ? "Правило пока не поддерживается." : "Rule unavailable on Mac.") : item.name)
+        }
     }
 
     private var emptyTags: some View {

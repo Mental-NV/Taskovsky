@@ -1,0 +1,197 @@
+{
+  "id": "FIND2-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "New private v3 --search account under saved-filter. Existing On site filter, live tasks and notes, completed, abandoned, archived and trashed records. English and Russian. Reference draft Harbor F01 4ae048f only if uniquely available. Cancel it before any save.",
+  "expected": "Start on the compact sidebar with an empty Normal name focused. Reject blank, # prefix, reserved punctuation, overlong and exact duplicate names. Save Harbor review with an icon and zero conditions. From Search transfer Desk as name and keyword. Clear conditions, retain name or rename to Watch and save. Verify distinct IDs, mode, sortOrder, match, results, completed visibility, no write on cancellation, offline restart, reply loss and clean readback.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Sidebar → ChangeFilter or Shell.Tasks.OnSaveResultFilter → SavedFilterWindow.Edit → SavedFilterDraft.TryQuery → Replica.Put → FilterConditions.Valid → server Payloads.Valid",
+  "macRoute": "AccountSidebar and AccountResultsView → MacAccount → AccountSavedFilterSheet → AccountClient.saveFilter → ProfileReplica.saveFilter → AccountNavigation and AccountSearch",
+  "readiness": "Connected Inbox and Filters placeholder observed. Add Filter did not open via the hint, section controls or menus. Search opened a global sheet. No entitlement inference, paid cues or native exception. Save and discard on synthetic Taskovsky accounts only.",
+  "states": [
+    {
+      "key": "new-en",
+      "case": "filter-new",
+      "phase": "start",
+      "state": "Empty name focused, Save disabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "named-en",
+      "case": "filter-named",
+      "phase": "midpoint",
+      "state": "Icon and valid name, Save enabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "new-ru",
+      "case": "ru-filter-new",
+      "phase": "start",
+      "state": "Empty name focused, Save disabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "named-ru",
+      "case": "ru-filter-named",
+      "phase": "midpoint",
+      "state": "Icon and valid name, Save enabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "new-en-100",
+      "case": "filter-new-100",
+      "phase": "start",
+      "state": "Empty name focused, Save disabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "named-en-100",
+      "case": "filter-named-100",
+      "phase": "midpoint",
+      "state": "Icon and valid name, Save enabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "new-ru-100",
+      "case": "ru-filter-new-100",
+      "phase": "start",
+      "state": "Empty name focused, Save disabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "named-ru-100",
+      "case": "ru-filter-named-100",
+      "phase": "midpoint",
+      "state": "Icon and valid name, Save enabled",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "sidebar",
+      "case": "filter-new",
+      "phase": "start",
+      "state": "Expanded Filters and empty hint in compact sidebar",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "search",
+      "case": "filter-new",
+      "phase": "start",
+      "state": "Search with Desk and Save as filter",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "seed",
+      "case": "filter-named",
+      "phase": "midpoint",
+      "state": "Name and keyword from Search",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "cleared",
+      "case": "filter-named",
+      "phase": "midpoint",
+      "state": "Keyword cleared without changing name",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "duplicate",
+      "case": "filter-named",
+      "phase": "midpoint",
+      "state": "Exact duplicate rejection",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "invalid",
+      "case": "filter-new",
+      "phase": "midpoint",
+      "state": "Invalid name rejection",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "icon",
+      "case": "filter-named",
+      "phase": "midpoint",
+      "state": "Icon picker and keyboard return",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "cancel",
+      "case": "filter-new",
+      "phase": "cancel",
+      "state": "Return to the original view with no new record",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "results",
+      "case": "filter-named",
+      "phase": "final",
+      "state": "Saved filter selected with eligible tasks and notes",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    },
+    {
+      "key": "reopen",
+      "case": "filter-named",
+      "phase": "final",
+      "state": "Reopened filter and selection after replay",
+      "class": "blocked",
+      "reason": "The connected reference has an empty Filters hint and global Search. An equivalent editor has not opened and task counts are unmatched.",
+      "nextObservation": "Inspect the trailing action with interactive hover and keyboard navigation. Verify a private reversible path before any saved change.",
+      "retry": "Confirm equivalent controls, fixture, focus, locale and recoverable cleanup. Review the direct plan before comparison."
+    }
+  ]
+}

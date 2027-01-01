@@ -7,7 +7,7 @@ import TaskovskySync
     enum Mode { case commands, search }
     enum Choice: Hashable {
         case tasks, calendar, search, quickAdd, inbox, results, history(String)
-        case project(String), task(RecordKey), moreTasks, moreLists
+        case project(String), task(RecordKey), filter(String), moreTasks, moreLists, moreFilters
     }
     struct Row: Identifiable {
         let id: Choice
@@ -26,6 +26,7 @@ import TaskovskySync
     private(set) var selected: Choice?
     private var expanded = Set<Choice>()
     private var index: AccountSearch?
+    private var saved = [PersonalSavedFilter]()
     private var lists: [PersonalLists.ListEntry] = []
     private var recent = [String]()
 
@@ -51,6 +52,7 @@ import TaskovskySync
             let left = ranks[a.id] ?? 0, right = ranks[b.id] ?? 0
             return left == right ? a.id.utf16.lexicographicallyPrecedes(b.id.utf16) : left < right
         }
+        saved = PersonalSavedFilter.all(in: workspace).filter { $0.rule != nil }
         recent = history
         rebuild()
     }
@@ -101,6 +103,9 @@ import TaskovskySync
                 for list in lists where list.name.localizedCaseInsensitiveContains(query) {
                     rows.append(Row(id: .project(list.id), title: list.name, symbol: "list.bullet"))
                 }
+                for item in saved where item.name.localizedCaseInsensitiveContains(query) {
+                    rows.append(Row(id: .filter(item.id), title: item.name, symbol: "line.3.horizontal.decrease"))
+                }
                 rows.append(Row(id: .results, title: "Search \"\(query.lowercased(with: .current))\"", symbol: "magnifyingglass"))
             }
         case .search:
@@ -123,6 +128,14 @@ import TaskovskySync
                         break
                     }
                     rows.append(Row(id: .project(list.id), title: list.name, symbol: "list.bullet"))
+                }
+                let filters = saved.filter { $0.name.range(of: query, options: [.literal, .caseInsensitive]) != nil }
+                for (i, filter) in filters.enumerated() {
+                    if i == 5 && !expanded.contains(.moreFilters) {
+                        rows.append(Row(id: .moreFilters, title: "Load more", symbol: "ellipsis"))
+                        break
+                    }
+                    rows.append(Row(id: .filter(filter.id), title: filter.name, symbol: "line.3.horizontal.decrease"))
                 }
             }
         }

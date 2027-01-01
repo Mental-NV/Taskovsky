@@ -4460,6 +4460,102 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testNormalSavedFilterValidationReferencesAndAtomicCreate() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        XCTAssertNil(PersonalFilterDraft(owner))
+        owner.supportsFilterEditor = true
+        let index = AccountSearch(owner)
+        XCTAssertTrue(index.results("").isEmpty)
+        let all = index.results(for: .init(), completed: true)
+        XCTAssertTrue(all.contains { $0.id.id == "A-note" })
+        XCTAssertTrue(all.contains { $0.id.id == "A-abandoned" })
+        XCTAssertTrue(all.contains { $0.id.id == "A-completed" })
+        XCTAssertFalse(all.contains { $0.id.id == "A-trash" || $0.project == "A-archive" })
+        let ongoing = index.results(for: .init(), completed: false)
+        XCTAssertFalse(ongoing.contains { $0.id.id == "A-completed" })
+        XCTAssertTrue(ongoing.contains { $0.id.id == "A-abandoned" })
+        let contract = try Contract.load(3)
+        var draft = try XCTUnwrap(PersonalFilterDraft(owner))
+        XCTAssertEqual(draft.issue, .empty)
+        draft.name = "  \n  "
+        XCTAssertEqual(draft.issue, .empty)
+        draft.name = " #Test"
+        XCTAssertEqual(draft.issue, .prefix)
+        for forbidden in "\\/\":*?><|" {
+            draft.name = "a" + String(forbidden)
+            XCTAssertEqual(draft.issue, .invalid)
+        }
+        draft.name = String(repeating: "a", count: 64)
+        XCTAssertNil(draft.issue)
+        draft.icon = "💼"
+        XCTAssertEqual(draft.issue, .invalid)
+        draft.name = String(repeating: "a", count: 62)
+        XCTAssertNil(draft.issue)
+        draft.icon = ""
+        let existing = try XCTUnwrap(PersonalSavedFilter.all(in: owner).first)
+        draft.name = " " + existing.name + " "
+        XCTAssertEqual(draft.issue, .duplicate)
+        draft.name = existing.name.uppercased() == existing.name ? existing.name.lowercased() : existing.name.uppercased()
+        XCTAssertNil(draft.issue)
+        draft.name = "  Coast  "
+        draft.rule.filters.assignee = "me"
+        XCTAssertNil(PersonalFilterDraft(owner, seed: draft.rule))
+        draft.rule.filters.assignee = nil
+        draft.rule.filters.tag = "missing"
+        do { try await replica.saveFilter(draft); XCTFail("Unknown tag") }
+        catch PersonalFilterDraft.Issue.reference {}
+        draft.rule.filters.tag = "A-tag"
+        draft.rule.filters.project = "Inbox_A"
+        draft.rule.filters.period = .custom
+        draft.rule.filters.from = "2026-03-08"
+        draft.rule.filters.through = "2026-03-06"
+        XCTAssertEqual(draft.issue, .invalid)
+        draft.rule.filters.through = "2026-03-12"
+        draft.rule.words = "  Desk  "
+        draft.rule.filters.status = .open
+        let query = try draft.change(in: owner.state)
+        XCTAssertEqual(query["conditions"]?.array?.map { $0.object?.keys.first ?? "" }, ["projectId", "tagId", "span", "keyword", "status"])
+        XCTAssertEqual(PersonalFilterRule(query)?.words, "Desk")
+        XCTAssertEqual(PersonalFilterRule(query)?.filters, draft.rule.filters)
+        draft.rule = .init()
+        let payload = try draft.change(in: owner.state)
+        XCTAssertEqual(payload, .object(["name": .string("Coast"), "sortOrder": .string("0"), "match": .string("all"),
+                                         "conditions": .array([]), "editorMode": .string("normal")]))
+        var invalid = try XCTUnwrap(payload.object)
+        invalid["editorMode"] = nil
+        XCTAssertFalse(contract.acceptsPayload("savedFilter", .object(invalid)))
+        invalid["editorMode"] = .string("advanced")
+        XCTAssertFalse(contract.acceptsPayload("savedFilter", .object(invalid)))
+        invalid["editorMode"] = .string("normal")
+        invalid["match"] = .string("any")
+        XCTAssertFalse(contract.acceptsPayload("savedFilter", .object(invalid)))
+        invalid["match"] = .string("all")
+        invalid["conditions"] = .array([.object(["folderId": .string("A-group")])])
+        XCTAssertNil(PersonalFilterRule(.object(invalid)))
+        let original = owner.state
+        let stale = ReplicaSnapshot(generation: "different", sequence: original.sequence, schema: 3, paused: false,
+                                    records: original.records, pending: [], drafts: 0)
+        let paused = ReplicaSnapshot(generation: original.generation, sequence: original.sequence, schema: 3, paused: true,
+                                     records: original.records, pending: [], drafts: 0)
+        XCTAssertThrowsError(try draft.change(in: stale))
+        XCTAssertThrowsError(try draft.change(in: paused))
+        var racing = try XCTUnwrap(PersonalFilterDraft(owner))
+        racing.name = "Coast"
+        try await replica.saveFilter(draft)
+        do { try await replica.saveFilter(racing); XCTFail("Racing duplicate") }
+        catch PersonalFilterDraft.Issue.duplicate {}
+        do { try await replica.saveFilter(draft); XCTFail("Same identity") }
+        catch ReplicaError.staleRecord {}
+        let reopened = try await open().snapshot()
+        XCTAssertEqual(reopened.pending, [draft.key])
+        XCTAssertEqual(reopened.records[draft.key]?.payload, payload)
+        for (key, value) in original.records {
+            XCTAssertEqual(try value.payload.encoded(), try reopened.records[key]?.payload.encoded())
+        }
+    }
+
     func testPersonalTagNameColorParentAndStaleEditGuards() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

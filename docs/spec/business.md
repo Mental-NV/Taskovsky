@@ -170,6 +170,8 @@ When a v3 server advertises teamFilters, [joined lists](../../Sources/TaskovskyS
 
 [Full search filters](../../Sources/TaskovskySync/AccountSearchFilters.swift) combine a keyword with list, exact tag, priority, status, item type, date and assignee. A filter alone can start a search. A parent tag does not match its children. Personal tasks have no assignee. The server’s teamFilters capability enables the assignee choices. The preview sorts by title with an ID tie-breaker. Full results keep their usual ranking. Applying criteria retains the selected task while it matches. Removing it from the results clears its selection.
 
+A personal v3 [Normal saved filter](../../Sources/TaskovskySync/PersonalFilter.swift) requires filterEditor. Each creation receives a stable ID and rank zero. The name is the selected emoji followed directly by the trimmed input. Require a nonempty combined name of at most 64 UTF-16 units. Reject a leading #, reserved filename punctuation and exact case-sensitive duplicates. Validate references and capabilities again when saving. Empty Normal conditions with all-match include tasks and notes from eligible non-archived lists. Omit Trash. The completed visibility setting applies to completed items. Abandoned items remain eligible. Joined rows require teamFilters. Unsupported rules remain stored unchanged and cannot open as empty rules.
+
 Custom date ranges require two valid dates, with the end on or after the start. A schedule matches if it overlaps either endpoint or falls inside the range. A single start or due date represents one day. Instant timestamps use the device zone. Floating and all-day dates retain their civil day. Relative week ranges honor the account’s first weekday.
 
 ## Local records and capture

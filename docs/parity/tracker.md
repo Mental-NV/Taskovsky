@@ -172,7 +172,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [FIND2-01](groups/FIND2.md#find2-01) Save a named Normal filter with no conditions | · | · | · | · | · | · | · | — |
+| [FIND2-01](groups/FIND2.md#find2-01) Save a named Normal filter with no conditions | ~ | ~ | · | · | · | · | · | [Normal creation, search and replay](phase-0.md#normal-saved-filters). Verify revoked membership during editing, legacy fallback, Windows and [reference editor](evidence/FIND2-01.json). |
 | [FIND2-02](groups/FIND2.md#find2-02) Save a Normal filter scoped by folder, tag presence and rolling date | · | · | · | · | · | · | · | — |
 | [FIND2-03](groups/FIND2.md#find2-03) Save a nested Advanced rule including negation | · | · | · | · | · | · | · | — |
 | [FIND2-04](groups/FIND2.md#find2-04) Preview results by list and return to the unsaved draft | · | · | · | · | · | · | · | — |

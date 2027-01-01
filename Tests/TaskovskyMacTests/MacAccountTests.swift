@@ -2923,6 +2923,7 @@ final class MacAccountTests: XCTestCase {
         case navigation = "timeline-navigation"
         case timelineDisplay = "timeline-display"
         case timelineBlocks = "timeline-blocks"
+        case savedFilter = "saved-filter"
         case timelineSections = "timeline-sections"
     }
 
@@ -8964,20 +8965,25 @@ final class MacAccountTests: XCTestCase {
             try await key("\u{f700}", 126, mods: [.command, .option])
             XCTAssertEqual(model.lists?.tags.map(\.key.id), moved)
             try capture("up")
-            try await mouse(.leftMouseDown, 231)
-            try await mouse(.leftMouseDragged, 243)
-            try await mouse(.leftMouseDragged, 277)
+            // In this compact fixture Filters has one 32 pt heading and one
+            // 37 pt row above Tags. Grab Mechanical, drop below Electrical.
+            XCTAssertEqual(model.savedFilters.map(\.name), ["Electrical inspections"])
+            let mechanical: CGFloat = 300
+            let electrical: CGFloat = 346
+            try await mouse(.leftMouseDown, mechanical)
+            try await mouse(.leftMouseDragged, mechanical + 12)
+            try await mouse(.leftMouseDragged, electrical)
             try capture("preview")
             try await key("\u{1b}", 53)
-            try await mouse(.leftMouseUp, 277)
+            try await mouse(.leftMouseUp, electrical)
             try await waitForIdle(model)
             XCTAssertEqual(model.lists?.tags.map(\.key.id), moved)
             XCTAssertFalse(dismissed)
             try capture("cancel")
-            try await mouse(.leftMouseDown, 231)
-            try await mouse(.leftMouseDragged, 243)
-            try await mouse(.leftMouseDragged, 277)
-            try await mouse(.leftMouseUp, 277)
+            try await mouse(.leftMouseDown, mechanical)
+            try await mouse(.leftMouseDragged, mechanical + 12)
+            try await mouse(.leftMouseDragged, electrical)
+            try await mouse(.leftMouseUp, electrical)
             try await waitForIdle(model)
             XCTAssertEqual(model.lists?.tags.map(\.key.id), original)
             try capture("drop")

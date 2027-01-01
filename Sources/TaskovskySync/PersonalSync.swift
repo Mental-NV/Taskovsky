@@ -284,6 +284,21 @@ extension ProfileReplica {
         }
     }
 
+    func saveFilter(_ draft: PersonalFilterDraft) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard draft.key.profile == profile, position.schema == 3, position.generation == draft.generation else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            var state = try readSnapshot()
+            if draft.rule.usesTeam { state.sharedReviews = try sharedReviews() }
+            let payload = try draft.change(in: state)
+            let mutation = try Mutation(key: draft.key, schema: 3, base: nil, operation: .put, payload: payload)
+            try enqueue(mutation, base: nil, position: position)
+        }
+    }
+
     func saveTag(_ draft: PersonalTag) throws {
         try db.transaction {
             let position = try writablePosition()

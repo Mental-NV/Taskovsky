@@ -117,6 +117,8 @@ struct AccountNavigation: Equatable, Codable {
     private var futureDates: Bool?
     var showFuture: Bool { futureDates == true }
     mutating func setFuture(_ visible: Bool) { futureDates = visible }
+    private(set) var filterID: String?
+    var filtersFolded: Bool?
     private(set) var searchQuery: String?
     private(set) var searchSelection: String?
     private var savedFilters: AccountSearch.Filters?
@@ -179,14 +181,41 @@ struct AccountNavigation: Equatable, Codable {
 
     mutating func clearHistory() { recentWords = nil }
 
+    mutating func openFilter(_ filter: PersonalSavedFilter, task: String? = nil) {
+        guard let rule = filter.rule else { return }
+        search(rule.words, task: task, filters: rule.filters)
+        filterID = filter.id
+        filtersFolded = false
+    }
+
+    mutating func reconcileFilter(in owner: AccountWorkspace) {
+        guard let filterID else { return }
+        guard let item = PersonalSavedFilter.all(in: owner).first(where: { $0.id == filterID }), item.rule != nil else {
+            open(owner.inbox)
+            return
+        }
+        let folded = filtersFolded
+        openFilter(item, task: searchSelection)
+        filtersFolded = folded
+    }
+
+    func results(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) -> [AccountSearch.Hit] {
+        guard let query = searchQuery else { return [] }
+        if filterID != nil {
+            return index.results(for: .init(words: query, filters: filters), completed: showsCompleted, clock: clock)
+        }
+        return index.results(query, filters: filters, clock: clock)
+    }
+
     mutating func reconcileSearch(_ index: AccountSearch, clock: AccountClock = AccountClock(zone: .current)) {
-        guard let query = searchQuery, let selected = searchSelection else { return }
-        if !index.results(query, filters: filters, clock: clock).contains(where: { $0.id.searchID == selected }) {
+        guard searchQuery != nil, let selected = searchSelection else { return }
+        if !results(index, clock: clock).contains(where: { $0.id.searchID == selected }) {
             searchSelection = nil
         }
     }
 
     mutating func search(_ query: String?, task: String? = nil, filters: AccountSearch.Filters = .init()) {
+        filterID = nil
         savedFilters = query == nil || filters.isEmpty ? nil : filters.applied
         searchQuery = query
         searchSelection = task
@@ -391,9 +420,9 @@ struct AccountNavigation: Equatable, Codable {
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
             let query = searchQuery, task = searchSelection, criteria = filters
-            if tag != nil || closedView != nil || smartView != nil { project = inbox } else { open(inbox) }
+            if filterID != nil || tag != nil || closedView != nil || smartView != nil { project = inbox } else { open(inbox) }
             if let retainedDay { showCalendar(retainedDay) }
-            if let query { search(query, task: task, filters: criteria) }
+            if let query, filterID == nil { search(query, task: task, filters: criteria) }
         }
         let rows: [PersonalLists.Row]
         if smartView != nil && projection.smart == nil ||

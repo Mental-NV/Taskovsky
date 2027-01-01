@@ -100,7 +100,19 @@ public struct AccountSearch: Sendable {
                         clock: AccountClock = AccountClock(zone: .current),
                         now: Date = Date()) -> [Hit] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (!words.isEmpty || !filters.isEmpty), filters.issue == nil else { return [] }
+        guard !words.isEmpty || !filters.isEmpty else { return [] }
+        return matches(words, filters: filters, preview: preview, clock: clock, now: now)
+    }
+
+    public func results(for rule: PersonalFilterRule, completed: Bool,
+                        clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) -> [Hit] {
+        matches(rule.words, filters: rule.filters, preview: false, clock: clock, now: now)
+            .filter { completed || $0.record.payload["status"] != .string("completed") }
+            .sorted { PersonalTag.precedes($0.record, $1.record) }
+    }
+
+    private func matches(_ words: String, filters: Filters, preview: Bool, clock: AccountClock, now: Date) -> [Hit] {
+        guard filters.issue == nil else { return [] }
         let today = clock.local(now).day
         let range = filters.range(today: today, firstWeekday: firstWeekday)
         let matches = tasks.compactMap { item -> Ranked? in

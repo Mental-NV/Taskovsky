@@ -9,6 +9,7 @@ public struct AccountWorkspace: Sendable {
     public let profileDirectory: URL
     public internal(set) var supportsTeamFilters = false
     public internal(set) var supportsSmartRanks = false
+    public internal(set) var supportsFilterEditor = false
     public internal(set) var supportsListPresentation = false
     public internal(set) var supportsSectionActions = false
     public internal(set) var supportsSectionTransfers = false
@@ -84,6 +85,7 @@ public actor AccountClient {
         var access: String?
         var supportsTeamFilters = false
         var supportsSmartRanks = false
+        var supportsFilterEditor = false
         var supportsListPresentation = false
         var supportsSectionActions = false
         var supportsSectionTransfers = false
@@ -108,7 +110,7 @@ public actor AccountClient {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
                                        supportsTeamFilters: supportsTeamFilters, supportsSmartRanks: supportsSmartRanks,
-                                       supportsListPresentation: supportsListPresentation,
+                                       supportsFilterEditor: supportsFilterEditor, supportsListPresentation: supportsListPresentation,
                                        supportsSectionActions: supportsSectionActions,
                                        supportsSectionTransfers: supportsSectionTransfers,
                                        supportsPlacement: supportsPlacement, supportsChecklistTransfers: supportsChecklistTransfers,
@@ -144,6 +146,7 @@ public actor AccountClient {
         session.supportsSmartRanks = marker["smartListRanks"] == .bool(true)
         session.supportsSectionActions = marker["sectionActions"] == .bool(true)
         session.supportsSectionTransfers = marker["moveSections"] == .bool(true)
+        session.supportsFilterEditor = marker["filterEditor"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
         session.supportsChecklistTransfers = marker["checklistBranchMoves"] == .bool(true)
@@ -230,6 +233,7 @@ public actor AccountClient {
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "teamFilters": .bool(session.supportsTeamFilters),
                               "smartListRanks": .bool(session.supportsSmartRanks),
+                              "filterEditor": .bool(session.supportsFilterEditor),
                               "listPresentation": .bool(session.supportsListPresentation),
                               "sectionActions": .bool(session.supportsSectionActions),
                               "moveSections": .bool(session.supportsSectionTransfers),
@@ -253,6 +257,7 @@ public actor AccountClient {
         session.supportsSmartRanks = values.contains(.string("smartListRanks"))
         session.supportsSectionActions = values.contains(.string("sectionActions"))
         session.supportsSectionTransfers = values.contains(.string("moveSections"))
+        session.supportsFilterEditor = values.contains(.string("filterEditor"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
         session.supportsChecklistTransfers = values.contains(.string("checklistBranchMoves"))
@@ -518,6 +523,17 @@ public actor AccountClient {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }
         try await session.replica.mergeTag(draft)
+        guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func saveFilter(_ draft: PersonalFilterDraft) async throws -> AccountWorkspace {
+        let session = try current(draft.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsFilterEditor, !draft.rule.usesTeam || session.supportsTeamFilters else {
+            throw ReplicaError.staleRecord
+        }
+        try await session.replica.saveFilter(draft)
         guard active?.id == draft.session else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

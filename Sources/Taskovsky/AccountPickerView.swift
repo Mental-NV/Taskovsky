@@ -58,6 +58,9 @@ struct AccountPickerView: View {
                             if search && !history, case .project = row.id, row.id == firstList {
                                 hint("List")
                             }
+                            if search && !history, case .filter = row.id, row.id == firstFilter {
+                                hint("Filter")
+                            }
                             result(row).id(row.id)
                         }
                     }
@@ -79,6 +82,10 @@ struct AccountPickerView: View {
         .frame(width: width, height: contentHeight)
         .background(Color(nsColor: .textBackgroundColor))
         .accessibilityIdentifier(search ? "AccountQuickSearch" : "AccountCommandMenu")
+    }
+
+    private var firstFilter: AccountPicker.Choice? {
+        picker.rows.first { if case .filter = $0.id { return true }; return false }?.id
     }
 
     private var firstList: AccountPicker.Choice? {

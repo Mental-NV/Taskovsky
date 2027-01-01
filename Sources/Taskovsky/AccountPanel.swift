@@ -128,6 +128,7 @@ struct AccountPanel: View {
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
             if model.boardDrop.drag != nil || model.timelineDrop.source != nil { model.cancelTaskDrag() }
+            else if let editor = model.filterEditor { model.cancelFilter(editor) }
             else if let prompt = model.sectionRemoval { model.cancelSectionRemoval(prompt) }
             else if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }
             else if let editor = model.sectionEditor { model.cancelSection(editor); focus = .listMore }
@@ -154,7 +155,8 @@ struct AccountPanel: View {
             else if model.relativeDraft != nil { model.cancelRelative() }
             else if model.detailDraft != nil { model.cancelDetail(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
-                model.showResults(query, filters: model.navigation?.filters ?? .init())
+                if let id = model.navigation?.filterID { model.showFilter(id) }
+                else { model.showResults(query, filters: model.navigation?.filters ?? .init()) }
             }
             else if model.selection != nil { model.selection = nil }
             else if focus == .title { model.title = ""; focus = nil }
@@ -383,7 +385,11 @@ struct AccountPanel: View {
                     }
                 }
             } else if nav.searchQuery != nil {
-                AccountResultsView(model: model, workspace: workspace, navigation: nav)
+                if nav.filterID != nil { listSidebar(layout) }
+                AccountResultsView(model: model, workspace: workspace, navigation: nav, sidebar: {
+                    if layout.compact { sidebarOpen.toggle() }
+                    else { model.adjustPanels(toggle: true) }
+                })
             } else {
                 listPanes(workspace, nav, layout, item)
             }
@@ -392,6 +398,7 @@ struct AccountPanel: View {
             .frame(width: 0, height: 0))
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
+        .modifier(AccountFilterPresentation(model: model, size: size))
         .modifier(AccountTagPresentation(model: model))
         .modifier(AccountMergePresentation(model: model))
         .modifier(SectionRemovalPresentation(model: model))
@@ -416,6 +423,7 @@ struct AccountPanel: View {
                              availableHeight: max(280, size.height - 65))
         }
         .onChange(of: nav.smartView) { _, _ in sidebarOpen = false }
+        .onChange(of: nav.filterID) { _, _ in sidebarOpen = false }
         .onChange(of: nav.tag) { _, _ in sidebarOpen = false }
         .onChange(of: nav.closedView) { _, _ in sidebarOpen = false }
         .onChange(of: nav.project) { _, _ in sidebarOpen = false }
@@ -429,8 +437,7 @@ struct AccountPanel: View {
         }
     }
 
-    @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
-                                        _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
+    @ViewBuilder private func listSidebar(_ layout: AccountLayout) -> some View {
         if layout.sidebar > 0 {
             AccountSidebar(model: model, requestRemoval: confirmRemoval, close: {}).padding(.top, 20).frame(width: layout.sidebar)
             PanelDivider { x, ended in
@@ -443,6 +450,11 @@ struct AccountPanel: View {
                 model.adjustPanels(sidebar: layout.sidebar + (direction == .increment ? 10 : -10))
             }
         }
+    }
+
+    @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
+                                        _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
+        listSidebar(layout)
         taskArea(workspace, nav, layout)
             .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
             .frame(width: layout.area, alignment: .leading)
@@ -484,8 +496,10 @@ struct AccountPanel: View {
         let tagCount = model.navigation?.tagsExpanded == true ? model.lists?.tags.count ?? 0 : 0
         let hint = model.navigation?.tagsExpanded == true && tagCount == 0 ? 90 : 0
         let tags = model.workspace?.state.schema == 3 ? 32 + 37 * tagCount + hint : 0
+        let filterCount = model.savedFilters.count
+        let filters = model.workspace?.state.schema == 3 ? 32 + (model.navigation?.filtersFolded == true ? 0 : max(56, 37 * filterCount)) : 0
         let contentHeight = AccountLayout.sidebarContentHeight(model.lists, smartCount: routes.top.count + routes.bottom.count)
-            - (hidden ? 36 : 0) + Double(tags)
+            - (hidden ? 36 : 0) + Double(tags + filters)
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture { sidebarOpen = false }
             AccountSidebar(model: model, compact: true, requestRemoval: confirmRemoval) { sidebarOpen = false }
@@ -528,7 +542,7 @@ struct AccountPanel: View {
             .help(workspace?.email ?? "Account")
             .disabled(model.operation != nil || model.adding)
             let calendar = model.navigation?.inCalendar == true
-            let search = model.navigation?.searchQuery != nil
+            let search = model.navigation?.searchQuery != nil && model.navigation?.filterID == nil
             railButton("Tasks", icon: "checkmark.square", selected: workspace != nil && !calendar && !search) {
                 if let project = model.inboxNavigationTarget { model.navigate(to: project) }
             }

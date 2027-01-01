@@ -116,6 +116,10 @@ struct Contract: Sendable {
         case "Email":
             guard let email = value.string else { return false }
             return Self.validEmail(email)
+        case "savedFilter" where version == 3:
+            let normal = value["editorMode"] == .string("normal")
+            if value["conditions"]?.array?.isEmpty == true && !normal { return false }
+            return !normal || value["match"] == .string("all")
         case "Task", "taskTemplate", "event", "EventFields":
             for field in ["checklist", "reminders"] {
                 let children = value[field]?.array ?? []

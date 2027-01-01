@@ -45,13 +45,9 @@ struct AccountSearchSheet: View {
     let width: CGFloat
     let height: CGFloat
     @Environment(\.locale) private var locale
-    @State private var dateField: Bound?
-    private enum Bound { case from, through }
+    @State private var dateField: AccountSearchFacets.Bound?
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var narrow: Bool { width < 500 }
-    private typealias Filters = AccountSearch.Filters
-    private typealias Options = [(String, String)]
-
     private func cancel() { model.closeSearchFilters(editor) }
     private func apply() { model.closeSearchFilters(editor, apply: true) }
 
@@ -71,15 +67,8 @@ struct AccountSearchSheet: View {
             }
             .buttonStyle(.plain).frame(height: height < 400 ? 40 : 56)
             Divider()
-            VStack(spacing: 5) {
-                options
-                if editor.filters.period == .custom {
-                    HStack {
-                        boundary(.from, text: $editor.filters.from)
-                        boundary(.through, text: $editor.filters.through)
-                    }
-                }
-            }.padding(.vertical, 8)
+            AccountSearchFacets(filters: $editor.filters, dateField: $dateField, index: editor.index,
+                                teamFilters: editor.teamFilters, firstWeekday: editor.firstWeekday, narrow: narrow)
             Divider()
             preview
             Divider()
@@ -103,34 +92,101 @@ struct AccountSearchSheet: View {
         .onExitCommand { if dateField != nil { dateField = nil } else { cancel() } }
     }
 
+    private var emptyLabel: String {
+        switch editor.filters.issue {
+        case .incomplete: return ru ? "Укажите обе даты." : "Choose a start and end date."
+        case .reversed: return ru ? "Конец не может быть раньше начала." : "Choose an end on or after the start."
+        case nil: return editor.searching ? (ru ? "Нет результатов" : "No results") :
+            (ru ? "Поиск задач и заметок" : "Search tasks and notes")
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if editor.matches.isEmpty {
+            Text(emptyLabel).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("SearchEmpty")
+        } else {
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(editor.matches) { hit in
+                            Button {
+                                // OnResultClick closes the dialog without ApplySearch.
+                                model.openFilterResult(hit, from: editor)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: hit.record.title ?? "").lineLimit(1)
+                                    Text(verbatim: hit.projectName + (hit.isNote ? (ru ? " · Заметка" : " · Note") : ""))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }.padding(6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            .background(editor.selected == hit.id ? Color.accentColor.opacity(0.15) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 5))
+                            .accessibilityAddTraits(editor.selected == hit.id ? .isSelected : [])
+                            .accessibilityIdentifier("search-preview-" + hit.id.searchID).id(hit.id)
+                        }
+                    }
+                }
+                .onChange(of: editor.selected) { _, selected in if let selected { reader.scrollTo(selected) } }
+            }
+        }
+    }
+}
+
+
+struct AccountSearchFacets: View {
+    enum Bound { case from, through }
+    @Binding var filters: AccountSearch.Filters
+    @Binding var dateField: Bound?
+    let index: AccountSearch
+    let teamFilters: Bool
+    let firstWeekday: Int
+    let narrow: Bool
+    @Environment(\.locale) private var locale
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+    private typealias Filters = AccountSearch.Filters
+    private typealias Options = [(String, String)]
+
+    var body: some View {
+        VStack(spacing: 5) {
+            options
+            if filters.period == .custom {
+                HStack {
+                    boundary(.from, text: $filters.from)
+                    boundary(.through, text: $filters.through)
+                }
+            }
+        }.padding(.vertical, 8)
+    }
+
     @ViewBuilder private var options: some View {
         let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 6), count: narrow ? 2 : 3)
         LazyVGrid(columns: grid, spacing: 5) {
             field("ListFacet", ru ? "Список" : "List", ru ? "Все списки" : "All lists",
-                  editor.index.projects.map { ($0.id, $0.name) }, value: $editor.filters.project,
+                  index.projects.map { ($0.id, $0.name) }, value: $filters.project,
                   missing: ru ? "Недоступный список" : "Unavailable list")
             field("TagFacet", ru ? "Метка" : "Tag", ru ? "Все метки" : "All tags",
-                  editor.index.tags.map { ($0.id, $0.name) }, value: $editor.filters.tag,
+                  index.tags.map { ($0.id, $0.name) }, value: $filters.tag,
                   missing: ru ? "Удалённая метка" : "Removed tag")
             field("PriorityFacet", ru ? "Приоритет" : "Priority", ru ? "Все приоритеты" : "All priorities",
                   CapturePriority.allCases.map { (String($0.rawValue), $0 == .none ?
                       (ru ? "Без приоритета" : "No priority") : $0.detailLabel(ru)) },
-                  value: Binding(get: { editor.filters.priority.map { String($0.rawValue) } },
-                                 set: { editor.filters.priority = $0.flatMap(Int64.init).flatMap(CapturePriority.init(rawValue:)) }))
+                  value: Binding(get: { filters.priority.map { String($0.rawValue) } },
+                                 set: { filters.priority = $0.flatMap(Int64.init).flatMap(CapturePriority.init(rawValue:)) }))
             field("StatusFacet", ru ? "Статус" : "Status", ru ? "Все статусы" : "All statuses",
                   [("open", ru ? "Открытые" : "Open"), ("completed", ru ? "Выполненные" : "Completed"),
-                   ("abandoned", ru ? "Отменённые" : "Abandoned")], value: raw($editor.filters.status))
+                   ("abandoned", ru ? "Отменённые" : "Abandoned")], value: raw($filters.status))
             field("TypeFacet", ru ? "Тип" : "Task type", ru ? "Задачи и заметки" : "Tasks and notes",
-                  [("task", ru ? "Задачи" : "Tasks"), ("note", ru ? "Заметки" : "Notes")], value: raw($editor.filters.type))
+                  [("task", ru ? "Задачи" : "Tasks"), ("note", ru ? "Заметки" : "Notes")], value: raw($filters.type))
             field("DateFacet", ru ? "Дата" : "Date filter", ru ? "Все даты" : "All dates",
-                  Filters.Period.allCases.map { ($0.rawValue, periodLabel($0)) }, value: raw($editor.filters.period))
+                  Filters.Period.allCases.map { ($0.rawValue, periodLabel($0)) }, value: raw($filters.period))
         }
-        if editor.teamFilters || editor.filters.assignee != nil {
+        if teamFilters || filters.assignee != nil {
             field("AssigneeFacet", ru ? "Исполнитель" : "Assignee", ru ? "Все" : "Everyone",
                   [("me", ru ? "Назначено мне" : "Assigned to me"), ("others", ru ? "Назначено другим" : "Assigned to others"),
                    ("assigned", ru ? "Назначено" : "Assigned"), ("unassigned", ru ? "Без исполнителя" : "Unassigned")] +
-                    editor.index.members.map { ($0.id, $0.name) },
-                  value: $editor.filters.assignee, missing: ru ? "Бывший участник" : "Former member")
+                    index.members.map { ($0.id, $0.name) },
+                  value: $filters.assignee, missing: ru ? "Бывший участник" : "Former member")
         }
     }
 
@@ -176,51 +232,11 @@ struct AccountSearchSheet: View {
                 .buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(id + "Picker")
                 .popover(isPresented: Binding(get: { dateField == bound }, set: { if !$0 { dateField = nil } })) {
                     AccountDatePicker(initial: AccountDay(text.wrappedValue) ?? AccountClock(zone: .current).local(Date()).day,
-                                      firstWeekday: editor.firstWeekday, label: label) { day in
+                                      firstWeekday: firstWeekday, label: label) { day in
                         text.wrappedValue = day.value
                         dateField = nil
                     }
                 }
-        }
-    }
-
-    private var emptyLabel: String {
-        switch editor.filters.issue {
-        case .incomplete: return ru ? "Укажите обе даты." : "Choose a start and end date."
-        case .reversed: return ru ? "Конец не может быть раньше начала." : "Choose an end on or after the start."
-        case nil: return editor.searching ? (ru ? "Нет результатов" : "No results") :
-            (ru ? "Поиск задач и заметок" : "Search tasks and notes")
-        }
-    }
-
-    @ViewBuilder private var preview: some View {
-        if editor.matches.isEmpty {
-            Text(emptyLabel).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("SearchEmpty")
-        } else {
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(spacing: 1) {
-                        ForEach(editor.matches) { hit in
-                            Button {
-                                // OnResultClick closes the dialog without ApplySearch.
-                                model.openFilterResult(hit, from: editor)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: hit.record.title ?? "").lineLimit(1)
-                                    Text(verbatim: hit.projectName + (hit.isNote ? (ru ? " · Заметка" : " · Note") : ""))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }.padding(6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            .background(editor.selected == hit.id ? Color.accentColor.opacity(0.15) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 5))
-                            .accessibilityAddTraits(editor.selected == hit.id ? .isSelected : [])
-                            .accessibilityIdentifier("search-preview-" + hit.id.searchID).id(hit.id)
-                        }
-                    }
-                }
-                .onChange(of: editor.selected) { _, selected in if let selected { reader.scrollTo(selected) } }
-            }
         }
     }
 }

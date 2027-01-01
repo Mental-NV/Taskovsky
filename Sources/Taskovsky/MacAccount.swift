@@ -74,6 +74,7 @@ final class MacAccount: ObservableObject {
                 closeCaptures()
                 calendarTask = nil
                 arrangeError = nil
+                filterEditor = nil
                 searchEditor = nil
                 cancelTaskDrag()
                 relativeDraft = nil
@@ -130,6 +131,7 @@ final class MacAccount: ObservableObject {
             } else {
                 next = AccountNavigation.restore(workspace)
             }
+            next.reconcileFilter(in: workspace)
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
             if let editor = sectionEditor, editor.draft.isTimeline {
                 // A sync can replace the Timeline while its editor has focus.
@@ -227,6 +229,7 @@ final class MacAccount: ObservableObject {
         }
     }
     @Published private(set) var picker: AccountPicker?
+    @Published private(set) var filterEditor: AccountFilterEditor?
     @Published private(set) var searchEditor: AccountSearchEditor?
     @Published private(set) var propertiesEditor: AccountPropertiesEditor?
     @Published private(set) var taskDateEditor: AccountTaskDateEditor?
@@ -321,7 +324,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        filterEditor != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -687,7 +690,7 @@ final class MacAccount: ObservableObject {
         guard offered || (choice == .results && request.mode == .search) else { return }
         switch choice {
         case .history(let word): request.change(word); return
-        case .moreTasks, .moreLists: request.expand(choice); return
+        case .moreTasks, .moreLists, .moreFilters: request.expand(choice); return
         case .search: present(.search); return
         default: break
         }
@@ -701,6 +704,7 @@ final class MacAccount: ObservableObject {
         case .calendar: showCalendar()
         case .tasks, .inbox: navigate(to: inboxNavigationTarget ?? workspace.inbox)
         case .project(let id): navigate(to: id)
+        case .filter(let id): showFilter(id)
         case .task(let key): showResults(request.words, selected: key.searchID)
         case .results: showResults(request.words)
         default: break
@@ -720,6 +724,76 @@ final class MacAccount: ObservableObject {
         next.search(query, task: selected, filters: filters)
         if selected != nil { next.reconcileSearch(AccountSearch(workspace)) }
         updateNavigation(next)
+    }
+
+    var savedFilters: [PersonalSavedFilter] { workspace.map(PersonalSavedFilter.all(in:)) ?? [] }
+    var canAddFilter: Bool { canChangeLists && workspace?.supportsFilterEditor == true }
+
+    func toggleFilters() {
+        guard var next = navigation else { return }
+        next.filtersFolded = next.filtersFolded != true
+        updateNavigation(next)
+    }
+
+    func newFilter(fromSearch: Bool = false) {
+        guard canAddFilter, let owner = workspace else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canAddFilter, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, let nav = self.navigation else { return }
+            var rule = PersonalFilterRule()
+            if fromSearch {
+                guard let query = nav.searchQuery, nav.filterID == nil else { return }
+                rule = PersonalFilterRule(words: query, filters: nav.filters)
+                guard !rule.empty else { return }
+            }
+            guard let draft = PersonalFilterDraft(current, seed: rule) else { return }
+            self.filterEditor = AccountFilterEditor(draft)
+        }
+    }
+
+    func cancelFilter(_ editor: AccountFilterEditor) {
+        if filterEditor === editor, operation == nil { filterEditor = nil }
+    }
+
+    func showFilter(_ id: String, selected: String? = nil) {
+        guard let owner = workspace, !editingLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == owner.session,
+                  let item = self.savedFilters.first(where: { $0.id == id }), item.rule != nil,
+                  var next = self.navigation else { return }
+            next.openFilter(item, task: selected)
+            next.reconcileSearch(AccountSearch(current))
+            self.updateNavigation(next)
+        }
+    }
+
+    func saveFilter(_ editor: AccountFilterEditor) {
+        guard filterEditor === editor, let current = workspace, current.session == editor.draft.session,
+              current.supportsFilterEditor, !current.state.paused, operation == nil, !adding,
+              editor.draft.issue == nil else { return }
+        let draft = editor.draft
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.saveFilter(draft)
+                guard fresh.session == workspace?.session, filterEditor === editor else { return }
+                workspace = fresh
+                filterEditor = nil
+                if var next = navigation, let item = savedFilters.first(where: { $0.key == draft.key }) {
+                    next.openFilter(item)
+                    if !draft.icon.isEmpty { next.rememberIcon(draft.icon) }
+                    updateNavigation(next)
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch let issue as PersonalFilterDraft.Issue {
+                editor.rejection = issue
+            } catch {
+                editor.failed = true
+            }
+        }
     }
 
     func openSearchFilters() {
@@ -2745,6 +2819,7 @@ final class MacAccount: ObservableObject {
                 next.loadOlder()
             }
             self.visibleRows = next.reconcile(lists, inbox: workspace.inbox)
+            if next.filterID != nil { next.reconcileSearch(AccountSearch(workspace)) }
             self.updateNavigation(next)
             if case .older(let id) = action, let row = self.visibleRows.first(where: { $0.id == id }) {
                 reveal?(row.record.key)

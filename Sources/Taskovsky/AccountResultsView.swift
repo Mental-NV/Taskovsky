@@ -5,6 +5,7 @@ struct AccountResultsView: View {
     @ObservedObject var model: MacAccount
     let workspace: AccountWorkspace
     let navigation: AccountNavigation
+    var sidebar: (() -> Void)?
     @Environment(\.locale) private var locale
     private enum Focus: Hashable { case query, filter, result(RecordKey), title }
     @FocusState private var focus: Focus?
@@ -13,7 +14,7 @@ struct AccountResultsView: View {
     private var query: String { navigation.searchQuery ?? "" }
 
     var body: some View {
-        let hits = AccountSearch(workspace).results(query, filters: navigation.filters)
+        let hits = navigation.results(AccountSearch(workspace))
         let active = hits.first { $0.id.searchID == navigation.searchSelection }
         GeometryReader { proxy in
             let docked = proxy.size.width >= 896
@@ -23,7 +24,7 @@ struct AccountResultsView: View {
                 HStack(spacing: 0) {
                     if docked || !compactDetail || active == nil {
                         if hits.isEmpty {
-                            Text(query.isEmpty && navigation.filters.isEmpty ? (ru ? "Поиск" : "Search") :
+                            Text(navigation.filterID == nil && query.isEmpty && navigation.filters.isEmpty ? (ru ? "Поиск" : "Search") :
                                     (ru ? "Задачи не найдены." : "No tasks found."))
                                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
@@ -37,7 +38,7 @@ struct AccountResultsView: View {
                     }
                 }
             }
-            .onAppear { focus = .query; compactDetail = !docked && active != nil }
+            .onAppear { focus = navigation.filterID == nil ? .query : hits.first.map { .result($0.id) }; compactDetail = !docked && active != nil }
             .onChange(of: docked) { _, isDocked in
                 if !isDocked && model.detailDraft == nil { compactDetail = false }
             }
@@ -59,30 +60,55 @@ struct AccountResultsView: View {
                 else { model.navigate(to: workspace.inbox) }
             }
         }
-        .accessibilityIdentifier("AccountFullSearch")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("AccountFullSearch")
     }
 
     private var header: some View {
         HStack(spacing: 8) {
             Button { model.navigate(to: workspace.inbox) } label: { Image(systemName: "chevron.left") }
                 .accessibilityLabel(ru ? "Назад во Входящие" : "Back to Inbox").accessibilityIdentifier("ExitSearch")
-            TextField(ru ? "Поиск" : "Search", text: Binding(get: { query }, set: { value in
-                if !query.utf8.elementsEqual(value.utf8) { changeQuery(value) }
-            }))
-            .focused($focus, equals: .query).accessibilityLabel(ru ? "Поиск" : "Search").accessibilityIdentifier("Query")
-            if !query.isEmpty {
-                Button { changeQuery(""); focus = .query } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel(ru ? "Очистить" : "Clear")
+            if let id = navigation.filterID, let filter = model.savedFilters.first(where: { $0.id == id }) {
+                if let sidebar {
+                    Button(action: sidebar) { Image(systemName: "sidebar.left") }
+                        .accessibilityLabel(ru ? "Списки" : "Toggle lists").accessibilityIdentifier("FilterSidebar")
+                }
+                Text(verbatim: filter.name).font(.title2.bold()).lineLimit(1).accessibilityIdentifier("FilterHeading")
+                Spacer(minLength: 0)
+                Button { model.changeCompletedView(.toggleVisibility) } label: {
+                    Image(systemName: navigation.showsCompleted ? "checkmark.circle.fill" : "checkmark.circle")
+                }.accessibilityIdentifier("FilterCompleted")
+                    .accessibilityLabel(navigation.showsCompleted ? (ru ? "Скрыть выполненные" : "Hide completed") :
+                                            (ru ? "Показать выполненные" : "Show completed"))
+            } else {
+                TextField(ru ? "Поиск" : "Search", text: Binding(get: { query }, set: { value in
+                    if !query.utf8.elementsEqual(value.utf8) { changeQuery(value) }
+                }))
+                .focused($focus, equals: .query).accessibilityLabel(ru ? "Поиск" : "Search").accessibilityIdentifier("Query")
+                if !query.isEmpty {
+                    Button { changeQuery(""); focus = .query } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel(ru ? "Очистить" : "Clear")
+                }
+                Button { model.openSearchFilters() } label: {
+                    Label(ru ? "Фильтр" : "Filter", systemImage: navigation.filters.isEmpty ?
+                          "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }
+                .fixedSize().focusable(true, interactions: .edit).focused($focus, equals: .filter)
+                .onKeyPress(keys: [.space, .return]) { _ in model.openSearchFilters(); return .handled }
+                .accessibilityIdentifier("SearchFilters")
+                Button { model.newFilter(fromSearch: true) } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(ru ? "Сохранить как фильтр" : "Save as filter")
+                    .help(ru ? "Сохранить как фильтр" : "Save as filter").accessibilityIdentifier("SaveResultFilter")
+                    .focusable(true, interactions: .edit)
+                    .onKeyPress(keys: [.space, .return]) { _ in model.newFilter(fromSearch: true); return .handled }
+                    .disabled(!model.canAddFilter || PersonalFilterRule(words: query, filters: navigation.filters).empty)
             }
-            Button { model.openSearchFilters() } label: {
-                Label(ru ? "Фильтр" : "Filter", systemImage: navigation.filters.isEmpty ?
-                      "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-            }
-            .fixedSize().focusable(true, interactions: .edit).focused($focus, equals: .filter)
-            .onKeyPress(keys: [.space, .return]) { _ in model.openSearchFilters(); return .handled }
-            .accessibilityIdentifier("SearchFilters")
         }
         .padding(.horizontal, 16).padding(.top, 27).padding(.bottom, 14)
+    }
+
+    private func select(_ id: String?) {
+        if let key = navigation.filterID { model.showFilter(key, selected: id) }
+        else { model.showResults(query, selected: id, filters: navigation.filters) }
     }
 
     private func changeQuery(_ value: String) {
@@ -90,7 +116,7 @@ struct AccountResultsView: View {
     }
 
     private func dismiss(_ hit: AccountSearch.Hit, docked: Bool) {
-        if docked { model.showResults(query, filters: navigation.filters) }
+        if docked { select(nil) }
         else {
             model.saveDetail { saved in
                 if saved { compactDetail = false; focus = .result(hit.id) }
@@ -105,7 +131,7 @@ struct AccountResultsView: View {
                     ForEach(hits) { hit in
                         let selected = navigation.searchSelection == hit.id.searchID
                         Button {
-                            model.showResults(query, selected: hit.id.searchID, filters: navigation.filters)
+                            select(hit.id.searchID)
                             compactDetail = true
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -119,7 +145,7 @@ struct AccountResultsView: View {
                         .background(selected ? Color.accentColor.opacity(0.14) : Color.clear)
                         .focusable(true, interactions: .edit).focused($focus, equals: .result(hit.id))
                         .onKeyPress(keys: [.space, .return]) { _ in
-                            model.showResults(query, selected: hit.id.searchID, filters: navigation.filters)
+                            select(hit.id.searchID)
                             compactDetail = true
                             return .handled
                         }
