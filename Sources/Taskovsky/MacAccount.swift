@@ -977,6 +977,35 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var canChangeMatrixTask: Bool {
+        guard let workspace, navigation?.inMatrix == true, workspace.matrixVisible,
+              !workspace.state.paused, matrixTask == nil, !savingDetail else { return false }
+        return operation == nil && !adding && picker == nil && !editingLists
+    }
+
+    func createMatrixTask(_ title: String, level: Int, rules: PersonalMatrixRules) async throws {
+        guard canChangeMatrixTask, workspace?.session == rules.session else { throw ReplicaError.staleRequest }
+        operation = .changingTask
+        defer { operation = nil }
+        matrixError = nil
+        revision += 1
+        let clock = AccountClock(zone: lists?.smart?.zone ?? .current)
+        let fresh = try await client.createMatrixTask(title, level: level, rules: rules, clock: clock, now: localNow())
+        guard workspace?.session == fresh.session else { throw ReplicaError.staleRequest }
+        workspace = fresh
+        status = "Waiting to sync"
+        scheduleSync(after: .milliseconds(350))
+    }
+
+    func completeMatrixTask(_ task: AccountRecord) {
+        guard canChangeMatrixTask, let owner = workspace, !task.isNote,
+              matrixItem(task.key) != nil else { return }
+        if task.schema < 3 {
+            // Legacy workspaces have Matrix task actions but no v3 list editor.
+            changeCompletion(task, in: owner, action: .toggle)
+        } else { toggleCompletion(task) }
+    }
+
     var canChangeMatrix: Bool {
         guard let workspace, workspace.state.schema >= 2, !workspace.state.paused else { return false }
         return operation == nil && !adding && picker == nil && !editingLists
@@ -2911,7 +2940,7 @@ final class MacAccount: ObservableObject {
                     guard workspace?.session == next.session else { return }
                     if let editor, completionDateEditor === editor { completionDateEditor = nil }
                     guard result.undo.outcome != .unchanged else { return }
-                    showTaskNotice(undo: result.undo)
+                    if task.schema == 3 { showTaskNotice(undo: result.undo) }
                 }
                 guard workspace?.session == next.session else { return }
                 if var nextView = navigation, nextView.isProject, nextView.project == task.projectID, !task.isClosed {

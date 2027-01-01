@@ -5,6 +5,143 @@ import XCTest
 @testable import Taskovsky
 
 extension MacAccountTests {
+    func testMatrixCaptureCancelFocusDetailCompletionAndReplay() async throws {
+        let (root, _, owner) = try await populatedAccount(layout: .matrixCapture)
+        let origin = owner.profile.origin
+        let launch = try filterLauncher(root, owner)
+        let model = try await launch(SearchReplayTransport(origin: origin))
+        model.showMatrix()
+        let window = filterWindow()
+        defer { window.close() }
+        func display(_ account: MacAccount, russian: Bool = false) async throws {
+            let grid = AccountPanel(model: account, openLocal: {}).environment(\.locale, Locale(identifier: russian ? "ru_RU" : "en_US"))
+            window.contentView = NSHostingView(rootView: grid)
+            window.setContentSize(CGSize(width: 700, height: 464))
+            window.center()
+            window.appearance = NSAppearance(named: russian ? .darkAqua : .aqua)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(330))
+        }
+        func frame(_ name: String) throws {
+            XCTAssertEqual(window.contentView?.bounds.size, CGSize(width: 700, height: 464), name)
+            try capture(XCTUnwrap(window.contentView), name: "matrix-capture-" + name, width: 700)
+        }
+        func field() throws -> NSTextView {
+            try XCTUnwrap(window.firstResponder as? NSTextView)
+        }
+        func tasks(_ account: MacAccount) throws -> [AccountRecord] {
+            try XCTUnwrap(account.matrix?.quadrants.last).rows.map(\.record)
+        }
+        try await display(model)
+        XCTAssertEqual(try tasks(model).map(\.key.id), ["M-seed"])
+        try frame("start")
+        try await click(663, 272, window)
+        try frame("field")
+        try field().insertText("Discarded harbour draft", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await key(window, 53, "\u{1b}")
+        try frame("cancel")
+        XCTAssertEqual((window.firstResponder as? NSButton)?.accessibilityIdentifier(), "matrix-add-4")
+        try await key(window, 49, " ")
+        XCTAssertEqual(try field().string, "")
+        try field().insertText("  ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await key(window, 36, "\r")
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        XCTAssertEqual(try tasks(model).count, 1)
+        let invalid = String(repeating: "x", count: 1025)
+        try field().insertText(invalid, replacementRange: NSRange(location: 0, length: 2))
+        try await key(window, 36, "\r")
+        try await waitForIdle(model)
+        try frame("invalid")
+        XCTAssertTrue(try XCTUnwrap(model.workspace).state.pending.isEmpty)
+        XCTAssertEqual(try field().string, invalid)
+        try field().insertText("  Call harbormaster  ", replacementRange: NSRange(location: 0, length: invalid.count))
+        try await key(window, 36, "\r")
+        try await waitForIdle(model)
+        let created = try XCTUnwrap(tasks(model).first { $0.title == "Call harbormaster" })
+        XCTAssertEqual(created.projectID, owner.inbox)
+        XCTAssertEqual(created.payload["priority"], .integer(0))
+        XCTAssertEqual(created.payload["schedule"], .null)
+        XCTAssertEqual(try tasks(model).count, 2)
+        try frame("created")
+        XCTAssertEqual((window.firstResponder as? NSButton)?.accessibilityIdentifier(), "matrix-add-4")
+        try await key(window, 49, " ")
+        XCTAssertEqual(try field().string, "")
+        try await key(window, 53, "\u{1b}")
+        model.selection = created.key
+        let detail = try XCTUnwrap(model.matrixTask)
+        try await Task.sleep(for: .milliseconds(270))
+        try frame("detail")
+        model.changeTitle("Call harbor control", of: detail)
+        model.saveDetail()
+        try await waitForIdle(model)
+        model.selection = nil
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(try tasks(model).first?.title, "Call harbor control")
+        model.completeMatrixTask(created)
+        try await waitForIdle(model)
+        XCTAssertFalse(try XCTUnwrap(tasks(model).first).isCompleted)
+        func button(_ view: NSView) -> NSButton? {
+            if let control = view as? NSButton,
+               control.accessibilityIdentifier() == "matrix-complete-" + created.key.id { return control }
+            return view.subviews.lazy.compactMap(button).first
+        }
+        let control = try XCTUnwrap(button(XCTUnwrap(window.contentView)))
+        XCTAssertTrue(window.makeFirstResponder(control))
+        try await key(window, 49, " ")
+        try await waitForIdle(model)
+        let completed = try XCTUnwrap(tasks(model).last)
+        XCTAssertEqual(completed.key, created.key)
+        XCTAssertTrue(completed.isCompleted)
+        model.changeMatrix(.toggleCompleted, rules: try XCTUnwrap(model.matrix?.rules))
+        try await waitForIdle(model)
+        XCTAssertEqual(try tasks(model).map(\.key.id), ["M-seed"])
+        try await Task.sleep(for: .milliseconds(260))
+        try frame("hidden")
+        model.changeMatrix(.toggleCompleted, rules: try XCTUnwrap(model.matrix?.rules))
+        try await waitForIdle(model)
+        let retry = SearchReplayTransport(origin: origin)
+        let restored = try await launch(retry)
+        XCTAssertEqual(try tasks(restored).last?.payload, completed.payload)
+        try await display(restored, russian: true)
+        try frame("completed")
+        window.orderOut(nil)
+        window.contentView = nil
+        try await waitForIdle(restored)
+        await retry.connect(dropping: true)
+        restored.syncNow()
+        try await waitForIdle(restored)
+        let lost = await retry.changes
+        let replies = await retry.replies
+        XCTAssertEqual(replies.count, 1)
+        XCTAssertEqual(replies.first?["results"]?.array?.first?["status"], .string("accepted"))
+        let http = SearchReplayTransport(origin: origin)
+        await http.connect(dropping: false)
+        let synced = try await launch(http)
+        synced.syncNow()
+        try await waitForIdle(synced)
+        let writes = await http.changes
+        XCTAssertEqual(writes.first, lost.last)
+        let commands = try writes.flatMap { try XCTUnwrap(WireValue.parse($0)["mutations"]?.array) }
+        XCTAssertEqual(commands.count, 5)
+        let edits = commands.filter { $0["kind"] == .string("task") }
+        XCTAssertEqual(edits.map { $0["entityId"] }, Array(repeating: .string(created.key.id), count: 3))
+        XCTAssertEqual(edits.map { $0["baseVersion"] }, [.null, .string("1"), .string("2")])
+        XCTAssertEqual(try tasks(synced).last?.payload, completed.payload)
+        let saved = try XCTUnwrap(synced.workspace)
+        XCTAssertTrue(saved.state.pending.isEmpty)
+        XCTAssertEqual(saved.state.drafts, 0)
+        synced.navigate(to: owner.inbox)
+        if !synced.visibleRows.contains(where: { $0.id == created.key.id }) { synced.changeCompletedView(.toggleVisibility) }
+        XCTAssertEqual(synced.visibleRows.first { $0.id == created.key.id }?.record.payload, completed.payload)
+        synced.signOut()
+        try await waitForIdle(synced)
+        let (_, clean, _) = try await populatedAccount(layout: .matrixCapture)
+        clean.showMatrix()
+        XCTAssertEqual(try tasks(clean).last?.payload, completed.payload)
+        clean.signOut()
+        try await waitForIdle(clean)
+    }
+
     func testMatrixReservedIDRejectsUpgradeKeepsLocalRulesAndDrainsV1Task() async throws {
         let (root, _, owner) = try await populatedAccount(layout: .reservedMatrix)
         let launch = try filterLauncher(root, owner)

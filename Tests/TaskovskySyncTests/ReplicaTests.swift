@@ -4844,6 +4844,137 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(midnight(.period("today")))
     }
 
+    func testMatrixCaptureOlderSchemasCreateAndReopenWithoutChangingRules() async throws {
+        let clock = AccountClock(zone: .gmt)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T23:59:59Z"))
+        for schema: Int64 in [1, 2] {
+            let account = UUID()
+            let replica = try open(account: account)
+            try await replica.stage(fixture("v\(schema)"), schema: schema)
+            var owner = try await defaultsWorkspace(replica)
+            if schema == 2 {
+                try await replica.applyMatrix(.complex, to: XCTUnwrap(PersonalMatrixRules(owner)))
+                owner = try await defaultsWorkspace(replica)
+            }
+            let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+            let key = try await replica.createMatrixTask(" Test capture ", level: 3, rules: rules, clock: clock, now: now)
+            let queued = try await defaultsWorkspace(open(account: account))
+            XCTAssertEqual(queued.state.pending, [key])
+            let task = try XCTUnwrap(queued.state.records[key])
+            XCTAssertEqual(task.title, "Test capture")
+            XCTAssertNil(task.payload["itemType"])
+            XCTAssertEqual(task.payload["priority"], .integer(1))
+            XCTAssertEqual(task.payload["tagIds"], schema == 1 ? nil : .array([]))
+            XCTAssertEqual(task.payload["schedule"]?["start"]?.string, schema == 1 ? nil : "2026-12-31")
+            XCTAssertThrowsError(try PersonalTaskCompletion(task, generation: rules.generation, now: now, action: .abandon))
+            _ = try await replica.toggleCompletion(task, generation: rules.generation, now: now)
+            let after = try await defaultsWorkspace(open(account: account))
+            let closed = try XCTUnwrap(after.state.records[key])
+            XCTAssertTrue(closed.isCompleted)
+            XCTAssertEqual(closed.payload["completedAt"], .string("2026-12-31T23:59:59Z"))
+            _ = try await replica.toggleCompletion(closed, generation: rules.generation)
+            let reboot = try await defaultsWorkspace(open(account: account))
+            XCTAssertEqual(reboot.state.records[key]?.payload, task.payload)
+            XCTAssertEqual(reboot.state.localMatrix, owner.state.localMatrix)
+            XCTAssertEqual(reboot.state.pending, [key])
+        }
+    }
+
+    func testMatrixCaptureDestinationDatesTagsAndUnmetConditions() async throws {
+        let clock = AccountClock(zone: .gmt)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T23:59:59Z"))
+        let empty: [String: WireValue] = [
+            "projectIds": .array([]), "folderIds": .array([]), "tagIds": .array([]), "types": .array([]),
+            "tagged": .bool(false), "untagged": .bool(false)
+        ]
+        for invalid in [false, true] {
+            let account = UUID()
+            let replica = try open(account: account)
+            let input = try page { page in
+                var images = try XCTUnwrap(page["entities"]?.array)
+                let slot = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("matrix") })
+                var image = try XCTUnwrap(images[slot].object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                var quadrants = try XCTUnwrap(fields["quadrants"]?.array)
+                func set(_ index: Int, _ scope: [String: WireValue], dates: [String] = [], priorities: [Int64] = []) throws {
+                    var rule = try XCTUnwrap(quadrants[index].object)
+                    rule["dates"] = .array(dates.map(WireValue.string))
+                    rule["priority"] = .array(priorities.map(WireValue.integer))
+                    rule["scope"] = .object(empty.merging(scope) { _, new in new })
+                    quadrants[index] = .object(rule)
+                }
+                if invalid {
+                    try set(0, ["datePresets": .array([.string("recurring")])])
+                    try set(1, ["projectIds": .array([.string("A-archive")])])
+                    try set(2, ["types": .array([.string("note")])], priorities: [0])
+                    try set(3, ["tagIds": .array([.string("missing")])])
+                } else {
+                    try set(0, ["folderIds": .array([.string("A-folder")]), "tagged": .bool(true)],
+                            dates: ["later", "tomorrow", "overdue"], priorities: [3, 5])
+                    try set(1, ["tagIds": .array([.string("A-tag"), .string("A-childTag")])])
+                    try set(2, ["types": .array([.string("note")]), "projectIds": .array([.string("A-hidden")]),
+                                "dateSpan": .object(["from": .integer(-8), "to": .integer(-3)])])
+                    try set(3, [:], dates: ["undated", "later"], priorities: [1, 0])
+                }
+                fields["quadrants"] = .array(quadrants)
+                image["payload"] = .object(fields)
+                images[slot] = .object(image)
+                for (key, payload) in [
+                    ("captureDefaults", PersonalListChange.captureDefaults(nil, target: "A-line")),
+                    ("defaultPriority", .object(["key": .string("defaultPriority"), "value": .integer(3)]))
+                ] {
+                    images.append(.object(["entityId": .string(key), "kind": .string("preference"),
+                        "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false), "payload": payload]))
+                }
+                page["entities"] = .array(images)
+            }
+            try await replica.stage(input, schema: 3)
+            let owner = try await defaultsWorkspace(replica)
+            let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+            if invalid {
+                for (i, expected) in [PersonalMatrix.CreationIssue.conditions, .destination, .notePriority, .conditions].enumerated() {
+                    do {
+                        try await replica.createMatrixTask("Rejected", level: i + 1, rules: rules, clock: clock, now: now)
+                        XCTFail("Created an item that cannot match")
+                    } catch let error as PersonalMatrix.CreationIssue { XCTAssertEqual(error, expected) }
+                }
+                let state = try await replica.snapshot()
+                XCTAssertTrue(state.pending.isEmpty)
+                XCTAssertEqual(state.drafts, 0)
+                continue
+            }
+            for text in [" ", String(repeating: "🎯", count: 1025)] {
+                XCTAssertThrowsError(try PersonalMatrix.create(in: owner, rules: rules, level: 1, title: text, clock: clock, now: now))
+            }
+            var keys: [RecordKey] = []
+            for level in 1...4 {
+                let key = try await replica.createMatrixTask("Scope \(level)", level: level, rules: rules, clock: clock, now: now)
+                keys.append(key)
+            }
+            let fresh = try await defaultsWorkspace(open(account: account))
+            let grid = try XCTUnwrap(PersonalMatrix(fresh, clock: clock, now: now))
+            let rows = try keys.enumerated().map { i, key in
+                try XCTUnwrap(grid.quadrants[i].rows.first { $0.id == key })
+            }
+            XCTAssertEqual(rows.map(\.record.projectID), ["A-board", "A-line", "A-hidden", "A-line"])
+            XCTAssertEqual(rows.map { $0.record.payload["priority"]?.integer }, [5, 3, 0, 1])
+            XCTAssertEqual(rows.map { $0.start?.value }, ["2027-01-01", nil, "2026-12-28", "2027-01-02"])
+            XCTAssertEqual(rows.map { $0.record.payload["tagIds"] }, [.array([.string("A-childTag")]), .array([.string("A-tag")]), .array([]), .array([])])
+            XCTAssertTrue(rows[2].record.isNote)
+            XCTAssertThrowsError(try PersonalTaskCompletion(rows[2].record, generation: rules.generation, now: now))
+            for (key, row) in owner.state.records {
+                XCTAssertEqual(try row.payload.encoded(), try fresh.state.records[key]?.payload.encoded())
+            }
+            try await replica.applyMatrix(.simple, to: rules)
+            do {
+                try await replica.createMatrixTask("Stale", level: 1, rules: rules, clock: clock, now: now)
+                XCTFail("Created using stale rules")
+            } catch ReplicaError.staleRecord {}
+            let after = try await replica.snapshot()
+            XCTAssertEqual(after.pending, Set(keys + [rules.key]))
+        }
+    }
+
     func testMatrixScopePresentationTreeClockAndPresetPreservation() async throws {
         let replica = try open()
         let contract = try Contract.load(3)

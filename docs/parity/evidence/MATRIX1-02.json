@@ -1,0 +1,147 @@
+{
+  "id": "MATRIX1-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Fresh private v3 Inbox with Check the desk. Use Discarded harbour draft then Call harbormaster and Call harbor control in quadrant 4. Separate synthetic accounts cover schema 1 and 2, derived dates, tags, note rules, archived and hidden destinations and stale records.",
+  "expected": "Open the appropriate quadrant field. Escape discards, blank or invalid entry creates nothing. Success restores Add focus. Check the derived destination, date, priority, tags and type. Edit detail, complete, hide and show completed, reopen and confirm the same ID in Tasks. Check preservation of unrelated payloads, offline persistence, interrupted replay and independent server readback.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "OnMatrix → MatrixPane.BuildCard, CreateTask → MatrixWorkspace.Destination, TaskTemplates.NewTask, Quadrant.Apply → Replica.Put · OpenTask, OnComplete → WithCompletion → Replica.PutTaskSelection",
+  "macRoute": "AccountPanel → AccountMatrixView → MacAccount → AccountClient and ProfileReplica for quadrant creation, task detail, completion and Matrix visibility",
+  "states": [
+    {
+      "key": "start",
+      "case": "planning-matrix-options",
+      "phase": "start",
+      "state": "Signed-in Matrix with the seed visible in quadrant 4",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "options",
+      "case": "planning-matrix-options",
+      "phase": "midpoint",
+      "state": "Show Completed in the heading menu",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "ru-options",
+      "case": "ru-planning-matrix-options",
+      "phase": "midpoint",
+      "state": "Russian heading menu",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "quadrant",
+      "case": "planning-quadrant-menu-popup",
+      "phase": "midpoint",
+      "state": "Quadrant 1 options including Edit",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "ru-quadrant",
+      "case": "ru-planning-quadrant-menu-popup",
+      "phase": "midpoint",
+      "state": "Russian quadrant 1 options",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "field",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "midpoint",
+      "state": "Compact quadrant 4 add field focused",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "cancel",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "cancel",
+      "state": "Discarded draft, focus back on Add",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "invalid",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "midpoint",
+      "state": "Blank or unsatisfiable title retained without creation",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "created",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "midpoint",
+      "state": "New task in quadrant 4 with Add focused",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "detail",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "midpoint",
+      "state": "Edit task detail and return to the quadrant",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "hidden",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "midpoint",
+      "state": "Hide the completed task",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "completed",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "final",
+      "state": "Show the completed task after restart",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    },
+    {
+      "key": "tasks",
+      "case": "matrix-compact-completed-row-125",
+      "phase": "final",
+      "state": "Inspect the same task in Tasks",
+      "class": "blocked",
+      "reason": "Unrelated rows in the reference Matrix prevent equivalent frames. The global capture field does not establish the quadrant action.",
+      "nextObservation": "Inspect quadrant controls, focus, detail and completion with only a verified private fixture in view.",
+      "retry": "Recheck when all four sections are clean and controls can be targeted. Confirm the reference interaction with the owner and freeze a reviewed lossless comparison plan."
+    }
+  ],
+  "readiness": "Connected inspection 2027-01-01. File → Add Task opens a global Inbox field. Three empty Matrix sections, one with unrelated rows. No matched setup, native approval or eligible capture."
+}

@@ -10,9 +10,10 @@ const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
+const capture = history[0] === '--capture';
 const legacy = history[0] === '--legacy';
 const before = read(legacy ? 'v1.json' : 'populated.json');
-assert.equal(before.entities.length, legacy ? 5 : 8);
+assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : 8);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -29,7 +30,8 @@ try {
     if (legacy) {
         assert.deepEqual(history, ['--legacy']);
         checkUpgrade(current);
-    } else await checkHistory(current);
+    } else if (capture) await checkCreation(current);
+    else await checkHistory(current);
 } finally {
     const closed = await fetch(origin + '/v1/sessions/current', {method: 'DELETE', headers, redirect: 'error'});
     assert.equal(closed.status, 204);
@@ -57,13 +59,53 @@ function checkUpgrade(current) {
     console.log('Verified the migrated preset and all five v1 records with only the required upgrade fields added.');
 }
 
-async function checkHistory(current) {
-    assert.deepEqual(current.entities.filter(e => e.kind !== 'matrixSettings'), before.entities);
+async function readChanges() {
     const response = await fetch(origin + '/v3/me/sync', {method: 'POST', redirect: 'error',
         headers: {...headers, 'Content-Type': 'application/json'},
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
+    return changes;
+}
+
+async function checkCreation(current) {
+    assert.deepEqual(history, ['--capture']);
+    assert.equal(before.generation, current.generation);
+    const changes = await readChanges();
+    assert.equal(changes.length, 5);
+    assert.equal(changes.at(-1).sequence, current.asOfSequence);
+    const rows = changes.flatMap(c => c.entities);
+    assert.equal(rows.length, 5);
+    const tasks = rows.filter(e => e.kind === 'task');
+    const settings = rows.filter(e => e.kind === 'matrixSettings');
+    const id = tasks[0].entityId;
+    assert.match(id, /^[a-f0-9-]{36}$/);
+    const projectId = before.entities.find(e => e.kind === 'project').entityId;
+    const time = tasks[2].payload.completedAt;
+    assert.match(time, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    const raw = {projectId, title: 'Call harbormaster', content: '', status: 'open', lifecycle: 'active',
+        priority: 0, schedule: null, completedAt: null, checklist: [], reminders: [], parentId: null, columnId: null,
+        tagIds: [], sortOrder: '0', siblingOrder: '0', cardOrder: '0', itemType: 'task', pinned: false, progress: 0};
+    const edited = {...raw, title: 'Call harbor control'};
+    const expected = [raw, edited, {...edited, status: 'completed', completedAt: time}];
+    assert.deepEqual(tasks, expected.map((payload, i) => ({
+        entityId: id, kind: 'task', deleted: false, schemaVersion: 3, version: String(i + 1), payload
+    })));
+    const quadrants = [5, 3, 1, 0].map((p, i) => ({level: i + 1, name: '', emoji: '', sort: 'date',
+        manualOrder: [], priority: [p], dates: []}));
+    assert.deepEqual(settings, [false, true].map((showCompleted, i) => ({
+        entityId: 'matrix', kind: 'matrixSettings', deleted: false, schemaVersion: 3,
+        version: String(i + 1), payload: {showCompleted, quadrants}
+    })));
+    assert.deepEqual(current.entities.filter(e => e.entityId !== id && e.kind !== 'matrixSettings'), before.entities);
+    assert.deepEqual(current.entities.filter(e => e.entityId === id), [tasks[2]]);
+    assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), [settings[1]]);
+    console.log('Verified creation, title change and completion of one Matrix task, both visibility changes and intact controls.');
+}
+
+async function checkHistory(current) {
+    assert.deepEqual(current.entities.filter(e => e.kind !== 'matrixSettings'), before.entities);
+    const changes = await readChanges();
     assert.equal(changes.length, history.length);
     let complex = false;
     let showCompleted = true;

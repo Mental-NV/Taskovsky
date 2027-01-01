@@ -192,6 +192,10 @@ The v3 [Matrix](../../Sources/TaskovskySync/PersonalMatrix.swift) uses the curre
 
 Simple uses priorities 5, 3, 1 and 0 in level order. Complex puts high and medium together and low and unprioritized together. In each pair the first quadrant includes overdue, today and tomorrow. The other includes later and undated tasks. Changing presets clears any existing scope and preserves the quadrant order, custom labels, sorting and saved arrangements. The completed switch changes only visibility. [Local saves](../../Sources/TaskovskySync/PersonalSync.swift) reject stale settings and serialize changes to the same versioned record. Opening a view or dismissing a menu does not edit task data.
 
+[Quadrant creation](../../Sources/TaskovskySync/PersonalMatrix.swift) uses the preferred active capture list or Inbox when the preferred list is unavailable. Use that destination if it is eligible and either the scope has no list or folder restrictions or the list is explicitly named. Otherwise choose the first eligible list by sort order and ID. A folder-only rule always uses this ordering. Start with the default priority, then use the highest priority allowed by the quadrant. A note cannot satisfy any priority rule.
+
+For a date condition choose today, then the nearest future day, then the nearest past day. An overdue rule contributes yesterday. A dated creation is all-day. A tagged rule chooses the first tag in account order. A named set chooses its first existing tag in rule order. A new item must actually match the rule, so a recurring-only condition rejects an ordinary creation. Do not inherit unrelated capture preferences. Completion changes the task status and timestamp while preserving the title, description and other task fields. A repeating head uses the occurrence command.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

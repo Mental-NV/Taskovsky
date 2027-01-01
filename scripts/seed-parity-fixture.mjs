@@ -10,7 +10,8 @@ import { join } from 'node:path';
 const directory = process.argv[2];
 const reservedMatrix = process.argv[3] === '--reserved-matrix';
 const legacyMatrix = reservedMatrix || process.argv[3] === '--legacy-matrix';
-const matrix = process.argv[3] === '--matrix';
+const matrixCapture = process.argv[3] === '--matrix-capture';
+const matrix = matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
@@ -198,6 +199,17 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (matrixCapture) {
+    const seed = task('M-seed', 'Check the desk', 1, {content: '> **Log** [original](./log) e\u0301\r\n'});
+    await submit([seed]);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, 2);
+    assert.deepEqual(fresh.entities.find(e => e.entityId === seed.entityId).payload, seed.payload);
+    save('populated.json', fresh);
+    console.log('Verified Matrix capture seed.');
+    process.exit(0);
 }
 if (matrix) {
     const base = new Date();
@@ -957,6 +969,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'delete-filter'), '--delete-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'matrix-capture'), '--matrix-capture'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix'), '--matrix'], {stdio: 'inherit'});
     for (const name of ['scoped-filter', 'advanced-filter', 'preview-filter']) {
         execFileSync(process.execPath, [script, join(directory, name), '--scoped-filter'], {stdio: 'inherit'});

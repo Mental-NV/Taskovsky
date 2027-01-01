@@ -188,6 +188,8 @@ Enter a server address and open [Connection settings](../../Sources/Taskovsky/Co
 
 When enabled in the v3 rail, choose [Eisenhower Matrix](../../Sources/Taskovsky/AccountMatrixView.swift) after Calendar. Scroll each quadrant separately. Select a task, move with Up or Down, fold or expand with Left or Right, and open detail with Return or a double-click. Close the inspector to return to the grid.
 
+Use **+** in a quadrant to focus its title field. Enter submits a nonblank title. Escape clears the draft. Both cancellation and a successful save return focus to **+**. A failed submission leaves the title available for correction. Toggle the circle beside a task to complete or reopen it. Notes have a note icon. The inspector and the list show the same task.
+
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
 
 On v1 the settings commands are disabled. On v2 the heading menu also contains the two presets and the settings stay on this Mac. Use the account menu to upgrade by one version. Check the version in the confirmation before continuing. Cancel or Escape leaves the workspace unchanged.

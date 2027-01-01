@@ -26,10 +26,11 @@ struct AccountCompletionButton: View {
     }
 }
 
-private struct CompletionControl: NSViewRepresentable {
+struct CompletionControl: NSViewRepresentable {
     let item: AccountRecord
     let identifier: String
     let ru: Bool
+    var allowsChoices = true
     let perform: (PersonalTaskCompletion.Action) -> Void
     @Environment(\.isEnabled) private var enabled
 
@@ -54,13 +55,13 @@ private struct CompletionControl: NSViewRepresentable {
         }
 
         override func accessibilityPerformShowMenu() -> Bool {
-            guard isEnabled else { return false }
+            guard isEnabled, owner?.allowsChoices == true else { return false }
             showChoices()
             return true
         }
 
         private func showChoices() {
-            guard let owner, isEnabled else { return }
+            guard let owner, owner.allowsChoices, isEnabled else { return }
             window?.makeFirstResponder(self)
             let menu = NSMenu()
             menu.minimumWidth = 145

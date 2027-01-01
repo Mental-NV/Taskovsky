@@ -85,6 +85,7 @@ public struct PersonalMatrix: Sendable {
         public let record: AccountRecord
         public let projectName: String
         public let inbox: Bool
+        public let start: AccountDay?
         public let depth: Int
         public let hasChildren: Bool
         public let section: Section
@@ -209,12 +210,22 @@ extension PersonalMatrix {
             dateRanges = ranges
         }
 
+        var unrestricted: Bool { projects.isEmpty && folders.isEmpty }
+
+        func includes(_ project: AccountRecord) -> Bool {
+            if unrestricted { return project.payload["showInSmartLists"] != .bool(false) }
+            return projects.contains(project.key.id) || project.payload["groupId"]?.string.map(folders.contains) == true
+        }
+
+        var creationOffset: Int? {
+            var choices = dateRanges.map { min(max(0, $0.lowerBound), $0.upperBound) }
+            if overdue { choices.append(-1) }
+            return choices.filter { $0 >= 0 }.min() ?? choices.max()
+        }
+
         func matches(_ task: Task, today: AccountDay) -> Bool {
             if !priorities.isEmpty && (task.record.isNote || !priorities.contains(task.priority)) { return false }
-            if projects.isEmpty && folders.isEmpty {
-                if task.project.payload["showInSmartLists"] == .bool(false) { return false }
-            } else if !projects.contains(task.project.key.id) &&
-                        task.project.payload["groupId"]?.string.map(folders.contains) != true { return false }
+            guard includes(task.project) else { return false }
             if types.count == 1 && !types.contains(task.record.isNote ? "note" : "task") { return false }
             if tagged || untagged || !tags.isEmpty {
                 guard task.tags.isEmpty ? untagged : tagged || !tags.isDisjoint(with: task.tags) else { return false }
@@ -303,7 +314,8 @@ extension PersonalMatrix {
             while let (task, depth, section) = stack.popLast() {
                 let nested = tree[task.id] ?? []
                 rows.append(Row(record: task.record, projectName: task.project.payload["name"]?.string ?? "",
-                                inbox: task.project.isInbox, depth: depth, hasChildren: !nested.isEmpty, section: section))
+                                inbox: task.project.isInbox, start: task.schedule?.start.day, depth: depth,
+                                hasChildren: !nested.isEmpty, section: section))
                 if !folded.contains(task.id) {
                     for child in nested.reversed() { stack.append((child, depth + 1, section)) }
                 }
@@ -311,5 +323,80 @@ extension PersonalMatrix {
             return Quadrant(id: level, name: name, emoji: emoji, rows: rows,
                             showSections: group != "none" || rows.contains { $0.section != .open })
         }
+    }
+}
+
+extension PersonalMatrix {
+    public enum CreationIssue: Error, Sendable { case title, destination, notePriority, conditions }
+
+    // Creation uses the quadrant and the two capture preferences, without
+    // inheriting Quick Add's tags, date, reminders or insertion position.
+    static func create(in owner: AccountWorkspace, rules: PersonalMatrixRules, level: Int, title: String,
+                       clock: AccountClock, now: Date) throws -> AccountRecord {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.unicodeScalars.count <= 1024 else { throw CreationIssue.title }
+        let today = clock.local(now).day
+        guard let current = PersonalMatrixRules(owner), current.session == rules.session, current.key == rules.key,
+              current.schema == rules.schema, current.generation == rules.generation, !owner.state.paused,
+              try current.original?.encoded() == rules.original?.encoded(),
+              let rule = current.quadrants.first(where: { $0["level"] == .integer(Int64(level)) }),
+              let scope = Scope(rule, today: today, firstWeekday: owner.firstWeekday) else { throw ReplicaError.staleRecord }
+
+        let records = owner.state.records.values.filter { !$0.deleted && $0.key.scope == .personal }
+        let projects = records.filter { $0.key.kind == "project" && $0.payload["archived"] == .bool(false) }
+        let preferred = owner.preferencePayload("captureDefaults")?["value"]?["projectId"]?.string
+        let target = projects.first { $0.key.id == preferred } ?? projects.first(where: \.isInbox)
+        let project: AccountRecord
+        if let target, scope.includes(target), scope.unrestricted || scope.projects.contains(target.key.id) {
+            project = target
+        } else if let first = projects.filter(scope.includes).min(by: PersonalTag.precedes) {
+            project = first
+        } else { throw CreationIssue.destination }
+
+        let noteList = project.payload["listType"] == .string("note")
+        let note = scope.types.count == 1 ? scope.types.contains("note") : noteList
+        if note && !scope.priorities.isEmpty { throw CreationIssue.notePriority }
+        let priority = scope.priorities.max() ?? (note || noteList ? 0 : owner.defaultPriority.rawValue)
+        var fields: [String: WireValue] = [
+            "projectId": .string(project.key.id), "title": .string(text), "content": .string(""),
+            "priority": .integer(priority), "status": .string("open"), "lifecycle": .string("active"),
+            "sortOrder": .string("0"), "completedAt": .null, "schedule": .null,
+            "checklist": .array([]), "reminders": .array([])
+        ]
+        if let days = scope.creationOffset {
+            guard let day = today.adding(days: days) else { throw CreationIssue.conditions }
+            fields["schedule"] = .object(["mode": .string("allDay"), "start": .string(day.value),
+                                          "due": .null, "timeZone": .null])
+        }
+        var tags: [String] = []
+        if rules.schema >= 2 {
+            let available = records.filter { $0.key.kind == "tag" }
+            if scope.tagged {
+                if let first = available.min(by: PersonalTag.precedes) { tags = [first.key.id] }
+            } else if !scope.tags.isEmpty {
+                let ids = Set(available.map(\.key.id))
+                if let first = rule["scope"]?["tagIds"]?.array?.compactMap(\.string).first(where: ids.contains) {
+                    tags = [first]
+                }
+            }
+            fields["tagIds"] = .array(tags.map(WireValue.string))
+            fields["parentId"] = .null
+            fields["columnId"] = .null
+            fields["cardOrder"] = .string("0")
+            fields["siblingOrder"] = .string("0")
+        }
+        if rules.schema == 3 {
+            fields["itemType"] = .string(note ? "note" : "task")
+            fields["pinned"] = .bool(false)
+            fields["progress"] = .integer(0)
+        }
+        let row = try AccountRecord(image: .object([
+            "kind": .string("task"), "entityId": .string(UUID().uuidString.lowercased()),
+            "schemaVersion": .integer(rules.schema), "version": .string("1"),
+            "deleted": .bool(false), "payload": .object(fields)
+        ]), profile: owner.profile, contract: Contract.load(rules.schema))
+        let task = Task(record: row, project: project, schedule: row.schedule(clock: clock), tags: tags, tagRanks: [])
+        guard scope.matches(task, today: today) else { throw CreationIssue.conditions }
+        return row
     }
 }

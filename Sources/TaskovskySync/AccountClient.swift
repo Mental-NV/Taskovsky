@@ -556,6 +556,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func createMatrixTask(_ title: String, level: Int, rules: PersonalMatrixRules,
+                                 clock: AccountClock, now: Date) async throws -> AccountWorkspace {
+        let session = try current(rules.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.createMatrixTask(title, level: level, rules: rules, clock: clock, now: now)
+        guard active?.id == rules.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) async throws -> AccountWorkspace {
         let session = try current(rules.session)
         guard !upgrading else { throw ServerError.inProgress }

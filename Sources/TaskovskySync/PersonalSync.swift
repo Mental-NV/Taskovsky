@@ -317,6 +317,24 @@ extension ProfileReplica {
         try db.run("UPDATE local_matrix SET migrating=0 WHERE generation=?", [.text(generation)])
     }
 
+    @discardableResult
+    func createMatrixTask(_ title: String, level: Int, rules: PersonalMatrixRules,
+                          clock: AccountClock, now: Date) throws -> RecordKey {
+        try db.transaction {
+            let p = try writablePosition()
+            guard rules.key.profile == profile, p.generation == rules.generation, p.schema == rules.schema else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(p.schema))
+            let owner = AccountWorkspace(session: rules.session, profile: profile, email: "", inbox: inbox,
+                                         state: try readSnapshot(), profileDirectory: directory)
+            let row = try PersonalMatrix.create(in: owner, rules: rules, level: level, title: title, clock: clock, now: now)
+            let mutation = try Mutation(key: row.key, schema: p.schema, base: nil, operation: .put, payload: row.payload)
+            try enqueue(mutation, base: nil, position: p, predecessor: nil)
+            return row.key
+        }
+    }
+
     func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) throws {
         try db.transaction {
             let position = try writablePosition()

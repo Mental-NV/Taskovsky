@@ -192,7 +192,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [MATRIX1-01](groups/MATRIX1.md#matrix1-01) Open the four quadrants and classify scheduled and unscheduled tasks | ~ | ~ | · | · | · | · | · | [Presets and replay](phase-0.md#matrix-presets), [older accounts](phase-0.md#matrix-upgrade). Verify [reference controls](mac-design.md#matrix-presets), both Windows directions and matched pairs. |
-| [MATRIX1-02](groups/MATRIX1.md#matrix1-02) Create and complete a task inside a quadrant | · | · | · | · | · | · | · | — |
+| [MATRIX1-02](groups/MATRIX1.md#matrix1-02) Create and complete a task inside a quadrant | ~ | ~ | · | · | · | · | · | [Quadrant creation and completion](phase-0.md#matrix-task-creation). Finish options and editor setups, verify [reference states](mac-design.md#matrix-task-creation), Windows round trips and matched pairs. |
 | [MATRIX1-03](groups/MATRIX1.md#matrix1-03) Keep separate sort and drag order for each grouping | · | · | · | · | · | · | · | — |
 
 ## MATRIX2

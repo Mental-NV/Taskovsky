@@ -14,6 +14,14 @@ struct AccountMatrixView: View {
         let level: Int
         let key: RecordKey
     }
+    private struct Draft {
+        let rules: PersonalMatrixRules
+        var text = ""
+        var error: String?
+        var saving = false
+        var focus = UUID()
+    }
+    @State private var drafts: [Int: Draft] = [:]
     @State private var selection: Pick?
     @FocusState private var focused: Int?
 
@@ -78,7 +86,9 @@ struct AccountMatrixView: View {
                 Text(verbatim: title).font(.headline).foregroundStyle(tint).lineLimit(2)
                 Text(String(rows.count)).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-            }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+                addButton(level)
+            }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+            if let draft = drafts[level] { input(level, draft: draft) }
             ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -128,6 +138,67 @@ struct AccountMatrixView: View {
         .accessibilityLabel(title).accessibilityIdentifier("quadrant-tasks-\(level)")
     }
 
+    private func addButton(_ level: Int) -> some View {
+        let label = ru ? "Добавить задачу" : "Add task"
+        return MatrixAddButton(level: level, label: label, editing: drafts[level] != nil) {
+            guard model.canChangeMatrixTask else { return }
+            if drafts[level] == nil { drafts[level] = Draft(rules: matrix.rules) }
+            else { drafts[level]?.focus = UUID() }
+        }
+        .frame(width: 22, height: 22)
+        .disabled(!model.canChangeMatrixTask || drafts[level]?.saving == true)
+    }
+
+    private func input(_ level: Int, draft: Draft) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            MatrixTitleInput(level: level, title: draft.text, label: ru ? "Новая задача" : "New task",
+                             error: draft.error, focus: draft.focus, change: { value in
+                drafts[level]?.text = value
+                drafts[level]?.error = nil
+            }, submit: { submit(level) }, cancel: { dismiss(level) })
+            .disabled(draft.saving)
+            if let error = draft.error {
+                Text(verbatim: error).font(.caption).foregroundStyle(.red).lineLimit(3).help(error)
+            }
+        }.padding(.horizontal, 12)
+    }
+
+    private func dismiss(_ level: Int) {
+        drafts[level] = nil
+    }
+
+    private func submit(_ level: Int) {
+        guard let draft = drafts[level], !draft.saving, model.canChangeMatrixTask,
+              !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        drafts[level]?.saving = true
+        Task { @MainActor in
+            do {
+                try await model.createMatrixTask(draft.text, level: level, rules: draft.rules)
+                dismiss(level)
+            } catch {
+                drafts[level]?.saving = false
+                drafts[level]?.error = creationMessage(error)
+                drafts[level]?.focus = UUID()
+            }
+        }
+    }
+
+    private func creationMessage(_ error: Error) -> String {
+        switch error {
+        case PersonalMatrix.CreationIssue.destination:
+            return ru ? "Выберите доступный список для квадранта." : "Choose an available list for the quadrant."
+        case PersonalMatrix.CreationIssue.notePriority:
+            return ru ? "У заметок нет приоритета." : "Notes cannot have a priority."
+        case PersonalMatrix.CreationIssue.conditions:
+            return ru ? "Элемент не соответствует условиям квадранта." : "This item cannot satisfy the quadrant conditions."
+        case PersonalMatrix.CreationIssue.title:
+            return ru ? "Укажите название до 1024 символов." : "Enter a title of up to 1024 characters."
+        case ReplicaError.staleRecord:
+            return ru ? "Условия изменились. Закройте поле и откройте его снова." : "The rules changed. Close the field and reopen it."
+        default: return MacAccount.describe(error)
+        }
+    }
+
     private func task(_ row: PersonalMatrix.Row, level: Int) -> some View {
         let pick = Pick(level: level, key: row.id)
         let selected = selection == pick
@@ -140,10 +211,21 @@ struct AccountMatrixView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(folded ? (ru ? "Развернуть" : "Expand") : (ru ? "Свернуть" : "Collapse"))
             }
+            if row.record.isNote {
+                Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: 26)
+            } else {
+                CompletionControl(item: row.record, identifier: "matrix-complete-\(row.id.id)", ru: ru, allowsChoices: false) { _ in
+                    model.completeMatrixTask(row.record)
+                }
+                .frame(width: 26, height: 26)
+                .disabled(!model.canChangeMatrixTask || row.record.schema == 3 && !model.canComplete(row.record))
+            }
             HStack(spacing: 5) {
-                if row.record.isNote { Image(systemName: "note.text").foregroundStyle(.secondary) }
                 Text(verbatim: row.record.title ?? "").strikethrough(row.record.isCompleted).lineLimit(2)
                 Spacer(minLength: 0)
+                if let day = row.start {
+                    Text(verbatim: TaskDateText.day(day, ru: ru, year: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if !row.inbox {
                     ViewThatFits(in: .horizontal) {
                         Text(verbatim: row.projectName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -215,5 +297,121 @@ private struct MatrixRowInput: NSViewRepresentable {
         var select: ((Bool) -> Void)?
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { select?(event.clickCount == 2) }
+    }
+}
+
+// Return keyboard focus even when macOS skips ordinary buttons in the Tab loop.
+private struct MatrixAddButton: NSViewRepresentable {
+    let level: Int
+    let label: String
+    let editing: Bool
+    let start: () -> Void
+
+    final class Add: NSButton {
+        var owner: MatrixAddButton?
+        override var acceptsFirstResponder: Bool { isEnabled }
+        override var canBecomeKeyView: Bool { isEnabled }
+        @objc func open() { owner?.start() }
+        override func keyDown(with event: NSEvent) {
+            if event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
+               [36, 49, 76].contains(event.keyCode) { performClick(nil) }
+            else { super.keyDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Add {
+        let button = Add()
+        button.isBordered = false
+        button.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        button.imagePosition = .imageOnly
+        button.target = button
+        button.action = #selector(Add.open)
+        return button
+    }
+
+    func updateNSView(_ button: Add, context: Context) {
+        let returning = !editing && button.owner?.editing == true
+        button.owner = self
+        button.setAccessibilityIdentifier("matrix-add-\(level)")
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        button.isEnabled = context.environment.isEnabled
+        if returning {
+            DispatchQueue.main.async { [weak button] in
+                guard let button, button.isEnabled, button.owner?.editing == false else { return }
+                button.window?.makeFirstResponder(button)
+            }
+        }
+    }
+}
+
+// The account rail can claim default focus during the insertion pass.
+// Request the editor once after attachment, including on failed submission.
+private struct MatrixTitleInput: NSViewRepresentable {
+    let level: Int
+    let title, label: String
+    let error: String?
+    let focus: UUID
+    let change: (String) -> Void
+    let submit, cancel: () -> Void
+
+    final class Field: NSTextField, NSTextFieldDelegate {
+        var owner: MatrixTitleInput?
+        var applied: UUID?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            requestFocus()
+        }
+
+        func requestFocus() {
+            guard window != nil, let focus = owner?.focus, applied != focus else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.owner?.focus == focus, self.applied != focus,
+                      self.isEnabled, let window = self.window, window.attachedSheet == nil,
+                      window.makeFirstResponder(self) else { return }
+                self.applied = focus
+            }
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard (currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+            owner?.change(stringValue)
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText(), let owner else { return false }
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                owner.cancel()
+                return true
+            }
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                owner.change(stringValue)
+                owner.submit()
+                return true
+            }
+            return false
+        }
+    }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.delegate = field
+        field.bezelStyle = .roundedBezel
+        field.usesSingleLineMode = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setAccessibilityIdentifier("matrix-title-\(level)")
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.owner = self
+        field.isEnabled = context.environment.isEnabled
+        field.placeholderString = label
+        field.setAccessibilityLabel(label)
+        field.setAccessibilityHelp(error)
+        if field.currentEditor() == nil && !field.stringValue.utf8.elementsEqual(title.utf8) { field.stringValue = title }
+        field.requestFocus()
     }
 }
