@@ -45,7 +45,7 @@ Use the following Windows component inventory to set up the cases. Measure actua
 | Detail | Keep top date, status and parent controls, scrolling title, body, children, checklist, files and comments, and 44-high action footer. Adapt reading, editing, writing, detached and empty states. Never overlay action buttons onto the final editor line. |
 | Popups and dialogs | Use the [window inventory](resources.md) for coverage. Anchor to the owning control, check direction in TickTick, flip and clamp to screen and owner. Scroll long text and options before moving footer actions. Default to Cancel for irreversible removal. Home, End and Page keys scroll long warnings without moving the selected action. |
 | Guide and settings | Hide onboarding media under 650 width and on starter list selection. Otherwise split preview and choices and fit without clipping. Choices clamp 140–210. Account settings enter compact arrangement below 708 wide or 560 high. Keep the category list separate from the scrolling panel. |
-| Secondary surfaces | Start a sticky at 254 × 228 with minimum 230 × 28 including folded state. Detached task detail starts 450 × 368, minimum 320 × 280. Widget settings target 460 × 490, minimum 330 × 330 capped by work area. Restore per-profile pin, opacity, placement and open state. |
+| Secondary surfaces | Start a sticky at 254 × 228 with minimum 230 × 28 including folded state. Task More opens [detached detail](../groups/NOTE2.md#note2-05) at 406 × 320, minimum 404 × 300. Board detail starts at 450 × 368, minimum 320 × 280. Widget settings target 460 × 490, minimum 330 × 330 capped by work area. Restore per-profile pin, opacity, placement and open state. |
 
 ## Scroll ownership and gestures
 

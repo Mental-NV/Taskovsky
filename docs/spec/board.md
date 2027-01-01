@@ -16,7 +16,7 @@ An active personal Board can rename a stored column even if List groups by anoth
 
 ## Mac controls
 
-On an active v3 [personal Kanban board](../../Sources/Taskovsky/AccountBoard.swift), scroll horizontally between columns and vertically through cards. Select a card for detail. Use the plus in a column header to open a title field just below it. A different column’s plus switches fields and keeps unfinished text on the open board. Use the calendar to select a day. Return accepts a suggestion or, with the suggestions closed, adds one card and leaves the field ready for the next. Escape dismisses suggestions first, then discards the visible draft and returns to its plus.
+On an active v3 [personal Kanban board](../../Sources/Taskovsky/AccountBoard.swift), scroll horizontally between columns and vertically through cards. Select a card to open a [writing sheet](tasks.md) attached to the Board window. Use the plus in a column header to open a title field just below it. A different column’s plus switches fields and keeps unfinished text on the open board. Use the calendar to select a day. Return accepts a suggestion or, with the suggestions closed, adds one card and leaves the field ready for the next. Escape dismisses suggestions first, then discards the visible draft and returns to its plus.
 
 [Drag a card](../../Sources/Taskovsky/AccountBoardDrop.swift) to the upper or lower half of another card. An accent line shows the insertion point. Drop on the background of a highlighted column to move to its end. Hold near a viewport edge to scroll. Press Escape before releasing to cancel. Press Space on a focused card to open its details. Finish a column draft before moving cards.
 

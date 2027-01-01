@@ -74,6 +74,7 @@ final class MacAccount: ObservableObject {
     let taskAlarms: AccountTaskAlarms
     @Published private(set) var workspace: AccountWorkspace? {
         didSet {
+            for editor in Array(taskWindows.values) { editor.refresh(workspace) }
             checklistAlarms.update(workspace)
             taskAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
@@ -2397,6 +2398,77 @@ final class MacAccount: ObservableObject {
         if operation == .authenticating || operation == .checking { job?.cancel() }
     }
 
+    private(set) var taskWindows: [RecordKey: AccountTaskWindow] = [:]
+
+    func openTaskWindow(_ task: AccountRecord, fromBoard: Bool = false, reveal: (() -> Void)? = nil) {
+        guard let owner = workspace, owner.state.schema == 3, task.key.scope == .personal,
+              task.key.kind == "task", task.occurrence == nil, !task.isTrashed, !task.deleted,
+              canChangeLists else { return }
+        let proposed = detailDraft.flatMap { $0.original.key == task.key ? $0.text : nil }
+        saveDetail { [weak self] saved in
+            guard saved, let self, canChangeLists, let current = workspace,
+                  owner.session == current.session, owner.state.generation == current.state.generation,
+                  let record = current.state.records[task.key], !record.isTrashed, !record.deleted,
+                  proposed == nil || proposed == PersonalTaskText(record) else { return }
+            if let existing = taskWindows[task.key] { existing.activate(); return }
+            if fromBoard && (primaryWindow == nil || primaryWindow?.attachedSheet != nil ||
+                             currentBoard != record.projectID) { return }
+            // Keep the full reading pane available for date, checklist and property actions on return.
+            if fromBoard {
+                selection = record.key
+                reveal?()
+            }
+            let editor = AccountTaskWindow(self, workspace: current, item: record, board: fromBoard)
+            taskWindows[task.key] = editor
+            editor.show()
+        }
+    }
+
+    func rememberTaskWindow(_ editor: AccountTaskWindow, frame: CGRect) {
+        let key = editor.item.key
+        guard editor.belongs(to: workspace), taskWindows[key] === editor,
+              var next = navigation, next.taskFrames?[key.id] != frame else { return }
+        if next.taskFrames == nil { next.taskFrames = [:] }
+        next.taskFrames?[key.id] = frame
+        updateNavigation(next)
+    }
+
+    func forgetTaskWindow(_ editor: AccountTaskWindow) {
+        if taskWindows[editor.item.key] === editor { taskWindows.removeValue(forKey: editor.item.key) }
+    }
+
+    func commitWindow(_ editor: AccountTaskWindow, text: PersonalTaskText) async throws -> AccountRecord {
+        let original = editor.item
+        guard taskWindows[original.key] === editor, editor.belongs(to: workspace), operation == nil, !adding,
+              workspace?.canEditTitle(original) == true else { throw ReplicaError.staleRecord }
+        revision += 1
+        let next = try await client.saveTaskText(session: editor.session, generation: editor.generation,
+                                                 original: original, text: text)
+        guard editor.belongs(to: workspace), editor.belongs(to: next),
+              let current = next.state.records[original.key] else { throw ReplicaError.staleRequest }
+        workspace = next
+        status = PersonalTaskText(current) == text ? "Waiting to sync" : "The task changed. Your edit is in Parked drafts."
+        scheduleSync(after: .milliseconds(350))
+        return current
+    }
+
+    var hasWindowDraft: Bool { taskWindows.values.contains { $0.dirty || $0.saving } }
+
+    func saveAllEditors(_ completion: @escaping (Bool) -> Void) {
+        saveDetail { [weak self] saved in
+            guard saved, let self else { completion(false); return }
+            for editor in taskWindows.values { editor.rememberFrame() }
+            guard let next = taskWindows.values.first(where: { $0.dirty || $0.saving }) else {
+                completion(true)
+                return
+            }
+            next.save { [weak self, weak next] ok in
+                guard ok, let self else { next?.activate(); completion(false); return }
+                saveAllEditors(completion)
+            }
+        }
+    }
+
     weak var primaryWindow: NSWindow?
     private(set) var listCapture: AccountComposer?
     private(set) var globalCapture: AccountComposer?
@@ -4055,8 +4127,8 @@ final class MacAccount: ObservableObject {
     }
 
     func signOut() {
-        if hasTaskDraft {
-            saveDetail { [weak self] saved in if saved { self?.signOut() } }
+        if hasTaskDraft || hasWindowDraft {
+            saveAllEditors { [weak self] saved in if saved { self?.signOut() } }
             return
         }
         guard let session = workspace?.session, operation == nil, !adding else { return }

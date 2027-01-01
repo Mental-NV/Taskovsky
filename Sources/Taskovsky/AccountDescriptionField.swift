@@ -10,6 +10,7 @@ struct AccountDescriptionField: NSViewRepresentable {
     let text: String
     let writing: AccountWriting
     var readOnly = false
+    var detached: AccountTaskWindow?
     @Environment(\.locale) private var locale
     @Environment(\.isEnabled) private var enabled
 
@@ -61,6 +62,7 @@ struct AccountDescriptionField: NSViewRepresentable {
         writing.input = view
         context.coordinator.field = self
         view.isEditable = enabled && !readOnly
+        view.writingPage = writing.immersive == item.key
         view.links.validate()
         if !view.canFormat { view.actions.close() }
         view.setAccessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
@@ -85,6 +87,10 @@ struct AccountDescriptionField: NSViewRepresentable {
                   workspace.canEditTitle(item), item.supportsWriting,
                   let current = workspace.state.records[item.key],
                   current.content?.utf8.elementsEqual(item.content?.utf8 ?? "".utf8) == true else { return false }
+            if let editor = field.detached {
+                return editor.editable && !editor.text.needsWritingProtection &&
+                    input.string.utf8.elementsEqual(editor.text.content.utf8)
+            }
             let selected = model.navigation?.searchQuery == nil ? model.selection == item.key :
                 model.navigation?.searchSelection == item.key.id
             if let draft = model.detailDraft {
@@ -118,12 +124,27 @@ struct AccountDescriptionField: NSViewRepresentable {
         private func publish() {
             guard let input, !input.hasMarkedText() else { return }
             input.refreshStyle()
-            field.model.changeDescription(input.string, of: field.item)
+            if let editor = field.detached { editor.edit { $0.content = input.string } }
+            else { field.model.changeDescription(input.string, of: field.item) }
         }
 
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
             guard !view.hasMarkedText() else { return false }
             switch selector {
+            case #selector(NSResponder.cancelOperation(_:)) where field.writing.immersive == field.item.key:
+                field.writing.switchPage(field.item.key)
+            case #selector(NSResponder.cancelOperation(_:)) where field.detached != nil:
+                guard let editor = field.detached, !editor.saving else { return true }
+                if editor.dirty {
+                    editor.cancel()
+                    input?.string = editor.text.content
+                    history.removeAllActions()
+                    input?.refreshStyle()
+                } else if field.writing.visible == field.item.key {
+                    field.writing.close(field.item.key)
+                } else {
+                    editor.window.performClose(nil)
+                }
             case #selector(NSResponder.cancelOperation(_:)) where field.model.detailDraft != nil:
                 field.model.cancelDetail()
                 // A command and Escape may arrive before SwiftUI sees the draft.

@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [Spelling and emoji in descriptions](history/spelling.md)**
+**2027-01-02 · [Writing in immersive and separate views](history/writing-views.md)**
 
-The Mac action passed local tests, signed interaction checks and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
+Both editors passed local tests, signed interaction checks, relaunch and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
 
 ## Phase 0 readiness
 
@@ -20,11 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [NOTE2-05](groups/NOTE2.md#note2-05). Trace immersive and separate windows, dirty selection, compact resize, close and a concurrent edit. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE2-06](groups/NOTE2.md#note2-06). Trace the six inline styles, word boundaries, selection, Undo, removal and subsequent typing. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [iOS 27 run](history/inbox-layout.md#findings) has unresolved drawer, duration, archive, tag picker, reminder formatting, highlight and skip failures. The skip test failed its “Nov 16” text check at [line 3564](../../Tests/MobileNavigation/ReadOnlyNavigationTests.swift#L3564). The [final count](history/conversion.md#findings) was 12 navigation tests with 19 failed assertions. Two iOS 26.5 navigation failures passed [focused reruns](history/conversion.md#iphone-reruns) with revised test input. Repeat the full scheme and test on iOS 27. Board note refusal remains intermittent on iOS 27. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
+- **iPhone** · The [iOS 27 run](history/inbox-layout.md#findings) has unresolved drawer, duration, archive, tag picker, reminder formatting, highlight and skip failures. The skip test failed its “Nov 16” text check at [line 3564](../../Tests/MobileNavigation/ReadOnlyNavigationTests.swift#L3564). The [final count](history/conversion.md#findings) was 12 navigation tests with 19 failed assertions. Two iOS 26.5 navigation failures passed [focused reruns](history/conversion.md#iphone-reruns) with revised test input. The [next iOS 27 run](history/writing-views.md#iphone-diagnostics) also failed. Finish the 26.5 scheme, verify wheel targeting and recheck iOS 27. Board note refusal remains intermittent on iOS 27. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
-- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md) and [notes](design/shared.md#notes-in-a-personal-list) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
+- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

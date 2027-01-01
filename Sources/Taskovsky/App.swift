@@ -189,10 +189,12 @@ private struct WorkspaceCommands: Commands {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let account = shell.account, account.hasTaskDraft else { return .terminateNow }
-        account.saveDetail { [weak shell] saved in
+        guard let account = shell.account else { return .terminateNow }
+        for editor in account.taskWindows.values { editor.rememberFrame() }
+        guard account.hasTaskDraft || account.hasWindowDraft else { return .terminateNow }
+        account.saveAllEditors { [weak shell] saved in
             sender.reply(toApplicationShouldTerminate: saved)
-            if !saved { shell?.restore() }
+            if !saved && shell?.account?.hasWindowDraft != true { shell?.restore() }
         }
         return .terminateLater
     }

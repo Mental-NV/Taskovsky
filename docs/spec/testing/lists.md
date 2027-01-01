@@ -81,3 +81,11 @@ For completed pages, seed the `completed-pages` child of a fresh private directo
 ## Scoped order
 
 For scoped list order, seed a fresh private directory’s `scoped-order` child with `--scoped-order`, or use the child created by `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testScopedOrder`. Inspect the two Berth check rows in both directions, the reset list and the independent Today date heading. Check a separate v3 snapshot for five project writes and one Today write. Compare all seven original records, including versions and description bytes, with `scoped-order/populated.json`. Reseed before repeating the test.
+
+## Write in immersive and separate views
+
+Use a fresh `writing-views` child from `--duplicate` or seed it with `--writing-views`. Run [the independent reader](../../../scripts/check-parity-notes.mjs) on the child with `--views-initial`, run [the window regression](../../../Tests/TaskovskyMacTests/AccountWritingViewTests.swift) with its parent as `TASKOVSKY_DISPOSABLE_FIXTURE`, then use `--views-replay`. Expect three revisions and ten complete records. The saves before opening and on closing are distinct.
+
+- In Logbook reference, select the second line. Open Format and the first corner button. Replace the selection with `Measured in immersive view`, Undo, Redo, shrink to 400 pt and append ` after resize`. Escape must keep the draft and selection. Reopen the view using the corner button. Check the active editor and cursor.
+- Open More → Open in New Window. Repeating the action must return the same window. Blank the title and try ⌘W and quit. Check that validation keeps the window open. Cancel, append a newline and `Confirmed in separate detail` to the body. Resize and switch the main selection. Close and reopen after restart. Check the saved frame belongs to this profile and record only.
+- In Tidal observations go to the end, enter immersive writing and append ` verified` on the last line. In both views the checked final line must clear the toolbar. Save and close an older dirty editor. Check its exact source in Parked drafts. Test protected content, archived list, Trash, Board ownership, offline relaunch, lost sync reply, retry and fresh download.

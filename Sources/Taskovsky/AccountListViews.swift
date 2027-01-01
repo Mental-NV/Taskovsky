@@ -713,6 +713,7 @@ struct AccountTaskList: View {
                         // A cross-list link opens the detail over the newly
                         // mounted list. Its viewport must not steal focus.
                         guard overlayEdge == nil, focused == nil, model.relativeDraft == nil,
+                              !(model.primaryWindow?.firstResponder is AccountWritingTextView),
                               let selected = navigation.selected,
                               let index = rows.firstIndex(where: { $0.id == selected }), range.contains(index),
                               model.selection == rows[index].record.key else { return }

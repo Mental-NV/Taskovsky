@@ -8,8 +8,9 @@ struct AccountWindow: NSViewRepresentable {
     let session: UUID
     let initial: CGRect?
 
-    static func fitted(_ saved: CGRect, screens: [CGRect], fallback: CGRect) -> CGRect? {
-        guard saved.width >= 400, saved.height >= 400, saved.origin.x.isFinite, saved.origin.y.isFinite,
+    static func fitted(_ saved: CGRect, screens: [CGRect], fallback: CGRect,
+                       minimum: CGSize = CGSize(width: 400, height: 400)) -> CGRect? {
+        guard saved.width >= minimum.width, saved.height >= minimum.height, saved.origin.x.isFinite, saved.origin.y.isFinite,
               saved.width.isFinite, saved.height.isFinite else { return nil }
         func area(_ screen: CGRect) -> CGFloat {
             let visible = saved.intersection(screen)
@@ -17,7 +18,7 @@ struct AccountWindow: NSViewRepresentable {
         }
         let best = screens.max { area($0) < area($1) }
         let screen = best.flatMap { area($0) > 0 ? $0 : nil } ?? fallback
-        guard screen.width >= 400, screen.height >= 400 else { return nil }
+        guard screen.width >= minimum.width, screen.height >= minimum.height else { return nil }
         let width = min(saved.width, screen.width)
         let height = min(saved.height, screen.height)
         return CGRect(x: min(max(screen.minX, saved.minX), screen.maxX - width),

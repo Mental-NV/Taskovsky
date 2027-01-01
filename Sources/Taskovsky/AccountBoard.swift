@@ -52,6 +52,15 @@ struct AccountBoard: View {
     let workspace: AccountWorkspace
     let board: PersonalBoard
     let showDetail: () -> Void
+
+    private func openCard(_ item: AccountRecord) {
+        if workspace.state.schema == 3, item.occurrence == nil, model.primaryWindow != nil {
+            model.openTaskWindow(item, fromBoard: true, reveal: showDetail)
+        } else {
+            model.selection = item.key
+            showDetail()
+        }
+    }
     @State private var openInput: PersonalBoard.Target?
     @State private var focusRequest = 0
     @State private var editing = false
@@ -191,8 +200,7 @@ struct AccountBoard: View {
                     .padding(.leading, 6).padding(.top, 5)
             }
             Button {
-                model.selection = item.key
-                showDetail()
+                openCard(item)
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -232,8 +240,7 @@ struct AccountBoard: View {
                 Task { @MainActor in
                     guard model.workspace?.session == workspace.session, model.currentBoard == item.projectID,
                           model.visibleRows.contains(where: { $0.record.key == item.key }) else { return }
-                    model.selection = item.key
-                    showDetail()
+                    openCard(item)
                 }
                 return .handled
             }

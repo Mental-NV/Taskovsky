@@ -50,6 +50,7 @@ struct AccountNavigation: Equatable, Codable {
     var sidebarWidth: Double = 242
     var detailRatio: Double = 0.8
     var normalFrame: CGRect?
+    var taskFrames: [String: CGRect]?
     // Optional keys preserve views saved before the account Calendar existed.
     private var timelineViews: [String: PersonalProjectTimeline.Viewport]?
     private var timelineDisplays: [String: AccountTimelineDisplay]?

@@ -41,6 +41,7 @@ struct AccountPanel: View {
     @State var presentation = AccountDetailPresentation()
     @StateObject private var captureEditor = AccountCaptureEditor()
     @State var writing = AccountWriting()
+    @State private var writingHeight: CGFloat = 0
     let openLocal: () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var phase
@@ -155,6 +156,7 @@ struct AccountPanel: View {
             else if model.operation != nil { model.cancel() }
             else if captureEditor.cancel() { return }
             else if model.relativeDraft != nil { model.cancelRelative() }
+            else if let key = writing.immersive { writing.switchPage(key) }
             else if model.detailDraft != nil { model.cancelDetail(); focus = .taskTitle }
             else if let query = model.navigation?.searchQuery, model.navigation?.searchSelection != nil {
                 if let id = model.navigation?.filterID { model.showFilter(id) }
@@ -266,7 +268,8 @@ struct AccountPanel: View {
                     if !open { focus = .sidebar }
                 }
                 .onChange(of: layout.docked) { _, docked in
-                    presentation.resize(docked: docked, model: model)
+                    if writing.immersive == nil { presentation.resize(docked: docked, model: model) }
+                    else { presentation.show() }
                 }
                 .onChange(of: model.savingDetail) { _, saving in
                     if !saving && model.detailDraft?.error != nil {
@@ -339,21 +342,16 @@ struct AccountPanel: View {
     private func workspacePanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
                                 _ layout: AccountLayout, size: CGSize) -> some View {
         let item = model.visibleRows.first { $0.id == nav.selected }?.record
+        let separateOverlay = nav.inMatrix || nav.inCalendar
+        let hideWorkspace = separateOverlay && writing.immersive != nil
         return HStack(spacing: 0) {
-            rail(workspace)
-            if nav.inMatrix, let matrix = model.matrix {
+            if writing.immersive == nil { rail(workspace) }
+            if hideWorkspace {
+                Color.clear
+            } else if nav.inMatrix, let matrix = model.matrix {
                 AccountMatrixView(model: model, matrix: matrix, navigation: nav, workspace: workspace,
                                   compactHeaders: size.width < 560)
                     .id(workspace.session.uuidString + workspace.state.generation)
-                    .overlay(alignment: .trailing) {
-                        if let task = model.matrixTask {
-                            detail(task)
-                                .frame(width: min(384, max(1, size.width - AccountLayout.rail)))
-                                .background(.background)
-                                .overlay(alignment: .leading) { Divider() }
-                                .shadow(color: .black.opacity(0.08), radius: 8, x: -3)
-                        }
-                    }
             } else if nav.inCalendar, let day = nav.calendarDay {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 let compact = size.width < 620
@@ -423,15 +421,6 @@ struct AccountPanel: View {
                     set: { if !$0 { model.arrangeError = nil } })) {
                     Button("OK") { model.arrangeError = nil }
                 } message: { Text(verbatim: model.arrangeError ?? "") }
-                .overlay(alignment: .trailing) {
-                    if let task = model.calendarTask {
-                        detail(task)
-                            .frame(width: min(384, max(1, size.width - AccountLayout.rail)))
-                            .background(.background)
-                            .overlay(alignment: .leading) { Divider() }
-                            .shadow(color: .black.opacity(0.08), radius: 8, x: -3)
-                    }
-                }
             } else if nav.searchQuery != nil {
                 if nav.filterID != nil { listSidebar(layout) }
                 AccountResultsView(model: model, workspace: workspace, navigation: nav, sidebar: {
@@ -439,7 +428,18 @@ struct AccountPanel: View {
                     else { model.adjustPanels(toggle: true) }
                 })
             } else {
-                listPanes(workspace, nav, layout, item)
+                listPanes(workspace, nav, layout, item, width: size.width)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if separateOverlay {
+                if let task = nav.inMatrix ? model.matrixTask : model.calendarTask {
+                    detail(task)
+                        .frame(width: writing.immersive == task.key ? size.width : min(384, max(1, size.width - AccountLayout.rail)))
+                        .background(.background)
+                        .overlay(alignment: .leading) { if writing.immersive == nil { Divider() } }
+                        .shadow(color: .black.opacity(0.08), radius: 8, x: -3)
+                }
             }
         }
         .background(AccountWindow(model: model, session: workspace.session, initial: nav.normalFrame)
@@ -513,40 +513,56 @@ struct AccountPanel: View {
         }
     }
 
+    @ViewBuilder private func detailDivider(_ layout: AccountLayout) -> some View {
+        if layout.docked {
+            PanelDivider { x, ended in
+                let drag = detailDrag ?? (start: x, width: layout.detail)
+                detailDrag = ended ? nil : drag
+                let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
+                model.adjustPanels(ratio: width / (layout.area - width))
+            }
+            .accessibilityLabel("Resize detail")
+            .accessibilityAdjustableAction { direction in
+                let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
+                model.adjustPanels(ratio: width / (layout.area - width))
+            }
+        } else {
+            Color(nsColor: .separatorColor).frame(width: 1)
+        }
+    }
+
     @ViewBuilder private func listPanes(_ workspace: AccountWorkspace, _ nav: AccountNavigation,
-                                        _ layout: AccountLayout, _ item: AccountRecord?) -> some View {
+                                        _ layout: AccountLayout, _ item: AccountRecord?, width: CGFloat) -> some View {
         let inline = model.allowsInlineCapture
-        listSidebar(layout)
-        taskArea(workspace, nav, layout, inline: inline)
-            .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
-            .frame(width: layout.area, alignment: .leading)
+        let page = writing.immersive != nil
+        if !page { listSidebar(layout) }
+        // A transparent native scroll view still exposes its rows to VoiceOver.
+        // Keep the overlay (and its NSTextView) mounted, replacing only the list.
+        ZStack(alignment: .leading) {
+            if page {
+                Color.clear
+            } else {
+                taskArea(workspace, nav, layout, inline: inline)
+                    .frame(width: layout.docked ? layout.area - layout.detail : layout.area)
+            }
+        }
+            .frame(width: page ? width : layout.area, alignment: .leading)
             .overlay(alignment: .trailing) {
                 if layout.docked || (!presentation.hidden && item != nil && model.relativeDraft == nil && model.selectionGroup == nil) {
-                    detail(item, listHeader: inline).frame(width: layout.detail).background(.background)
+                    detail(item, listHeader: inline)
+                        .frame(width: page ? width : layout.detail)
+                        .background(.background)
                         .disabled(model.relativeDraft != nil)
                         .accessibilityElement(children: .contain)
                         .overlay(alignment: .leading) {
-                            if layout.docked {
-                                PanelDivider { x, ended in
-                                    let drag = detailDrag ?? (start: x, width: layout.detail)
-                                    detailDrag = ended ? nil : drag
-                                    let width = max(312, min(layout.area - 320, drag.width + drag.start - x))
-                                    model.adjustPanels(ratio: width / (layout.area - width))
-                                }
-                                .accessibilityLabel("Resize detail")
-                                .accessibilityAdjustableAction { direction in
-                                    let width = max(312, min(layout.area - 320, layout.detail + (direction == .increment ? 10 : -10)))
-                                    model.adjustPanels(ratio: width / (layout.area - width))
-                                }
-                            } else {
-                                Color(nsColor: .separatorColor).frame(width: 1)
-                            }
+                            if !page { detailDivider(layout) }
                         }
                 }
             }
             // The list and detail headers supply their own top inset. Leave the rail,
             // sidebar and alert banners in the window's normal safe area.
             .ignoresSafeArea(.container, edges: inline ? .top : [])
+            // Drag and hit testing measure from the list's leading edge, excluding the sidebar and rail.
             .coordinateSpace(name: "AccountChecklistDrop")
             .background {
                 if model.checklistDrop.drag != nil || model.branchDrop.drag != nil {
@@ -853,7 +869,8 @@ struct AccountPanel: View {
     }
 
     private func detail(_ item: AccountRecord?, listHeader: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let page = writing.immersive != nil && writing.immersive == item?.key
+        return VStack(alignment: .leading, spacing: 14) {
             if let group = model.selectionGroup {
                 AccountBatchTags(model: model, count: group.keys.count)
                 AccountTaskNotice(model: model)
@@ -877,71 +894,73 @@ struct AccountPanel: View {
                 }.id(item.key)
             } else if let item {
                 let ru = locale.language.languageCode?.identifier == "ru"
-                HStack(spacing: 8) {
-                    if model.canComplete(item) {
-                        AccountCompletionButton(model: model, item: item, identifier: "DetailComplete", square: listHeader)
-                    }
-                    if model.detailDraft != nil {
-                        Button("Cancel") { model.cancelDetail(); focus = .taskTitle }
-                            .disabled(model.savingDetail)
-                        Button("Save") { model.saveDetail() }
-                            .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(model.savingDetail)
-                    } else if let owner = model.workspace, let skip = PersonalOccurrenceSkip(item, in: owner) {
-                        let clock = AccountClock(zone: .current)
-                        let date = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
-                        Menu {
-                            Button(ru ? "Изменить дату" : "Edit date") { model.openOccurrence(skip, date: true) }
-                                .accessibilityIdentifier("OccurrenceDate")
-                            Button(ru ? "Изменить задачу" : "Edit task") { model.openOccurrence(skip, date: false) }
-                                .accessibilityIdentifier("OccurrenceTaskFields")
-                            Divider()
-                            Button(ru ? "Пропустить повтор" : "Skip this recurrence") { model.skipOccurrence(skip) }
-                                .accessibilityIdentifier("SkipOccurrence")
-                        } label: {
-                            Label(date ?? (ru ? "Дата" : "Date"), systemImage: "calendar")
-                                .lineLimit(1)
+                if !page {
+                    HStack(spacing: 8) {
+                        if model.canComplete(item) {
+                            AccountCompletionButton(model: model, item: item, identifier: "DetailComplete", square: listHeader)
                         }
-                        .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("DetailDate")
-                        .disabled(!model.canChangeLists || model.savingDetail || model.hasTaskDraft)
-                    } else if item.schema == 3 && model.workspace?.canEditTitle(item) == true {
-                        AccountTaskDateButton(model: model, item: item).id(item.key)
-                    } else if item.schema == 3 {
-                        let clock = AccountClock(zone: .current)
-                        let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
-                        Text(caption ?? (ru ? "Дата не задана" : "No date set"))
-                            .foregroundStyle(.secondary).lineLimit(1).accessibilityElement(children: .ignore)
-                            .accessibilityLabel(caption ?? (ru ? "Дата не задана" : "No date set"))
-                            .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailDate")
+                        if model.detailDraft != nil {
+                            Button("Cancel") { model.cancelDetail(); focus = .taskTitle }
+                                .disabled(model.savingDetail)
+                            Button("Save") { model.saveDetail() }
+                                .keyboardShortcut(.return, modifiers: .command)
+                                .disabled(model.savingDetail)
+                        } else if let owner = model.workspace, let skip = PersonalOccurrenceSkip(item, in: owner) {
+                            let clock = AccountClock(zone: .current)
+                            let date = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
+                            Menu {
+                                Button(ru ? "Изменить дату" : "Edit date") { model.openOccurrence(skip, date: true) }
+                                    .accessibilityIdentifier("OccurrenceDate")
+                                Button(ru ? "Изменить задачу" : "Edit task") { model.openOccurrence(skip, date: false) }
+                                    .accessibilityIdentifier("OccurrenceTaskFields")
+                                Divider()
+                                Button(ru ? "Пропустить повтор" : "Skip this recurrence") { model.skipOccurrence(skip) }
+                                    .accessibilityIdentifier("SkipOccurrence")
+                            } label: {
+                                Label(date ?? (ru ? "Дата" : "Date"), systemImage: "calendar")
+                                    .lineLimit(1)
+                            }
+                            .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("DetailDate")
+                            .disabled(!model.canChangeLists || model.savingDetail || model.hasTaskDraft)
+                        } else if item.schema == 3 && model.workspace?.canEditTitle(item) == true {
+                            AccountTaskDateButton(model: model, item: item).id(item.key)
+                        } else if item.schema == 3 {
+                            let clock = AccountClock(zone: .current)
+                            let caption = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
+                            Text(caption ?? (ru ? "Дата не задана" : "No date set"))
+                                .foregroundStyle(.secondary).lineLimit(1).accessibilityElement(children: .ignore)
+                                .accessibilityLabel(caption ?? (ru ? "Дата не задана" : "No date set"))
+                                .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("DetailDate")
+                        }
+                        Spacer(minLength: 0)
+                        if model.workspace?.canToggleCompletion(item) == true {
+                            AccountChecklistSwitch(model: model, task: item)
+                                .focused($focus, equals: .taskChecklist)
+                            AccountTaskPriority(model: model, item: item).id(item.key)
+                        }
+                        Button { model.selection = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.plain).accessibilityLabel("Close detail")
                     }
-                    Spacer(minLength: 0)
-                    if model.workspace?.canToggleCompletion(item) == true {
-                        AccountChecklistSwitch(model: model, task: item)
-                            .focused($focus, equals: .taskChecklist)
-                        AccountTaskPriority(model: model, item: item).id(item.key)
+                    .accessibilityElement(children: .contain)
+                    .padding(.bottom, item.visibleProgress == nil ? 0 : 6)
+                    .overlay(alignment: .bottomLeading) {
+                        if let progress = item.visibleProgress {
+                            ProgressView(value: Double(progress), total: 100).progressViewStyle(.linear)
+                                .accessibilityLabel(ru ? "Прогресс" : "Progress")
+                                .accessibilityValue(String(progress) + "%").accessibilityIdentifier("SavedTaskProgress")
+                                .controlSize(.small).frame(height: 4).offset(y: 4)
+                        }
                     }
-                    Button { model.selection = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).accessibilityLabel("Close detail")
-                }
-                .accessibilityElement(children: .contain)
-                .padding(.bottom, item.visibleProgress == nil ? 0 : 6)
-                .overlay(alignment: .bottomLeading) {
-                    if let progress = item.visibleProgress {
-                        ProgressView(value: Double(progress), total: 100).progressViewStyle(.linear)
-                            .accessibilityLabel(ru ? "Прогресс" : "Progress")
-                            .accessibilityValue(String(progress) + "%").accessibilityIdentifier("SavedTaskProgress")
-                            .controlSize(.small).frame(height: 4).offset(y: 4)
+                    .padding(.bottom, listHeader ? 12 : 0)
+                    .overlay(alignment: .bottom) {
+                        if listHeader { Divider().padding(.horizontal, -20) }
                     }
+                    .padding(.bottom, listHeader ? 6 : 0)
                 }
-                .padding(.bottom, listHeader ? 12 : 0)
-                .overlay(alignment: .bottom) {
-                    if listHeader { Divider().padding(.horizontal, -20) }
-                }
-                .padding(.bottom, listHeader ? 6 : 0)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        if let parent = model.workspace?.parent(of: item), !item.isTrashed {
+                        if !page, let parent = model.workspace?.parent(of: item), !item.isTrashed {
                             Button { model.openParent(of: item) } label: {
                                 Label(parent.title ?? "", systemImage: "arrow.turn.up.left")
                                     .font(.callout).lineLimit(1).contentShape(Rectangle())
@@ -959,7 +978,7 @@ struct AccountPanel: View {
                                 }
                             }
                         }
-                        if let occurrence = item.occurrence {
+                        if !page, let occurrence = item.occurrence {
                             Label(occurrence.summary(ru: ru), systemImage: "repeat")
                                 .font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("RepeatSummary")
                         }
@@ -987,7 +1006,7 @@ struct AccountPanel: View {
                             Text(failure).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("ChecklistSwitchError")
                         }
-                        if showsChecklist {
+                        if !page && showsChecklist {
                             AccountChecklistView(model: model, task: item).id(item.key.id + "-checklist")
                         }
                         if model.workspace?.canEditTitle(item) == true && item.supportsWriting {
@@ -998,7 +1017,8 @@ struct AccountPanel: View {
                             AccountDescriptionField(model: model, item: item, text: description, writing: writing)
                                 .id(item.key).focused($focus, equals: .taskBody)
                                 .onDisappear { writing.close(item.key) }
-                                .frame(minHeight: showsChecklist ? 60 : 140, idealHeight: showsChecklist ? 100 : 260)
+                                .frame(height: page ? max(100, writingHeight - 48) :
+                                    min(showsChecklist ? 100 : 260, max(80, writingHeight - 48)))
                                 .overlay(alignment: .topLeading) {
                                     if description.isEmpty {
                                         Text(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
@@ -1020,6 +1040,7 @@ struct AccountPanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { writingHeight = $0 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {
                     model.checklistDrop.viewport = $0
                 }
@@ -1029,10 +1050,10 @@ struct AccountPanel: View {
                 }
                 if writing.visible == item.key, item.supportsWriting, model.workspace?.canEditTitle(item) == true {
                     AccountFormatBar(writing: writing, key: item.key, ru: ru)
-                        .disabled(model.operation != nil || model.adding || model.detailDraft?.introducesStructure == true)
+                        .disabled(!page && (model.operation != nil || model.adding || model.detailDraft?.introducesStructure == true))
                 }
-                AccountTaskNotice(model: model)
-                if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
+                if !page { AccountTaskNotice(model: model) }
+                if !page, item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
                     HStack {
                         if model.workspace?.canRestoreTrash(item) == true {
@@ -1058,7 +1079,9 @@ struct AccountPanel: View {
                 }
             }
         }
-        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(20)
+        .padding(.top, page && listHeader ? 20 : 0)
+        .frame(maxWidth: page ? 586 : .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

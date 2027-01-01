@@ -12,7 +12,11 @@ const named = '[Mooring beta](' + address('beacon') + ')';
 const firstLink = 'See ' + named;
 const twoLinks = firstLink + ' and [Mooring completed](' + address('complete') + ')';
 const linked = twoLinks + ' [[alpha';
+const editedLog = 'Retain the opening\nMeasured in immersive view after resize';
+const detachedLog = editedLog + '\nConfirmed in separate detail';
 const formats = new Map([
+    ['--views-initial', []],
+    ['--views-replay', [editedLog, detachedLog]],
     ['--actions-initial', []],
     ['--actions-replay', ['An incorrect reading👩🏽‍🏫']],
     ['--actions-steps', ['An incorect reading👩🏽‍🏫', 'An incorrect reading👩🏽‍🏫',
@@ -84,7 +88,16 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--actions-')) {
+        if (variant.startsWith('--views-')) {
+            assert.equal(expected.size, 10);
+            assert.equal(expected.get('task/W-log').payload.content, 'Retain the opening\nReplace this line');
+            assert.equal(expected.get('task/W-log').payload.itemType, 'note');
+            assert.equal(expected.get('task/W-locked').payload.content, '<pre>e\u0301</pre>\r\n~~~');
+            assert.equal(expected.get('project/W-archive').payload.archived, true);
+            assert.equal(expected.get('task/W-trash').payload.lifecycle, 'trash');
+            assert.equal(expected.get('task/W-other').payload.progress, 40);
+            assert.equal(expected.get('project/W-board').payload.layout, 'board');
+        } else if (variant.startsWith('--actions-')) {
             assert.equal(expected.size, 4);
             assert.equal(expected.get('task/W-log').payload.content, 'An incorect reading');
             assert.equal(expected.get('task/W-log').payload.itemType, 'note');
@@ -108,6 +121,12 @@ try {
             assert.equal(expected.get('task/W-log').payload.content, '');
         }
         for (const content of formats.get(variant)) revise(variant.startsWith('--links-') ? 'task/W-links' : 'task/W-log', {content});
+        if (variant === '--views-replay') {
+            const original = ['- [ ] Opening entry', ...Array.from({length: 64}, (_, i) =>
+                'Tide reading ' + String(i + 1).padStart(2, '0')), '- [x] Final entry'].join('\n');
+            assert.equal(expected.get('task/W-tide').payload.content, original);
+            revise('task/W-tide', {content: original + ' verified'});
+        }
     } else if (filtering) {
         const note = expected.get('task/N-station').payload;
         const task = expected.get('task/N-radio').payload;

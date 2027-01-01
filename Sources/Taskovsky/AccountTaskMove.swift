@@ -124,6 +124,8 @@ struct AccountTaskRowActions: View {
                     Button(ru ? "Связать родительскую задачу…" : "Link Parent Task…") { model.chooseParent(item, fromRow: true) }
                         .accessibilityIdentifier("RowLinkParent")
                 }
+                Button(ru ? "Открыть в новом окне" : "Open in New Window") { model.openTaskWindow(item) }
+                    .accessibilityIdentifier("RowOpenTaskWindow")
                 Button(ru ? "Дублировать" : "Duplicate") { model.duplicateTask(item, russian: ru) }
                     .accessibilityIdentifier("RowDuplicateTask")
                 Menu(ru ? "Переместить в" : "Move to") {

@@ -198,6 +198,8 @@ struct AccountTaskMenu: NSViewRepresentable {
     final class Control: NSButton {
         var pin: (() -> Void)?
         var parentLink: (() -> Void)?
+        var separate: (() -> Void)?
+        @objc func openSeparate() { separate?() }
         var copyAddress: (() -> Void)?
         var child: (() -> Void)?
         var duplicate: (() -> Void)?
@@ -229,7 +231,9 @@ struct AccountTaskMenu: NSViewRepresentable {
         @objc func chooseDestination(_ sender: NSMenuItem) { move?(sender.representedObject as? String) }
 
         override func keyDown(with event: NSEvent) {
-            if [36, 49, 76, 125, 126].contains(event.keyCode),
+            if event.keyCode == 109, event.modifierFlags.intersection([.command, .control, .option, .shift]) == .shift {
+                performClick(nil)
+            } else if [36, 49, 76, 125, 126].contains(event.keyCode),
                event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
                 performClick(nil)
             } else { super.keyDown(with: event) }
@@ -336,6 +340,11 @@ struct AccountTaskMenu: NSViewRepresentable {
             edit.target = control
             tags.submenu = choices
         }
+        control.separate = { model.openTaskWindow(task) }
+        let separate = menu.addItem(withTitle: ru ? "Открыть в новом окне" : "Open in New Window",
+                                    action: #selector(Control.openSeparate), keyEquivalent: "")
+        separate.target = control
+        separate.setAccessibilityIdentifier("OpenTaskWindow")
         let duplicate = menu.addItem(withTitle: ru ? "Дублировать" : "Duplicate",
                                      action: #selector(Control.copyTask), keyEquivalent: "")
         duplicate.setAccessibilityIdentifier("ReadingDuplicate")

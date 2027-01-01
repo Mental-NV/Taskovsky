@@ -6,15 +6,24 @@ import TaskovskySync
 @MainActor @Observable
 final class AccountWriting {
     private(set) var visible: RecordKey?
+    private(set) var immersive: RecordKey?
     @ObservationIgnored weak var input: AccountWritingTextView?
 
     func toggle(_ key: RecordKey) {
         guard let input, input.owner == key, input.isEditable, !input.hasMarkedText() else { return }
-        visible = visible == key ? nil : key
+        if visible == key { close(key) } else { visible = key }
+        input.window?.makeFirstResponder(input)
+    }
+
+    func switchPage(_ key: RecordKey) {
+        guard visible == key, let input, input.owner == key, !input.hasMarkedText(),
+              immersive == key || input.canFormat else { return }
+        immersive = immersive == key ? nil : key
         input.window?.makeFirstResponder(input)
     }
 
     func close(_ key: RecordKey) {
+        if immersive == key { immersive = nil }
         if visible == key { visible = nil }
     }
 }
@@ -56,7 +65,17 @@ struct AccountFormatBar: View {
     }
 
     var body: some View {
+        let active = writing.immersive == key
+        let name = active ? (ru ? "Выйти из режима погружения" : "Exit immersive writing")
+                          : (ru ? "Режим погружения" : "Immersive writing")
         HStack(spacing: 0) {
+            Button { writing.switchPage(key) } label: {
+                Image(systemName: active ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("ImmersiveWriting")
+            .accessibilityLabel(name).help(name)
+            Divider().frame(height: 18).padding(.horizontal, 5)
             Button { if writing.input?.owner == key { writing.input?.showChoices(slash: false) } } label: {
                 Text(verbatim: "H").font(.system(size: 16)).frame(width: 28, height: 28).contentShape(Rectangle())
             }
@@ -81,7 +100,7 @@ struct AccountFormatBar: View {
             .accessibilityLabel(ru ? "Ссылка" : "Link")
             .help(ru ? "Ссылка (⌘K)" : "Link (⌘K)")
         }
-        .buttonStyle(.plain).padding(.horizontal, 5).padding(.vertical, 2)
+        .buttonStyle(.plain).padding(.horizontal, 5).padding(.vertical, active ? 6 : 2)
         .background(.background, in: RoundedRectangle(cornerRadius: 9))
         .shadow(color: .black.opacity(0.16), radius: 7, y: 2)
         .frame(maxWidth: .infinity)
@@ -110,6 +129,28 @@ final class AccountWritingScrollView: NSScrollView {
 final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     var owner: RecordKey?
     var russian = false
+    var writingPage = false {
+        didSet {
+            guard oldValue != writingPage else { return }
+            refreshStyle()
+            restoreCaret()
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = frame.width != newSize.width
+        super.setFrameSize(newSize)
+        if changed && window?.firstResponder === self { restoreCaret() }
+    }
+
+    // Wait for SwiftUI to lay out the new page and TextKit to rewrap it.
+    // Never steal focus back after a second navigation.
+    private func restoreCaret() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window, window.firstResponder === self, !hasMarkedText() else { return }
+            scrollRangeToVisible(selectedRange())
+        }
+    }
     var permitted: () -> Bool = { false }
 
     lazy var links = AccountLinkControls(self)
@@ -453,7 +494,12 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         guard !hasMarkedText(), let storage = textStorage else { return }
         let body = string
         let range = NSRange(location: 0, length: storage.length)
-        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.labelColor]
+        var base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.labelColor]
+        if writingPage {
+            let style = NSMutableParagraphStyle()
+            style.minimumLineHeight = 22
+            base[.paragraphStyle] = style
+        }
         markers = IndexSet()
         bullets = IndexSet()
         storage.beginEditing()

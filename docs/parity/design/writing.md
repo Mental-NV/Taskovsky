@@ -46,3 +46,16 @@ Use the observed two-field form, keyboard shortcut and caret list. Keep explicit
 ### Adaptations
 
 Use the Mac text menu and Control-Return. Offer the same menu on Shift-F10 for the Windows exercise. Keep suggestions at the pointer or caret even without a selection. Use the Mac input language spelling service for the selected word and keep the setting local to the profile. Reuse the list icon picker for TaskovskyNet search, variants and shared recents. Do not add system dictionary mutations. Keep unmatched states, including the picker, open for review.
+
+## Writing views
+
+2027-01-02 · TickTick 8.2.20 (922), English, connected private Inbox. One marked task, later converted to a note in place. [Case and handler map](../groups/NOTE2.md#note2-05).
+
+- With the sidebar folded, the underlined A opened the floating strip. Its first icon, four outward corners, hid the rail, list, header and footer in the same window. At 1440 × 702 pt, the title and body started around x447, at y50 and y89 respectively. Lines were about 22 pt apart. A white rounded strip with a soft shadow occupied roughly x461–979 and y642–682.
+- The blue second-line selection survived entry. Replacement, ⌘Z and ⇧⌘Z worked on that line. Escape moved focus away and a second press still left the page open. Inward corners returned to the focused body. On the long note, the checkboxes rendered as attachments with the final text struck through. ⌘↓ and appending placed the new text on a **new line** above the strip. Taskovsky must preserve the final source line and append there.
+- Task More and the note row menu offered Open as Sticky Note. Neither showed a separate detail command. Checked Task and Window menus, Control-Return and a row double-click. No separate editor was established. Keep this comparison blocked pending a matching control or a documented design review. A sticky has its own lifecycle.
+- Closed Format, restored the sidebar, verified the marked note in recoverable Trash and checked the empty Inbox after relaunch. Lists and Filters collapsed, Tags and Calendar Subscription expanded. No saved images or scores.
+
+### Writing view adaptations
+
+Keep the centered page, focus, selection, shadowed strip and corner controls. Add the pinned Escape behavior before draft cancellation. Use the observed detail layout in a separate Mac window with ⌘W, keeping TaskovskyNet validation, placement and per-record ownership. Omit unrelated tools and all paid cues.
