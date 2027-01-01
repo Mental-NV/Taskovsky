@@ -1,0 +1,1792 @@
+{
+  "id": "REPEAT2-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Both setups use a v3 personal Inbox. Read the tide recorder has a two-day overdue start. Compare all-day and floating 09:00–10:00 duration variants with a distinct ID, prior alarm, opaque Markdown and unchanged control. Localize en-US and ru-RU. Hold the visible clock and zone equal for matched pairs. Exercise both sides of midnight and the New York DST fold with fixed synthetic resolution instants. Keep authentication time real. Use a separate generated task for scheduled multiweek and weekend controls.",
+  "handler": "TaskDatePicker.EditRepeat, Shell.OnQuickRepeat, RepeatDialog.Update and OnApply → RecurringSeries.Create, RecurringSeries.PatternDates and CalendarRecurrence.TryExpand. Task completion and Skip → Sync.ResolveOccurrence, Advance and LinkedAfterResolution. Only the current live personal occurrence in an active writable list may resolve. Check version, scope, operation and occurrence identity before applying.",
+  "macRoute": "AccountCaptureField or AccountCaptureDate and AccountTaskDate → AccountRepeatEditor and AccountRepeatEnding. MacAccount → AccountClient → ProfileReplica. PersonalTaskRepeat projects dates and advances the stored cursor using the same resolution instant as the command. Reopen offline, retry the same bytes after a dropped reply and check fresh service state.",
+  "expected": "Stage until outer Apply. Escape restores the original rule, ending and focus. Reject invalid input without writing. Changing the ending keeps the anchor. Count includes the origin. Scheduled rules keep the original cadence, honor week start and filter weekends after matching. Completion rules take the command day in the anchor zone and keep the scheduled wall time and span. Do not show speculative completion dates. An inclusive end admits a start on the limit. Preserve original task identity, unrelated fields and opaque rich text. Skip writes no completion. Verify final index, terminal status and history. No Premium cues. See mac-design.md#task-repeat-anchors for observed date controls and provisional adaptations.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "duration",
+      "case": "repeat-completion-until",
+      "phase": "start",
+      "state": "Existing task with Duration, start, end and Repeat action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "open",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Open Repeat and inspect focus and placement beside the date editor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "scheduled",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Daily scheduled with interval and Never",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "count",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Fixed count includes the first occurrence",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "zero",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Count zero rejected with input focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "invalid",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Out-of-range interval rejected without writing",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "completion",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "By completion with previous choices suppressed",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "until",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "On a date with a blank or selected ending",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "blank",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "No date supplied with Apply",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "malformed",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Malformed replacement after valid input",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "early",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Replacement before the origin",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "calendar",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Calendar open on chosen inclusive end, disabled earlier dates",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "next",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Next month then previous month with day focus and selection",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "picked",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Picked civil day, return to Repeat",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "cancel",
+      "case": "repeat-completion-until",
+      "phase": "cancel",
+      "state": "Escape cancels Repeat and restores the staged date and focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "staged",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Duration, condensed repeat and separate date action, no speculative marks",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "reopen",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Reopen ending retaining start, anchor and prior end",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "escape",
+      "case": "repeat-completion-until",
+      "phase": "cancel",
+      "state": "Escape closes the calendar then the ending and restores focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "outer",
+      "case": "repeat-completion-until",
+      "phase": "cancel",
+      "state": "Cancel outer editor with unchanged task and no series",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "all-day",
+      "case": "repeat-completion-until",
+      "phase": "start",
+      "state": "All-day linked task with two-day overdue origin",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "current",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "First linked occurrence and inclusive ending after save",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "pending",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Complete, check optimistic linked head, sync activity and alarm",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Offline restart with the pending completion",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "replay",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Reconnected second occurrence, restored task and one history image",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "terminal",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Final visible index, terminal linked completion and history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "skip",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Current Skip uses resolution time without creating history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "midnight",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Resolution before and after local midnight keeps the scheduled wall time",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "fold",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Both sides of the New York overlap with the same civil start and span",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "weekdays",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Weekday preset, scheduled anchor, interval in weeks",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "weekends",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Weekend preset with the account week start",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "multi",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Weekly selection in local weekday order and filtered weekends",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "empty",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "No weekdays selected, inline validation and no write",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "quick",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Quick Add title focus and saved weekly series after Return",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "scheduled-dates",
+      "case": "repeat-completion-until",
+      "phase": "final",
+      "state": "Scheduled preview moves over weekends without changing the interval",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "dismiss",
+      "case": "repeat-completion-until",
+      "phase": "cancel",
+      "state": "Interrupted sheet returns without a write or lost draft",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "blocked-list",
+      "case": "repeat-completion-until",
+      "phase": "static",
+      "state": "Ineligible or stale record leaves the list and data unchanged",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "motion",
+      "case": "repeat-completion-until",
+      "phase": "midpoint",
+      "state": "Reduced motion when switching anchors and returning to the date editor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "duration-100",
+      "case": "repeat-completion-until-100",
+      "phase": "start",
+      "state": "Existing task with Duration, start, end and Repeat action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "open-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Open Repeat and inspect focus and placement beside the date editor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "scheduled-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Daily scheduled with interval and Never",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "count-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Fixed count includes the first occurrence",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "zero-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Count zero rejected with input focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "invalid-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Out-of-range interval rejected without writing",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "completion-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "By completion with previous choices suppressed",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "until-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "On a date with a blank or selected ending",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "blank-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "No date supplied with Apply",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "malformed-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Malformed replacement after valid input",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "early-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Replacement before the origin",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "calendar-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Calendar open on chosen inclusive end, disabled earlier dates",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "next-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Next month then previous month with day focus and selection",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "picked-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Picked civil day, return to Repeat",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "cancel-100",
+      "case": "repeat-completion-until-100",
+      "phase": "cancel",
+      "state": "Escape cancels Repeat and restores the staged date and focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "staged-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Duration, condensed repeat and separate date action, no speculative marks",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "reopen-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Reopen ending retaining start, anchor and prior end",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "escape-100",
+      "case": "repeat-completion-until-100",
+      "phase": "cancel",
+      "state": "Escape closes the calendar then the ending and restores focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "outer-100",
+      "case": "repeat-completion-until-100",
+      "phase": "cancel",
+      "state": "Cancel outer editor with unchanged task and no series",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "all-day-100",
+      "case": "repeat-completion-until-100",
+      "phase": "start",
+      "state": "All-day linked task with two-day overdue origin",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "current-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "First linked occurrence and inclusive ending after save",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "pending-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Complete, check optimistic linked head, sync activity and alarm",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Offline restart with the pending completion",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "replay-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Reconnected second occurrence, restored task and one history image",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "terminal-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Final visible index, terminal linked completion and history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "skip-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Current Skip uses resolution time without creating history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "midnight-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Resolution before and after local midnight keeps the scheduled wall time",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "fold-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Both sides of the New York overlap with the same civil start and span",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "weekdays-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Weekday preset, scheduled anchor, interval in weeks",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "weekends-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Weekend preset with the account week start",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "multi-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Weekly selection in local weekday order and filtered weekends",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "empty-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "No weekdays selected, inline validation and no write",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "quick-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Quick Add title focus and saved weekly series after Return",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "scheduled-dates-100",
+      "case": "repeat-completion-until-100",
+      "phase": "final",
+      "state": "Scheduled preview moves over weekends without changing the interval",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "dismiss-100",
+      "case": "repeat-completion-until-100",
+      "phase": "cancel",
+      "state": "Interrupted sheet returns without a write or lost draft",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "blocked-list-100",
+      "case": "repeat-completion-until-100",
+      "phase": "static",
+      "state": "Ineligible or stale record leaves the list and data unchanged",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "motion-100",
+      "case": "repeat-completion-until-100",
+      "phase": "midpoint",
+      "state": "Reduced motion when switching anchors and returning to the date editor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Nested anchor and ending states and original lossless frames still need verification.",
+      "nextObservation": "Check the interactive repeat controls, return focus and equivalent dates with the project owner, including the Duration route on a private task.",
+      "retry": "Retry when the nested UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    }
+  ]
+}

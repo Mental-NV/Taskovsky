@@ -2949,6 +2949,7 @@ final class MacAccountTests: XCTestCase {
         case matrixBatch = "matrix-batch"
         case repeatSkip = "repeat-skip"
         case repeatPatterns = "repeat-patterns"
+        case repeatAnchors = "repeat-anchors"
         case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"
@@ -7442,8 +7443,9 @@ final class MacAccountTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(270))
         }
         func capture(_ form: AccountRepeatEditor, _ name: String, ru: Bool = false) async throws {
-            try await render(AccountRepeatPanel(editor: form, ru: ru, cancel: {}, accept: { _ in }),
-                             name: "repeat-" + name, widths: [314], fittingHeight: 100...340, dark: ru)
+            try await render(AccountRepeatPanel(editor: form, ru: ru, cancel: {}, accept: { _ in })
+                .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US")),
+                name: "repeat-" + name, widths: [314], fittingHeight: 100...340, dark: ru)
         }
         composer.editor.openRepeat()
         let cancel = try XCTUnwrap(composer.editor.repeatEditor)
@@ -7612,8 +7614,8 @@ final class MacAccountTests: XCTestCase {
         let ny = "America/New_York"
         let service = SearchReplayTransport(origin: session.profile.origin)
         let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-07T08:30:00Z"))
-        func launch() async throws -> MacAccount {
-            let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service })
+        func launch(_ connection: SearchReplayTransport) async throws -> MacAccount {
+            let model = MacAccount(client: AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in connection })
             model.restore()
             try await waitForIdle(model)
             return model
@@ -7653,7 +7655,7 @@ final class MacAccountTests: XCTestCase {
 
         // Inspect both offsets and save the zone from the time menu while offline.
         XCTAssertNotNil(initial.workspace)
-        let offline = try await launch()
+        let offline = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let offset = try edit(offline, "D-offset")
         offset.chooseZone(recent: [], ru: false)
         let from = try XCTUnwrap(offset.zoneChoice)
@@ -7681,10 +7683,14 @@ final class MacAccountTests: XCTestCase {
         let losAngeles = "America/Los_Angeles"
         let saved = try await save(offline, offset, start: "2026-03-07T17:00:00Z", end: "2026-03-09T16:00:00Z", zone: losAngeles)
         XCTAssertEqual(offline.workspace?.state.pending, [saved.key])
-        let model = try await launch()
-        XCTAssertEqual(model.navigation?.taskZones, [losAngeles])
-        XCTAssertEqual(model.workspace?.state.records[saved.key]?.payload, saved.payload)
+        let restarted = try await launch(SearchReplayTransport(origin: session.profile.origin))
+        XCTAssertEqual(restarted.navigation?.taskZones, [losAngeles])
+        XCTAssertEqual(restarted.workspace?.state.records[saved.key]?.payload, saved.payload)
+        XCTAssertEqual(restarted.workspace?.state.pending, [saved.key])
+        // An earlier simulated process must never reconnect using this device's
+        // refresh credential when the new process comes online.
         await service.connect(dropping: false)
+        let model = try await launch(service)
         model.syncNow()
         try await waitForIdle(model)
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true, model.status)
@@ -7770,7 +7776,7 @@ final class MacAccountTests: XCTestCase {
         let floating = try await save(model, due, start: "2026-12-16T22:45:00", end: "2026-12-17T00:30:00", zone: nil)
         model.syncNow()
         try await waitForIdle(model)
-        let final = try await launch()
+        let final = try await launch(SearchReplayTransport(origin: session.profile.origin))
         XCTAssertTrue(final.workspace?.state.pending.isEmpty == true, final.status)
         XCTAssertEqual(final.navigation?.taskZones, ["Europe/London", losAngeles])
         for record in [saved, london, inclusive, floating] {
@@ -7807,14 +7813,14 @@ final class MacAccountTests: XCTestCase {
         defer { if !signedOut { initial.signOut() } }
         let http = SearchReplayTransport(origin: session.profile.origin)
         let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-29T10:00:00Z"))
-        func launch() async throws -> MacAccount {
-            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+        func launch(_ connection: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in connection }
             let model = MacAccount(client: client)
             model.restore()
             try await waitForIdle(model)
             return model
         }
-        let model = try await launch()
+        let model = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let night = try XCTUnwrap(model.visibleRows.first { $0.id == "R-night" }?.record)
         model.selection = night.key
         model.chooseTaskDate(night, now: date, zone: .gmt)
@@ -7945,7 +7951,7 @@ final class MacAccountTests: XCTestCase {
         expected["schedule"] = timing
         XCTAssertEqual(timed.payload, .object(expected))
         XCTAssertEqual(model.workspace?.state.pending, [night.key])
-        let offline = try await launch()
+        let offline = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let cached = try XCTUnwrap(offline.workspace)
         XCTAssertEqual(cached.state.records[night.key]?.payload, timed.payload)
         let day = try XCTUnwrap(AccountDay("2026-11-30"))
@@ -7960,17 +7966,32 @@ final class MacAccountTests: XCTestCase {
         try await render(AccountPanel(model: offline, openLocal: {}), name: "range-agenda", widths: [1140, 510])
         offline.navigate(to: session.inbox)
         offline.selection = night.key
-        await http.connect(dropping: true)
-        offline.syncNow()
         try await waitForIdle(offline)
         XCTAssertEqual(offline.workspace?.state.pending, [night.key])
+        let retry = SearchReplayTransport(origin: session.profile.origin)
+        await retry.connect(dropping: true)
+        let sending = try await launch(retry)
+        for _ in 0..<250 {
+            if await !retry.replies.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await waitForIdle(sending)
+        XCTAssertEqual(sending.workspace?.state.pending, [night.key])
+        let lost = await retry.changes
+        let accepted = await retry.replies
+        XCTAssertEqual(lost.count, 1)
+        XCTAssertEqual(accepted.count, 1)
+        XCTAssertEqual(accepted.first?["results"]?.array?.first?["status"], .string("accepted"), sending.status)
         await http.connect(dropping: false)
-        let online = try await launch()
+        let online = try await launch(http)
         online.syncNow()
         try await waitForIdle(online)
         let changes = await http.changes
-        XCTAssertEqual(changes.count, 2)
-        XCTAssertEqual(Set(changes).count, 1)
+        let receipts = await http.replies
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(receipts.count, 1)
+        XCTAssertEqual(lost, changes)
+        XCTAssertEqual(accepted.first?["results"], receipts.first?["results"])
         let confirmed = try XCTUnwrap(online.workspace?.state.records[night.key])
         XCTAssertEqual(confirmed.version, night.version + 1)
         XCTAssertEqual(confirmed.payload, timed.payload)

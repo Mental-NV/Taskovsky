@@ -1,18 +1,19 @@
-// Independent device on a synthetic --repeat-skip or --repeat-patterns account.
+// Independent device on a synthetic repeat account.
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
+const anchors = variant === '--anchors' || variant === '--until';
 const patterns = variant === '--patterns' || variant === '--leap';
-assert.ok(folder && (!variant || patterns || ['--current', '--future', '--both'].includes(variant)));
+assert.ok(folder && (!variant || anchors || patterns || ['--current', '--future', '--both'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, patterns ? 3 : 5);
+assert.equal(before.entities.length, anchors ? 4 : patterns ? 3 : 5);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -32,7 +33,8 @@ try {
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
-    assert.equal(changes.length, variant === '--patterns' ? 13 : variant === '--both' || variant === '--leap' ? 2 : variant ? 1 : 7);
+    const groups = {'--anchors': 6, '--until': 2, '--patterns': 13, '--both': 2, '--leap': 2};
+    assert.equal(changes.length, groups[variant] ?? (variant ? 1 : 7));
     assert.equal(changes.at(-1).sequence, current.asOfSequence);
     const rows = changes.flatMap(group => group.entities);
     const expected = new Map(before.entities.map(e => [e.entityId, e]));
@@ -42,6 +44,76 @@ try {
         const updates = values.map((payload, i) => ({...start, payload, version: String(Number(start.version) + i + 1)}));
         assert.deepEqual(history(id), updates);
         expected.set(id, updates.at(-1));
+    }
+    function checkAnchors() {
+        const localDay = (stamp, offset) => {
+            assert.match(stamp, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+            const value = new Date(stamp);
+            value.setDate(value.getDate() + offset);
+            return [value.getFullYear(), value.getMonth() + 1, value.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        };
+        const base = {anchor: 'completion', anchorZone: Intl.DateTimeFormat().resolvedOptions().timeZone, weekStart: 7,
+            weekdays: [], monthDays: [], months: [], ordinal: null, workday: 'none', skipWeekends: false, until: null};
+        function created(title) {
+            const matches = rows.filter(row => row.kind === 'series' && row.version === '1' && row.payload.template.title === title);
+            assert.equal(matches.length, 1);
+            const row = matches[0];
+            assert.match(row.entityId, /^[\da-f-]{36}$/);
+            return row;
+        }
+        function linked(row, linkedTaskId, interval, count, until, next, completedAt = null) {
+            const template = expected.get(linkedTaskId).payload;
+            const {mode, start} = template.schedule;
+            const span = mode === 'floating' ? 3600 : null;
+            const payload = {projectId: account.inboxId, template, originStart: start, mode, timeZone: null, span,
+                frequency: 'daily', interval, pattern: {...base, until}, cursorStart: start,
+                count, nextIndex: 0, finished: false, linkedTaskId};
+            const advanced = {...payload, cursorStart: next.start, nextIndex: 1};
+            const updates = [{...row, payload}, {...row, version: '2', payload: advanced}];
+            const tasks = [template, {...template, schedule: next}];
+            if (completedAt) {
+                const finished = {...payload, cursorStart: null, nextIndex: 2, finished: true};
+                delete finished.linkedTaskId;
+                updates.push({...row, version: '3', payload: finished});
+                tasks.push({...tasks.at(-1), status: 'completed', completedAt});
+            }
+            assert.deepEqual(history(row.entityId), updates);
+            expected.set(row.entityId, updates.at(-1));
+            revisions(linkedTaskId, tasks);
+            const groups = changes.filter(g => g.entities.some(e => e.entityId === linkedTaskId));
+            assert.equal(groups.length, updates.length);
+            for (const group of groups) assert.ok(group.entities.some(e => e.entityId === row.entityId));
+        }
+        const duration = created('Read the tide recorder');
+        const id = 'occ_' + createHash('sha256').update(JSON.stringify([accountId, duration.entityId, '0'])).digest('hex');
+        const completed = history(id);
+        assert.equal(completed.length, 1);
+        const completedAt = completed[0].payload.completedAt;
+        const last = localDay(completedAt, 1);
+        const first = expected.get('R-linked').payload;
+        assert.deepEqual(completed[0], {...duration, kind: 'task', entityId: id,
+            payload: {...first, status: 'completed', completedAt}});
+        expected.set(id, completed[0]);
+        linked(duration, 'R-linked', 1, null, last, {...first.schedule, start: last + 'T09:00:00', due: last + 'T10:00:00'});
+        assert.deepEqual(changes.find(g => g.entities.some(e => e.entityId === id)).entities.map(e => e.entityId).sort(),
+            ['R-linked', id, duration.entityId].sort());
+        if (variant === '--until') {
+            assert.equal(rows.length, 5);
+            return;
+        }
+        const finalStamp = history('R-count').at(-1).payload.completedAt;
+        const start = localDay(finalStamp, 2);
+        linked(created('Jetty lights'), 'R-count', 2, 2, null, {...expected.get('R-count').payload.schedule, start}, finalStamp);
+        const weekly = created('Tide chart review');
+        const {template} = weekly.payload;
+        const originStart = '2027-01-01';
+        assert.equal(template.projectId, account.inboxId);
+        assert.deepEqual(template.schedule, {start: originStart, mode: 'allDay', timeZone: null, due: null});
+        assert.deepEqual(weekly.payload, {projectId: account.inboxId, template, originStart, mode: 'allDay',
+            timeZone: null, span: null, frequency: 'weekly', interval: 2, count: 4, nextIndex: 0, finished: false,
+            cursorStart: originStart, pattern: {...base, anchor: 'scheduled', weekdays: [1, 5, 7], skipWeekends: true}});
+        expected.set(weekly.entityId, weekly);
+        assert.equal(rows.length, 12);
     }
     function checkPatterns() {
         const base = {anchor: 'scheduled', anchorZone: Intl.DateTimeFormat().resolvedOptions().timeZone, weekStart: 7,
@@ -106,7 +178,8 @@ try {
         }
         assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, month.entityId].sort());
     }
-    if (patterns) checkPatterns();
+    if (anchors) checkAnchors();
+    else if (patterns) checkPatterns();
     else {
         const audit = expected.get('R-harbor').payload;
         const excluded = {...audit, excludedIndexes: [1]};

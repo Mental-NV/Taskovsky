@@ -364,8 +364,8 @@ struct AccountTaskDatePanel: View {
                         Image(systemName: "repeat").frame(width: 18)
                         Text(ru ? "Повтор" : "Repeat")
                         Spacer(minLength: 4)
-                        Text(editor.repetition?.cadence(ru: ru) ?? (ru ? "Нет" : "None"))
-                            .font(.callout).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.secondary)
+                        Text(editor.repetition?.pickerLabel(ru: ru) ?? (ru ? "Нет" : "None"))
+                            .font(.callout).lineLimit(2).multilineTextAlignment(.trailing).minimumScaleFactor(0.85).foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, minHeight: 24).contentShape(Rectangle())
                 }

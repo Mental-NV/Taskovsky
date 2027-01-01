@@ -993,7 +993,7 @@ extension ProfileReplica {
                 throw ReplicaError.staleRequest
             }
             try verifyInbox(Contract.load(3))
-            let plan = try skip.plan(in: readSnapshot())
+            let plan = try skip.plan(in: readSnapshot(), resolvedAt: now)
             let body = WireValue.object([
                 "occurrenceKey": .string(String(skip.index)),
                 "skippedAt": .string(try PersonalTaskReminder.stamp(now))
@@ -1024,7 +1024,7 @@ extension ProfileReplica {
             let stamp = try WireValue.string(PersonalTaskReminder.stamp(now))
             history["completedAt"] = stamp
             history["status"] = .string("completed")
-            let next = try PersonalTaskRepeat.advance(series.payload)
+            let next = try PersonalTaskRepeat.advance(series.payload, resolvedAt: now)
             let body = WireValue.object(["occurrenceKey": .string(String(occurrence.index)), "completedAt": stamp])
             let command = try Mutation(key: series.key, schema: 3, base: series.version,
                                        operation: .completeOccurrence, payload: body)

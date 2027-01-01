@@ -4638,6 +4638,11 @@ extension ReadOnlyNavigationTests {
         undo.tap()
         XCTAssertEqual(notice.label, "Schedule restored")
         XCTAssertEqual(forecast.count, 1)
+        // The restoration banner is above the calendar. Verify it expires
+        // before opening a menu attached to a card that moves with the grid.
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(visibleWeek.exists)
+        XCTAssertEqual(forecast.count, 1)
         editCalendarCard(app, title: title)
         XCTAssertTrue(restore.exists)
         app.buttons["calendarEditCancel"].tap()

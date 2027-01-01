@@ -30,6 +30,10 @@ extension PersonalTaskRepeat {
         return name
     }
 
+    func pickerLabel(ru: Bool) -> String {
+        cadence(ru: ru) + (anchor == .completion ? (ru ? " после завершения" : " after completion") : "")
+    }
+
     func label(ru: Bool, remaining: Int? = nil) -> String {
         let name = cadence(ru: ru)
         if let until { return name + (ru ? " · До " : " · Until ") + until.value }
@@ -42,6 +46,35 @@ extension PersonalTaskRepeat {
 @MainActor @Observable final class AccountRepeatEditor: Identifiable {
     enum Field { case interval, count, monthDays, weekdays, dates, ending }
     enum Mode { case dates, weekday, workday }
+    enum Unit: Hashable {
+        case frequency(PersonalTaskRepeat.Frequency?)
+        case weekdays, weekends
+    }
+    private var shortcut: Unit?
+    var unit: Unit {
+        get { shortcut ?? .frequency(frequency) }
+        set {
+            switch newValue {
+            case .frequency(let choice):
+                frequency = choice
+                shortcut = nil
+            case .weekdays, .weekends:
+                frequency = .weekly
+                shortcut = newValue
+                anchor = .scheduled
+            }
+            invalid = nil
+        }
+    }
+    var anchor: PersonalTaskRepeat.Anchor { didSet { invalid = nil } }
+    var skipWeekends: Bool
+    var date: String { didSet { invalid = nil } }
+    var allowsAnchor: Bool { frequency != .custom && shortcut == nil }
+    var scheduled: Bool { anchor == .scheduled || !allowsAnchor }
+    var showsSkip: Bool { allowsAnchor && !(scheduled && frequency == .monthly && mode == .workday) }
+    var showsChoices: Bool {
+        frequency == .custom || scheduled && shortcut == nil && (frequency == .monthly || frequency == .yearly || frequency == .weekly)
+    }
     var frequency: PersonalTaskRepeat.Frequency? {
         didSet {
             if frequency != oldValue { invalid = nil }
@@ -73,13 +106,17 @@ extension PersonalTaskRepeat {
 
     init(_ rule: PersonalTaskRepeat?, start: AccountDay, firstWeekday: Int) {
         self.start = start
-        self.firstWeekday = firstWeekday
+        self.firstWeekday = rule?.weekStart ?? firstWeekday
+        anchor = rule?.anchor ?? .scheduled
+        skipWeekends = rule?.skipWeekends ?? false
+        date = rule?.until?.value ?? ""
         workday = rule?.workday ?? .first
         mode = rule?.workday == nil ? .dates : .workday
         let components = start.components
         month = components.month
         monthDays = [components.day]
-        weekdays = [(start.weekday + 6) % 7 + 1]
+        let days = rule?.weeklyDays ?? []
+        weekdays = days.isEmpty ? [(start.weekday + 6) % 7 + 1] : Set(days)
         ordinal = 1
         dates = []
         pivot = start.adding(days: 1) ?? start
@@ -123,15 +160,25 @@ extension PersonalTaskRepeat {
         guard (1...365).contains(every) else { invalid = .interval; return }
         let total = counted ? number(count) : nil
         if let total, !(1...10000).contains(total) { invalid = .count; return }
-        let until = end == .date ? original?.until : nil
-        if let until, until < start { invalid = .ending; return }
+        let until = end == .date ? AccountDay(date) : nil
+        if end == .date && (until == nil || (until ?? start) < start) { invalid = .ending; return }
 
         var selection: PersonalTaskRepeat.Selection?
         var day: PersonalTaskRepeat.Workday?
+        var weekly = [Int]()
+        let skip = showsSkip && skipWeekends
         if frequency == .custom {
             guard (1...1000).contains(dates.count), dates.allSatisfy({ $0 > start }) else { invalid = .dates; return }
             selection = .dates(dates.sorted())
-        } else if frequency == .monthly || frequency == .yearly {
+        } else if scheduled && frequency == .weekly {
+            switch unit {
+            case .weekdays: weekly = [1, 2, 3, 4, 5]
+            case .weekends: weekly = [6, 7]
+            case .frequency:
+                guard !weekdays.isEmpty else { invalid = .weekdays; return }
+                weekly = weekdays.sorted()
+            }
+        } else if scheduled && (frequency == .monthly || frequency == .yearly) {
             let chosen = frequency == .yearly ? month : nil
             switch mode {
             case .dates:
@@ -145,15 +192,11 @@ extension PersonalTaskRepeat {
         }
         do {
             let step = frequency == .custom ? 1 : every
-            let rule: PersonalTaskRepeat
-            if let original {
-                rule = try original.changingCadence(frequency, interval: step, workday: day,
-                                                    selection: selection, firstWeekday: firstWeekday)
-                    .changingEnding(count: total, until: until, firstWeekday: firstWeekday)
-            } else {
-                rule = try PersonalTaskRepeat(frequency, interval: step, count: total,
-                                              firstWeekday: firstWeekday, workday: day, selection: selection)
-            }
+            let rule = try PersonalTaskRepeat.editorRule(frequency, start: start, interval: step, count: total,
+                                                          until: until, prior: original, firstWeekday: firstWeekday,
+                                                          workday: day, selection: selection,
+                                                          anchor: scheduled ? .scheduled : .completion,
+                                                          skipWeekends: skip, weeklyDays: weekly)
             invalid = nil
             accept(rule)
         } catch PersonalTaskRepeat.Issue.interval { invalid = .interval }
@@ -168,7 +211,7 @@ extension PersonalTaskRepeat {
         case .monthDays: ru ? "Выберите хотя бы один день месяца." : "Choose at least one day of the month."
         case .weekdays: ru ? "Выберите хотя бы один день недели." : "Choose at least one weekday."
         case .dates: ru ? "Выберите от 1 до 1 000 дат после начала." : "Choose 1 to 1,000 dates after the start."
-        case .ending: ru ? "Проверьте окончание повтора." : "Check the repeat ending."
+        case .ending: ru ? "Дата окончания должна совпадать с датой начала или быть позже." : "Choose an end date on or after the start."
         }
     }
 }
@@ -179,6 +222,7 @@ struct AccountRepeatPanel: View {
     let cancel: () -> Void
     let accept: (PersonalTaskRepeat?) -> Void
     @FocusState private var focus: AccountRepeatEditor.Field?
+    @State private var calendarOpen = false
 
     private func apply() {
         editor.apply(accept)
@@ -188,13 +232,15 @@ struct AccountRepeatPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(ru ? "Повтор" : "Repeat").font(.headline)
-            Picker(ru ? "Частота" : "Frequency", selection: $editor.frequency) {
-                Text(ru ? "Нет" : "None").tag(PersonalTaskRepeat.Frequency?.none)
-                Text(ru ? "Ежедневно" : "Daily").tag(PersonalTaskRepeat.Frequency.daily)
-                Text(ru ? "Еженедельно" : "Weekly").tag(PersonalTaskRepeat.Frequency.weekly)
-                Text(ru ? "Ежемесячно" : "Monthly").tag(PersonalTaskRepeat.Frequency.monthly)
-                Text(ru ? "Ежегодно" : "Yearly").tag(PersonalTaskRepeat.Frequency.yearly)
-                Text(ru ? "Выбранные даты" : "Custom dates").tag(PersonalTaskRepeat.Frequency.custom)
+            Picker(ru ? "Частота" : "Frequency", selection: $editor.unit) {
+                Text(ru ? "Нет" : "None").tag(AccountRepeatEditor.Unit.frequency(nil))
+                Text(ru ? "Ежедневно" : "Daily").tag(AccountRepeatEditor.Unit.frequency(.daily))
+                Text(ru ? "Еженедельно" : "Weekly").tag(AccountRepeatEditor.Unit.frequency(.weekly))
+                Text(ru ? "Будни" : "Weekdays").tag(AccountRepeatEditor.Unit.weekdays)
+                Text(ru ? "Выходные" : "Weekends").tag(AccountRepeatEditor.Unit.weekends)
+                Text(ru ? "Ежемесячно" : "Monthly").tag(AccountRepeatEditor.Unit.frequency(.monthly))
+                Text(ru ? "Ежегодно" : "Yearly").tag(AccountRepeatEditor.Unit.frequency(.yearly))
+                Text(ru ? "Выбранные даты" : "Custom dates").tag(AccountRepeatEditor.Unit.frequency(.custom))
             }.pickerStyle(.menu).accessibilityIdentifier("RepeatFrequency")
             if let frequency = editor.frequency {
                 if frequency != .custom {
@@ -208,18 +254,45 @@ struct AccountRepeatPanel: View {
                         Text(ru ? short : unit + (editor.interval == "1" ? "" : "s"))
                     }
                 }
-                if frequency == .monthly || frequency == .yearly || frequency == .custom {
+                if frequency != .custom {
+                    Picker(ru ? "Отсчёт повтора" : "Repeat from", selection: $editor.anchor) {
+                        Text(ru ? "По сроку выполнения" : "Scheduled date").tag(PersonalTaskRepeat.Anchor.scheduled)
+                        Text(ru ? "По дате завершения" : "Completion date").tag(PersonalTaskRepeat.Anchor.completion)
+                    }.labelsHidden().disabled(!editor.allowsAnchor).accessibilityIdentifier("RepeatAnchor")
+                }
+                if editor.showsChoices {
                     AccountPatternPicker(editor: editor, ru: ru)
+                }
+                if editor.showsSkip {
+                    Toggle(ru ? "Пропускать выходные" : "Skip weekends", isOn: $editor.skipWeekends)
+                        .accessibilityIdentifier("SkipWeekends")
                 }
                 Divider()
                 Picker(ru ? "Окончание" : "Ends", selection: $editor.end) {
                     Text(ru ? "Никогда" : "Never").tag(AccountRepeatEnding.Choice.never)
                     Text(ru ? "Число повторов" : "After a fixed count").tag(AccountRepeatEnding.Choice.count)
-                    if let day = editor.priorUntil {
-                        Text((ru ? "До " : "Until ") + day.value).tag(AccountRepeatEnding.Choice.date)
-                    }
+                    Text(ru ? "По дату" : "On a date").tag(AccountRepeatEnding.Choice.date)
                 }.accessibilityIdentifier("RepeatEnd")
-                if editor.counted {
+                if editor.end == .date {
+                    HStack {
+                        Text(ru ? "До" : "Until")
+                        TextField("YYYY-MM-DD", text: $editor.date)
+                            .focused($focus, equals: .ending)
+                            .accessibilityLabel(ru ? "Последняя дата повтора" : "Last repeat date")
+                            .accessibilityIdentifier("Until")
+                        Button { calendarOpen.toggle() } label: { Image(systemName: "calendar") }
+                            .buttonStyle(.plain).accessibilityLabel(ru ? "Открыть календарь" : "Show calendar")
+                            .popover(isPresented: $calendarOpen) {
+                                AccountDatePicker(initial: max(AccountDay(editor.date) ?? editor.start, editor.start),
+                                                  firstWeekday: editor.firstWeekday,
+                                                  label: ru ? "Последняя дата повтора" : "Last repeat date", earliest: editor.start) {
+                                    editor.date = $0.value
+                                    calendarOpen = false
+                                    focus = .ending
+                                }
+                            }
+                    }
+                } else if editor.counted {
                     HStack {
                         TextField("2", text: $editor.count)
                             .accessibilityLabel(ru ? "Число повторов" : "Total count")

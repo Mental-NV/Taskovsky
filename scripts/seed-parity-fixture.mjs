@@ -16,7 +16,8 @@ const matrixSwap = process.argv[3] === '--matrix-swap';
 const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
-const repeatSkip = repeatPatterns || process.argv[3] === '--repeat-skip';
+const repeatAnchors = process.argv[3] === '--repeat-anchors';
+const repeatSkip = repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
 const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -215,6 +216,22 @@ if (repeatSkip) {
         schedule, content: '**Logs**\r\n==潮== [ship](./ship) e\u0301', priority: 3, progress: 20,
         reminders: [{id: 'R-alarm', anchor: 'start', offsetMinutes: -5}]
     });
+    if (repeatAnchors) {
+        const today = new Date();
+        today.setDate(today.getDate() - 2);
+        const start = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        item.payload.title = 'Read the tide recorder';
+        item.payload.schedule = {mode: 'floating', start: start + 'T09:00:00', due: start + 'T10:00:00', timeZone: null};
+        const check = task('R-count', 'Jetty lights', 7, {schedule: {...allDay, start}});
+        await submit([item, check, task('R-control', 'Weather radio', 4)]);
+        token = await login(randomUUID());
+        const fresh = await snapshot(3);
+        assert.equal(fresh.entities.length, 4);
+        for (const row of [item, check]) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
+        save('populated.json', fresh);
+        console.log('Verified the floating one-hour task, dated task and unrelated control.');
+        process.exit(0);
+    }
     if (repeatPatterns) {
         item.payload.title = 'Harbor calendar';
         item.payload.schedule = {...schedule, start: '2027-01-27'};
@@ -1113,6 +1130,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'repeat-anchors'), '--repeat-anchors'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-patterns'), '--repeat-patterns'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-batch'), '--matrix-batch'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-swap'), '--matrix-swap'], {stdio: 'inherit'});

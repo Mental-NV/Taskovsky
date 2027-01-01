@@ -97,7 +97,7 @@ struct AccountCaptureDateView: View {
             }
             Divider()
             Button(action: openRepeat) {
-                Label(draft.rule?.cadence(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"), systemImage: "repeat")
+                Label(draft.rule?.pickerLabel(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"), systemImage: "repeat")
                     .lineLimit(1).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(draft.rule == nil ? Color.secondary : Color.accentColor)

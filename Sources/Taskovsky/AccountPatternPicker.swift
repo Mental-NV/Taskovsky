@@ -18,6 +18,8 @@ struct AccountPatternPicker: View {
     var body: some View {
         if editor.frequency == .custom {
             custom
+        } else if editor.frequency == .weekly {
+            weekdayButtons
         } else {
             if editor.frequency == .yearly {
                 Picker(ru ? "Месяц" : "Month", selection: $editor.month) {
@@ -59,15 +61,19 @@ struct AccountPatternPicker: View {
                     Text(verbatim: labels[i]).tag(i < 5 ? i + 1 : 4 - i)
                 }
             }.labelsHidden().accessibilityIdentifier("RepeatOrdinal")
-            HStack(spacing: 3) {
-                ForEach(0..<7, id: \.self) { index in
-                    let day = (editor.firstISO - 1 + index) % 7 + 1
-                    choice(calendar.shortStandaloneWeekdaySymbols[day % 7], selected: editor.weekdays.contains(day)) {
-                        if !editor.weekdays.insert(day).inserted { editor.weekdays.remove(day) }
-                    }
-                    .accessibilityLabel(calendar.standaloneWeekdaySymbols[day % 7])
-                    .accessibilityIdentifier("RepeatWeekday\(day)")
+            weekdayButtons
+        }
+    }
+
+    private var weekdayButtons: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<7, id: \.self) { index in
+                let day = (editor.firstISO - 1 + index) % 7 + 1
+                choice(calendar.shortStandaloneWeekdaySymbols[day % 7], selected: editor.weekdays.contains(day)) {
+                    if !editor.weekdays.insert(day).inserted { editor.weekdays.remove(day) }
                 }
+                .accessibilityLabel(calendar.standaloneWeekdaySymbols[day % 7])
+                .accessibilityIdentifier("RepeatWeekday\(day)")
             }
         }
     }

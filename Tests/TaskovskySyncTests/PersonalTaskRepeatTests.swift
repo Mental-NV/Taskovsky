@@ -33,6 +33,102 @@ final class PersonalTaskRepeatTests: XCTestCase {
         return next
     }
 
+    func testCompletionUsesAnchorZoneAtMidnightAndNeverInventsFutureDates() throws {
+        let origin = try XCTUnwrap(series("floating", nil, "2026-10-25T09:00:00", "2026-10-25T10:00:00")["template"])
+        let end = try XCTUnwrap(AccountDay("2026-11-01"))
+        let rule = try PersonalTaskRepeat(.daily, interval: 1, count: nil, until: end,
+                                          anchorZone: "America/New_York", anchor: .completion)
+        let item = try rule.create(origin)
+        let first = try XCTUnwrap(AccountDay("2026-10-25"))
+        XCTAssertTrue(rule.previewDates(start: first, first: first, last: end).isEmpty)
+        XCTAssertTrue(PersonalTaskRepeat.futureSchedules(item, first: first, last: end, clock: .init(zone: .gmt)).isEmpty)
+        XCTAssertNil(PersonalTaskRepeat.schedule(item, index: 1))
+        XCTAssertThrowsError(try PersonalTaskRepeat.advance(item))
+        let before = try Date("2026-11-01T03:59:59Z", strategy: .iso8601)
+        let after = before.addingTimeInterval(1)
+        let next = try PersonalTaskRepeat.advance(item, resolvedAt: before)
+        XCTAssertEqual(next["cursorStart"], .string("2026-11-01T09:00:00"))
+        let shown = try XCTUnwrap(PersonalTaskRepeat.schedule(next, index: 1))
+        XCTAssertEqual(shown["start"], .string("2026-11-01T09:00:00"))
+        XCTAssertEqual(shown["due"], .string("2026-11-01T10:00:00"))
+        XCTAssertNil(PersonalTaskRepeat.schedule(next, index: 2))
+        let last = try PersonalTaskRepeat.advance(next, resolvedAt: after)
+        XCTAssertEqual(last["finished"], .bool(true))
+        XCTAssertEqual(last["nextIndex"], .integer(2))
+        XCTAssertEqual(last["cursorStart"], .null)
+        XCTAssertEqual(try PersonalTaskRepeat.advance(item, resolvedAt: after)["finished"], .bool(true))
+        XCTAssertEqual(try rule.changingEnding(count: 3, until: nil, firstWeekday: 1).anchor, .completion)
+        let scheduled = try PersonalTaskRepeat(.daily, interval: 1, count: nil, until: end).create(origin)
+        XCTAssertEqual(try PersonalTaskRepeat.advance(scheduled, resolvedAt: after)["cursorStart"], .string("2026-10-26T09:00:00"))
+    }
+
+    func testCompletionAcrossFoldAndGapKeepsNominalClockAndTerminalCount() throws {
+        let task = try XCTUnwrap(series("instant", "America/New_York", "2026-10-28T05:30:00Z", "2026-10-28T06:30:00Z")["template"])
+        let rule = try PersonalTaskRepeat(.daily, interval: 1, count: 3, anchorZone: "Asia/Tokyo", anchor: .completion)
+        let original = try rule.create(task)
+        let fold = try Date("2026-11-01T05:30:00Z", strategy: .iso8601)
+        let first = try PersonalTaskRepeat.advance(original, resolvedAt: fold.addingTimeInterval(-86400))
+        let current = try XCTUnwrap(PersonalTaskRepeat.schedule(first, index: 1))
+        XCTAssertEqual(current["start"], .string("2026-11-01T05:30:00Z"))
+        XCTAssertEqual(current["due"], .string("2026-11-01T07:30:00Z"))
+        let next = try PersonalTaskRepeat.advance(first, resolvedAt: fold)
+        XCTAssertEqual(next, try PersonalTaskRepeat.advance(first, resolvedAt: fold.addingTimeInterval(3600)))
+        XCTAssertEqual(next["cursorStart"], .string("2026-11-02T01:30:00"))
+        XCTAssertEqual(PersonalTaskRepeat.schedule(next, index: 2)?["start"], .string("2026-11-02T06:30:00Z"))
+        let last = try PersonalTaskRepeat.advance(next, resolvedAt: fold)
+        XCTAssertEqual(last["nextIndex"], .integer(3))
+        XCTAssertEqual(last["finished"], .bool(true))
+        let early = try XCTUnwrap(series("instant", "America/New_York", "2026-03-10T06:30:00Z", nil)["template"])
+        let march = try Date("2026-03-07T22:00:00Z", strategy: .iso8601)
+        let advanced = try PersonalTaskRepeat.advance(rule.create(early), resolvedAt: march)
+        XCTAssertEqual(advanced["cursorStart"], .string("2026-03-08T02:30:00"))
+        XCTAssertEqual(PersonalTaskRepeat.schedule(advanced, index: 1)?["start"], .string("2026-03-08T07:30:00Z"))
+    }
+
+    func testCompletionResetsIntervalsAndSelectorsToTheResolutionDay() throws {
+        let task = try XCTUnwrap(series("allDay", nil, "2023-05-05", nil)["template"])
+        func next(_ frequency: PersonalTaskRepeat.Frequency, _ date: String, every: Int = 1, skip: Bool = false) throws -> String? {
+            let rule = try PersonalTaskRepeat(frequency, interval: every, count: nil, anchorZone: "Etc/UTC",
+                                              anchor: .completion, skipWeekends: skip)
+            let resolved = try Date(date + "T12:00:00Z", strategy: .iso8601)
+            return try PersonalTaskRepeat.advance(rule.create(task), resolvedAt: resolved)["cursorStart"]?.string
+        }
+        XCTAssertEqual(try next(.monthly, "2024-01-31"), "2024-02-29")
+        XCTAssertEqual(try next(.yearly, "2024-02-29"), "2028-02-29")
+        XCTAssertEqual(try next(.daily, "2027-01-01", every: 2, skip: true), "2027-01-05")
+        XCTAssertEqual(try next(.weekly, "2027-01-04", every: 3), "2027-01-25")
+        XCTAssertNil(try next(.weekly, "2027-01-02", skip: true))
+        XCTAssertNil(try next(.daily, "9999-12-31"))
+    }
+
+    func testScheduledWeekdayMasksRespectAccountWeekStartAndSkipAfterMatching() throws {
+        let task = try XCTUnwrap(series("allDay", nil, "2027-01-01", nil)["template"])
+        func rule(_ first: Int, skip: Bool = false) throws -> PersonalTaskRepeat {
+            try PersonalTaskRepeat(.weekly, interval: 2, count: 4, firstWeekday: first,
+                                   skipWeekends: skip, weeklyDays: [1, 5, 7])
+        }
+        let monday = try rule(2).create(task)
+        _ = try check(check(check(monday, 1, "2027-01-03"), 2, "2027-01-11"), 3, "2027-01-15")
+        let sunday = try rule(1).create(task)
+        _ = try check(check(check(sunday, 1, "2027-01-10"), 2, "2027-01-11"), 3, "2027-01-15")
+        let weekdays = try rule(2, skip: true).changingEnding(count: nil, until: AccountDay("2027-01-15"), firstWeekday: 1)
+        XCTAssertEqual(weekdays.weeklyDays, [1, 5, 7])
+        XCTAssertEqual(weekdays.weekStart, 2)
+        _ = try check(check(check(weekdays.create(task), 1, "2027-01-11"), 2, "2027-01-15"), 3)
+        let monthly = try PersonalTaskRepeat(.monthly, interval: 1, count: 3, selection: .monthDays([1, 2]), skipWeekends: true)
+        _ = try check(check(monthly.create(task), 1, "2027-02-01"), 2, "2027-02-02")
+        let empty = try PersonalTaskRepeat(.weekly, interval: 1, count: nil, skipWeekends: true, weeklyDays: [6, 7])
+        _ = try check(empty.create(task), 1)
+        let rule7 = try PersonalTaskRepeat(.daily, interval: 7, count: nil, skipWeekends: true)
+        let weekend = try XCTUnwrap(series("allDay", nil, "2027-01-02", nil)["template"])
+        _ = try check(rule7.create(weekend), 1)
+        for invalid in [[1, 1], [0], [8]] {
+            XCTAssertThrowsError(try PersonalTaskRepeat(.weekly, interval: 1, count: nil, weeklyDays: invalid))
+        }
+        XCTAssertThrowsError(try PersonalTaskRepeat(.weekly, interval: 1, count: nil, anchor: .completion, weeklyDays: [2]))
+        XCTAssertThrowsError(try PersonalTaskRepeat(.monthly, interval: 1, count: nil, workday: .last, skipWeekends: true))
+    }
+
     func testMonthDatesClipOnceThenResumeAndEndOnTheNominalDay() throws {
         let task = try XCTUnwrap(series("allDay", nil, "2027-01-31", nil)["template"])
         let rule = try PersonalTaskRepeat(.monthly, interval: 1, count: nil, selection: .monthDays([-1, 30, 31]))
@@ -277,8 +373,8 @@ final class PersonalTaskRepeatTests: XCTestCase {
         XCTAssertNil(PersonalTaskRepeat(.object(broken)))
         XCTAssertThrowsError(try PersonalTaskRepeat.advance(.object(broken)))
         broken["cursorStart"] = series["cursorStart"]
-        for (key, value) in [("weekdays", WireValue.array([.integer(1), .integer(7)])), ("anchor", .string("completion")),
-                             ("skipWeekends", .bool(true)), ("weekdays", .array([.integer(1)])), ("newField", .null)] {
+        for (key, value) in [("weekdays", WireValue.array([.integer(7), .integer(7)])), ("anchor", .string("completion")),
+                             ("skipWeekends", .string("true")), ("weekdays", .array([.integer(8)])), ("newField", .null)] {
             var options = try XCTUnwrap(series["pattern"]?.object)
             options[key] = value
             broken["pattern"] = .object(options)

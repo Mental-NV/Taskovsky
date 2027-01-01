@@ -79,7 +79,7 @@ extension PersonalTaskRepeat {
             }
         }
 
-        func date(after start: AccountDay, interval: Int, offset: Int) -> AccountDay? {
+        func date(after start: AccountDay, interval: Int, offset: Int, skipWeekends: Bool = false) -> AccountDay? {
             guard offset > 0 else { return start }
             if case let .dates(dates) = self {
                 return offset <= dates.count ? dates[offset - 1] : nil
@@ -96,7 +96,9 @@ extension PersonalTaskRepeat {
             while let bounds = AccountDay.monthBounds(period) {
                 let firstISO = bounds.start.ordinal % 7 + 1
                 let key = bounds.length * 7 + firstISO
-                let days = cache[key] ?? positions(length: bounds.length, firstISO: firstISO)
+                let days = cache[key] ?? positions(length: bounds.length, firstISO: firstISO).filter { day in
+                    !skipWeekends || (firstISO + day - 2) % 7 < 5
+                }
                 cache[key] = days
                 let skipped = passed == 0 ? days.prefix { bounds.start.ordinal + $0 - 1 <= start.ordinal }.count : 0
                 if left <= days.count - skipped { return bounds.start.adding(days: days[skipped + left - 1] - 1) }

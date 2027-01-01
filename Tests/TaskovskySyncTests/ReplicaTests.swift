@@ -42,19 +42,19 @@ final class ReplicaTests: XCTestCase {
             ReplicaSnapshot(generation: generation ?? state.generation, sequence: state.sequence, schema: state.schema,
                             paused: paused, records: records, pending: [], drafts: 0)
         }
-        XCTAssertThrowsError(try future.plan(in: modified(state.records, paused: true)))
-        XCTAssertThrowsError(try future.plan(in: modified(state.records, generation: "obsolete")))
+        XCTAssertThrowsError(try future.plan(in: modified(state.records, paused: true), resolvedAt: day.utcMidnight))
+        XCTAssertThrowsError(try future.plan(in: modified(state.records, generation: "obsolete"), resolvedAt: day.utcMidnight))
         var records = state.records
         let list = try XCTUnwrap(records.values.first { $0.key.kind == "project" && $0.key.id == head.projectID })
         records[list.key] = nil
-        XCTAssertThrowsError(try original.plan(in: modified(records)))
+        XCTAssertThrowsError(try original.plan(in: modified(records), resolvedAt: day.utcMidnight))
         var fields = try XCTUnwrap(list.payload.object)
         fields["archived"] = .bool(true)
         records[list.key] = try AccountRecord(image: .object([
             "kind": .string("project"), "entityId": .string(list.key.id), "version": .string("2"),
             "deleted": .bool(false), "schemaVersion": .integer(3), "payload": .object(fields)
         ]), profile: before.profile, contract: Contract.load(3))
-        XCTAssertThrowsError(try future.plan(in: modified(records)))
+        XCTAssertThrowsError(try future.plan(in: modified(records), resolvedAt: day.utcMidnight))
         try await replica.skipOccurrence(future, now: day.utcMidnight)
         let updated = try await defaultsWorkspace(open())
         XCTAssertNil(PersonalOccurrenceSkip(preview, in: updated))

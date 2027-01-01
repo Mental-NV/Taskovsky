@@ -67,7 +67,7 @@ public struct PersonalOccurrenceSkip: Sendable {
         return (row, linked)
     }
 
-    func plan(in state: ReplicaSnapshot) throws -> Plan {
+    func plan(in state: ReplicaSnapshot, resolvedAt: Date) throws -> Plan {
         let (row, linked) = try validate(state)
         if future {
             guard var fields = original.object else { throw ReplicaError.staleRecord }
@@ -76,7 +76,7 @@ public struct PersonalOccurrenceSkip: Sendable {
             fields["excludedIndexes"] = .array(keys.sorted().map(WireValue.integer))
             return Plan(series: row, next: .object(fields))
         }
-        let next = try PersonalTaskRepeat.advance(original)
+        let next = try PersonalTaskRepeat.advance(original, resolvedAt: resolvedAt)
         var result = Plan(series: row, next: next)
         if let linked {
             guard var fields = task.payload.object else { throw ReplicaError.staleRecord }
