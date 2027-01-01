@@ -1,0 +1,106 @@
+import Foundation
+
+/// One source edit, including the selection after replacing a typed slash.
+/// NSTextView and the pinned document editor both count UTF-16 code units.
+public enum MarkdownFormat: Equatable, Sendable {
+    case bold
+    case heading(Int)
+
+    public struct Edit: Equatable, Sendable {
+        public let range: NSRange
+        public let replacement: String
+        public let selection: NSRange
+    }
+
+    // A UTF-16 coordinate may point at a trailing surrogate or combining
+    // mark. Never replace part of a composed character.
+    private static func aligned(_ range: NSRange, in text: String) -> Bool {
+        let source = text as NSString
+        func boundary(_ offset: Int) -> Bool {
+            offset == source.length || source.rangeOfComposedCharacterSequence(at: offset).location == offset
+        }
+        return boundary(range.location) && boundary(NSMaxRange(range))
+    }
+
+    public static func acceptsSlash(in text: String, at offset: Int) -> Bool {
+        let source = text as NSString
+        guard offset >= 0, offset < source.length, source.character(at: offset) == 47,
+              aligned(NSRange(location: offset, length: 1), in: text) else { return false }
+        if offset == 0 { return true }
+        guard let previous = UnicodeScalar(source.character(at: offset - 1)) else { return false }
+        return previous.properties.isWhitespace
+    }
+
+    public func edit(_ text: String, selection: NSRange, removingSlash: Bool = false) -> Edit? {
+        let source = text as NSString
+        guard selection.location >= 0, selection.location <= source.length,
+              selection.length >= 0, selection.length <= source.length - selection.location,
+              Self.aligned(selection, in: text) else { return nil }
+        if removingSlash {
+            let slash = selection.location - 1
+            guard selection.length == 0, Self.acceptsSlash(in: text, at: slash) else { return nil }
+            let stripped = source.replacingCharacters(in: NSRange(location: slash, length: 1), with: "")
+            // The command may change a prefix well before the slash. Preserve
+            // everything in between and replace the pair in one undoable edit.
+            guard let inner = edit(stripped, selection: NSRange(location: slash, length: 0)) else { return nil }
+            let union = NSUnionRange(inner.range, NSRange(location: slash, length: 0))
+            let next = (stripped as NSString).replacingCharacters(in: inner.range, with: inner.replacement)
+            let length = union.length - inner.range.length + inner.replacement.utf16.count
+            return Edit(range: NSRange(location: union.location, length: union.length + 1),
+                        replacement: (next as NSString).substring(with: NSRange(location: union.location, length: length)),
+                        selection: inner.selection)
+        }
+        switch self {
+        case .bold:
+            var start = selection.location, end = NSMaxRange(selection)
+            func word(_ offset: Int) -> Bool {
+                guard let c = UnicodeScalar(source.character(at: offset)) else { return false }
+                switch c.properties.generalCategory {
+                case .lowercaseLetter, .uppercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber:
+                    return true
+                default: return c == "_" || c == "*"
+                }
+            }
+            if start == end, end < source.length, word(start) {
+                while start > 0, word(start - 1) { start -= 1 }
+                while end < source.length, word(end) { end += 1 }
+            }
+            let range = NSRange(location: start, length: end - start)
+            guard Self.aligned(range, in: text), let span = Range(range, in: text) else { return nil }
+            let old = text[span]
+            let remove = range.length >= 4 && old.hasPrefix("**") && old.hasSuffix("**")
+            let replacement = remove ? String(old.dropFirst(2).dropLast(2)) : "**" + old + "**"
+            let selected = range.length == 0 ? NSRange(location: start + 2, length: 0)
+                : NSRange(location: start, length: replacement.utf16.count)
+            return Edit(range: range, replacement: replacement, selection: selected)
+        case .heading(let level):
+            guard (1...6).contains(level) else { return nil }
+            let marker = String(repeating: "#", count: level) + " "
+            let lines = source.lineRange(for: selection)
+            let fragment = source.substring(with: lines) as NSString
+            let matches = Self.prefix.matches(in: fragment as String,
+                                              range: NSRange(location: 0, length: fragment.length))
+            // A selection ending at the next line's start excludes that line.
+            let prefixes = matches.filter { $0.range.location < fragment.length || fragment.length == 0 }
+                .map { $0.range(at: 1) }
+            let clear = prefixes.allSatisfy { fragment.substring(with: $0) == marker }
+            let next = clear ? "" : marker
+            var start = selection.location, end = NSMaxRange(selection)
+            let result = NSMutableString(string: fragment)
+            for prefix in prefixes.reversed() {
+                let offset = lines.location + prefix.location
+                func move(_ position: Int) -> Int {
+                    position < offset ? position : offset + next.utf16.count + max(0, position - offset - prefix.length)
+                }
+                result.replaceCharacters(in: prefix, with: next)
+                start = move(start)
+                end = move(end)
+            }
+            return Edit(range: lines, replacement: result as String,
+                        selection: NSRange(location: start, length: max(0, end - start)))
+        }
+    }
+
+    private static let prefix = try! NSRegularExpression(
+        pattern: #"(?m)^ *((?:#{1,6} |[-*+] \[[ xX]\] |[-*+>] |[0-9]+\. )?)"#)
+}

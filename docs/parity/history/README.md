@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Bold and slash headings](writing.md) · NOTE2-01.
 - [Mixed list note filters](note-filter.md) · NOTE1-03.
 - [Task and note conversion](conversion.md) · NOTE1-02.
 - [Rejected picker diagnostics](opacity.md) · TIME1-01, EXIT-01 and EXIT-02.

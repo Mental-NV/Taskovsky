@@ -40,6 +40,7 @@ struct AccountPanel: View {
     @State private var detailDrag: (start: Double, width: Double)?
     @State var presentation = AccountDetailPresentation()
     @StateObject private var captureEditor = AccountCaptureEditor()
+    @State var writing = AccountWriting()
     let openLocal: () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var phase
@@ -994,8 +995,9 @@ struct AccountPanel: View {
                                 Text("This Markdown will be read-only after saving.").font(.callout).foregroundStyle(.secondary)
                             }
                             let description = model.detailDraft?.text.content ?? item.content ?? ""
-                            AccountDescriptionField(model: model, item: item, text: description)
+                            AccountDescriptionField(model: model, item: item, text: description, writing: writing)
                                 .id(item.key).focused($focus, equals: .taskBody)
+                                .onDisappear { writing.close(item.key) }
                                 .frame(minHeight: showsChecklist ? 60 : 140, idealHeight: showsChecklist ? 100 : 260)
                                 .overlay(alignment: .topLeading) {
                                     if description.isEmpty {
@@ -1022,6 +1024,10 @@ struct AccountPanel: View {
                     guard let change = model.lastConversion, change.task.key == item.key, !change.toChecklist else { return }
                     focus = item.supportsDescriptionEdit ? .taskBody : .taskChecklist
                 }
+                if writing.visible == item.key, item.supportsDescriptionEdit, model.workspace?.canEditTitle(item) == true {
+                    AccountFormatBar(writing: writing, key: item.key, ru: ru)
+                        .disabled(model.operation != nil || model.adding || model.detailDraft?.introducesStructure == true)
+                }
                 AccountTaskNotice(model: model)
                 if item.schema == 3, let list = model.lists?.entries.first(where: { $0.id == item.projectID }) {
                     Divider()
@@ -1033,6 +1039,10 @@ struct AccountPanel: View {
                             AccountTaskMenu(model: model, task: item, destination: list.name)
                                 .frame(height: 24).focused($focus, equals: .taskMove)
                             Spacer(minLength: 4)
+                            if item.supportsDescriptionEdit {
+                                AccountFormatButton(writing: writing, key: item.key, ru: ru)
+                                    .disabled(model.operation != nil || model.adding)
+                            }
                             AccountTaskMenu(model: model, task: item).frame(width: 26, height: 24)
                                 .focused($focus, equals: .taskMore)
                         } else {

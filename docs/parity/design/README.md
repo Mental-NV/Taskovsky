@@ -6,6 +6,7 @@ Use these chapters for observed TickTick controls and provisional decisions. Pri
 
 - [Map features, gestures and Premium exclusions](mapping.md)
 - [Shared controls](shared.md)
+- [Task and note writing](writing.md)
 - [Date picker and task repeats](scheduling.md)
 - [Timeline](timeline.md)
 - [Saved filters](filters.md)

@@ -1,0 +1,256 @@
+import AppKit
+import SwiftUI
+import TaskovskySync
+
+/// Commands belong to the detail in this window, never to the shared field editor.
+@MainActor @Observable
+final class AccountWriting {
+    private(set) var visible: RecordKey?
+    @ObservationIgnored weak var input: AccountWritingTextView?
+
+    func toggle(_ key: RecordKey) {
+        guard let input, input.owner == key, input.isEditable, !input.hasMarkedText() else { return }
+        visible = visible == key ? nil : key
+        input.window?.makeFirstResponder(input)
+    }
+
+    func close(_ key: RecordKey) {
+        if visible == key { visible = nil }
+    }
+}
+
+struct AccountFormatButton: View {
+    let writing: AccountWriting
+    let key: RecordKey
+    let ru: Bool
+
+    var body: some View {
+        Button { writing.toggle(key) } label: {
+            Text(verbatim: "A").font(.system(size: 15)).underline().frame(width: 26, height: 24)
+                .background(writing.visible == key ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("DetailFormat")
+        .accessibilityLabel(ru ? "Формат" : "Format")
+        .accessibilityAddTraits(writing.visible == key ? .isSelected : [])
+        .help(ru ? "Формат" : "Format")
+    }
+}
+
+struct AccountFormatBar: View {
+    let writing: AccountWriting
+    let key: RecordKey
+    let ru: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { if writing.input?.owner == key { writing.input?.showChoices(slash: false) } } label: {
+                Text(verbatim: "H").font(.system(size: 16)).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(ru ? "Заголовок" : "Heading")
+            .accessibilityIdentifier("Format-Heading")
+            .help(ru ? "Заголовок" : "Heading")
+            Button { if writing.input?.owner == key { writing.input?.apply(.bold) } } label: {
+                Image(systemName: "bold").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(ru ? "Полужирный" : "Bold")
+            .accessibilityIdentifier("Format-Bold")
+            .help(ru ? "Полужирный (⌘B)" : "Bold (⌘B)")
+        }
+        .buttonStyle(.plain).padding(.horizontal, 5).padding(.vertical, 2)
+        .background(.background, in: RoundedRectangle(cornerRadius: 9))
+        .shadow(color: .black.opacity(0.16), radius: 7, y: 2)
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            // The first keystroke also swaps the date controls for Save and
+            // Cancel. Reassert body focus once the new button strip is mounted.
+            guard let input = writing.input, input.owner == key, input.isEditable,
+                  !input.hasMarkedText() else { return }
+            input.window?.makeFirstResponder(input)
+        }
+    }
+}
+
+/// Keep the native source input, composition session and UndoManager. Only
+/// keyboard entry can trigger slash commands. Paste, sync and replay cannot.
+final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
+    var owner: RecordKey?
+    var russian = false
+    var permitted: () -> Bool = { false }
+
+    private var canFormat: Bool {
+        isEditable && !hasMarkedText() && selectedRanges.count == 1 && permitted()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let slash = event.characters == "/" && canFormat
+        let start = selectedRange().location
+        super.keyDown(with: event)
+        if slash, selectedRange() == NSRange(location: start + 1, length: 0),
+           MarkdownFormat.acceptsSlash(in: string, at: start) {
+            showChoices(slash: true)
+        }
+    }
+
+    override func doCommand(by selector: Selector) {
+        let name = NSStringFromSelector(selector)
+        guard !hasMarkedText(), !suppressedMarkers.isEmpty,
+              name.hasPrefix("move") || name.hasPrefix("delete") else {
+            super.doCommand(by: selector)
+            return
+        }
+        // TextKit extends a selection across a newline when the next line
+        // starts with null glyphs. Resolve movement and deletion against the
+        // source, then lay out the newly active line.
+        reveal(selection: NSRange(location: 0, length: (string as NSString).length))
+        super.doCommand(by: selector)
+        reveal(selection: selectedRange())
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, canFormat, let key = event.charactersIgnoringModifiers?.lowercased() {
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if flags == .command && (key == "b" || key == "и") { apply(.bold); return true }
+            if flags == [.command, .option], let level = Int(key), (1...6).contains(level) {
+                apply(.heading(level))
+                return true
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    func apply(_ command: MarkdownFormat, slash: Bool = false) {
+        guard canFormat, let window, window.makeFirstResponder(self),
+              let change = command.edit(string, selection: selectedRange(), removingSlash: slash) else { return }
+        breakUndoCoalescing()
+        insertText(change.replacement, replacementRange: change.range)
+        breakUndoCoalescing()
+        setSelectedRange(change.selection)
+        scrollRangeToVisible(change.selection)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard let menu, canFormat else { return menu }
+        let title = russian ? "Формат" : "Format"
+        let format = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        format.submenu = choices(slash: false, includeBold: true)
+        menu.addItem(.separator())
+        menu.addItem(format)
+        return menu
+    }
+
+    func showChoices(slash: Bool) {
+        guard canFormat, let window, window.makeFirstResponder(self) else { return }
+        let range = selectedRange()
+        let anchor = firstRect(forCharacterRange: NSRange(location: range.location, length: 0), actualRange: nil)
+        let point = convert(window.convertFromScreen(anchor).origin, from: nil)
+        let menu = choices(slash: slash, includeBold: slash)
+        menu.popUp(positioning: nil, at: point, in: self)
+    }
+
+    private struct Choice {
+        let command: MarkdownFormat
+        let source: String
+        let selection: NSRange
+        let slash: Bool
+    }
+
+    func choices(slash: Bool, includeBold: Bool) -> NSMenu {
+        let menu = NSMenu()
+        let selection = selectedRange(), source = string
+        func add(_ command: MarkdownFormat, label: String, id: String) {
+            let item = NSMenuItem(title: label, action: #selector(choose(_:)), keyEquivalent: "")
+            item.target = self
+            item.setAccessibilityIdentifier(id)
+            item.representedObject = Choice(command: command, source: source, selection: selection, slash: slash)
+            menu.addItem(item)
+        }
+        for level in 1...6 {
+            add(.heading(level), label: (russian ? "Заголовок " : "Heading ") + String(level), id: "Format-Heading\(level)")
+        }
+        if includeBold { add(.bold, label: russian ? "Полужирный" : "Bold", id: "Format-Bold") }
+        return menu
+    }
+
+    @objc private func choose(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? Choice, canFormat,
+              choice.selection == selectedRange(), choice.source.utf8.elementsEqual(string.utf8) else { return }
+        apply(choice.command, slash: choice.slash)
+    }
+
+    // When the caret leaves a line, suppress just its syntax glyphs.
+    // Retain the original character indexes for copy, accessibility and Undo.
+    private var markers = IndexSet()
+    private var suppressedMarkers = IndexSet()
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { reveal(selection: selectedRange()) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { reveal(selection: nil) }
+        return accepted
+    }
+
+    func reveal(selection: NSRange?) {
+        var next = markers
+        let source = string as NSString
+        if let selection, NSMaxRange(selection) <= source.length {
+            let line = source.lineRange(for: selection)
+            next.remove(integersIn: line.location..<NSMaxRange(line))
+        }
+        let difference = next.symmetricDifference(suppressedMarkers)
+        suppressedMarkers = next
+        guard let start = difference.first, let last = difference.last, start < source.length else { return }
+        layoutManager?.invalidateGlyphs(forCharacterRange: NSRange(location: start, length: min(last + 1, source.length) - start),
+                                       changeInLength: 0, actualCharacterRange: nil)
+    }
+
+    func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+                       properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+                       characterIndexes indexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange) -> Int {
+        guard !suppressedMarkers.isEmpty else { return 0 }
+        var flags = Array(UnsafeBufferPointer(start: properties, count: range.length))
+        for i in flags.indices where suppressedMarkers.contains(indexes[i]) { flags[i].insert(.null) }
+        manager.setGlyphs(glyphs, properties: flags, characterIndexes: indexes, font: font, forGlyphRange: range)
+        return range.length
+    }
+
+    // Styling never changes source length or creates a formatting payload.
+    // Use UTF-16 in both the backing store and the layout so that selecting a
+    // styled word, copying it and undoing still refer to the same characters.
+    private static let styles = try! NSRegularExpression(pattern: #"(?m)^(#{1,6} )[^\r\n]*|\*\*[^*\r\n]+\*\*"#)
+
+    func refreshStyle() {
+        guard !hasMarkedText(), let storage = textStorage else { return }
+        let body = string
+        let range = NSRange(location: 0, length: storage.length)
+        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.labelColor]
+        markers = IndexSet()
+        storage.beginEditing()
+        storage.setAttributes(base, range: range)
+        for match in Self.styles.matches(in: body, range: range) {
+            let heading = match.range(at: 1)
+            let size: CGFloat = heading.location == NSNotFound ? 14 : max(14, 20 - CGFloat(heading.length))
+            storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: size), range: match.range)
+            if heading.location != NSNotFound {
+                markers.insert(integersIn: heading.location..<NSMaxRange(heading))
+                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: heading)
+            } else {
+                for offset in [match.range.location, NSMaxRange(match.range) - 2] {
+                    markers.insert(integersIn: offset..<(offset + 2))
+                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
+                                         range: NSRange(location: offset, length: 2))
+                }
+            }
+        }
+        storage.endEditing()
+        typingAttributes = base
+        reveal(selection: window?.firstResponder === self ? selectedRange() : nil)
+    }
+}

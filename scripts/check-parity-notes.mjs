@@ -1,13 +1,19 @@
-// Independent v3 readback for NOTE1. Never use the Mac session or its local cache.
+// Independent v3 readback for NOTE1 and NOTE2. Never use the Mac session or its local cache.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant = '--replay'] = process.argv.slice(2);
+const formats = new Map([
+    ['--writing-initial', []],
+    ['--writing-replay', ['**Logbook**\n## Readings']],
+    ['--writing-steps', ['Logbook', '**Logbook**', 'Logbook', '**Logbook**', '**Logbook**\n/',
+        '**Logbook**\n## ', '**Logbook**\n## Readings']]
+]);
 const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
 const filtering = ['--filter-initial', '--filter-board', '--filter-list', '--filtered'].includes(variant);
-assert.ok(folder && process.argv.length <= 4 && (conversion || filtering ||
+assert.ok(folder && process.argv.length <= 4 && (conversion || filtering || formats.has(variant) ||
     ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -35,11 +41,13 @@ try {
     const {changes} = await response.json();
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
     const expected = byIdentity(before);
-    assert.equal(expected.size, conversion ? 15 : 10);
-    assert.equal(expected.get('project/N-source')?.payload.listType, 'note');
-    assert.equal(expected.get('project/N-mixed')?.payload.listType, 'mixed');
-    assert.equal(expected.get('project/N-archive')?.payload.archived, true);
-    assert.equal(expected.get('task/N-protected')?.payload.itemType, 'note');
+    if (!formats.has(variant)) {
+        assert.equal(expected.size, conversion ? 15 : 10);
+        assert.equal(expected.get('project/N-source')?.payload.listType, 'note');
+        assert.equal(expected.get('project/N-mixed')?.payload.listType, 'mixed');
+        assert.equal(expected.get('project/N-archive')?.payload.archived, true);
+        assert.equal(expected.get('task/N-protected')?.payload.itemType, 'note');
+    }
     const replay = variant === '--replay';
     let count = 0;
     function expectWrite(row) {
@@ -54,7 +62,11 @@ try {
         expectWrite({...original, version: String(BigInt(original.version) + 1n),
             payload: {...original.payload, ...patch}});
     }
-    if (filtering) {
+    if (formats.has(variant)) {
+        assert.equal(expected.size, 2);
+        assert.equal(expected.get('task/W-log').payload.content, '');
+        for (const content of formats.get(variant)) revise('task/W-log', {content});
+    } else if (filtering) {
         const note = expected.get('task/N-station').payload;
         const task = expected.get('task/N-radio').payload;
         assert.equal(task.title, note.title);

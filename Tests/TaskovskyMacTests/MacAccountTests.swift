@@ -2968,6 +2968,7 @@ final class MacAccountTests: XCTestCase {
         case notes
         case noteConversion = "note-conversion"
         case noteFilter = "note-filter"
+        case writing
         case layouts
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"

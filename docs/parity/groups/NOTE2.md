@@ -14,13 +14,19 @@ Keep the original source bytes outside the edited range.
 
 ## Acceptance on Mac
 
-[Acceptance rules](../verification.md#five-gates-per-mac-workflow) · [Apple baseline](../../spec/README.md) · [Design](../design/shared.md)
+[Acceptance rules](../verification.md#five-gates-per-mac-workflow) · [Apple baseline](../../spec/README.md) · [Design](../design/writing.md)
 
 <a id="note2-01"></a>
 
 ### NOTE2-01 · Apply bold to selected text and insert a slash-command heading
 
 Bold a range, undo and redo, then use slash heading insertion. Verify surrounding delimiters, caret and the literal saved source.
+
+**Pinned handler map**
+
+- [Detail Format](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Reading.cs#L46-L85) → [adaptive commands](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Writing.cs#L19-L61) and [editing shortcuts](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs#L114-L151) → active account detail in [AccountPanel](../../../Sources/Taskovsky/AccountPanel.swift) and [AccountDescriptionField](../../../Sources/Taskovsky/AccountDescriptionField.swift). [AccountWriting](../../../Sources/Taskovsky/AccountWriting.swift) binds them to [source edits](../../../Sources/TaskovskySync/MarkdownFormat.swift). Focus, menus, pending slash, selection and Undo are local to the item.
+- [Toggle](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs#L153-L173) selects the replacement including both delimiters. [Slash](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.FormatMenu.cs#L24-L69) opens at the caret only on a typed slash at the start or after whitespace. Escape leaves it literal. Picking a heading removes the slash and applies [Lines](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs#L206-L231) in a single Undo. Check the [desktop sequence](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L7658-L7677) including Redo.
+- [MacAccount](../../../Sources/Taskovsky/MacAccount.swift) debounces the active personal detail. [PersonalTaskText](../../../Sources/TaskovskySync/PersonalTaskText.swift) supplies the original task key, version and changed source to the normal conditional save. Check [service limits](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/src/Server/Payloads.cs#L13-L128) on content and encoded payload independently. Selection, unsupported sources and dismissed choices must never issue formatting writes.
 
 <details><summary>4 Windows case keys</summary>
 

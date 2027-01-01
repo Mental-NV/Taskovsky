@@ -8,14 +8,23 @@ struct AccountDescriptionField: NSViewRepresentable {
     let model: MacAccount
     let item: AccountRecord
     let text: String
+    let writing: AccountWriting
     @Environment(\.locale) private var locale
     @Environment(\.isEnabled) private var enabled
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        let scroll = NSScrollView()
+        let view = AccountWritingTextView(frame: .zero)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.autoresizingMask = [.width]
+        view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
+        scroll.documentView = view
+        scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         view.isRichText = false
@@ -31,14 +40,21 @@ struct AccountDescriptionField: NSViewRepresentable {
         view.drawsBackground = false
         view.setAccessibilityIdentifier("AccountTaskDescription")
         view.string = text
+        view.layoutManager?.delegate = view
+        view.owner = item.key
+        view.permitted = { [weak coordinator = context.coordinator] in coordinator?.canFormat == true }
+        view.refreshStyle()
         context.coordinator.input = view
+        writing.input = view
         view.delegate = context.coordinator
         view.allowsUndo = true
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView else { return }
+        guard let view = scroll.documentView as? AccountWritingTextView else { return }
+        view.russian = locale.language.languageCode?.identifier == "ru"
+        writing.input = view
         context.coordinator.field = self
         view.isEditable = enabled
         view.setAccessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
@@ -46,12 +62,28 @@ struct AccountDescriptionField: NSViewRepresentable {
         // Cancel or an incoming image must invalidate Undo from the old text.
         view.string = text
         context.coordinator.history.removeAllActions()
+        view.refreshStyle()
     }
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var field: AccountDescriptionField
         let history = UndoManager()
-        weak var input: NSTextView?
+        weak var input: AccountWritingTextView?
+
+        var canFormat: Bool {
+            let model = field.model, item = field.item
+            guard let input, field.writing.input === input, model.operation == nil, !model.adding,
+                  model.relativeDraft == nil, let workspace = model.workspace,
+                  workspace.canEditTitle(item), item.supportsDescriptionEdit,
+                  let current = workspace.state.records[item.key],
+                  current.content?.utf8.elementsEqual(item.content?.utf8 ?? "".utf8) == true else { return false }
+            let selected = model.navigation?.searchQuery == nil ? model.selection == item.key :
+                model.navigation?.searchSelection == item.key.id
+            if let draft = model.detailDraft {
+                guard draft.original.key == item.key, !draft.introducesStructure else { return false }
+            }
+            return selected && input.string.utf8.elementsEqual((model.detailDraft?.text.content ?? current.content ?? "").utf8)
+        }
 
         init(_ field: AccountDescriptionField) {
             self.field = field
@@ -66,11 +98,17 @@ struct AccountDescriptionField: NSViewRepresentable {
 
         func undoManager(for view: NSTextView) -> UndoManager? { history }
 
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let input, input.window?.firstResponder === input, !input.hasMarkedText() else { return }
+            input.reveal(selection: input.selectedRange())
+        }
+
         func textDidChange(_ notification: Notification) { publish() }
         @objc private func replayed(_ notification: Notification) { publish() }
 
         private func publish() {
             guard let input, !input.hasMarkedText() else { return }
+            input.refreshStyle()
             field.model.changeDescription(input.string, of: field.item)
         }
 
@@ -79,6 +117,8 @@ struct AccountDescriptionField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.cancelOperation(_:)) where field.model.detailDraft != nil:
                 field.model.cancelDetail()
+            case #selector(NSResponder.cancelOperation(_:)) where field.writing.visible == field.item.key:
+                field.writing.close(field.item.key)
             case #selector(NSResponder.insertBacktab(_:)): view.window?.selectPreviousKeyView(view)
             case #selector(NSResponder.insertTab(_:)): view.window?.selectNextKeyView(view)
             default: return false

@@ -14,6 +14,12 @@ For [NOTE1-02](../../parity/groups/NOTE1.md#note1-02) seed the `note-conversion`
 
 Use a fresh seed for the packaged app. Open Harbor reference and show completed tasks. Check zero writes with `--conversion-initial` after Escape and selection cancellation. Convert Water samples to a note. Expect one revision with `--converted` before and after restart. Convert back and use `--reversed` to check a type-only second revision. On a separate seed, using Undo immediately after the first conversion should pass `--undo` and restore the entire closed task.
 
+## Bold and slash headings
+
+For [NOTE2-01](../../parity/groups/NOTE2.md#note2-01), create a fresh `writing` child with `--writing` or `--duplicate`. Use the parent as `TASKOVSKY_DISPOSABLE_FIXTURE` and a separate empty private directory for `TASKOVSKY_ACCOUNT_CAPTURES`. Run `swift test --disable-sandbox --filter 'MarkdownFormatTests|testWritingBoldAndSlashHeading'`. Check selection, one Undo for slash replacement, invalid UTF-16 boundaries, dark compact layout, persistence, offline restart and lost reply. Run `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/writing" --writing-replay` and require a single revision and both complete records.
+
+Use a separate fresh account in the packaged app. Save Logbook. Select all, open Format and click Bold. Undo and Redo. Go to the end, press Return and type a slash. Escape keeps the slash. Delete and retype it, choose Heading 2 and type Readings. Pause to sync after each committed change. Reopen and check the literal content and both styles. Check Escape without editing, selection after a command, paste and keyboard shortcuts separately.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.

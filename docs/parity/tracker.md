@@ -258,7 +258,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [NOTE2-01](groups/NOTE2.md#note2-01) Apply bold to selected text and insert a slash-command heading | · | · | · | · | · | · | · | — |
+| [NOTE2-01](groups/NOTE2.md#note2-01) Apply bold to selected text and insert a slash-command heading | ~ | ~ | · | · | · | · | · | [Writing](history/writing.md) with exact selection and Undo. Compare focus and menu geometry. |
 | [NOTE2-02](groups/NOTE2.md#note2-02) Edit lists, checkboxes and pasted text in the writing area | · | · | · | · | · | · | · | — |
 | [NOTE2-03](groups/NOTE2.md#note2-03) Insert and follow a task link | · | · | · | · | · | · | · | — |
 | [NOTE2-04](groups/NOTE2.md#note2-04) Use emoji and spelling actions from the editor | · | · | · | · | · | · | · | — |

@@ -20,14 +20,19 @@ public struct PersonalTaskText: Equatable, Sendable {
             left.checklist == right.checklist
     }
 
-    public var needsSpanEditor: Bool { Self.needsSpanEditor(content) }
+    public var needsSpanEditor: Bool { Self.needsSpanEditor(content, allowHeadings: true) }
 
-    static func needsSpanEditor(_ content: String) -> Bool {
+    // Checklist conversion still treats headings as structure.
+    static func needsSpanEditor(_ content: String, allowHeadings: Bool = false) -> Bool {
         if content.contains(where: { "[]<>`\\".contains($0) }) || content.contains("attachment:") { return true }
         for line in content.split(whereSeparator: \.isNewline) {
             if line.hasPrefix("    ") || line.hasPrefix("\t") { return true }
             let start = line.drop(while: { $0 == " " })
-            if ["- ", "* ", "+ ", "#", "~~~", "---", "***", "___"].contains(where: start.hasPrefix) { return true }
+            if start.hasPrefix("#") {
+                let hashes = line.prefix { $0 == "#" }.count
+                if !allowHeadings || !(1...6).contains(hashes) || !line.dropFirst(hashes).hasPrefix(" ") { return true }
+            }
+            if ["- ", "* ", "+ ", "~~~", "---", "***", "___"].contains(where: start.hasPrefix) { return true }
             let afterDigits = start.drop(while: \.isNumber)
             if afterDigits.startIndex != start.startIndex && (afterDigits.hasPrefix(". ") || afterDigits.hasPrefix(") ")) {
                 return true
@@ -67,6 +72,6 @@ extension AccountRecord {
     /// Inline punctuation stays in the source, without a formatting round trip.
     public var supportsDescriptionEdit: Bool {
         guard key.kind == "task", schema == 3, let content else { return false }
-        return !PersonalTaskText.needsSpanEditor(content)
+        return !PersonalTaskText.needsSpanEditor(content, allowHeadings: true)
     }
 }
