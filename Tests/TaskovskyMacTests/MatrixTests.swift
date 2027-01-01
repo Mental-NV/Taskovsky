@@ -35,7 +35,13 @@ extension MacAccountTests {
         try await display(model)
         XCTAssertEqual(try tasks(model).map(\.key.id), ["M-seed"])
         try frame("start")
-        try await click(663, 272, window)
+        func findAdd(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.accessibilityIdentifier() == "matrix-add-4" { return button }
+            return view.subviews.lazy.compactMap(findAdd).first
+        }
+        let add = try XCTUnwrap(findAdd(XCTUnwrap(window.contentView)))
+        let box = add.convert(add.bounds, to: nil)
+        try await click(box.midX, 464 - box.midY, window)
         try frame("field")
         try field().insertText("Discarded harbour draft", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await key(window, 53, "\u{1b}")

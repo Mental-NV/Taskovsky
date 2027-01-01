@@ -190,6 +190,10 @@ When enabled in the v3 rail, choose [Eisenhower Matrix](../../Sources/Taskovsky/
 
 Use **+** in a quadrant to focus its title field. Enter submits a nonblank title. Escape clears the draft. Both cancellation and a successful save return focus to **+**. A failed submission leaves the title available for correction. Toggle the circle beside a task to complete or reopen it. Notes have a note icon. The inspector and the list show the same task.
 
+Open the [ellipsis beside Add](../../Sources/Taskovsky/AccountMatrixOptions.swift) for **Group by** and **Sort by**. Below 560 points the buttons sit under the quadrant name. The labels show the current choices. Group by List, Date, Tag, Priority or None. Sort by Date, Title, Tag or Priority. An existing Manual sort also appears as Custom. With older settings use Date, Priority, Title or Manual.
+
+Drag a task title toward a sibling. Command-click toggles individual rows and Shift-click selects a range. A valid target highlights the quadrant and shows **Drop available**. A line marks insertion before a row. Escape cancels. To clear the saved order, reopen that quadrant’s menu and restore the current sort. Other groupings retain their orders.
+
 Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
 
 On v1 the settings commands are disabled. On v2 the heading menu also contains the two presets and the settings stay on this Mac. Use the account menu to upgrade by one version. Check the version in the confirmation before continuing. Cancel or Escape leaves the workspace unchanged.

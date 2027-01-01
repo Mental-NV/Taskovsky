@@ -10,10 +10,11 @@ const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
+const ordering = history[0] === '--order';
 const capture = history[0] === '--capture';
 const legacy = history[0] === '--legacy';
 const before = read(legacy ? 'v1.json' : 'populated.json');
-assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : 8);
+assert.equal(before.entities.length, legacy ? 5 : capture ? 2 : ordering ? 7 : 8);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -31,6 +32,7 @@ try {
         assert.deepEqual(history, ['--legacy']);
         checkUpgrade(current);
     } else if (capture) await checkCreation(current);
+    else if (ordering) await checkOrder(current);
     else await checkHistory(current);
 } finally {
     const closed = await fetch(origin + '/v1/sessions/current', {method: 'DELETE', headers, redirect: 'error'});
@@ -101,6 +103,35 @@ async function checkCreation(current) {
     assert.deepEqual(current.entities.filter(e => e.entityId === id), [tasks[2]]);
     assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), [settings[1]]);
     console.log('Verified creation, title change and completion of one Matrix task, both visibility changes and intact controls.');
+}
+
+async function checkOrder(current) {
+    assert.deepEqual(history, ['--order']);
+    assert.equal(before.generation, current.generation);
+    assert.deepEqual(current.entities.filter(e => e.kind !== 'matrixSettings'), before.entities);
+    const changes = await readChanges();
+    const tag = {groupBy: 'tag', orderBy: 'tag', taskIds: ['R-pier', 'R-gate', 'R-hinge', 'R-plain']};
+    const other = {groupBy: 'none', orderBy: 'date', taskIds: ['R-gate', 'R-plain', 'R-hinge', 'R-pier']};
+    const states = [
+        ['tag', 'date', []], ['tag', 'tag', []], ['tag', 'tag', [tag]],
+        ...['tag', 'date', 'project', 'priority', 'none'].map(group => [group, 'title', [tag]]),
+        ['none', 'date', [tag]], ['none', 'date', [tag, other]], ['none', 'date', [tag]],
+        ['tag', 'date', [tag]], ['tag', 'tag', [tag]], ['tag', 'tag', []]
+    ];
+    assert.equal(changes.length, states.length);
+    for (const [i, [groupBy, orderBy, orders]] of states.entries()) {
+        const quadrants = [5, 3, 1, 0].map((p, j) => ({level: j + 1, name: '', emoji: '', sort: 'date',
+            manualOrder: [], priority: [p], dates: []}));
+        quadrants[3].sort = orderBy === 'tag' ? 'date' : orderBy;
+        quadrants[3].presentation = {groupBy, orderBy, orders};
+        assert.deepEqual(changes[i].entities, [{
+            entityId: 'matrix', kind: 'matrixSettings', deleted: false, schemaVersion: 3,
+            version: String(i + 1), payload: {showCompleted: true, quadrants}
+        }]);
+    }
+    assert.equal(changes.at(-1).sequence, current.asOfSequence);
+    assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), changes.at(-1).entities);
+    console.log('Verified 14 Matrix settings versions and both resets. All seven original images are unchanged.');
 }
 
 async function checkHistory(current) {

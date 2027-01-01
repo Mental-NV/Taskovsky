@@ -343,6 +343,11 @@ extension ProfileReplica {
                 throw ReplicaError.staleRequest
             }
             try verifyInbox(Contract.load(position.schema))
+            let snapshot = try readSnapshot()
+            let owner = AccountWorkspace(session: rules.session, profile: profile, email: "", inbox: inbox,
+                                         state: snapshot, profileDirectory: directory)
+            guard owner.matrixVisible else { throw ReplicaError.staleRecord }
+            if case let .move(placement) = action { try placement.validate(in: snapshot) }
             if position.schema == 2 {
                 let before = try localMatrix(in: position.generation)
                 guard before == rules.original else { throw ReplicaError.staleRecord }
@@ -353,12 +358,13 @@ extension ProfileReplica {
                            [.text(position.generation), .blob(try payload.encoded())])
                 return
             }
-            let current = try readSnapshot().records[rules.key]
+            let current = snapshot.records[rules.key]
             let before = current?.payload
             guard try before?.encoded() == rules.original?.encoded(), before != .null else {
                 throw ReplicaError.staleRecord
             }
             let payload = try rules.applying(action)
+            if case .arrange = action, rules.presentationEnabled, payload == rules.value { return }
             if payload == before { return }
             let mutation = try Mutation(key: rules.key, schema: 3, base: current?.version, operation: .put, payload: payload)
             try enqueue(mutation, base: current?.version, position: position, predecessor: predecessor(of: rules.key))

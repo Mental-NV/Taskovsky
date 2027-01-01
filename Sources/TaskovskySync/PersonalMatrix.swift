@@ -10,7 +10,16 @@ extension AccountWorkspace {
 /// The account owns one versioned rule set. Retain the entire source so
 /// presets cannot overwrite unrelated presentation or arrangement fields.
 public struct PersonalMatrixRules: Sendable {
-    public enum Action: Sendable { case simple, complex, toggleCompleted }
+    public enum Action: Sendable {
+        case simple, complex, toggleCompleted
+        case arrange(Int, ArrangementChange)
+        case move(Placement)
+    }
+
+    public enum Grouping: String, CaseIterable, Sendable { case project, date, tag, priority, none }
+    public enum Order: String, Sendable { case date, title, tag, priority, manual }
+    public enum ArrangementChange: Sendable { case group(Grouping), sort(Order), reset }
+    public let presentationEnabled: Bool
     public let session: UUID
     let key: RecordKey
     let generation: String
@@ -24,6 +33,7 @@ public struct PersonalMatrixRules: Sendable {
         guard workspace.matrixVisible, let key = try? RecordKey(profile: workspace.profile, scope: .personal,
                                                                 kind: "matrixSettings", id: "matrix") else { return nil }
         self.key = key
+        presentationEnabled = workspace.state.schema == 3 && workspace.supportsMatrixPresentation
         generation = workspace.state.generation
         session = workspace.session
         schema = workspace.state.schema
@@ -35,8 +45,16 @@ public struct PersonalMatrixRules: Sendable {
         quadrants.allSatisfy { (filters || $0["scope"] == nil) && (presentation || $0["presentation"] == nil) }
     }
 
+    func supports(_ action: Action, presentation: Bool) -> Bool {
+        switch action {
+        case .arrange, .move: return presentationEnabled == (schema == 3 && presentation)
+        case .toggleCompleted, .simple, .complex: return true
+        }
+    }
+
     public func canEdit(in owner: AccountWorkspace) -> Bool {
         schema >= 2 && owner.state.schema == schema && owner.session == session && owner.state.generation == generation
+            && owner.profile == key.profile
             && owner.matrixVisible && !owner.state.paused
             && supported(filters: owner.supportsMatrixFilters, presentation: owner.supportsMatrixPresentation)
     }
@@ -58,13 +76,21 @@ public struct PersonalMatrixRules: Sendable {
         guard var fields = value.object else { throw ReplicaError.staleRecord }
         switch action {
         case .toggleCompleted: fields["showCompleted"] = .bool(!showCompleted)
+        case let .arrange(level, change):
+            fields["quadrants"] = try changing(level, change: change)
+        case let .move(placement):
+            guard placement.session == session, placement.generation == generation, placement.profile == key.profile,
+                  try placement.original?.encoded() == original?.encoded() else { throw ReplicaError.staleRequest }
+            fields["quadrants"] = try changing(placement.level, change: .reset, placing: placement)
         case .simple, .complex:
+            let simple: Bool
+            if case .simple = action { simple = true } else { simple = false }
             fields["quadrants"] = .array(try quadrants.map { quadrant in
                 guard var rule = quadrant.object, let level = quadrant["level"]?.integer, (1...4).contains(level) else {
                     throw ReplicaError.staleRecord
                 }
-                let priorities = action == .simple ? [Self.priorities[Int(level) - 1]] : level <= 2 ? [5, 3] : [1, 0]
-                let dates = action == .simple ? [] : level % 2 == 1 ? ["overdue", "today", "tomorrow"] : ["undated", "later"]
+                let priorities = simple ? [Self.priorities[Int(level) - 1]] : level <= 2 ? [5, 3] : [1, 0]
+                let dates = simple ? [] : level % 2 == 1 ? ["overdue", "today", "tomorrow"] : ["undated", "later"]
                 rule["priority"] = .array(priorities.map(WireValue.integer))
                 rule["dates"] = .array(dates.map(WireValue.string))
                 if rule["scope"] != nil { rule["scope"] = Self.resetScope }
@@ -96,6 +122,7 @@ public struct PersonalMatrix: Sendable {
         public let emoji: String
         public let rows: [Row]
         public let showSections: Bool
+        public let arrangement: PersonalMatrixRules.Arrangement
     }
     public let rules: PersonalMatrixRules
     public let quadrants: [Quadrant]
@@ -144,14 +171,17 @@ extension PersonalMatrix {
         let projects, folders, types, tags: Set<String>
         let tagged, untagged: Bool
         let priorities: Set<Int64>
-        let group, order: String
+        let arrangement: PersonalMatrixRules.Arrangement
+        var group: String { arrangement.group.rawValue }
+        var order: String { arrangement.order.rawValue }
         let ranks: [String: Int]
         let recurring, undated, overdue: Bool
         let dateRanges: [ClosedRange<Int>]
         let anyDate: Bool
 
         init?(_ rule: WireValue, today: AccountDay, firstWeekday: Int) {
-            guard let level = rule["level"]?.integer, let sort = rule["sort"]?.string else { return nil }
+            guard let level = rule["level"]?.integer, let layout = PersonalMatrixRules.Arrangement(rule) else { return nil }
+            self.arrangement = layout
             self.level = Int(level)
             name = rule["name"]?.string ?? ""
             emoji = rule["emoji"]?.string ?? ""
@@ -164,19 +194,8 @@ extension PersonalMatrix {
             tags = strings("tagIds")
             tagged = scope?["tagged"] == .bool(true)
             untagged = scope?["untagged"] == .bool(true)
-            let presentation = rule["presentation"]
-            let group = presentation?["groupBy"]?.string ?? (sort == "date" ? "date" : "none")
-            let order = presentation?["orderBy"]?.string ?? sort
-            self.group = group
-            self.order = order
-            let match = presentation?["orders"]?.array?.first {
-                $0["groupBy"] == .string(group) && $0["orderBy"] == .string(order)
-            }
-            let ids = presentation == nil && sort == "manual" ? rule["manualOrder"] : match?["taskIds"]
             var positions = [String: Int]()
-            for (index, id) in (ids?.array ?? []).enumerated() {
-                if let key = id.string { positions[key] = index }
-            }
+            for (index, id) in layout.ids.enumerated() { positions[id] = index }
             ranks = positions
 
             let dates = strings("datePresets").union(rule["dates"]?.array?.compactMap(\.string) ?? [])
@@ -321,7 +340,7 @@ extension PersonalMatrix {
                 }
             }
             return Quadrant(id: level, name: name, emoji: emoji, rows: rows,
-                            showSections: group != "none" || rows.contains { $0.section != .open })
+                            showSections: group != "none" || rows.contains { $0.section != .open }, arrangement: arrangement)
         }
     }
 }
@@ -398,5 +417,136 @@ extension PersonalMatrix {
         let task = Task(record: row, project: project, schedule: row.schedule(clock: clock), tags: tags, tagRanks: [])
         guard scope.matches(task, today: today) else { throw CreationIssue.conditions }
         return row
+    }
+}
+
+extension PersonalMatrixRules {
+    public struct Arrangement: Sendable {
+        public let group: Grouping
+        public let order: Order
+        let ids: [String]
+        public var hasOrder: Bool { !ids.isEmpty }
+
+        init?(_ quadrant: WireValue) {
+            let layout = quadrant["presentation"]
+            guard let sort = quadrant["sort"]?.string,
+                  let group = Grouping(rawValue: layout?["groupBy"]?.string ?? (sort == "date" ? "date" : "none")),
+                  let order = Order(rawValue: layout?["orderBy"]?.string ?? sort) else { return nil }
+            self.group = group
+            self.order = order
+            let saved = layout?["orders"]?.array?.first {
+                $0["groupBy"] == .string(group.rawValue) && $0["orderBy"] == .string(order.rawValue)
+            }
+            let source = layout == nil && order == .manual ? quadrant["manualOrder"] : saved?["taskIds"]
+            ids = source?.array?.compactMap(\.string) ?? []
+        }
+
+        public func orders(presentation: Bool) -> [Order] {
+            if !presentation { return [.date, .priority, .title, .manual] }
+            return [.date, .title, .tag, .priority] + (order == .manual ? [.manual] : [])
+        }
+    }
+
+    public struct Placement: Sendable {
+        let profile: ProfileID
+        let session: UUID
+        let generation: String
+        let original: WireValue?
+        let level: Int
+        let selection: [AccountRecord]
+        let ids: [String]
+
+        func validate(in state: ReplicaSnapshot) throws {
+            let selected = Set(selection.map(\.key))
+            let visible = state.planningRecords.filter { selected.contains($0.key) }
+            guard visible.count == selected.count else { throw ReplicaError.staleRecord }
+            for before in selection {
+                guard let current = visible.first(where: { $0.key == before.key }),
+                      current.occurrence == before.occurrence,
+                      try current.payload.encoded() == before.payload.encoded() else { throw ReplicaError.staleRecord }
+            }
+        }
+    }
+
+    // Preserve all inactive combinations and legacy order fields. On the
+    // first change of arrangement, carry a legacy Manual order into its pair.
+    private func changing(_ level: Int, change: ArrangementChange, placing: Placement? = nil) throws -> WireValue {
+        var all = quadrants
+        guard schema >= 2, let i = all.firstIndex(where: { $0["level"] == .integer(Int64(level)) }),
+              var rule = all[i].object, let layout = Arrangement(all[i]) else { throw ReplicaError.staleRecord }
+        var group = layout.group, order = layout.order
+        var replacement: [String]?
+        switch change {
+        case let .group(value):
+            guard presentationEnabled else { throw ReplicaError.staleRecord }
+            if value == group { return .array(all) }
+            group = value
+        case let .sort(value):
+            guard layout.orders(presentation: presentationEnabled).contains(value) else { throw ReplicaError.staleRecord }
+            if value == order { return .array(all) }
+            order = value
+        case .reset:
+            if let placing {
+                guard order != .title, presentationEnabled || order == .manual else { throw ReplicaError.staleRecord }
+                replacement = placing.ids
+            } else {
+                if presentationEnabled && !layout.hasOrder { return .array(all) }
+                replacement = []
+            }
+        }
+
+        if !presentationEnabled {
+            guard rule["presentation"] == nil else { throw ReplicaError.staleRecord }
+            rule["sort"] = .string(order.rawValue)
+            if let replacement { rule["manualOrder"] = .array(replacement.map(WireValue.string)) }
+        } else if let replacement, order == .manual, rule["presentation"] == nil {
+            rule["manualOrder"] = .array(replacement.map(WireValue.string))
+        } else {
+            var presentation = rule["presentation"]?.object ?? [:]
+            var orders = presentation["orders"]?.array ?? []
+            func entry(_ group: Grouping, _ order: Order, ids: [String]) -> WireValue {
+                .object(["groupBy": .string(group.rawValue), "orderBy": .string(order.rawValue),
+                         "taskIds": .array(ids.map(WireValue.string))])
+            }
+            if rule["presentation"] == nil, layout.order == .manual, layout.hasOrder {
+                orders.append(entry(layout.group, layout.order, ids: layout.ids))
+            }
+            if let replacement {
+                orders.removeAll { $0["groupBy"] == .string(group.rawValue) && $0["orderBy"] == .string(order.rawValue) }
+                if !replacement.isEmpty { orders.append(entry(group, order, ids: replacement)) }
+                if order == .manual { rule["manualOrder"] = .array(replacement.map(WireValue.string)) }
+            }
+            presentation["groupBy"] = .string(group.rawValue)
+            presentation["orderBy"] = .string(order.rawValue)
+            presentation["orders"] = .array(orders)
+            rule["presentation"] = .object(presentation)
+            rule["sort"] = .string(order == .tag ? "date" : order.rawValue)
+        }
+        all[i] = .object(rule)
+        return .array(all)
+    }
+}
+
+extension PersonalMatrix {
+    /// In-quadrant rearrangement only stages the settings. The displayed
+    /// tree supplies the order, with absent ranks retained at the end.
+    public func placement(level: Int, moving keys: Set<RecordKey>, before target: RecordKey?) -> PersonalMatrixRules.Placement? {
+        guard rules.schema >= 2, !keys.isEmpty, let card = quadrants.first(where: { $0.id == level }) else { return nil }
+        let layout = card.arrangement
+        guard layout.order != .title, rules.presentationEnabled || layout.order == .manual else { return nil }
+        let selected = card.rows.filter { keys.contains($0.id) }
+        guard selected.count == keys.count else { return nil }
+        if let target {
+            guard let row = card.rows.first(where: { $0.id == target }), selected.allSatisfy({
+                $0.section == row.section && $0.record.payload["parentId"] == row.record.payload["parentId"]
+            }) else { return nil }
+        } else if layout.group != .none && layout.order != .manual { return nil }
+        var ids = card.rows.filter { !keys.contains($0.id) }.map(\.id.id)
+        let index = target.flatMap { ids.firstIndex(of: $0.id) } ?? ids.endIndex
+        ids.insert(contentsOf: selected.map(\.id.id), at: index)
+        var seen = Set(ids)
+        for id in layout.ids where seen.insert(id).inserted { ids.append(id) }
+        return PersonalMatrixRules.Placement(profile: rules.key.profile, session: rules.session, generation: rules.generation,
+                                             original: rules.original, level: level, selection: selected.map(\.record), ids: ids)
     }
 }

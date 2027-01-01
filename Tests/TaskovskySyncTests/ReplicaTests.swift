@@ -4844,6 +4844,107 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(midnight(.period("today")))
     }
 
+    func testMatrixOrderLegacyManualRequiresManualAndStaysOnDevice() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("v2"), schema: 2)
+        let owner = try await defaultsWorkspace(replica)
+        let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+        XCTAssertThrowsError(try rules.applying(.arrange(4, .group(.tag))))
+        XCTAssertThrowsError(try rules.applying(.arrange(4, .sort(.tag))))
+        let clock = AccountClock(zone: .gmt)
+        let a = try await replica.createMatrixTask("Alpha", level: 4, rules: rules, clock: clock, now: Date())
+        let b = try await replica.createMatrixTask("Beta", level: 4, rules: rules, clock: clock, now: Date())
+        var current = try await defaultsWorkspace(replica)
+        var grid = try XCTUnwrap(PersonalMatrix(current))
+        XCTAssertNil(grid.placement(level: 4, moving: [a], before: b))
+        try await replica.applyMatrix(.arrange(4, .sort(.manual)), to: grid.rules)
+        current = try await defaultsWorkspace(replica)
+        grid = try XCTUnwrap(PersonalMatrix(current))
+        let move = try XCTUnwrap(grid.placement(level: 4, moving: [b], before: a))
+        try await replica.applyMatrix(.move(move), to: grid.rules)
+        let saved = try await defaultsWorkspace(open())
+        let restored = try XCTUnwrap(PersonalMatrix(saved))
+        XCTAssertEqual(restored.quadrants[3].rows.map(\.id), [b, a])
+        XCTAssertEqual(restored.rules.quadrants[3]["manualOrder"], .array([.string(b.id), .string(a.id)]))
+        XCTAssertNil(restored.rules.quadrants[3]["presentation"])
+        XCTAssertEqual(saved.state.pending, [a, b])
+        try await replica.applyMatrix(.arrange(4, .reset), to: restored.rules)
+        let reset = try await defaultsWorkspace(open())
+        XCTAssertEqual(PersonalMatrixRules(reset)?.quadrants[3]["manualOrder"], .array([]))
+        XCTAssertEqual(reset.state.pending, [a, b])
+    }
+
+    func testMatrixOrderMigrationFoldedRanksAndExactSelectionGuard() async throws {
+        let replica = try open()
+        let manual: WireValue = .array([.string("A-root"), .string("A-level1"), .string("A-note")])
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let index = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string("matrix") })
+            var image = try XCTUnwrap(images[index].object)
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            var cards = try XCTUnwrap(fields["quadrants"]?.array)
+            var card = try XCTUnwrap(cards[3].object)
+            card["manualOrder"] = manual
+            card["sort"] = .string("manual")
+            card["priority"] = .array([])
+            card["scope"] = .object(["projectIds": .array([.string("A-board")]), "folderIds": .array([]),
+                                     "tagIds": .array([]), "types": .array([]), "tagged": .bool(false), "untagged": .bool(false)])
+            cards[3] = .object(card)
+            fields["quadrants"] = .array(cards)
+            image["payload"] = .object(fields)
+            images[index] = .object(image)
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        func matrix() async throws -> PersonalMatrix {
+            var owner = try await defaultsWorkspace(replica)
+            owner.supportsMatrixPresentation = true
+            owner.supportsMatrixFilters = true
+            return try XCTUnwrap(PersonalMatrix(owner, folded: ["A-root"]))
+        }
+        let grid = try await matrix()
+        let visible = grid.quadrants[3].rows
+        XCTAssertEqual(visible.map(\.id.id), ["A-root", "A-note"])
+        let root = visible[0].record, note = visible[1].record
+        let move = try XCTUnwrap(grid.placement(level: 4, moving: [note.key], before: root.key))
+        XCTAssertEqual(move.ids, ["A-note", "A-root", "A-level1"])
+        XCTAssertFalse(grid.rules.supports(.move(move), presentation: false))
+        XCTAssertFalse(grid.rules.supports(.arrange(4, .sort(.manual)), presentation: false))
+        XCTAssertTrue(grid.rules.supports(.move(move), presentation: true))
+        XCTAssertNil(grid.placement(level: 1, moving: [note.key], before: nil))
+        XCTAssertNil(grid.placement(level: 4, moving: [], before: nil))
+        let together = try XCTUnwrap(grid.placement(level: 4, moving: [note.key, root.key], before: nil))
+        XCTAssertEqual(together.ids, ["A-root", "A-note", "A-level1"])
+        try await replica.retitle(root, generation: grid.rules.generation, title: "Changed before drop")
+        do {
+            try await replica.applyMatrix(.move(together), to: grid.rules)
+            XCTFail("Published a stale drag")
+        } catch ReplicaError.staleRecord {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, [root.key])
+        XCTAssertEqual(after.records[grid.rules.key]?.payload, grid.rules.original)
+        try await replica.applyMatrix(.arrange(4, .group(.project)), to: grid.rules)
+        let grouped = try await matrix()
+        let rule = grouped.rules.quadrants[3]
+        XCTAssertEqual(rule["manualOrder"], manual)
+        XCTAssertEqual(rule["presentation"]?["orders"], .array([
+            .object(["groupBy": .string("none"), "orderBy": .string("manual"), "taskIds": manual])
+        ]))
+        XCTAssertEqual(grouped.quadrants[3].arrangement.orders(presentation: true), [.date, .title, .tag, .priority, .manual])
+        do {
+            try await replica.applyMatrix(.move(move), to: grid.rules)
+            XCTFail("Published against changed settings")
+        } catch ReplicaError.staleRecord {}
+        try await replica.applyMatrix(.arrange(4, .sort(.tag)), to: grouped.rules)
+        let sorted = try await matrix()
+        XCTAssertEqual(sorted.rules.quadrants[3]["sort"], .string("date"))
+        XCTAssertThrowsError(try sorted.rules.applying(.arrange(4, .sort(.manual))))
+        XCTAssertThrowsError(try sorted.rules.applying(.arrange(5, .group(.tag))))
+        XCTAssertEqual(try sorted.rules.applying(.arrange(4, .reset)), sorted.rules.original)
+        XCTAssertNil(sorted.placement(level: 4, moving: [root.key], before: nil))
+        XCTAssertNotNil(sorted.placement(level: 4, moving: [note.key], before: root.key))
+    }
+
     func testMatrixCaptureOlderSchemasCreateAndReopenWithoutChangingRules() async throws {
         let clock = AccountClock(zone: .gmt)
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T23:59:59Z"))
@@ -5066,6 +5167,8 @@ final class ReplicaTests: XCTestCase {
         XCTAssertFalse(grid.rules.canEdit(in: owner))
         owner.supportsMatrixPresentation = true
         XCTAssertTrue(grid.rules.canEdit(in: owner))
+        XCTAssertTrue(grid.rules.supports(.toggleCompleted, presentation: true))
+        XCTAssertFalse(grid.rules.supports(.arrange(4, .sort(.date)), presentation: true))
         try await replica.applyMatrix(.toggleCompleted, to: grid.rules)
         do {
             try await replica.applyMatrix(.complex, to: grid.rules)

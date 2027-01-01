@@ -6,6 +6,7 @@ struct AccountMatrixView: View {
     let matrix: PersonalMatrix
     let navigation: AccountNavigation
     let workspace: AccountWorkspace
+    var compactHeaders = false
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var scheme
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
@@ -22,7 +23,9 @@ struct AccountMatrixView: View {
         var focus = UUID()
     }
     @State private var drafts: [Int: Draft] = [:]
+    @State private var drop = AccountMatrixDrop()
     @State private var selection: Pick?
+    @State private var selectedKeys: Set<RecordKey> = []
     @FocusState private var focused: Int?
 
     var body: some View {
@@ -31,6 +34,11 @@ struct AccountMatrixView: View {
                 Text(ru ? "Матрица Эйзенхауэра" : "Eisenhower Matrix")
                     .font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
+                if drop.available {
+                    Text(ru ? "Перемещение доступно" : "Drop available")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityIdentifier("MatrixDropAvailable")
+                }
                 Menu {
                     Button(matrix.rules.showCompleted ? (ru ? "Скрыть выполненные" : "Hide Completed")
                             : (ru ? "Показать выполненные" : "Show Completed")) {
@@ -69,7 +77,35 @@ struct AccountMatrixView: View {
         .onChange(of: matrix.quadrants.map { $0.rows.map(\.id) }) { _, _ in
             if let selection, !matrix.quadrants.contains(where: { quadrant in
                 quadrant.id == selection.level && quadrant.rows.contains { $0.id == selection.key }
-            }) { self.selection = nil }
+            }) { self.selection = nil; selectedKeys.removeAll() }
+            if let selection, let card = matrix.quadrants.first(where: { $0.id == selection.level }) {
+                selectedKeys.formIntersection(card.rows.map(\.id))
+            }
+            drop.cancel()
+        }
+        .onChange(of: workspace.state.sequence) { _, _ in drop.cancel() }
+        .onDisappear { drop.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { event in
+            if let window = event.object as? NSWindow, window === drop.window { drop.cancel() }
+        }
+        .onKeyPress(.escape) {
+            guard drop.active != nil else { return .ignored }
+            drop.cancel()
+            return .handled
+        }
+        .background {
+            if drop.active != nil {
+                CompactSidebarEscapeInput { drop.cancel() }.frame(width: 0, height: 0)
+            }
+        }
+        .task(id: drop.edge) {
+            let step = drop.edge
+            guard step != .zero else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(70)) } catch { return }
+                guard drop.edge == step else { return }
+                drop.tick()
+            }
         }
     }
 
@@ -81,13 +117,23 @@ struct AccountMatrixView: View {
         ][level - 1]
         let rows = quadrant.rows
         let title = title(quadrant)
+        let header = compactHeaders
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 4))
         return VStack(spacing: 2) {
-            HStack(spacing: 6) {
-                Text(verbatim: title).font(.headline).foregroundStyle(tint).lineLimit(2)
-                Text(String(rows.count)).font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                addButton(level)
-            }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+            header {
+                HStack(spacing: 4) {
+                    Text(verbatim: title).font(.headline).foregroundStyle(tint).lineLimit(2).minimumScaleFactor(0.82)
+                        .help(title)
+                    Text(String(rows.count)).font(.caption).foregroundStyle(.secondary).fixedSize()
+                }
+                .frame(minHeight: compactHeaders ? 32 : nil, alignment: .leading)
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    addButton(level)
+                    AccountMatrixOptions(model: model, rules: matrix.rules, quadrant: quadrant, workspace: workspace)
+                }
+            }.padding(.horizontal, compactHeaders ? 8 : 12).padding(.top, 8).padding(.bottom, 4)
             if let draft = drafts[level] { input(level, draft: draft) }
             ScrollViewReader { reader in
                 ScrollView {
@@ -114,6 +160,7 @@ struct AccountMatrixView: View {
                         let target = index.map { $0 + (key.key == .downArrow ? 1 : -1) } ?? 0
                         let row = rows[min(rows.count - 1, max(0, target))]
                         selection = Pick(level: level, key: row.id)
+                        selectedKeys = [row.id]
                         reader.scrollTo(row.id)
                     } else if let index {
                         let row = rows[index]
@@ -133,7 +180,13 @@ struct AccountMatrixView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(focused == level ? Color.accentColor : .secondary.opacity(0.16)) }
+        .background(MatrixDropSite(drop: drop, level: level, key: nil))
+        .overlay {
+            let valid = drop.active?.level == level && drop.available
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(valid || focused == level ? Color.accentColor : .secondary.opacity(0.16), lineWidth: valid ? 2 : 1)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title).accessibilityIdentifier("quadrant-tasks-\(level)")
     }
@@ -199,9 +252,30 @@ struct AccountMatrixView: View {
         }
     }
 
+    private func pickRows(_ pick: Pick, modifiers: NSEvent.ModifierFlags, open: Bool) -> AccountMatrixDrop.Source? {
+        focused = pick.level
+        guard let card = matrix.quadrants.first(where: { $0.id == pick.level }) else { return nil }
+        let prior = selection
+        var keys = prior?.level == pick.level ? selectedKeys : []
+        if open {
+            keys = [pick.key]
+        } else if modifiers.contains(.shift), let prior, prior.level == pick.level,
+                  let a = card.rows.firstIndex(where: { $0.id == prior.key }),
+                  let b = card.rows.firstIndex(where: { $0.id == pick.key }) {
+            keys = Set(card.rows[min(a,b)...max(a,b)].map(\.id))
+        } else if modifiers.contains(.command) {
+            if !keys.insert(pick.key).inserted { keys.remove(pick.key) }
+        } else if !keys.contains(pick.key) { keys = [pick.key] }
+        selectedKeys = keys
+        selection = keys.contains(pick.key) ? pick : keys.first.map { Pick(level: pick.level, key: $0) }
+        if open { model.selection = pick.key; return nil }
+        guard model.canChangeMatrix, matrix.rules.canEdit(in: workspace), keys.contains(pick.key) else { return nil }
+        return .init(matrix: matrix, keys: keys, level: pick.level)
+    }
+
     private func task(_ row: PersonalMatrix.Row, level: Int) -> some View {
         let pick = Pick(level: level, key: row.id)
-        let selected = selection == pick
+        let selected = selection?.level == level && selectedKeys.contains(row.id)
         return HStack(spacing: 6) {
             if row.hasChildren {
                 let folded = navigation.folded.contains(row.id.id)
@@ -235,11 +309,12 @@ struct AccountMatrixView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
             .overlay {
-                MatrixRowInput { open in
-                    focused = level
+                MatrixRowInput(drop: drop, model: model, select: { modifiers, open in
+                    pickRows(pick, modifiers: modifiers, open: open)
+                }, single: {
                     selection = pick
-                    if open { model.selection = row.id }
-                }.accessibilityHidden(true)
+                    selectedKeys = [row.id]
+                }).accessibilityHidden(true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
@@ -248,6 +323,12 @@ struct AccountMatrixView: View {
         }
         .padding(.leading, CGFloat(min(row.depth, 5)) * 12 + 8).padding(.trailing, 8)
         .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay { MatrixDropSite(drop: drop, level: level, key: row.id).allowsHitTesting(false) }
+        .overlay(alignment: .top) {
+            if drop.active?.level == level, drop.available, drop.target == row.id {
+                Color.accentColor.frame(height: 2).allowsHitTesting(false)
+            }
+        }
     }
 
     private func title(_ quadrant: PersonalMatrix.Quadrant) -> String {
@@ -280,23 +361,6 @@ struct AccountMatrixView: View {
         case let .project(id, name): return id == workspace.inbox ? (ru ? "Входящие" : "Inbox") : name
         case let .tag(_, name): return name
         }
-    }
-}
-
-// The first click must select synchronously. Waiting for the double-click
-// interval can send the next keystroke to a different task.
-private struct MatrixRowInput: NSViewRepresentable {
-    let select: (Bool) -> Void
-
-    func makeNSView(context: Context) -> Target { Target() }
-    func updateNSView(_ view: Target, context: Context) {
-        view.select = context.environment.isEnabled ? select : nil
-    }
-
-    final class Target: NSView {
-        var select: ((Bool) -> Void)?
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseDown(with event: NSEvent) { select?(event.clickCount == 2) }
     }
 }
 

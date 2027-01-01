@@ -1028,7 +1028,8 @@ final class MacAccount: ObservableObject {
                     scheduleSync(after: .milliseconds(350))
                 }
             } catch ReplicaError.staleRecord {
-                matrixError = "The quadrant rules changed. Check the Matrix and try again."
+                if case .move = action { matrixError = "The selection or quadrant rules changed. Check the Matrix and try again." }
+                else { matrixError = "The quadrant rules changed. Check the Matrix and try again." }
             } catch { matrixError = Self.describe(error) }
         }
     }

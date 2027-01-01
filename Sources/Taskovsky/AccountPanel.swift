@@ -336,7 +336,8 @@ struct AccountPanel: View {
         return HStack(spacing: 0) {
             rail(workspace)
             if nav.inMatrix, let matrix = model.matrix {
-                AccountMatrixView(model: model, matrix: matrix, navigation: nav, workspace: workspace)
+                AccountMatrixView(model: model, matrix: matrix, navigation: nav, workspace: workspace,
+                                  compactHeaders: size.width < 560)
                     .id(workspace.session.uuidString + workspace.state.generation)
                     .overlay(alignment: .trailing) {
                         if let task = model.matrixTask {

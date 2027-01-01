@@ -1,0 +1,197 @@
+{
+  "id": "MATRIX1-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Fresh v3 personal Inbox. Harbor rounds first, Night shift second. Inspect gate has both tags in reverse order, Check pier has the first, Tighten hinge is an untagged child of Inspect gate and Read scale is untagged. Ranks follow the captured Windows case. Use separate snapshots for hidden ranks, incompatible sections, stale selection and legacy Manual.",
+  "expected": "Use fourth quadrant options. Change grouping and sorting independently. In Tag with Tag sorting move Check pier before Inspect gate. Leave Tighten hinge with its parent. Switch to title order across Date, List, Priority, None and back to Tag. Preserve orders when resetting a different combination. Verify cancellation, rejection, settings-only writes, offline restart, dropped response replay and fresh reset readback. Preserve all original records.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "MatrixPane.ShowQuadrantMenu and ArrangementMenu → Quadrant.SetArrangement and SetDisplayOrder → SaveRules. BindDrag → Allowed, PlanMove and CommitMatrixChange → StageTaskSelection, settings version and domain checks",
+  "macRoute": "AccountPanel → AccountMatrixView → MacAccount → PersonalMatrix and PersonalMatrixRules → AccountClient and ProfileReplica with exact selection and settings validation",
+  "states": [
+    {
+      "key": "start",
+      "case": "matrix-populated-group-menu",
+      "phase": "start",
+      "state": "Default Date grouping and ordering in the active Matrix",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "menu",
+      "case": "matrix-populated-group-menu",
+      "phase": "midpoint",
+      "state": "Fourth quadrant options with current Group by and Sort by",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "groups",
+      "case": "matrix-populated-group-menu",
+      "phase": "midpoint",
+      "state": "Group by submenu with List, Date, Tag, Priority and None",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "compact-menu",
+      "case": "matrix-populated-group-menu-125",
+      "phase": "midpoint",
+      "state": "Compact Group by submenu",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "dismiss",
+      "case": "matrix-populated-group-menu-125",
+      "phase": "cancel",
+      "state": "Escape dismisses menu and leaves order unchanged",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "sort",
+      "case": "matrix-populated-group-menu-125",
+      "phase": "midpoint",
+      "state": "Sort by submenu and selected item",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "tags",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Two tags on the first root and an attached child under the primary tag",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "held",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Hold Check pier before Inspect gate with an insertion indicator",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "escape",
+      "case": "matrix-tag-groups-125",
+      "phase": "cancel",
+      "state": "Escape while dragging clears feedback and leaves the original order",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "denied",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Incompatible section, parent or Title order prevents a move",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "moved",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Drop changes only the current arrangement",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "date",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Date grouping with Title order",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "list",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "List grouping with Title order",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "priority",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Priority grouping with Title order",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "none",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "None removes ordinary group headings",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "reopened",
+      "case": "matrix-tag-groups-125",
+      "phase": "midpoint",
+      "state": "Tag order is restored after restart",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "reset",
+      "case": "matrix-tag-groups-125",
+      "phase": "final",
+      "state": "Reset the active ranks and verify the order after sync",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    },
+    {
+      "key": "legacy",
+      "case": "matrix-populated-group-menu",
+      "phase": "final",
+      "state": "Older account supports Manual sort and reset without presentation fields",
+      "class": "blocked",
+      "reason": "Unrelated rows prevent a matched Matrix. The per-quadrant menu and pointer targets have no verified reference state.",
+      "nextObservation": "Inspect header hover, grouping and sort choices, insertion, cancellation and reset in a private fourth quadrant.",
+      "retry": "Recheck when the entire Matrix shows only equivalent fixture records and pointer controls are accessible. Escalate unresolved states to the owner and freeze a reviewed lossless plan before measurement."
+    }
+  ],
+  "readiness": "Connected inspection 2027-01-01. Secondary header action, toolbar, Tab and keyboard menu routes did not expose a verified quadrant grouping or sort command. Three empty sections, unrelated items in the fourth. No matched capture or native decision."
+}
