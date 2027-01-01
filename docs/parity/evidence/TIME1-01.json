@@ -12,7 +12,7 @@
   "handler": "Windows TaskDatePicker.Cancel and OnKey. Escape closes the popup and focuses PlacementTarget.",
   "macRoute": "AccountPanel → AccountTaskDatePanel → MacAccount.cancelTaskDate",
   "adaptation": "Preserve Escape and keyboard return to the date anchor. Verify the next Space or Tab independently. Review icon shortcuts, selected day and the visible Cancel action.",
-  "readiness": "Connected UI available. Unrelated rows and account details prevented clean Inbox capture. Retry both locales when the full route shows only the matching fixture and content bounds are verified.",
+  "readiness": "Clean private Inbox, seed, relaunch and cleanup verified. Recheck and collapse identifying sidebar sections after every relaunch. The small rail avatar may remain in private local QA images only. Verify matching counts, locale, actual content bounds and scale before both paired runs.",
   "states": [
     {
       "key": "before",

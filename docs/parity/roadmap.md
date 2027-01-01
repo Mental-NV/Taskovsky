@@ -4,11 +4,11 @@
 
 ## Current checkpoint
 
-**Latest preflight** · [a8ef210 application baseline and capture readiness](phase-0.md#capture-and-evidence-preflight). The harness detects the wrong view and shifted control. No live comparison score or final qualification.
+**Implementation readiness** · [9c6801f connected Inbox and service checks](phase-0.md#connected-inbox-readiness). Ready for autonomous Mac implementation and connected TickTick QA. The [earlier preflight](phase-0.md#capture-and-evidence-preflight) established the harness. No matched visual score or release qualification yet.
 
 **Previous focused check** · [a14bdc3](https://github.com/Mental-NV/Taskovsky/commit/a14bdc3f01521ff78184b40e4a620fbe6d3c4853) with TaskovskyNet `b4c6ce05`. The [connected TickTick pilot](phase-0.md#connected-ticktick-pilot) exercised date cancellation and hosted Mac controls. [Previous app build and suite](phase-0.md#mac-and-service-pilot) at `5bd5093`. No final candidate has qualified.
 
-**Next verification** · [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md). The [preflight](phase-0.md#capture-and-evidence-preflight) found unrelated content in the live Inbox. Retry when the complete Inbox route can show just the synthetic fixture at verified content bounds. Run English 1440 × 900 and Russian 1024 × 768 twice with fresh records, keyboard return and the shifted-control test. Keep matched capture readiness separate from connected access.
+**Next verification** · [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md). Inbox preparation is complete. Check [private capture conditions](ticktick-qa.md#private-local-reference-images) on launch and verify both actual content sizes, counts and scales. Review and freeze the plan before scoring. Run English 1440 × 900 and Russian 1024 × 768 twice with fresh records, keyboard return and the shifted-control test. If a configuration cannot be matched, record its retry condition and proceed with the independent action below.
 
 **Next independent implementation** · [LINE1-01](groups/LINE1.md#line1-01) in the signed-in project Timeline. Filtering and opening exist. Add drag placement and cancellation, preserve identity and unrelated fields, reopen offline and verify single replay. Complete the [provisional comparison plan](evidence/LINE1-01.json) before capture. Earlier partial rows still need reference proof or later dependencies such as shared writes. Revisit them first when their prerequisites become available.
 
@@ -81,8 +81,10 @@ differ. Escalate persistently inaccessible states under the QA procedure.
 Use synthetic Taskovsky and Windows profiles and disposable TaskovskyNet services.
 For TickTick UI QA, use the authorized current Mac account with normal sync.
 Use unique private QA records. Verify targets before edits, remove only those
-records to recoverable Trash, check cleanup and restore the prior view. Keep
-unrelated data out of evidence. Leave SQLite untouched. Reserve separate offline
+records to recoverable Trash, check cleanup and restore the prior view. Recheck
+Inbox and expanded sidebar sections after relaunch. Only the small rail avatar
+may remain in private local QA images. Keep images out of Git and shared reports.
+Keep all other unrelated data out of evidence. Leave SQLite untouched. Reserve offline
 checks for cases that require disconnection. Report observations and scores separately.
 
 Declare workflow ID, case, fixture, expected effects and visual states before coding.

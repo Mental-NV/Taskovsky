@@ -1466,6 +1466,22 @@ On 2027-01-01 at Apple `99636bae5f709fe32bc256d35a3fe8cfc61c32fa` with the pendi
 
 **Mac baseline** · A clean archive of the unchanged application sources passed 1,179 XCTest cases and 49 Swift Testing cases. Another 86 XCTest cases skipped without opt-in disposable service, proxy or Keychain conditions. The release package built and passed strict deep signature verification. Local diagnostics are in `build/qa/verification-a8ef210/`. No iPhone, Windows, server or packaged-app interaction run was performed for this tooling change.
 
+## Connected Inbox readiness
+
+2027-01-01 · Taskovsky [9c6801f](https://github.com/Mental-NV/Taskovsky/commit/9c6801fea624458d2bdc47a7e27a1b24ebe844e9) · TaskovskyNet `b4c6ce0533d97a83ac60b3f542e4bbab5270cf59` · TickTick for Mac 8.2.20 (922) · English, normal sync.
+
+**One-time preparation** · The owner authorized removing unrelated account data. In the private Inbox moved two active and six completed items to recoverable Trash and verified all eight there. Checked the four visible non-QA projects, which were empty. Left other QA projects, linked calendars, profile and Trash contents intact. No database edits or network changes. Future sessions may clean up their own marked records only.
+
+**Repeatability** · Verified the empty Inbox, created two distinct synthetic tasks, checked both rows, quit fully and reopened. The same two records were the only Inbox items. Selected exactly those two, removed them to Trash, verified the empty Inbox and found all ten items in Trash. Returned to Inbox and quit. This verifies local relaunch and cleanup. Remote delivery was allowed and was not independently checked.
+
+**Capture conditions** · Lists could be collapsed. Tags and Calendar Subscription re-expanded after relaunch. Recheck after every launch or change of settings. Collapsing the whole sidebar left the profile rail visible. Apply the [small-avatar exception for private local images](ticktick-qa.md#private-local-reference-images). No account images were added to the repository. The earlier unrelated Inbox rows no longer prevent the pilot. Verify smart-list counts, actual content bounds, scales and locale independently. English and Russian matched repeats, exact keyboard return in TickTick and the complete EXIT checks remain open.
+
+**Mac and service** · The pinned server built in a private Git archive using .NET 10.0.404 and a fresh PostgreSQL 18.7 cluster on loopback. On the first attempt the migration command returned success but the health check returned 503. The assembly contained `Taskovsky.Server.001-pilot.sql` and the migration history was empty. Rebuilding inside the server project directory produced `Taskovsky.Server.Migrations.001-pilot.sql`. Migration and the readiness probe then succeeded. Treat this as a build setup issue. Keep the reference sources unchanged.
+
+The [seeder](../../scripts/seed-parity-fixture.mjs) verified 41 images across 19 kinds, receipt replay, unknown-field rejection and second-device readback. Four [Mac account tests](../../Tests/TaskovskyMacTests/MacAccountTests.swift) ran against separate date, layout and timeline fixtures with no failures or skips. They covered date cancellation at a display edge, year-boundary staging and replay, Inbox layout order after a lost response, and Timeline navigation and offline reopening. The test binary came from the `a8ef210` archive. Sources, tests and Package.swift were unchanged at `9c6801f`. Stopped the service and cluster, verified both ports were clear and removed temporary profiles, credentials and database. Local test summaries are under `build/qa/readiness-9c6801f/`.
+
+**Handoff** · Use the [autonomous goal](roadmap.md#autonomous-goal). Attempt the [date comparison](groups/TIME1.md#time1-01) in the prepared Inbox. Continue [Timeline placement](groups/LINE1.md#line1-01) when a comparison is blocked. No tray placement, Windows round trip, iPhone check or scored pair was verified in this session.
+
 ## Historical milestone index
 
 These links preserve the prior roadmap history. Apply the current reference rules when revisiting old open items.

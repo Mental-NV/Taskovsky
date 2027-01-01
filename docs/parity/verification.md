@@ -97,6 +97,8 @@ node --test --test-concurrency=1 workspace.test.mjs windows-parity.test.mjs \
   recurring-series.test.mjs attachments.test.mjs personal-activity.test.mjs sharing.test.mjs
 ```
 
+For a private archive on this Mac, [the readiness check](phase-0.md#connected-inbox-readiness) used the cached Homebrew PostgreSQL 18.7 distribution with its library and share paths resolved inside a temporary directory. Keep every database, socket and service secret disposable. Run locked restore and build from the archive’s `src/Server` directory. If migration reports success but `/health/ready` returns 503, check the embedded migration names and the disposable database’s migration history before seeding. Rebuild from the project directory and retry on a verified disposable service. Never use an unverified listener.
+
 Run the new Swift client against that same deployment and compare its emitted fixtures with `client/Core.Tests`, server validators and the synthetic Windows profile. Exercise native input and output in addition to these commands. Documentation-only edits require link, scope and formatting validation, and confer no runtime checks.
 
 ## Count and resume

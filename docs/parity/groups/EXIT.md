@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). [Clean Inbox preflight pending](../phase-0.md#capture-and-evidence-preflight). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
-| EXIT-02 | · | Connected access available. Resolve the same clean Inbox prerequisite and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
+| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). [Private Inbox prepared and relaunch verified](../phase-0.md#connected-inbox-readiness). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
+| EXIT-02 | · | Connected Inbox available. Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
@@ -27,7 +27,7 @@ Build a [route inventory](../evidence.md#plan-a-workflow) with each milestone. R
 
 ### EXIT-04 · Run the complete one-PC desktop regressions
 
-On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat all direct comparisons, approved native checks and the large-workspace performance fixture. Use only synthetic Taskovsky and Windows profiles against disposable services. For TickTick references follow the [authorized connected procedure](../ticktick-qa.md#connected-reference-session) with dedicated test records. Exclude unrelated account content from all evidence.
+On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat all direct comparisons, approved native checks and the large-workspace performance fixture. Use only synthetic Taskovsky and Windows profiles against disposable services. For TickTick references follow the [authorized connected procedure](../ticktick-qa.md#connected-reference-session) with dedicated test records. Apply the [local avatar exception](../ticktick-qa.md#private-local-reference-images) and exclude all other unrelated account content.
 
 ### EXIT-05 · Verify compatibility and replay for changed durable families
 

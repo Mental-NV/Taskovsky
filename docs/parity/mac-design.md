@@ -12,7 +12,7 @@ Label live observations, measured values and intentional Mac differences separat
 
 ## Shared controls
 
-The [live trial](phase-0.md#connected-ticktick-pilot) used TickTick 8.2.20 (922) in English. The [capture preflight](phase-0.md#capture-and-evidence-preflight) reconfirmed the shell. These observations supply no qualified frame measurements.
+The [live trial](phase-0.md#connected-ticktick-pilot) used TickTick 8.2.20 (922) in English. The [prepared Inbox](phase-0.md#connected-inbox-readiness) showed that collapsing navigation hides the sidebar while the profile rail remains. Check newly expanded sections after relaunch. These observations supply no qualified frame measurements.
 
 | Control and Mac owner | Observed in TickTick | Next check |
 | --- | --- | --- |
