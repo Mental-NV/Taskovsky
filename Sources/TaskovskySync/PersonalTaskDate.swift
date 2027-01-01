@@ -39,6 +39,12 @@ public struct PersonalTaskDate: Sendable {
         try self.init(task, today: today, defaults: workspace.preferencePayload("captureDefaults")?["value"])
     }
 
+    public init(occurrence: PersonalOccurrenceSkip, in workspace: AccountWorkspace, today: AccountDay) throws {
+        guard occurrence.session == workspace.session else { throw ReplicaError.staleRequest }
+        _ = try occurrence.validate(workspace.state)
+        try self.init(occurrence.task, today: today, defaults: workspace.preferencePayload("captureDefaults")?["value"])
+    }
+
     private init(_ task: AccountRecord, today: AccountDay, defaults: WireValue?) throws {
         owner = task.key
         canSnooze = !task.isClosed

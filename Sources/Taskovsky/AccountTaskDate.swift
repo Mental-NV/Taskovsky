@@ -120,7 +120,8 @@ import TaskovskySync
         self.adjustment = nil
     }
 
-    init(task: AccountRecord, owner: AccountWorkspace, clock: AccountClock, now: Date) throws {
+    init(task: AccountRecord, owner: AccountWorkspace, clock: AccountClock, now: Date,
+         occurrence: PersonalOccurrenceSkip? = nil) throws {
         self.task = task
         session = owner.session
         generation = owner.state.generation
@@ -128,7 +129,14 @@ import TaskovskySync
         today = clock.local(now).day
         firstWeekday = owner.firstWeekday
         additionalCalendar = owner.additionalCalendar
-        let initial = try PersonalTaskDate(task, in: owner, today: today)
+        let initial: PersonalTaskDate
+        if let occurrence {
+            guard occurrence.task.key == task.key, let rule = occurrence.rule else { throw ReplicaError.staleRecord }
+            initial = try PersonalTaskDate(occurrence: occurrence, in: owner, today: today)
+            repetition = rule
+        } else {
+            initial = try PersonalTaskDate(task, in: owner, today: today)
+        }
         draft = initial
         pivot = initial.current.day
     }
@@ -390,7 +398,9 @@ struct AccountTaskDatePanel: View {
                 Spacer()
                 Button(ru ? "Отмена" : "Cancel") { model.cancelTaskDate(editor) }.keyboardShortcut(.cancelAction)
                 Button("OK") { model.saveTaskDate(editor) }
-                    .keyboardShortcut(.defaultAction).focused($focus, equals: .apply)
+                    .keyboardShortcut(.defaultAction).focusable(true, interactions: .edit)
+                    .focused($focus, equals: .apply)
+                    .onKeyPress(.space) { model.saveTaskDate(editor); return .handled }
                     .accessibilityIdentifier("DateApply")
             }
         }

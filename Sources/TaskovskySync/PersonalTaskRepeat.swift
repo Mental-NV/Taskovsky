@@ -9,7 +9,7 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     public let interval: Int
     public let count: Int?
     public let until: AccountDay?
-    private let pattern: WireValue?
+    let pattern: WireValue?
     public let workday: Workday?
     public let selection: Selection?
 
@@ -203,7 +203,7 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         "occ_" + digest("[\"\(account.uuidString.lowercased())\",\"\(series)\",\"\(index)\"]")
     }
 
-    private static func wall(_ day: AccountDay, _ second: Int) -> String {
+    static func wall(_ day: AccountDay, _ second: Int) -> String {
         day.value + String(format: "T%02d:%02d:%02d", second / 3600, second / 60 % 60, second % 60)
     }
 

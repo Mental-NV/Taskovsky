@@ -986,6 +986,21 @@ extension ProfileReplica {
         }
     }
 
+    func editOccurrence(_ edit: PersonalOccurrenceEdit, scope: PersonalOccurrenceEdit.Scope, now: Date) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.schema == 3, edit.target.generation == p.generation, edit.target.series.profile == profile
+            else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            let plan = try edit.plan(in: readSnapshot(), scope: scope, now: now)
+            let command = try Mutation(key: plan.series.key, schema: 3, base: plan.series.version,
+                                       operation: .editOccurrence, payload: plan.body)
+            try enqueue(command, base: plan.series.version, position: p, predecessor: predecessor(of: plan.series.key),
+                        desired: plan.next, repeatCommand: plan.body.encoded())
+            try predict(plan.effects, for: command, position: p)
+        }
+    }
+
     func skipOccurrence(_ skip: PersonalOccurrenceSkip, now: Date) throws {
         try db.transaction {
             let p = try writablePosition()
@@ -1209,7 +1224,8 @@ extension ProfileReplica {
             guard source == nil, dependency == nil || restore, checklistMove == nil, ["series", "task"].contains(key.kind),
                   !restore || request["projectId"] == payload["projectId"] else { throw ReplicaError.incompatibleDatabase }
             let operation: Mutation.Operation = key.kind == "task" ? .startTaskRepeat :
-                restore ? .restoreRepeatingTask : request["skippedAt"] != nil ? .skipOccurrence : .completeOccurrence
+                restore ? .restoreRepeatingTask : request["changedAt"] != nil ? .editOccurrence :
+                request["skippedAt"] != nil ? .skipOccurrence : .completeOccurrence
             return try Mutation(key: key, schema: schema, base: base, operation: operation, payload: request, id: id)
         }
         if let checklistMove {

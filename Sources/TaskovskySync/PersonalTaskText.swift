@@ -39,7 +39,13 @@ public struct PersonalTaskText: Equatable, Sendable {
     public enum Issue: Error, Equatable, Sendable { case protectedSource, tooLong, recordTooLarge }
 
     func mutation(for item: AccountRecord) throws -> Mutation {
-        guard item.key == owner, item.key.kind == "task", item.occurrence == nil, !item.deleted, item.payload["lifecycle"] == .string("active"),
+        guard item.occurrence == nil else { throw ReplicaError.staleRecord }
+        return try Mutation(key: item.key, schema: item.schema, base: item.version, operation: .put,
+                            payload: .object(fields(for: item)))
+    }
+
+    func fields(for item: AccountRecord) throws -> [String: WireValue] {
+        guard item.key == owner, item.key.kind == "task", !item.deleted, item.payload["lifecycle"] == .string("active"),
               var fields = item.payload.object else { throw ReplicaError.staleRecord }
         if item.content?.utf8.elementsEqual(content.utf8) != true {
             guard item.supportsDescriptionEdit else { throw Issue.protectedSource }
@@ -51,7 +57,7 @@ public struct PersonalTaskText: Equatable, Sendable {
         }
         fields["title"] = .string(title)
         guard try WireValue.object(fields).encoded().count <= 65_536 else { throw Issue.recordTooLarge }
-        return try Mutation(key: item.key, schema: item.schema, base: item.version, operation: .put, payload: .object(fields))
+        return fields
     }
 }
 

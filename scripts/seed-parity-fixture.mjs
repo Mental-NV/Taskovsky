@@ -17,7 +17,8 @@ const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
-const repeatSkip = repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
+const repeatScope = process.argv[3] === '--repeat-scope';
+const repeatSkip = repeatScope || repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
 const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -216,6 +217,33 @@ if (repeatSkip) {
         schedule, content: '**Logs**\r\n==潮== [ship](./ship) e\u0301', priority: 3, progress: 20,
         reminders: [{id: 'R-alarm', anchor: 'start', offsetMinutes: -5}]
     });
+    if (repeatScope) {
+        const day = '2026-11-29';
+        const template = task('template', 'Inspect ferry mooring', 2, {schedule: {...allDay, start: day}}).payload;
+        const series = {projectId: account.inboxId, template, mode: 'allDay', timeZone: null, originStart: day,
+            span: null, frequency: 'daily', interval: 1, count: 4, nextIndex: 0, finished: false};
+        item.payload.title = 'Inspect dock lights';
+        item.payload.schedule = {mode: 'floating', start: day + 'T09:00:00', due: day + 'T10:00:00', timeZone: null};
+        await submit([put('series', 'R-ferry', series), item, task('R-control', 'Weather radio', 4)]);
+        await submit([{...put('task', item.entityId, {seriesId: 'R-watch', series: {...series, linkedTaskId: item.entityId,
+            template: item.payload, mode: 'floating', originStart: item.payload.schedule.start, span: 3600, count: 8}}, '1'),
+            operation: 'startTaskRepeat'}]);
+        await submit([{...put('series', 'R-watch', {occurrenceKey: '0', completedAt: '2026-11-29T07:00:00Z'}, '1'),
+            operation: 'completeOccurrence'}]);
+        await submit([{...put('series', 'R-watch', {occurrenceKey: '3', skippedAt: '2026-11-29T08:00:00Z'}, '2'),
+            operation: 'skipOccurrence'}]);
+        token = await login(randomUUID());
+        const fresh = await snapshot(3);
+        assert.equal(fresh.entities.length, 6);
+        assert.deepEqual(fresh.entities.find(e => e.entityId === 'R-ferry').payload, series);
+        const linked = fresh.entities.find(e => e.entityId === 'R-watch').payload;
+        assert.equal(linked.nextIndex, 1);
+        assert.deepEqual(linked.excludedIndexes, [3]);
+        assert.equal(fresh.entities.filter(e => e.payload.status === 'completed').length, 1);
+        save('populated.json', fresh);
+        console.log('Verified the four-day series, linked duration, completed history, skipped index and unrelated control.');
+        process.exit(0);
+    }
     if (repeatAnchors) {
         const today = new Date();
         today.setDate(today.getDate() - 2);
@@ -1130,6 +1158,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'repeat-scope'), '--repeat-scope'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-anchors'), '--repeat-anchors'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-patterns'), '--repeat-patterns'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-batch'), '--matrix-batch'], {stdio: 'inherit'});

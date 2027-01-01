@@ -62,6 +62,14 @@ Windows · `repeat-completion-until` · `repeat-completion-until-100`
 
 Cancel scope, detach this, split future and change all unfinished occurrences on separate fixtures. Retry after reply loss. Keep prior completed and skipped identities stable.
 
+Use [both Agenda setups](../evidence/REPEAT2-03.json) and [observed date and Repeat controls](../mac-design.md#task-occurrence-scope). Follow the [Windows desktop case](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L13073-L13168). Check the owner at 1,440 × 1,000 and 510 × 600. The first preview moves from November 30 to December 1 in the draft. Verify the old and new dates, keyboard selection and return focus before cancelling. In separate edits on that series detach index one, then split at index two. Preserve the original head. On a different series edit all unfinished tasks with existing history, then detach the linked head.
+
+| Pinned path | Active Mac account route and effect |
+| --- | --- |
+| [TaskDetail.Commit](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.xaml.cs#L420-L450) and [OccurrenceScopeDialog.Save](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/OccurrenceScopeDialog.xaml.cs#L59-L90) | [AccountPanel](../../../Sources/Taskovsky/AccountPanel.swift) date menu or [AccountFutureDetail](../../../Sources/Taskovsky/AccountWeekView.swift) → MacAccount.openOccurrence → [AccountOccurrenceSheet](../../../Sources/Taskovsky/AccountOccurrenceSheet.swift). Stage text or date edits. Cancel returns to the draft. Show only eligible choices when more than one applies. |
+| [Replica.ReviseOccurrence](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/Replica.Series.cs#L109-L143) and [Revise, LinkedAfterEdit and Truncate](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/RecurringSeries.Edits.cs#L32-L123) | [PersonalOccurrenceEdit](../../../Sources/TaskovskySync/PersonalOccurrenceEdit.swift) checks the target again. Preserve original indexes on the retained series. Shift the successor’s count, end and exclusions. Keep a detached current linked ID. Refuse a stale preview and protect unsupported text. |
+| [Sync.EditOccurrence](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/src/Server/Sync.Series.cs#L94-L144) | AccountClient → [ProfileReplica.editOccurrence](../../../Sources/TaskovskySync/PersonalSync.swift). Persist source and predicted companion records in one transaction. Resend the exact original command and compare all versions, group membership and payloads through an [independent reader](../../../scripts/check-parity-repeat.mjs). |
+
 Windows · `repeat-task-occurrence-scope` · `repeat-task-occurrence-scope-100`
 
 <a id="repeat2-04"></a>

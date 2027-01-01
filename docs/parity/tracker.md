@@ -228,7 +228,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [REPEAT2-01](groups/REPEAT2.md#repeat2-01) Save a last-workday pattern and skip one occurrence | ~ | ~ | · | · | · | · | · | [Workday and Skip](phase-0.md#workday-repeats-and-skip), [ordinal weekdays, short months, leap days and custom dates](phase-0.md#calendar-patterns). Check Windows and [reference states](evidence/REPEAT2-01.json). |
 | [REPEAT2-02](groups/REPEAT2.md#repeat2-02) Change the repeat anchor and ending | ~ | ~ | · | · | · | · | · | [Completion date, weekday sets and endings](phase-0.md#repeat-anchors). Check Windows, [nested controls](mac-design.md#task-repeat-anchors) and [both setups](evidence/REPEAT2-02.json). |
-| [REPEAT2-03](groups/REPEAT2.md#repeat2-03) Skip, detach or split a task occurrence | · | · | · | · | · | · | · | — |
+| [REPEAT2-03](groups/REPEAT2.md#repeat2-03) Skip, detach or split a task occurrence | ~ | ~ | · | · | · | · | · | [Preview and linked scope](phase-0.md#task-occurrence-scope) · [Plan](evidence/REPEAT2-03.json) |
 | [REPEAT2-04](groups/REPEAT2.md#repeat2-04) Edit the scope of an owned recurring Calendar event | · | · | · | · | · | · | · | — |
 
 ## VIEW1

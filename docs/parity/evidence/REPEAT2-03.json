@@ -1,0 +1,2244 @@
+{
+  "id": "REPEAT2-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Both setups use an active personal v3 Inbox with a four-day all-day generated series Inspect ferry mooring starting November 29, 2026. Set up Agenda with future tasks visible. Check November 30 → December 1 and distinct generated IDs for indexes 0…3. Compare a linked head and a second series with prior completions, skipped indexes, reminders, a timed span and unsupported Markdown. Include an unrelated control. Use equivalent clocks, labels, order and selection in both clients.",
+  "handler": "Shell Calendar preview and TaskDetail.Commit → OccurrenceScopeDialog.Save → Replica.ReviseOccurrence → RecurringSeries.Revise, LinkedAfterEdit and Sync.EditOccurrence. Validate selected identity and unchanged payload, project, owner, schema and index. One choice commits directly. Only multiple choices open the prompt. Offer This for unchanged rules, Future beyond the head, All at the head or for an unchanged schedule or eligible same-day edit. Clearing the start with no rule change is This only.",
+  "macRoute": "AccountWeekView and AccountPanel → MacAccount → AccountClient → ProfileReplica. Use the selected task or Calendar preview, not a matching title. Stage edits in the account inspector. Retain the parent draft and focus on Cancel. Project and persist the same series, detached task, linked effects and successor as the service.",
+  "expected": "Cancel or Escape leaves the original records, queue and cursor intact. Detach index 1 using its occurrence identity and exclude that index. Split index 2 into a new series with two occurrences, truncating the original before 2. Verify prior indexes and unrelated records. On a separate series change all unfinished tasks, preserving completed history and exclusions. A detached linked head keeps its ID. Reopen offline, retry identical bytes after losing an accepted reply and compare each full record and version with fresh service state. No Premium UI. See mac-design.md#task-occurrence-scope for observed controls and provisional adaptations.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "agenda",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "start",
+      "state": "Agenda with current task and three previews in order",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future-detail",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Select the first preview. Inspect its title, date, rule and Skip",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Open Date and stage the new day without saving",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "enter",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "midpoint",
+      "state": "Open scope from date Apply",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "date-scope",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Original title and localized dates. This selected, Future available and All absent",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Move focus to Future with arrows. Confirm the selected state",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "apply",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Tab to Apply without saving",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date-cancel",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "cancel",
+      "state": "Escape to date Apply with the new day staged",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date-exit",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "cancel",
+      "state": "Escape from the date panel with no write",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "title",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Change the title of index one with keyboard focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "title-scope",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Offer all three choices for a future title change",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "cancel",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "cancel",
+      "state": "Cancel scope with the title draft intact and no pending edit",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "this",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Reopen and select This",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "detached",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Only one independent task for the edited index",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "split",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Select Future on the next preview after renaming it",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "successor",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Truncated original followed by a two-occurrence successor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "all",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "All unfinished selected for a title edit with history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "history",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Prior completion unchanged and skipped dates stay absent",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "current",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Linked current occurrence offers This and All",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "current-detach",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Detached current linked task and next generated occurrence",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "clear",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Clearing a start with an unchanged rule detaches without a scope dialog",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "rule",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Change a rule on a preview. This is unavailable",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stop",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Stop repeat from an occurrence, retaining the selected task",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "invalid",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Empty title keeps focus and shows validation",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stale",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Stale selected version requires reopening",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "locked",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Unavailable or archived project has no edit action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Reopen offline with pending changes",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "retry",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "static",
+      "state": "Lost reply leaves the same edits and a retry action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "restart",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "final",
+      "state": "Reopen synchronized records and check selection and summary",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "dismiss",
+      "case": "repeat-task-occurrence-scope",
+      "phase": "midpoint",
+      "state": "Close scope and restore focus when reducing motion",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "agenda-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "start",
+      "state": "Agenda with current task and three previews in order",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future-detail-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Select the first preview. Inspect its title, date, rule and Skip",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Open Date and stage the new day without saving",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "enter-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "midpoint",
+      "state": "Open scope from date Apply",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "date-scope-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Original title and localized dates. This selected, Future available and All absent",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Move focus to Future with arrows. Confirm the selected state",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "apply-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Tab to Apply without saving",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date-cancel-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "cancel",
+      "state": "Escape to date Apply with the new day staged",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "date-exit-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "cancel",
+      "state": "Escape from the date panel with no write",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "title-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Change the title of index one with keyboard focus",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "title-scope-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Offer all three choices for a future title change",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "cancel-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "cancel",
+      "state": "Cancel scope with the title draft intact and no pending edit",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "this-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Reopen and select This",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "detached-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Only one independent task for the edited index",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "split-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Select Future on the next preview after renaming it",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "successor-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Truncated original followed by a two-occurrence successor",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "all-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "All unfinished selected for a title edit with history",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "history-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Prior completion unchanged and skipped dates stay absent",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "current-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Linked current occurrence offers This and All",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "current-detach-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Detached current linked task and next generated occurrence",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "clear-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Clearing a start with an unchanged rule detaches without a scope dialog",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "rule-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Change a rule on a preview. This is unavailable",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stop-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Stop repeat from an occurrence, retaining the selected task",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "invalid-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Empty title keeps focus and shows validation",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stale-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Stale selected version requires reopening",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "locked-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Unavailable or archived project has no edit action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Reopen offline with pending changes",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "retry-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "static",
+      "state": "Lost reply leaves the same edits and a retry action",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "restart-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "final",
+      "state": "Reopen synchronized records and check selection and summary",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "dismiss-100",
+      "case": "repeat-task-occurrence-scope-100",
+      "phase": "midpoint",
+      "state": "Close scope and restore focus when reducing motion",
+      "class": "blocked",
+      "reason": "The connected date panel is reachable. Scope controls, equivalent data and original lossless frames still need verification.",
+      "nextObservation": "Check single, future and unfinished choices, focus on Cancel and labels after a date change with the project owner on a private repeat.",
+      "retry": "Retry when the scope UI is observable on the pinned build and the lossless pilot is repeatable. Review and freeze the plan before measuring."
+    }
+  ]
+}

@@ -372,6 +372,7 @@ struct AccountPanel: View {
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
                                 setFuture: model.showCalendarFuture, skipOccurrence: model.skipOccurrence,
+                                editOccurrence: { model.openOccurrence($0, date: $1) },
                                 newEvent: model.newCalendarEvent,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
@@ -414,6 +415,11 @@ struct AccountPanel: View {
         .accessibilityHidden(sidebarOpen)
         .modifier(AccountSmartSheets(model: model))
         .modifier(AccountFilterPresentation(model: model, size: size))
+        .sheet(item: Binding(get: { model.occurrenceEditor }, set: { showing in
+            if showing == nil, let editor = model.occurrenceEditor { model.cancelOccurrenceEdit(editor) }
+        })) { editor in
+            AccountOccurrenceSheet(model: model, editor: editor)
+        }
         .sheet(item: Binding(get: { model.matrixEditor }, set: { value in
             if value == nil, let editor = model.matrixEditor { model.cancelQuadrant(editor) }
         })) { editor in
@@ -834,6 +840,11 @@ struct AccountPanel: View {
                         let clock = AccountClock(zone: .current)
                         let date = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
                         Menu {
+                            Button(ru ? "Изменить дату" : "Edit date") { model.openOccurrence(skip, date: true) }
+                                .accessibilityIdentifier("OccurrenceDate")
+                            Button(ru ? "Изменить задачу" : "Edit task") { model.openOccurrence(skip, date: false) }
+                                .accessibilityIdentifier("OccurrenceTaskFields")
+                            Divider()
                             Button(ru ? "Пропустить повтор" : "Skip this recurrence") { model.skipOccurrence(skip) }
                                 .accessibilityIdentifier("SkipOccurrence")
                         } label: {

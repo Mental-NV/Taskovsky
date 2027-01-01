@@ -85,6 +85,7 @@ final class MacAccount: ObservableObject {
                 rowFocus = nil
                 showTaskNotice()
                 taskDateEditor = nil
+                occurrenceEditor = nil
                 eventEditor = nil
                 propertiesEditor = nil
                 completionDateEditor = nil
@@ -248,6 +249,7 @@ final class MacAccount: ObservableObject {
     @Published private(set) var filterEditor: AccountFilterEditor?
     @Published private(set) var searchEditor: AccountSearchEditor?
     @Published private(set) var propertiesEditor: AccountPropertiesEditor?
+    @Published private(set) var occurrenceEditor: AccountOccurrenceEditor?
     @Published private(set) var taskDateEditor: AccountTaskDateEditor?
     @Published private(set) var defaultsEditor: AccountDefaultsEditor?
     @Published private(set) var archiveEditor: AccountArchiveEditor?
@@ -346,7 +348,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || occurrenceEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -2794,6 +2796,66 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func openOccurrence(_ target: PersonalOccurrenceSkip, date: Bool) {
+        guard canChangeLists, let owner = workspace, target.isCurrent(in: owner), !savingDetail, !hasTaskDraft else { return }
+        if target.future {
+            guard navigation?.inCalendar == true, navigation?.showFuture == true else { return }
+        } else {
+            guard selection == target.task.key else { return }
+        }
+        do {
+            let form = date ? try AccountTaskDateEditor(task: target.task, owner: owner,
+                clock: AccountClock(zone: .current), now: localNow(), occurrence: target) : nil
+            occurrenceEditor = AccountOccurrenceEditor(target, date: form)
+        } catch { status = Self.describe(error) }
+    }
+
+    func cancelOccurrenceEdit(_ editor: AccountOccurrenceEditor) {
+        if occurrenceEditor === editor && operation == nil { occurrenceEditor = nil }
+    }
+
+    func proposeOccurrence(_ editor: AccountOccurrenceEditor, clear: Bool = false) {
+        guard occurrenceEditor === editor, editor.proposal == nil, operation == nil,
+              editor.date?.clockEntry == nil, editor.date?.ending == nil else { return }
+        editor.problem = nil
+        do {
+            guard let owner = workspace, editor.target.isCurrent(in: owner) else { throw ReplicaError.staleRecord }
+            let proposal = try editor.prepare(clear: clear)
+            editor.selected = proposal.scopes[0]
+            editor.proposal = proposal
+            if proposal.scopes.count == 1 { applyOccurrence(editor) }
+        } catch PersonalOccurrenceEdit.Issue.unchanged {
+            cancelOccurrenceEdit(editor)
+        } catch { editor.fail(error) }
+    }
+
+    func applyOccurrence(_ editor: AccountOccurrenceEditor) {
+        guard occurrenceEditor === editor, let proposal = editor.proposal, operation == nil,
+              proposal.scopes.contains(editor.selected), let owner = workspace else { return }
+        let target = proposal.target
+        guard target.isCurrent(in: owner),
+              target.future ? navigation?.inCalendar == true && navigation?.showFuture == true : selection == target.task.key
+        else { editor.fail(ReplicaError.staleRecord); return }
+        let scope = editor.selected
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.editOccurrence(proposal, scope: scope)
+                guard workspace?.session == next.session else { return }
+                occurrenceEditor = nil
+                if !target.future, selection == target.task.key { selection = nil }
+                workspace = next
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard occurrenceEditor === editor else { return }
+                editor.fail(error)
+            }
+        }
+    }
+
     func skipOccurrence(_ skip: PersonalOccurrenceSkip) {
         guard canChangeLists, let owner = workspace, owner.session == skip.session,
               !savingDetail, taskDateEditor == nil, !hasTaskDraft else {
@@ -2842,9 +2904,9 @@ final class MacAccount: ObservableObject {
     }
 
     func selectTaskZone(_ choice: AccountTaskZoneChoice, for editor: AccountTaskDateEditor) {
-        guard taskDateEditor === editor, editor.zoneChoice === choice, operation == nil,
+        guard taskDateEditor === editor || occurrenceEditor?.date === editor, editor.zoneChoice === choice, operation == nil,
               let workspace, workspace.session == editor.session, workspace.state.generation == editor.generation,
-              selection == editor.task.key, var next = navigation, let id = choice.selected,
+              selection == editor.task.key || occurrenceEditor?.date === editor, var next = navigation, let id = choice.selected,
               choice.rows.contains(where: { $0.id == id }) else { return }
         do {
             try editor.draft.selectZone(id.isEmpty ? nil : id)
@@ -2886,9 +2948,14 @@ final class MacAccount: ObservableObject {
 
     func cancelTaskDate(_ editor: AccountTaskDateEditor) {
         if taskDateEditor === editor && operation == nil { taskDateEditor = nil }
+        if let draft = occurrenceEditor, draft.date === editor { cancelOccurrenceEdit(draft) }
     }
 
     func saveTaskDate(_ editor: AccountTaskDateEditor, clear: Bool = false) {
+        if let draft = occurrenceEditor, draft.date === editor {
+            proposeOccurrence(draft, clear: clear)
+            return
+        }
         guard taskDateEditor === editor, editor.clockEntry == nil, editor.ending == nil, operation == nil else { return }
         if !clear, let start = editor.draft.start?.day, let issue = editor.repetition?.startIssue(start) {
             editor.error = Self.describe(issue)

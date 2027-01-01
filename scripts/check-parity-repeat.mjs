@@ -5,15 +5,16 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
+const scope = variant === '--scope' || variant === '--detach';
 const anchors = variant === '--anchors' || variant === '--until';
 const patterns = variant === '--patterns' || variant === '--leap';
-assert.ok(folder && (!variant || anchors || patterns || ['--current', '--future', '--both'].includes(variant)));
+assert.ok(folder && (!variant || scope || anchors || patterns || ['--current', '--future', '--both'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, anchors ? 4 : patterns ? 3 : 5);
+assert.equal(before.entities.length, scope ? 6 : anchors ? 4 : patterns ? 3 : 5);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -33,7 +34,7 @@ try {
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
-    const groups = {'--anchors': 6, '--until': 2, '--patterns': 13, '--both': 2, '--leap': 2};
+    const groups = {'--scope': 4, '--anchors': 6, '--until': 2, '--patterns': 13, '--both': 2, '--leap': 2};
     assert.equal(changes.length, groups[variant] ?? (variant ? 1 : 7));
     assert.equal(changes.at(-1).sequence, current.asOfSequence);
     const rows = changes.flatMap(group => group.entities);
@@ -44,6 +45,45 @@ try {
         const updates = values.map((payload, i) => ({...start, payload, version: String(Number(start.version) + i + 1)}));
         assert.deepEqual(history(id), updates);
         expected.set(id, updates.at(-1));
+    }
+    function checkScope() {
+        const ferry = expected.get('R-ferry');
+        const linked = expected.get('R-linked').payload;
+        const watch = expected.get('R-watch').payload;
+        assert.deepEqual(watch.excludedIndexes, [3]);
+        const index = variant === '--detach' ? 0 : 1;
+        const id = 'occ_' + createHash('sha256').update(JSON.stringify([accountId, ferry.entityId, String(index)])).digest('hex');
+        const detached = {...ferry, entityId: id, kind: 'task', payload: {...ferry.payload.template,
+            title: 'Inspect only the Friday mooring', schedule: {...ferry.payload.template.schedule,
+                start: index === 0 ? '2026-11-29' : '2026-11-30'}}};
+        assert.deepEqual(history(id), [detached]);
+        expected.set(id, detached);
+        const members = changes.map(group => group.entities.map(e => e.entityId).sort());
+        assert.deepEqual(members[0], [ferry.entityId, id].sort());
+        if (variant === '--detach') {
+            revisions('R-ferry', [{...ferry.payload, nextIndex: 1}]);
+            assert.equal(rows.length, 2);
+            return;
+        }
+        const original = {...ferry.payload, excludedIndexes: [1]};
+        revisions('R-ferry', [original, {...original, endBeforeIndex: 2}]);
+        const successors = rows.filter(e => e.kind === 'series' && e.version === '1');
+        assert.equal(successors.length, 1);
+        const successor = successors[0].entityId;
+        assert.match(successor, /^[a-f0-9-]{36}$/);
+        const start = '2026-12-01';
+        const next = {...ferry, entityId: successor, payload: {...ferry.payload, count: 2, originStart: start,
+            template: {...ferry.payload.template, title: 'Inspect winter moorings', schedule: {...ferry.payload.template.schedule, start}}}};
+        assert.deepEqual(successors[0], next);
+        expected.set(successor, next);
+        assert.deepEqual(members[1], ['R-ferry', successor].sort());
+        const revised = {...watch, template: {...watch.template, title: 'Inspect winter lights'}};
+        const {linkedTaskId, ...unlinked} = revised;
+        assert.equal(linkedTaskId, 'R-linked');
+        revisions(linkedTaskId, [{...linked, title: revised.template.title}, {...linked, title: 'One dock only'}]);
+        revisions('R-watch', [revised, {...unlinked, nextIndex: 2}]);
+        assert.deepEqual(members.slice(2), [['R-linked', 'R-watch'], ['R-linked', 'R-watch']]);
+        assert.equal(rows.length, 8);
     }
     function checkAnchors() {
         const localDay = (stamp, offset) => {
@@ -178,7 +218,8 @@ try {
         }
         assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, month.entityId].sort());
     }
-    if (anchors) checkAnchors();
+    if (scope) checkScope();
+    else if (anchors) checkAnchors();
     else if (patterns) checkPatterns();
     else {
         const audit = expected.get('R-harbor').payload;

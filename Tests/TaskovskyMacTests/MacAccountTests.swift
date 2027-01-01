@@ -2950,6 +2950,7 @@ final class MacAccountTests: XCTestCase {
         case repeatSkip = "repeat-skip"
         case repeatPatterns = "repeat-patterns"
         case repeatAnchors = "repeat-anchors"
+        case repeatScope = "repeat-scope"
         case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"

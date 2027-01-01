@@ -22,6 +22,123 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    private func occurrenceFixture() async throws -> (ProfileReplica, AccountWorkspace, PersonalOccurrenceSkip, PersonalOccurrenceSkip, AccountDay) {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let workspace = try await defaultsWorkspace(replica)
+        let date = try XCTUnwrap(AccountDay("2026-03-02"))
+        let head = try XCTUnwrap(workspace.inboxTasks.first { $0.occurrence?.series.id == "A-daily" })
+        let week = AccountWeek(workspace, containing: date, clock: .init(zone: .gmt), showFuture: true)
+        let preview = try XCTUnwrap(week.entries.first { $0.preview?.series.id == "A-daily" && $0.preview?.index == 2 })
+        return (replica, workspace, try XCTUnwrap(PersonalOccurrenceSkip(head, in: workspace)),
+                try XCTUnwrap(PersonalOccurrenceSkip(preview, in: workspace)), date)
+    }
+
+    func testOccurrenceEditChoicesRejectUnavailableScopeAndKeepTheDraftLocal() async throws {
+        let (replica, workspace, head, future, date) = try await occurrenceFixture()
+        XCTAssertThrowsError(try PersonalOccurrenceEdit(head))
+        var title = PersonalTaskText(future.task)
+        title.title = " \t "
+        XCTAssertThrowsError(try PersonalOccurrenceEdit(future, text: title))
+        title.title = "Inspect only the Friday mooring"
+        let proposal = try PersonalOccurrenceEdit(future, text: title)
+        XCTAssertEqual(proposal.scopes, [.this, .future, .all])
+        let clear = try PersonalOccurrenceEdit(future, change: .clearDate)
+        XCTAssertEqual(clear.scopes, [.this])
+        let single = try clear.plan(in: workspace.state, scope: .this, now: date.utcMidnight)
+        XCTAssertEqual(single.effects.first?.1["schedule"], .null)
+        XCTAssertEqual(single.next["excludedIndexes"], .array([.integer(1), .integer(2)]))
+        XCTAssertNil(single.body["rule"])
+        var shift = try PersonalTaskDate(occurrence: future, in: workspace, today: date)
+        try shift.move(to: XCTUnwrap(date.adding(days: 3)))
+        let moved = try PersonalOccurrenceEdit(future, change: .date(shift))
+        XCTAssertEqual(moved.before?.value, "2026-03-04")
+        XCTAssertEqual(moved.after?.value, "2026-03-05")
+        XCTAssertEqual(moved.scopes, [.this, .future])
+        do {
+            try await replica.editOccurrence(moved, scope: .all, now: date.utcMidnight)
+            XCTFail("Future day move allowed invalid All scope")
+        } catch PersonalOccurrenceEdit.Issue.scope {}
+        let replacement = try PersonalTaskRepeat(.weekly, interval: 2, count: 5)
+        let updated = try PersonalOccurrenceEdit(future, change: .date(shift), rule: .replace(replacement))
+        XCTAssertEqual(updated.scopes, [.future])
+        let change = try updated.plan(in: workspace.state, scope: .future, now: date.utcMidnight)
+        XCTAssertEqual(change.body["rule"]?["frequency"], .string("weekly"))
+        XCTAssertEqual(change.effects.first?.1["originStart"], .string("2026-03-05"))
+        XCTAssertEqual(change.effects.first?.1["endBeforeIndex"], .integer(1))
+        let stop = try PersonalOccurrenceEdit(head, rule: .stop)
+        XCTAssertEqual(stop.scopes, [.all])
+        let cut = try stop.plan(in: workspace.state, scope: .all, now: date.utcMidnight)
+        XCTAssertEqual(cut.body["rule"], .null)
+        XCTAssertEqual(cut.next["finished"], .bool(true))
+        XCTAssertEqual(cut.effects.first?.0.key, head.task.key)
+        let before = try await replica.snapshot()
+        XCTAssertTrue(before.pending.isEmpty)
+        XCTAssertEqual(before.sequence, workspace.state.sequence)
+    }
+
+    func testOccurrenceEditFutureSplitReplaysAndParksWithoutLeavingSuccessor() async throws {
+        let (replica, owner, _, target, date) = try await occurrenceFixture()
+        var text = PersonalTaskText(target.task)
+        text.title = "Inspect winter moorings"
+        let edit = try PersonalOccurrenceEdit(target, text: text)
+        try await replica.editOccurrence(edit, scope: .future, now: date.utcMidnight)
+        let batch = try await open().prepare()
+        let message = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array?.first)
+        XCTAssertEqual(message["operation"], .string("editOccurrence"))
+        let successor = try XCTUnwrap(message["payload"]?["successorId"]?.string)
+        XCTAssertEqual(message["payload"]?["scope"], .string("future"))
+        XCTAssertNil(message["payload"]?["rule"])
+        XCTAssertEqual(message["payload"]?["changedAt"], .string("2026-03-02T00:00:00Z"))
+        let pending = try await replica.snapshot()
+        let child = try XCTUnwrap(pending.records.values.first { $0.key.id == successor })
+        XCTAssertEqual(child.payload["template"]?["title"], .string(text.title))
+        XCTAssertEqual(child.payload["count"], .integer(3))
+        XCTAssertEqual(child.payload["endBeforeIndex"], .integer(1))
+        XCTAssertNil(child.payload["excludedIndexes"])
+        XCTAssertEqual(pending.records[target.series]?.payload["excludedIndexes"], .array([.integer(1)]))
+        XCTAssertEqual(pending.records[target.series]?.payload["endBeforeIndex"], .integer(2))
+        do {
+            try await replica.editOccurrence(edit, scope: .this, now: date.utcMidnight)
+            XCTFail("An obsolete preview was accepted")
+        } catch ReplicaError.staleRecord {}
+        let retry = try await open().prepare()
+        XCTAssertEqual(retry.body, batch.body)
+        let conflict = WireValue.object(["mutationId": .string(retry.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await replica.apply(response(retry, results: [conflict], groups: [], through: owner.state.sequence, more: false), to: retry)
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        XCTAssertEqual(after.drafts, 1)
+        XCTAssertNil(after.records[child.key])
+        XCTAssertEqual(after.records[target.series]?.payload, owner.state.records[target.series]?.payload)
+    }
+
+    func testOccurrenceEditLinkedDetachAndStopPreserveIdentityAndPendingEffects() async throws {
+        let (replica, workspace, _, _, date) = try await occurrenceFixture()
+        let task = try XCTUnwrap(workspace.inboxTasks.first { $0.occurrence?.series.id == "A-evening" })
+        let linked = try XCTUnwrap(PersonalOccurrenceSkip(task, in: workspace))
+        var text = PersonalTaskText(task)
+        text.title = "Just this evening"
+        let edit = try PersonalOccurrenceEdit(linked, text: text)
+        XCTAssertEqual(edit.scopes, [.this, .all])
+        let stop = try PersonalOccurrenceEdit(linked, text: text, rule: .stop)
+        let cut = try stop.plan(in: workspace.state, scope: .all, now: date.utcMidnight)
+        XCTAssertNil(cut.next["linkedTaskId"])
+        XCTAssertEqual(cut.effects.first?.0.key, task.key)
+        let foreign = try await defaultsWorkspace(replica)
+        XCTAssertThrowsError(try PersonalTaskDate(occurrence: linked, in: foreign, today: date))
+        try await replica.editOccurrence(edit, scope: .this, now: date.utcMidnight)
+        let restored = try await defaultsWorkspace(open())
+        let row = try XCTUnwrap(restored.state.records[linked.series])
+        XCTAssertNil(row.payload["linkedTaskId"])
+        XCTAssertEqual(row.payload["nextIndex"], .integer(1))
+        XCTAssertEqual(restored.state.records[task.key]?.title, text.title)
+        XCTAssertEqual(restored.state.records.count, workspace.state.records.count)
+        let next = try XCTUnwrap(restored.inboxTasks.first { $0.occurrence?.series == linked.series })
+        XCTAssertNotEqual(next.key, task.key)
+        XCTAssertEqual(next.title, task.title)
+    }
+
     func testSkipOccurrenceValidatesTheSelectedPreviewAndParksDependentChangesOnConflict() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

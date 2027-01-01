@@ -841,6 +841,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func editOccurrence(_ edit: PersonalOccurrenceEdit, scope: PersonalOccurrenceEdit.Scope) async throws -> AccountWorkspace {
+        let session = try current(edit.target.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.editOccurrence(edit, scope: scope, now: Date())
+        guard active?.id == session.id else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func skipOccurrence(_ skip: PersonalOccurrenceSkip) async throws -> AccountWorkspace {
         let session = try current(skip.session)
         guard !upgrading else { throw ServerError.inProgress }

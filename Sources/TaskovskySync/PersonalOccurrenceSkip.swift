@@ -9,7 +9,12 @@ public struct PersonalOccurrenceSkip: Sendable {
     public let task: AccountRecord
     public let future: Bool
     let generation: String
-    private let original: WireValue
+    let original: WireValue
+    public var rule: PersonalTaskRepeat? { PersonalTaskRepeat(original) }
+
+    public func isCurrent(in workspace: AccountWorkspace) -> Bool {
+        session == workspace.session && (try? validate(workspace.state)) != nil
+    }
 
     public init?(_ task: AccountRecord, in owner: AccountWorkspace) {
         guard let item = task.occurrence else { return nil }
@@ -40,7 +45,7 @@ public struct PersonalOccurrenceSkip: Sendable {
         var effects: [(AccountRecord, WireValue)] = []
     }
 
-    private func validate(_ state: ReplicaSnapshot) throws -> (AccountRecord, AccountRecord?) {
+    func validate(_ state: ReplicaSnapshot) throws -> (AccountRecord, AccountRecord?) {
         guard !state.paused, state.schema == 3, state.generation == generation,
               task.key.kind == "task", task.key.scope == .personal, series.scope == .personal,
               task.payload["lifecycle"] == .string("active"), task.payload["status"] == .string("open"),
