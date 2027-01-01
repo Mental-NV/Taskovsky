@@ -141,7 +141,8 @@ public struct PersonalLists: Sendable {
         for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("timeline") {
             let id = project.key.id
             timelines[id] = PersonalProjectTimeline(project, tasks: (tasks[id] ?? []) + (closed[id] ?? []),
-                                                    tags: tagNames, tagRecords: timelineTags, columns: byList[id] ?? [],
+                                                    tags: tagNames, tagRecords: timelineTags,
+                                                    sectionOrder: PersonalListOrder(project, columns: byList[id] ?? [], owner: workspace),
                                                     clock: clock, today: clock.local(now).day)
         }
         self.timelines = timelines

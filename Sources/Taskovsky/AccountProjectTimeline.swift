@@ -55,6 +55,7 @@ struct AccountProjectTimeline: View {
     @State private var offset: CGPoint = .zero
     @State private var gridFrame: CGRect = .zero
     @State private var placedFromTray = false
+    @FocusState private var sectionFocus: String?
     @FocusState private var trayFocus: RecordKey?
     @FocusState private var control: Control?
     @State private var expanded = true
@@ -86,6 +87,17 @@ struct AccountProjectTimeline: View {
             let last = min(page.days.count - 1, max(first, Int((offset.x + available - 1) / step)))
             VStack(alignment: .leading, spacing: 6) {
                 toolbar(page.days[first], through: page.days[last])
+                if let editor = model.sectionEditor, editor.draft.isTimeline,
+                   editor.draft.order.project.key.id == navigation.project {
+                    AccountSectionNameField(model: model, editor: editor) {
+                        // Let the field resign and the heading menu re-enable first.
+                        Task { @MainActor in
+                            guard model.sectionEditor == nil, model.navigation?.project == navigation.project,
+                                  model.workspace?.session == workspace.session else { return }
+                            sectionFocus = editor.draft.headingID
+                        }
+                    }.id(editor.id)
+                }
                 HStack(alignment: .top, spacing: 8) {
                     grid(page, step: step)
                     if beside { tray(page.unscheduled).frame(width: 204) }
@@ -258,6 +270,44 @@ struct AccountProjectTimeline: View {
         }
     }
 
+    private func groupHeading(_ id: PersonalProjectTimeline.Heading) -> some View {
+        let name = heading(id)
+        let label = Text(name).fontWeight(.semibold).lineLimit(1).help(name)
+            .accessibilityAddTraits(.isHeader)
+        let order = timeline.sectionOrder
+        let session = workspace.session
+        return HStack(spacing: 4) {
+            if case .section(let column, _) = id {
+                let key = column ?? ""
+                let item = order.columns.first { $0.key.id == column }
+                label.accessibilityIdentifier("timeline-group-" + key)
+                    .overlay {
+                        if let column, model.canChangeLists {
+                            BoardHeadingInput(title: name) {
+                                model.editTimelineSection(order, session: session, editing: column)
+                            }
+                        }
+                    }
+                Spacer(minLength: 0)
+                if model.canChangeLists {
+                    TimelineSectionMenu(model: model, order: order, column: item, session: session,
+                                        label: name, canRemove: workspace.supportsSectionActions, ru: ru)
+                        .frame(width: 24, height: 24)
+                        .focused($sectionFocus, equals: key)
+                } else if !workspace.state.paused {
+                    Image(systemName: "ellipsis").foregroundStyle(.tertiary)
+                        .frame(width: 24, height: 24).accessibilityHidden(true)
+                }
+            } else {
+                label.accessibilityIdentifier("timeline-group-" + name)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: labelWidth, height: 34, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .background(paper).offset(x: offset.x)
+    }
+
     private func blockRow(_ block: PersonalProjectTimeline.Block, step: CGFloat, width: CGFloat) -> some View {
         let label = Text(block.title).font(.system(size: 14)).lineLimit(1)
             .strikethrough(block.done && navigation.listDisplay.strikeClosed)
@@ -307,11 +357,7 @@ struct AccountProjectTimeline: View {
                 }.frame(height: headerHeight).background(paper).offset(y: offset.y).zIndex(2)
                 ForEach(page.sections) { section in
                     if section.id != .ungrouped {
-                        let name = heading(section.id)
-                        Text(name).fontWeight(.semibold).lineLimit(1).padding(.horizontal, 8)
-                            .frame(width: labelWidth, height: 34, alignment: .leading)
-                            .background(paper).offset(x: offset.x).help(name)
-                            .accessibilityIdentifier("timeline-group-" + name)
+                        groupHeading(section.id)
                             .frame(width: labelWidth + width, alignment: .leading)
                     }
                     ForEach(section.blocks) { block in blockRow(block, step: step, width: width) }
@@ -375,6 +421,7 @@ struct AccountProjectTimeline: View {
             ForEach(ticks, id: \.self) { index in
                 let number = days[index].weekNumber(firstWeekday: workspace.firstWeekday, minimumDays: minimum)
                 Text((ru ? "Н" : "W") + String(number)).font(.system(size: 10)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("timeline-week-" + days[index].value)
                     .offset(x: CGFloat(index) * step + 4, y: stackedWeeks ? (index == 0 ? -6 : 6) : 0)
             }
@@ -411,8 +458,11 @@ struct AccountProjectTimeline: View {
                         } else { Color.clear.frame(width: 1, height: 12) }
                     }
                     Text(format(day, pattern)).font(.system(size: 11, weight: day == timeline.today ? .bold : .regular))
-                        .accessibilityIdentifier("timeline-day-" + day.value)
                 }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(caption)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("timeline-day-" + day.value)
                     .lineLimit(1).padding(.leading, 4)
                     .frame(width: scale == .days ? step : nil, height: scale == .days ? 34 : nil, alignment: .leading)
                     .contentShape(Rectangle()).help(caption)
@@ -454,5 +504,88 @@ struct AccountProjectTimeline: View {
         } label: {
             Text((ru ? "Распределить задачи" : "Arrange tasks") + " (" + amount + ")").fontWeight(.medium)
         }.accessibilityIdentifier("TimelineArrange")
+    }
+}
+
+/// A focusable SwiftUI Menu can show a ring and still ignore Space.
+/// Keep the keyboard and mouse on the same native menu and responder.
+struct TimelineSectionMenu: NSViewRepresentable {
+    let model: MacAccount
+    let order: PersonalListOrder
+    let column: AccountRecord?
+    let session: UUID
+    let label: String
+    let canRemove: Bool
+    let ru: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    final class Control: NSButton {
+        var commands: [String: () -> Void] = [:]
+        override var acceptsFirstResponder: Bool { isEnabled }
+        override var canBecomeKeyView: Bool { isEnabled }
+
+        @objc func openMenu() {
+            guard isEnabled, let menu else { return }
+            window?.makeFirstResponder(self)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
+        }
+
+        @objc func choose(_ item: NSMenuItem) {
+            guard isEnabled, let id = item.identifier else { return }
+            // Resign before SwiftUI replaces the heading control with the
+            // disabled glyph. AppKit must not traverse a changing key loop.
+            if window?.firstResponder === self { window?.makeFirstResponder(nil) }
+            commands[id.rawValue]?()
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if [36, 49, 76, 125, 126].contains(event.keyCode),
+               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+                performClick(nil)
+            } else { super.keyDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Control {
+        let button = Control()
+        button.target = button
+        button.action = #selector(Control.openMenu)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        return button
+    }
+
+    func updateNSView(_ button: Control, context: Context) {
+        button.isEnabled = enabled
+        button.setAccessibilityIdentifier("timeline-more-" + (column?.key.id ?? ""))
+        button.setAccessibilityLabel((ru ? "Ещё" : "More") + " · " + label)
+        let menu = NSMenu()
+        button.commands.removeAll()
+        func add(_ id: String, _ title: String, run: @escaping () -> Void) {
+            let item = NSMenuItem(title: title, action: #selector(Control.choose(_:)), keyEquivalent: "")
+            item.target = button
+            item.identifier = .init(id)
+            item.setAccessibilityIdentifier(id)
+            button.commands[id] = run
+            menu.addItem(item)
+        }
+        if let id = column?.key.id {
+            add("SectionRename", ru ? "Переименовать" : "Rename") {
+                model.editTimelineSection(order, session: session, editing: id)
+            }
+            add("SectionAbove", ru ? "Добавить секцию вверху" : "Add Section Above") {
+                model.editTimelineSection(order, session: session, beside: id, after: false)
+            }
+        }
+        add("SectionBelow", ru ? "Добавить секцию внизу" : "Add Section Below") {
+            model.editTimelineSection(order, session: session, beside: column?.key.id)
+        }
+        if let column, canRemove {
+            add("SectionDelete", ru ? "Удалить" : "Delete") {
+                model.removeTimelineSection(column.key, session: session)
+            }
+        }
+        button.menu = menu
     }
 }

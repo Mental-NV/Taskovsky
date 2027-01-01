@@ -7,7 +7,7 @@ import XCTest
 
 /// Only used with isolated disposable fixtures. A successful response is
 /// discarded after the server commits, before the replica can apply it.
-private actor SearchReplayTransport: ServerTransport {
+actor SearchReplayTransport: ServerTransport {
     private let http: DirectTransport
     private var offline = true
     private var loseReply = false
@@ -2922,6 +2922,7 @@ final class MacAccountTests: XCTestCase {
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"
         case timelineDisplay = "timeline-display"
+        case timelineSections = "timeline-sections"
     }
 
     func populatedAccount(board: Bool = false, transfer: Bool = false,
@@ -10575,7 +10576,7 @@ final class MacAccountTests: XCTestCase {
         try await render(ParkedDraftContents(drafts: []), name: "no-drafts", widths: [340])
     }
 
-    private func editableFields(in view: NSView) -> [NSTextField] {
+    func editableFields(in view: NSView) -> [NSTextField] {
         if let field = view as? NSTextField, field.isEditable { return [field] }
         return view.subviews.flatMap(editableFields)
     }

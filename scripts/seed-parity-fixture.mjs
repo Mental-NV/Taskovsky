@@ -14,7 +14,8 @@ const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
-const timelineDisplay = process.argv[3] === '--timeline-display';
+const timelineSections = process.argv[3] === '--timeline-sections';
+const timelineDisplay = timelineSections || process.argv[3] === '--timeline-display';
 const layouts = timelineDisplay || process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
 const completedPages = process.argv[3] === '--completed-pages';
@@ -239,12 +240,22 @@ if (timelineDisplay) {
         task('T-loose', 'Return radio', 2, {priority: 3}),
         closed
     ];
+    const finished = [closed];
+    if (timelineSections) {
+        const returned = task('T-returned', 'Check compass', 4, {columnId: 'T-fog', schedule: allDay});
+        finished.push(returned);
+        closed.payload.columnId = 'T-source';
+        Object.assign(seed.find(row => row.entityId === 'T-tide').payload, {columnId: 'T-fog', pinned: true});
+        seed.unshift(put('column', 'T-source', {...named('Dispatch', 30), projectId}),
+            put('column', 'T-fog', {...named('Watch', 40), projectId}), returned);
+    }
     await submit(seed);
-    await submit([put('task', closed.entityId, {...closed.payload, status: 'completed', completedAt: '2026-03-07T12:57:00Z'}, '1')]);
+    await submit(finished.map(row => put('task', row.entityId,
+        {...row.payload, status: 'completed', completedAt: '2026-03-07T12:57:00Z'}, '1')));
     token = await login(randomUUID());
     const fresh = await snapshot(3);
     assert.equal(fresh.nextPageToken, null);
-    assert.equal(fresh.entities.length, 9);
+    assert.equal(fresh.entities.length, timelineSections ? 12 : 9);
     assert.equal(fresh.entities.find(e => e.entityId === 'T-done').payload.status, 'completed');
     save('populated.json', fresh);
     console.log('Verified Timeline tags, columns, checklist dates and a completed task.');
@@ -837,6 +848,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
     for (const folder of ['layouts', 'timeline-tray', 'timeline-navigation'])
         execFileSync(process.execPath, [script, join(directory, folder), '--layouts'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'timeline-sections'), '--timeline-sections'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'timeline-display'), '--timeline-display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'completed-pages'), '--completed-pages'], {stdio: 'inherit'});

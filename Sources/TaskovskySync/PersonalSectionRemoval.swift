@@ -9,7 +9,8 @@ public struct PersonalSectionRemoval: Sendable {
     public let session: UUID
     let generation: String
     public let column: AccountRecord
-    public let fromList: Bool
+    public let layout: PersonalListDraft.Layout
+    public var fromList: Bool { layout == .list }
     public let content: Content
     public let openContent: Content?
     public let offersChoices: Bool
@@ -19,17 +20,22 @@ public struct PersonalSectionRemoval: Sendable {
     public var target: String?
 
     public init?(_ key: RecordKey, fromList: Bool, in owner: AccountWorkspace) {
+        self.init(key, layout: fromList ? .list : .board, in: owner)
+    }
+
+    public init?(_ key: RecordKey, layout: PersonalListDraft.Layout, in owner: AccountWorkspace) {
+        let fromList = layout == .list
         let state = owner.state
         guard owner.supportsSectionActions, state.schema == 3, !state.paused, key.profile == owner.profile,
               key.kind == "column", key.scope == .personal, let column = state.records[key], let project = column.projectID,
               let source = state.records.values.first(where: { $0.key.kind == "project" && $0.key.scope == .personal &&
                   $0.key.id == project && $0.payload["archived"] == .bool(false) }),
-              source.payload["layout"] == .string(fromList ? "list" : "board"),
+              source.payload["layout"] == .string(layout.rawValue),
               let stamp = try? SectionMembers.stamp(Self.members(column, in: state), location: false) else { return nil }
         session = owner.session
         generation = state.generation
         self.column = column
-        self.fromList = fromList
+        self.layout = layout
         self.stamp = stamp
         targets = PersonalBoard.ordered(state.records.values.filter { $0.key.kind == "column" && $0.key != key &&
             $0.key.scope == .personal && $0.projectID == project }, by: "sortOrder")
@@ -71,7 +77,7 @@ public struct PersonalSectionRemoval: Sendable {
               try state.records[column.key]?.payload.encoded() == column.payload.encoded(),
               state.records.values.contains(where: { $0.key.kind == "project" && $0.key.scope == .personal &&
                   $0.key.id == project && $0.payload["archived"] == .bool(false) &&
-                  $0.payload["layout"] == .string(fromList ? "list" : "board") }) else { throw ReplicaError.staleRecord }
+                  $0.payload["layout"] == .string(layout.rawValue) }) else { throw ReplicaError.staleRecord }
         guard choices.contains(choice) else { throw Issue.choice }
         var destination: RecordKey?
         if let target {

@@ -11,6 +11,8 @@ public struct PersonalListSection: Sendable {
     private let after: Bool
     public var name: String
 
+    public var isTimeline: Bool { order.project.payload["layout"] == .string("timeline") }
+    public var headingID: String { original?.key.id ?? anchor?.key.id ?? "" }
     public var isBoardRename: Bool { order.project.payload["layout"] == .string("board") }
 
     /// Board headings are stored columns even when the saved List sort
@@ -36,8 +38,13 @@ public struct PersonalListSection: Sendable {
     }
 
     public init?(_ order: PersonalListOrder, editing id: String? = nil, beside neighbor: String? = nil, after: Bool = true) {
-        guard order.supportsSections, order.group == .section, order.project.key.scope == .personal,
-              order.project.payload["layout"] == .string("list") else { return nil }
+        // Timeline groups locally, independently of the saved List order.
+        // Its heading menu inserts beside a neighbor but never moves a column.
+        let timeline = order.project.payload["layout"] == .string("timeline")
+        guard order.project.key.scope == .personal, order.project.payload["archived"] == .bool(false),
+              timeline ? (id == nil || neighbor == nil) :
+                (order.supportsSections && order.group == .section && order.project.payload["layout"] == .string("list"))
+        else { return nil }
         self.order = order
         self.after = after
         if let id {
@@ -87,7 +94,7 @@ public struct PersonalListSection: Sendable {
         guard state.schema == 3, !state.paused, state.generation == order.generation,
               state.records[list]?.payload["archived"] == .bool(false),
               state.records[list]?.payload["layout"] == order.project.payload["layout"],
-              isBoardRename || (state.records[view]?.payload["groupBy"]?.string ?? "section") == "section",
+              isBoardRename || isTimeline || (state.records[view]?.payload["groupBy"]?.string ?? "section") == "section",
               try state.records[key]?.payload.encoded() == original?.payload.encoded() else { throw ReplicaError.staleRecord }
         let columns = state.records.values.filter { !$0.deleted && $0.key.scope == .personal &&
             $0.key.kind == "column" && $0.projectID == list.id }

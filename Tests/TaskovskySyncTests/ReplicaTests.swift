@@ -5047,6 +5047,49 @@ final class ReplicaTests: XCTestCase {
                        try saved.records.mapValues { try $0.payload.encoded() })
     }
 
+    func testProjectTimelineSectionRejectsStaleLayoutAndWrongDeletionPolicy() async throws {
+        let replica = try open()
+        try await replica.stage(sectionTransferFixture(board: true), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let project = try XCTUnwrap(before.state.records.values.first { $0.key.id == "A-board" })
+        let key = try XCTUnwrap(before.state.records.keys.first { $0.id == "A-column" })
+        XCTAssertNil(PersonalSectionRemoval(key, layout: .timeline, in: before))
+        try await replica.changeList(project, generation: before.state.generation, change: .layout(.timeline))
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsSectionActions = true
+        let order = try XCTUnwrap(PersonalLists(owner).timelines["A-board"]?.sectionOrder)
+        let original = try XCTUnwrap(PersonalListSection(order, editing: key.id))
+        XCTAssertTrue(original.isTimeline)
+        XCTAssertNil(PersonalListSection(order, editing: key.id, beside: key.id))
+        XCTAssertNil(PersonalSectionRemoval(key, fromList: false, in: owner))
+        var remove = try XCTUnwrap(PersonalSectionRemoval(key, layout: .timeline, in: owner))
+        XCTAssertEqual(remove.choices, [.trashBoard, .move])
+        remove.choice = .trashOpen
+        do { try await replica.removeSection(remove); XCTFail() } catch PersonalSectionRemoval.Issue.choice {}
+        remove.choice = .move
+        remove.target = "J-full"
+        do { try await replica.removeSection(remove); XCTFail() } catch PersonalSectionRemoval.Issue.target {}
+        remove.target = nil
+        var rename = original
+        rename.name = "Night shift"
+        try await replica.saveSection(rename)
+        var stale = original
+        stale.name = "Stale"
+        do { try await replica.saveSection(stale); XCTFail() } catch ReplicaError.staleRecord {}
+        do { try await replica.removeSection(remove); XCTFail() } catch ReplicaError.staleRecord {}
+        let edited = try await defaultsWorkspace(replica)
+        let updated = try XCTUnwrap(PersonalLists(edited).timelines["A-board"]?.sectionOrder)
+        var add = try XCTUnwrap(PersonalListSection(updated, beside: key.id))
+        add.name = "New section"
+        try await replica.changeList(updated.project, generation: edited.state.generation, change: .layout(.board))
+        let switched = try await replica.snapshot()
+        do { try await replica.saveSection(add); XCTFail() } catch ReplicaError.staleRecord {}
+        let end = try await replica.snapshot()
+        XCTAssertEqual(switched.pending, end.pending)
+        XCTAssertEqual(end.records[key]?.payload["name"], .string("Night shift"))
+        XCTAssertNil(end.records[add.key])
+    }
+
     func testSectionRemovalUsesPhysicalMembersChecksTargetAndKeepsUnrelatedFields() async throws {
         for action in PersonalSectionRemoval.Choice.allCases {
             let board = action == .trashBoard

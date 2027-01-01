@@ -113,13 +113,13 @@ public struct PersonalProjectTimeline: Sendable {
     public let today: AccountDay
     public let color: String
     private let entries: [Entry]
-    private let columns: [AccountRecord]
+    public let sectionOrder: PersonalListOrder
 
     init(_ project: AccountRecord, tasks: [AccountRecord], tags: [String: String], tagRecords: [String: AccountRecord],
-         columns: [AccountRecord], clock: AccountClock, today: AccountDay) {
+         sectionOrder: PersonalListOrder, clock: AccountClock, today: AccountDay) {
         self.today = today
         color = project.payload["color"]?.string ?? "#4772FA"
-        self.columns = PersonalBoard.ordered(columns, by: "sortOrder")
+        self.sectionOrder = sectionOrder
         var source = [Entry]()
         for task in tasks {
             let row = PersonalLists.Row.flat(task, tags: tags)
@@ -150,7 +150,7 @@ public struct PersonalProjectTimeline: Sendable {
         var byColumn = [String: Heading]()
         if group == .section {
             ordered = [.section(id: nil, name: nil)]
-            for column in columns {
+            for column in sectionOrder.columns {
                 let heading = Heading.section(id: column.key.id, name: column.payload["name"]?.string)
                 ordered.append(heading)
                 byColumn[column.key.id] = heading

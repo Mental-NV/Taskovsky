@@ -6,18 +6,18 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [mode, folder] = process.argv.slice(2);
-assert.ok(['tray', 'navigation', 'display'].includes(mode) && folder);
+assert.ok(['tray', 'navigation', 'display', 'sections'].includes(mode) && folder);
 const read = name => JSON.parse(readFileSync(join(folder, name)));
 const {email, password, accountId, inboxId, origin} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
 assert.equal(before.nextPageToken, null);
-assert.equal(before.entities.length, mode === 'display' ? 9 : 8);
-function changed(kind, id) {
+assert.equal(before.entities.length, mode === 'sections' ? 12 : mode === 'display' ? 9 : 8);
+function changed(kind, id, version = 1) {
     const row = before.entities.find(e => e.kind === kind && e.entityId === id);
-    assert.equal(row.version, '1');
-    row.version = '2';
+    assert.equal(row.version, String(version));
+    row.version = String(version + 1);
     return row.payload;
 }
 const inbox = changed('project', inboxId);
@@ -29,6 +29,13 @@ if (mode === 'tray') {
         const task = changed('task', id);
         assert.equal(task.schedule, null);
         task.schedule = {mode: 'allDay', start, due: null, timeZone: null};
+    }
+}
+if (mode === 'sections') {
+    changed('column', 'T-desk').name = 'Bridge';
+    changed('task', 'T-done', 2).columnId = 'T-desk';
+    for (const [id, version] of [['T-tide', 1], ['T-returned', 2]]) {
+        Object.assign(changed('task', id, version), {columnId: null, lifecycle: 'trash'});
     }
 }
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -43,7 +50,26 @@ try {
     const fresh = await response.json();
     assert.equal(fresh.nextPageToken, null);
     assert.equal(fresh.entities.length, before.entities.length);
+    const removed = new Set();
+    if (mode === 'sections') {
+        for (const id of ['T-source', 'T-empty', 'T-fog']) {
+            assert.ok(!fresh.entities.some(row => row.entityId === id));
+            removed.add(id);
+        }
+        const columns = fresh.entities.filter(e => e.kind === 'column')
+            .sort((a, b) => Number(BigInt(a.payload.sortOrder) - BigInt(b.payload.sortOrder)));
+        assert.deepEqual(columns.map(c => c.payload.name), ['Port', 'Bridge', 'Starboard', 'Offshore']);
+        assert.equal(new Set(columns.map(c => c.payload.sortOrder)).size, 4);
+        assert.equal(new Set(columns.map(c => c.entityId)).size, 4);
+        for (const column of columns) {
+            if (column.entityId === 'T-desk') continue;
+            assert.equal(column.payload.projectId, inboxId);
+            assert.equal(column.version, '1');
+            assert.match(column.entityId, /^[a-f\d-]{36}$/);
+        }
+    }
     for (const item of before.entities) {
+        if (removed.has(item.entityId)) continue;
         const row = fresh.entities.find(e => e.kind === item.kind && e.entityId === item.entityId);
         assert.deepEqual(row, item);
     }

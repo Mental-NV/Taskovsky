@@ -2,15 +2,15 @@
   "id": "LINE1-03",
   "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
   "ticktick": "8.2.20 (922)",
-  "fixture": "Private synthetic Timeline Inbox on 2026-03-02 with high and low priorities, two ordered tags, empty and populated sections, a closed task and dated and undated checklist items. Repeat with the same visible names.",
-  "expected": "Group by priority, first resolved tag or section. Color bars by list, priority or first tag or use the neutral color. Show weeks and dated checklist items. Open the owning task. Respect completed visibility. Display changes survive reopen with no new writes.",
+  "fixture": "Private synthetic Timeline Inbox on 2026-03-02 with high and low priorities, two ordered tags, empty and populated sections, a closed task and dated and undated checklist items. Repeat with the same visible names. Use a separate copy for section writes. Desk contains Chart the route with rich text and a checklist. On deck is empty.",
+  "expected": "Group by priority, first resolved tag or section. Color bars by list, priority or first tag or use the neutral color. Show weeks and dated checklist items. Open the owning task. Respect completed visibility. Display changes survive reopen with no new writes. Section changes are separate writes. Rename Desk to Bridge. Reject invalid and duplicate names and cancel edits. Insert above and below, including from Unassigned. Remove empty columns. Cancel populated removal and move contents on confirmation. Check trashBoard separately. Verify column IDs, ranks, member stamps, preserved content, offline reopening and single replay.",
   "locales": [
     "en-US",
     "ru-RU"
   ],
   "owner": "Mac workflow implementer",
-  "handler": "Shell.Timeline BuildTimeline → Draw, Section, ColorFor, ShowTimelineDisplay and Persist → store.WriteSetting. CalendarTask.Checklist and Open retain the parent.",
-  "macRoute": "AccountPanel → AccountProjectTimeline → MacAccount and AccountNavigation for local settings → PersonalProjectTimeline for grouping and checklist projection.",
+  "handler": "Shell.Timeline BuildTimeline → Draw, Section, ColorFor, ShowTimelineDisplay and Persist → store.WriteSetting. CalendarTask.Checklist and Open retain the parent. PlanningSectionHeading → Replica.SaveListSection or DeleteSection(false) → Replica.RemoveListSection → Sync.RemoveSection.",
+  "macRoute": "AccountPanel → AccountProjectTimeline → MacAccount and AccountNavigation for local settings → PersonalProjectTimeline for grouping and checklist projection. Section heading → MacAccount → PersonalListSection or PersonalSectionRemoval → AccountClient → ProfileReplica.",
   "states": [
     {
       "key": "initial",
@@ -18,9 +18,9 @@
       "state": "Ungrouped dates with list colors",
       "phase": "start",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "priority",
@@ -28,9 +28,9 @@
       "state": "Scrolled dates grouped by priority",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "tag",
@@ -38,9 +38,9 @@
       "state": "First tag groups and no tag fallback",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "settings",
@@ -48,9 +48,9 @@
       "state": "Display choices and week numbers",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "section",
@@ -58,9 +58,9 @@
       "state": "Unassigned, populated and empty sections",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "completed",
@@ -68,9 +68,9 @@
       "state": "Completed items hidden",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "closed",
@@ -78,9 +78,9 @@
       "state": "Escape after immediate display changes",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "restored",
@@ -88,9 +88,9 @@
       "state": "Reopened tag groups, tag colors, week marks and checklist dates",
       "phase": "final",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "initial-100",
@@ -98,9 +98,9 @@
       "state": "Ungrouped dates with list colors",
       "phase": "start",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "priority-100",
@@ -108,9 +108,9 @@
       "state": "Scrolled dates grouped by priority",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "tag-100",
@@ -118,9 +118,9 @@
       "state": "First tag groups and no tag fallback",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "settings-100",
@@ -128,9 +128,9 @@
       "state": "Display choices and week numbers",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "section-100",
@@ -138,9 +138,9 @@
       "state": "Unassigned, populated and empty sections",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "completed-100",
@@ -148,9 +148,9 @@
       "state": "Completed items hidden",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "closed-100",
@@ -158,9 +158,9 @@
       "state": "Escape after immediate display changes",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
     },
     {
       "key": "restored-100",
@@ -168,9 +168,166 @@
       "state": "Reopened tag groups, tag colors, week marks and checklist dates",
       "phase": "final",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
-      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
-      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-menu",
+      "case": "timeline-display-settings",
+      "state": "Section actions for Unassigned, populated and empty headings",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-edit",
+      "case": "timeline-display-settings",
+      "state": "Edit a section name and reject empty, duplicate and reserved characters",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-cancel",
+      "case": "timeline-display-settings",
+      "state": "Cancel a rename and return to the heading",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-add",
+      "case": "timeline-display-settings",
+      "state": "Inserted neighbors with original ranks retained where possible",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-delete",
+      "case": "timeline-display-settings",
+      "state": "Populated removal with trash or move choices",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-escape",
+      "case": "timeline-display-settings",
+      "state": "Cancel populated removal without changes",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-replay",
+      "case": "timeline-display-settings",
+      "state": "Reopened sections after rename, insert and removal",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-menu-100",
+      "case": "timeline-display-settings-100",
+      "state": "Section actions for Unassigned, populated and empty headings",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-edit-100",
+      "case": "timeline-display-settings-100",
+      "state": "Edit a section name and reject empty, duplicate and reserved characters",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-cancel-100",
+      "case": "timeline-display-settings-100",
+      "state": "Cancel a rename and return to the heading",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-add-100",
+      "case": "timeline-display-settings-100",
+      "state": "Inserted neighbors with original ranks retained where possible",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-delete-100",
+      "case": "timeline-display-settings-100",
+      "state": "Populated removal with trash or move choices",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-escape-100",
+      "case": "timeline-display-settings-100",
+      "state": "Cancel populated removal without changes",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "section-replay-100",
+      "case": "timeline-display-settings-100",
+      "state": "Reopened sections after rename, insert and removal",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "The color dialog is reachable. Grouping, checklist, week numbers, their combined result and section commands remain unverified.",
+      "nextObservation": "Inspect the sort menu, group choices and heading commands with private marked sections and tasks.",
+      "retry": "Verify a matching group or section action with recoverable cleanup and compare the same visible rows."
+    },
+    {
+      "key": "options",
+      "case": "timeline-display-settings",
+      "state": "View Options with task color and day of week",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
+    },
+    {
+      "key": "options-100",
+      "case": "timeline-display-settings-100",
+      "state": "View Options with task color and day of week",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
     }
-  ]
+  ],
+  "readiness": "TickTick 8.2.20 (922) English project More → third layout. See mac-design.md. Require matched marked records, a repeatable TIME1-01 pilot and reviewed scope before scoring. Omit subscription cues and preserve the complete TaskovskyNet action."
 }

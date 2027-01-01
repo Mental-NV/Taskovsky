@@ -131,6 +131,15 @@ final class MacAccount: ObservableObject {
                 next = AccountNavigation.restore(workspace)
             }
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
+            if let editor = sectionEditor, editor.draft.isTimeline {
+                // A sync can replace the Timeline while its editor has focus.
+                // A hidden editor would otherwise keep every list control disabled.
+                let project = editor.draft.order.project.key.id
+                if !next.isProject || next.project != project || next.timelineDisplay.group != .section ||
+                    projection.timelines[project] == nil || workspace.state.paused {
+                    sectionEditor = nil
+                }
+            }
             if let editor = viewOrderEditor, editor.draft.scope == .smart(.tasks(.assigned)) {
                 // A background sync can revoke access while View Options is open.
                 let visible = Dictionary(uniqueKeysWithValues: visibleRows.map { ($0.id, $0) })
@@ -1561,11 +1570,21 @@ final class MacAccount: ObservableObject {
     @Published private(set) var sectionRemoval: AccountSectionRemoval?
 
     func requestSectionRemoval(_ key: RecordKey, fromList: Bool) {
+        requestSectionRemoval(key, layout: fromList ? .list : .board)
+    }
+
+    func removeTimelineSection(_ key: RecordKey, session: UUID) {
+        guard workspace?.session == session, navigation?.timelineDisplay.group == .section else { return }
+        requestSectionRemoval(key, layout: .timeline)
+    }
+
+    private func requestSectionRemoval(_ key: RecordKey, layout: PersonalListDraft.Layout) {
         guard canChangeLists, let owner = workspace, owner.supportsSectionActions else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, self.canChangeLists, let current = self.workspace, current.session == owner.session,
                   current.state.generation == owner.state.generation, self.navigation?.isProject == true,
-                  let draft = PersonalSectionRemoval(key, fromList: fromList, in: current),
+                  layout != .timeline || self.navigation?.timelineDisplay.group == .section,
+                  let draft = PersonalSectionRemoval(key, layout: layout, in: current),
                   draft.column.projectID == self.navigation?.project else { return }
             self.cancelTaskDrag()
             if draft.offersChoices {
@@ -1638,7 +1657,14 @@ final class MacAccount: ObservableObject {
 
     func editSection(_ order: PersonalListOrder, editing id: String? = nil, beside anchor: String? = nil,
                      after: Bool = true) {
-        guard let draft = PersonalListSection(order, editing: id, beside: anchor, after: after) else { return }
+        guard let draft = PersonalListSection(order, editing: id, beside: anchor, after: after), !draft.isTimeline else { return }
+        beginSectionEdit(draft)
+    }
+
+    func editTimelineSection(_ order: PersonalListOrder, session: UUID, editing id: String? = nil,
+                             beside neighbor: String? = nil, after: Bool = true) {
+        guard workspace?.session == session, navigation?.timelineDisplay.group == .section,
+              let draft = PersonalListSection(order, editing: id, beside: neighbor, after: after), draft.isTimeline else { return }
         beginSectionEdit(draft)
     }
 
@@ -1654,6 +1680,10 @@ final class MacAccount: ObservableObject {
             guard saved, let self, self.canChangeLists, self.workspace?.session == owner.session,
                   self.workspace?.state.generation == owner.state.generation, self.navigation?.isProject == true,
                   self.navigation?.project == draft.order.project.key.id else { return }
+            if draft.isTimeline {
+                guard self.navigation?.timelineDisplay.group == .section,
+                      self.lists?.timelines[draft.order.project.key.id] != nil else { return }
+            }
             self.cancelTaskDrag()
             self.sectionEditor = AccountSectionEditor(draft, session: owner.session)
         }

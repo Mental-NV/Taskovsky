@@ -18,9 +18,9 @@
       "state": "Scrolled Days ruler and pinned labels",
       "phase": "start",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "picker",
@@ -28,9 +28,9 @@
       "state": "Date picker at first visible date",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "escape",
@@ -38,9 +38,9 @@
       "state": "Dismissed picker with range focused",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "weeks",
@@ -48,9 +48,9 @@
       "state": "Weeks after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "months",
@@ -58,9 +58,9 @@
       "state": "Months after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "years",
@@ -68,9 +68,9 @@
       "state": "Years after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "boundary",
@@ -78,9 +78,9 @@
       "state": "Weekday labels hidden, April 1 after 7 days",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "hover",
@@ -88,9 +88,9 @@
       "state": "Full date under pointer beyond day caption",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "today",
@@ -98,9 +98,9 @@
       "state": "Today after paging away",
       "phase": "final",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "days-100",
@@ -108,9 +108,9 @@
       "state": "Scrolled Days ruler and pinned labels",
       "phase": "start",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "picker-100",
@@ -118,9 +118,9 @@
       "state": "Date picker at first visible date",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "escape-100",
@@ -128,9 +128,9 @@
       "state": "Dismissed picker with range focused",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "weeks-100",
@@ -138,9 +138,9 @@
       "state": "Weeks after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "months-100",
@@ -148,9 +148,9 @@
       "state": "Months after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "years-100",
@@ -158,9 +158,9 @@
       "state": "Years after zoom",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "boundary-100",
@@ -168,9 +168,9 @@
       "state": "Weekday labels hidden, April 1 after 2 days",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "hover-100",
@@ -178,9 +178,9 @@
       "state": "Full date under pointer beyond day caption",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
     },
     {
       "key": "today-100",
@@ -188,9 +188,26 @@
       "state": "Today after paging away",
       "phase": "final",
       "class": "blocked",
-      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
-      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
-      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+      "reason": "Day, Week, Month and Today are visible. Date changes, the picker, keyboard return and a Years equivalent are unverified.",
+      "nextObservation": "Check ruler paging, the month label, hover, keyboard alternatives and boundary labels in the project Timeline.",
+      "retry": "Match the viewport and civil dates, verify the action and return focus, then review its state."
+    },
+    {
+      "key": "scale",
+      "case": "timeline-day-month-boundary",
+      "state": "Day scale menu at the ruler",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
+    },
+    {
+      "key": "scale-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Day scale menu at the ruler",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
     }
-  ]
+  ],
+  "readiness": "TickTick 8.2.20 (922) English project More → third layout. See mac-design.md. Require matched marked records, a repeatable TIME1-01 pilot and reviewed scope before scoring. Omit subscription cues and preserve the complete TaskovskyNet action."
 }

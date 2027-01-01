@@ -18,9 +18,9 @@
       "state": "filtered last item",
       "phase": "start",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "preview",
@@ -28,9 +28,9 @@
       "state": "drag preview",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "placed",
@@ -38,9 +38,9 @@
       "state": "after placement",
       "phase": "final",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "cancelled",
@@ -48,9 +48,9 @@
       "state": "second task after Escape",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "filtered-100",
@@ -58,9 +58,9 @@
       "state": "filtered last item",
       "phase": "start",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "preview-100",
@@ -68,9 +68,9 @@
       "state": "drag preview",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "placed-100",
@@ -78,9 +78,9 @@
       "state": "after placement",
       "phase": "final",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
     },
     {
       "key": "cancelled-100",
@@ -88,9 +88,26 @@
       "state": "second task after Escape",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
-      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
-      "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
+      "reason": "The tray is reachable. The funnel, filtered contents and placement feedback have not been matched on the required dates.",
+      "nextObservation": "Check the funnel and drag in a private QA project using only new marked rows. Verify the last item and Escape.",
+      "retry": "Confirm equivalent filtered and held states and recover both marked rows in Trash."
+    },
+    {
+      "key": "tray",
+      "case": "timeline-scheduled-from-arrange",
+      "state": "Two undated rows in Arrange tasks",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
+    },
+    {
+      "key": "tray-100",
+      "case": "timeline-scheduled-from-arrange-100",
+      "state": "Two undated rows in Arrange tasks",
+      "phase": "start",
+      "representative": true,
+      "class": "direct"
     }
-  ]
+  ],
+  "readiness": "TickTick 8.2.20 (922) English project More → third layout. See mac-design.md. Require matched marked records, a repeatable TIME1-01 pilot and reviewed scope before scoring. Omit subscription cues and preserve the complete TaskovskyNet action."
 }
