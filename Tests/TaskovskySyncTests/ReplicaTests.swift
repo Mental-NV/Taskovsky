@@ -718,6 +718,58 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(block.length, 1)
     }
 
+    func testProjectTimelineDisplayKeepsOwnersOutsideDateRangeAndSkipsUndatedChecks() async throws {
+        let replica = try open()
+        let source = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            let sample = try XCTUnwrap(images.first { $0["entityId"] == .string("A-Inbox") }?.object)
+            func on(_ day: String) -> WireValue {
+                .object(["start": .string(day), "due": .null, "mode": .string("allDay"), "timeZone": .null])
+            }
+            func check(_ index: Int, date: WireValue?, completed: Bool = false) -> WireValue {
+                var values: [String: WireValue] = ["id": .string("row-\(index)"), "title": .string("Step \(index)"),
+                                                  "completed": .bool(completed), "sortOrder": .string(String(index))]
+                values["schedule"] = date
+                return .object(values)
+            }
+            for closed in [true, false] {
+                var image = sample
+                var fields = try XCTUnwrap(sample["payload"]?.object)
+                fields["schedule"] = on("2026-05-02")
+                fields["tagIds"] = .array([.string("A-childTag"), .string("A-tag")])
+                fields["checklist"] = .array([check(1, date: on("2026-03-03")), check(2, date: nil),
+                                              check(3, date: on("2026-03-04"), completed: true),
+                                              check(4, date: on("2026-04-01"))])
+                if closed {
+                    fields["status"] = .string("completed")
+                    fields["completedAt"] = .string("2026-03-04T08:00:00Z")
+                }
+                image["entityId"] = .string(closed ? "T-closed" : "T-open")
+                image["payload"] = .object(fields)
+                images.append(.object(image))
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(source, schema: 3)
+        let state = try await replica.snapshot()
+        let inbox = try XCTUnwrap(state.records.values.first(where: \.isInbox))
+        try await replica.changeList(inbox, generation: state.generation, change: .layout(.timeline))
+        let lists = PersonalLists(try await defaultsWorkspace(replica))
+        let timeline = try XCTUnwrap(lists.timelines[replica.inbox])
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        XCTAssertFalse(timeline.page(.init(day), includingCompleted: true).rows.contains { $0.id.hasPrefix("T-") })
+        let all = timeline.page(.init(day), includingCompleted: true, group: .tag, checklist: true)
+        let group = try XCTUnwrap(all.sections.first { $0.id == .tag("Spring") })
+        XCTAssertEqual(group.blocks.map(\.title), ["Step 1", "Step 1", "Step 3", "Step 3"])
+        XCTAssertEqual(group.blocks.map(\.done), [false, false, true, true])
+        XCTAssertEqual(all.rows.filter { $0.id.hasPrefix("T-") }.count, 2)
+        XCTAssertFalse(all.unscheduled.contains { $0.id.hasPrefix("T-") })
+        let active = timeline.page(.init(day), includingCompleted: false, checklist: true)
+        let visible = active.scheduled.filter { $0.row.id.hasPrefix("T-") }
+        XCTAssertEqual(visible.map(\.id), ["checklist:T-open:row-1"])
+        XCTAssertEqual(visible.first?.start, 1)
+    }
+
     func testProjectLayoutTimelineClipsRangesAndKeepsLooseTasksAtCalendarBounds() async throws {
         let replica = try open()
         let source = try page { page in

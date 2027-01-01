@@ -5,6 +5,26 @@ import XCTest
 @testable import Taskovsky
 
 extension MacAccountTests {
+    func key(_ win: NSWindow, _ code: UInt16, _ value: String) async throws {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil,
+                characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: code))
+            win.sendEvent(event)
+        }
+        try await Task.sleep(for: .milliseconds(310))
+    }
+    func click(_ x: CGFloat, _ y: CGFloat, _ win: NSWindow) async throws {
+        let bounds = try XCTUnwrap(win.contentView?.bounds)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: bounds.height - y),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            win.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(type == .leftMouseDown ? 45 : 310))
+        }
+    }
+
     func testProjectTimelineNavigationClampsPagesAndMarksEveryAccountWeekStart() throws {
         typealias Scale = PersonalProjectTimeline.Scale
         let first = try XCTUnwrap(AccountDay("2026-03-25"))
@@ -73,25 +93,6 @@ extension MacAccountTests {
             panel.layoutSubtreeIfNeeded()
             try capture(panel, name: "navigation-" + name, width: Int(panel.bounds.width))
         }
-        func key(_ win: NSWindow, _ code: UInt16, _ value: String) async throws {
-            for type in [NSEvent.EventType.keyDown, .keyUp] {
-                let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil,
-                    characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: code))
-                win.sendEvent(event)
-            }
-            try await Task.sleep(for: .milliseconds(310))
-        }
-        func click(_ x: CGFloat, _ y: CGFloat, _ win: NSWindow) async throws {
-            let bounds = try XCTUnwrap(win.contentView?.bounds)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: bounds.height - y),
-                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                win.sendEvent(event)
-                try await Task.sleep(for: .milliseconds(type == .leftMouseDown ? 45 : 310))
-            }
-        }
         func pick(_ day: AccountDay) async throws {
             try await click(295, 12, parent)
             let win = try XCTUnwrap(popup())
@@ -151,7 +152,7 @@ extension MacAccountTests {
         try await click(405, 12, parent)
         let options = try XCTUnwrap(popup())
         try frame("display", options.contentView)
-        try await click(37, 65, options)
+        try await click(66, 89, options)
         XCTAssertEqual(model.navigation?.timelineShowsWeekdays, false)
         try await key(options, 53, "\u{1b}")
         XCTAssertFalse(options.isVisible)

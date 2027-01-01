@@ -342,12 +342,21 @@ final class MacAccount: ObservableObject {
     }
 
     func setProjectViewport(_ next: PersonalProjectTimeline.Viewport, project: String, session: UUID) {
+        changeTimeline(project: project, session: session) { $0.setProjectViewport(next) }
+    }
+
+    func setTimelineDisplay(_ display: AccountTimelineDisplay, project: String, session: UUID) {
+        changeTimeline(project: project, session: session) { $0.timelineDisplay = display }
+    }
+
+    private func changeTimeline(project: String, session: UUID, apply: @escaping (inout AccountNavigation) -> Void) {
         guard canChangeLists, let current = navigation, current.isProject, current.project == project,
               workspace?.session == session, lists?.timelines[project] != nil else { return }
         saveDetail { [weak self] saved in
             guard saved, let self, let owner = self.workspace, owner.session == session, let lists = self.lists,
                   lists.timelines[project] != nil, var nav = self.navigation, nav.isProject, nav.project == project else { return }
-            nav.setProjectViewport(next)
+            self.timelineDrop.cancel()
+            apply(&nav)
             self.visibleRows = nav.reconcile(lists, inbox: owner.inbox)
             self.updateNavigation(nav)
         }
@@ -2570,7 +2579,7 @@ final class MacAccount: ObservableObject {
         guard canChangeLists, !savingDetail, !hasTaskDraft, let owner = workspace, source.isCurrent(in: owner),
               let nav = navigation, nav.isProject, nav.project == source.project.key.id,
               let timeline = lists?.timelines[nav.project], nav.projectViewport(timeline) == viewport else { return }
-        let page = timeline.page(viewport, includingCompleted: nav.showsCompleted)
+        let page = nav.timelinePage(timeline)
         guard page.days.contains(day), page.unscheduled.contains(where: { $0.record.key == source.task.key }) else { return }
         writeTask(source.task, in: owner, change: .timelineStart(source, day), placed: placed)
     }

@@ -1,0 +1,176 @@
+{
+  "id": "LINE1-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Private synthetic Timeline Inbox on 2026-03-02 with high and low priorities, two ordered tags, empty and populated sections, a closed task and dated and undated checklist items. Repeat with the same visible names.",
+  "expected": "Group by priority, first resolved tag or section. Color bars by list, priority or first tag or use the neutral color. Show weeks and dated checklist items. Open the owning task. Respect completed visibility. Display changes survive reopen with no new writes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Timeline BuildTimeline → Draw, Section, ColorFor, ShowTimelineDisplay and Persist → store.WriteSetting. CalendarTask.Checklist and Open retain the parent.",
+  "macRoute": "AccountPanel → AccountProjectTimeline → MacAccount and AccountNavigation for local settings → PersonalProjectTimeline for grouping and checklist projection.",
+  "states": [
+    {
+      "key": "initial",
+      "case": "timeline-display-settings",
+      "state": "Ungrouped dates with list colors",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "priority",
+      "case": "timeline-display-settings",
+      "state": "Scrolled dates grouped by priority",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "tag",
+      "case": "timeline-display-settings",
+      "state": "First tag groups and no tag fallback",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "settings",
+      "case": "timeline-display-settings",
+      "state": "Display choices and week numbers",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "section",
+      "case": "timeline-display-settings",
+      "state": "Unassigned, populated and empty sections",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "completed",
+      "case": "timeline-display-settings",
+      "state": "Completed items hidden",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "closed",
+      "case": "timeline-display-settings",
+      "state": "Escape after immediate display changes",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "restored",
+      "case": "timeline-display-settings",
+      "state": "Reopened tag groups, tag colors, week marks and checklist dates",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "initial-100",
+      "case": "timeline-display-settings-100",
+      "state": "Ungrouped dates with list colors",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "priority-100",
+      "case": "timeline-display-settings-100",
+      "state": "Scrolled dates grouped by priority",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "tag-100",
+      "case": "timeline-display-settings-100",
+      "state": "First tag groups and no tag fallback",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "settings-100",
+      "case": "timeline-display-settings-100",
+      "state": "Display choices and week numbers",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "section-100",
+      "case": "timeline-display-settings-100",
+      "state": "Unassigned, populated and empty sections",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "completed-100",
+      "case": "timeline-display-settings-100",
+      "state": "Completed items hidden",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "closed-100",
+      "case": "timeline-display-settings-100",
+      "state": "Escape after immediate display changes",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    },
+    {
+      "key": "restored-100",
+      "case": "timeline-display-settings-100",
+      "state": "Reopened tag groups, tag colors, week marks and checklist dates",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox and application menus did not establish equivalent Timeline display or grouping controls.",
+      "nextObservation": "Inspect a private project view chooser, display controls and checklist bars with a known recoverable fixture.",
+      "retry": "Verify a matching Timeline and display route on the connected account, then review the capture plan."
+    }
+  ]
+}

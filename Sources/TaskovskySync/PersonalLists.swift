@@ -136,11 +136,13 @@ public struct PersonalLists: Sendable {
                                                     rows: (tasks[project.key.id] ?? []) + (closed[project.key.id] ?? []), tags: tagNames)
         }
         self.boards = boards
+        let timelineTags = Dictionary(uniqueKeysWithValues: records.filter { $0.key.kind == "tag" }.map { ($0.key.id, $0) })
         var timelines = [String: PersonalProjectTimeline]()
         for project in projects where workspace.state.schema == 3 && project.payload["layout"] == .string("timeline") {
             let id = project.key.id
             timelines[id] = PersonalProjectTimeline(project, tasks: (tasks[id] ?? []) + (closed[id] ?? []),
-                                                    tags: tagNames, clock: clock, today: clock.local(now).day)
+                                                    tags: tagNames, tagRecords: timelineTags, columns: byList[id] ?? [],
+                                                    clock: clock, today: clock.local(now).day)
         }
         self.timelines = timelines
         ungrouped = top + loose

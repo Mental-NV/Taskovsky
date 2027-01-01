@@ -57,7 +57,6 @@ struct AccountProjectTimeline: View {
     @State private var placedFromTray = false
     @FocusState private var trayFocus: RecordKey?
     @FocusState private var control: Control?
-    @FocusState private var weekdayFocus: Bool
     @State private var expanded = true
     @State private var filter = ""
     @State private var picker = false
@@ -68,10 +67,16 @@ struct AccountProjectTimeline: View {
     private var anchor: AccountDay { view.anchor ?? timeline.today }
     private var drop: AccountTimelineDrop { model.timelineDrop }
     private var labelWidth: CGFloat { AccountTimelineDrop.Grid.lane }
+    private var settings: AccountTimelineDisplay { navigation.timelineDisplay }
+    private var stackedWeeks: Bool {
+        // At 12 points per day a partial first week can touch the next number.
+        view.scale == .months && anchor.adding(days: 1).map { $0.weekday + 1 == workspace.firstWeekday } == true
+    }
+    private var headerHeight: CGFloat { settings.weeks ? (stackedWeeks ? 61 : 49) : 34 }
     private var paper: Color { Color(nsColor: .textBackgroundColor) }
 
     var body: some View {
-        let page = timeline.page(view, includingCompleted: navigation.showsCompleted)
+        let page = navigation.timelinePage(timeline)
         GeometryReader { size in
             let showsTray = placedFromTray || !page.unscheduled.isEmpty
             let beside = size.size.width >= 800 && expanded && showsTray
@@ -89,6 +94,11 @@ struct AccountProjectTimeline: View {
                     tray(page.unscheduled).frame(maxHeight: expanded ? min(150, size.size.height * 0.45) : 26)
                 }
             }.frame(width: size.size.width, height: size.size.height, alignment: .topLeading)
+        }
+        .sheet(isPresented: $display, onDismiss: { control = .display }) {
+            AccountTimelineDisplayControls(model: model, project: navigation.project, session: workspace.session, ru: ru) {
+                display = false
+            }
         }
         .coordinateSpace(name: "TimelinePanel")
         .onChange(of: drop.source?.task.key) { _, key in
@@ -195,26 +205,26 @@ struct AccountProjectTimeline: View {
         .accessibilityIdentifier("TimelineDisplay")
         .focusable(true, interactions: .edit).focused($control, equals: .display)
         .onKeyPress(.space) { display = true; return .handled }
-        .popover(isPresented: $display) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(ru ? "Отображение шкалы времени" : "Timeline display").font(.headline)
-                Toggle(ru ? "Дни недели" : "Weekday labels", isOn: Binding(
-                    get: { navigation.timelineShowsWeekdays },
-                    set: { model.setTimelineWeekdays($0, project: navigation.project, session: workspace.session) }
-                ))
-                .accessibilityIdentifier("TimelineWeekdayLabels")
-                .focusable(true, interactions: .edit).focused($weekdayFocus)
-                Button(ru ? "Закрыть" : "Close") { display = false }.keyboardShortcut(.cancelAction)
-            }
-            .padding()
-            .onAppear { weekdayFocus = true }
-            .onKeyPress(.escape) { display = false; return .handled }
-            .onExitCommand { display = false }
-        }
-        .onChange(of: display) { _, open in if !open { control = .display } }
+        let group = AccountChoiceField(identifier: "TimelineGroup", label: ru ? "Группировка" : "Group by",
+            values: [("ungrouped", ru ? "Без группировки" : "Ungrouped"),
+                     ("priority", ru ? "Приоритет" : "Priority"),
+                     ("tag", ru ? "Тег" : "Tag"), ("section", ru ? "Раздел" : "Section")],
+            selection: Binding(get: { settings.group.rawValue }, set: { value in
+                guard let choice = PersonalProjectTimeline.Group(rawValue: value) else { return }
+                var next = settings
+                next.group = choice
+                model.setTimelineDisplay(next, project: navigation.project, session: workspace.session)
+            }), allowsBoundaryKeys: true)
+            .frame(width: ru ? 157 : 123)
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { controls; range; options }.fixedSize()
-            VStack(alignment: .leading, spacing: 4) { controls; HStack { range; options } }
+            HStack(spacing: 12) { controls; range; options; group }.fixedSize()
+            VStack(alignment: .leading, spacing: 4) {
+                controls
+                ViewThatFits(in: .horizontal) {
+                    HStack { range; options; group }.fixedSize()
+                    VStack(alignment: .leading) { HStack { range; options }; group }
+                }
+            }
         }.disabled(!model.canChangeLists)
     }
 
@@ -236,36 +246,77 @@ struct AccountProjectTimeline: View {
         .accessibilityLabel(name).help(name)
     }
 
+    private func heading(_ id: PersonalProjectTimeline.Heading) -> String {
+        switch id {
+        case .ungrouped: ""
+        case .tag(let name): name ?? (ru ? "Без тега" : "No tag")
+        case .section(_, let name): name ?? (ru ? "Без раздела" : "Unassigned")
+        case .priority(.none): ru ? "Без приоритета" : "No priority"
+        case .priority(.high): ru ? "Высокий" : "High"
+        case .priority(.medium): ru ? "Средний" : "Medium"
+        case .priority(.low): ru ? "Низкий" : "Low"
+        }
+    }
+
+    private func blockRow(_ block: PersonalProjectTimeline.Block, step: CGFloat, width: CGFloat) -> some View {
+        let label = Text(block.title).font(.system(size: 14)).lineLimit(1)
+            .strikethrough(block.done && navigation.listDisplay.strikeClosed)
+            .foregroundStyle(model.selection == block.row.record.key ? Color.accentColor : Color.primary)
+            .help(block.title)
+        let fill = Color(hex: settings.hex(block, list: timeline.color)).opacity(0.48)
+        return HStack(spacing: 0) {
+            Button { open(block.row) } label: {
+                label.padding(.horizontal, 8)
+                    .frame(width: labelWidth, height: 34, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).background(paper).offset(x: offset.x).zIndex(1)
+            .accessibilityIdentifier("timeline-label-" + block.id)
+            Button { open(block.row) } label: {
+                label.padding(.horizontal, 5)
+                    .frame(width: max(12, CGFloat(block.length) * step - 4), height: 24, alignment: .leading)
+                    .background(fill, in: RoundedRectangle(cornerRadius: 5))
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("timeline-task-" + block.id)
+            .offset(x: CGFloat(block.start) * step + 2)
+            .frame(width: width, height: 34, alignment: .leading)
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
     private func grid(_ page: PersonalProjectTimeline.Page, step: CGFloat) -> some View {
         let width = CGFloat(page.days.count) * step
-        let geometry = AccountTimelineDrop.Grid(frame: gridFrame, offset: offset, step: step,
-                                                days: page.days, rows: page.scheduled.count)
+        var count = 0
+        var headings = Set<Int>()
+        for section in page.sections {
+            if section.id != .ungrouped {
+                headings.insert(count)
+                count += 1
+            }
+            count += section.blocks.count
+        }
+        let geometry = AccountTimelineDrop.Grid(frame: gridFrame, offset: offset, step: step, days: page.days,
+                                                rows: count, header: headerHeight, headings: headings)
         return ScrollView([.horizontal, .vertical]) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     paper.frame(width: labelWidth).offset(x: offset.x).zIndex(1)
-                    axis(page.days, step: step).frame(width: width, height: 34)
-                }.frame(height: 34).background(paper).offset(y: offset.y).zIndex(2)
-                ForEach(page.scheduled) { block in
-                    HStack(spacing: 0) {
-                        Button { open(block.row) } label: {
-                            title(block.row).padding(.horizontal, 8)
-                                .frame(width: labelWidth, height: 34, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).background(paper).offset(x: offset.x).zIndex(1)
-                        .accessibilityIdentifier("timeline-label-" + block.id)
-                        Button { open(block.row) } label: {
-                            title(block.row).padding(.horizontal, 5)
-                                .frame(width: max(12, CGFloat(block.length) * step - 4), height: 24, alignment: .leading)
-                                .background(Color(hex: timeline.color).opacity(0.48), in: RoundedRectangle(cornerRadius: 5))
-                        }
-                        .buttonStyle(.plain).accessibilityIdentifier("timeline-task-" + block.id)
-                        .offset(x: CGFloat(block.start) * step + 2)
-                        .frame(width: width, height: 34, alignment: .leading)
+                    VStack(spacing: 0) {
+                        axis(page.days, step: step).frame(height: 34)
+                        if settings.weeks { weekMarks(page.days, step: step).frame(height: headerHeight - 34) }
+                    }.frame(width: width).accessibilityElement(children: .contain)
+                }.frame(height: headerHeight).background(paper).offset(y: offset.y).zIndex(2)
+                ForEach(page.sections) { section in
+                    if section.id != .ungrouped {
+                        let name = heading(section.id)
+                        Text(name).fontWeight(.semibold).lineLimit(1).padding(.horizontal, 8)
+                            .frame(width: labelWidth, height: 34, alignment: .leading)
+                            .background(paper).offset(x: offset.x).help(name)
+                            .accessibilityIdentifier("timeline-group-" + name)
+                            .frame(width: labelWidth + width, alignment: .leading)
                     }
-                    .overlay(alignment: .bottom) { Divider() }
+                    ForEach(section.blocks) { block in blockRow(block, step: step, width: width) }
                 }
-                if page.scheduled.isEmpty { Color.clear.frame(height: 100).accessibilityIdentifier("TimelineEmptyDates") }
+                if geometry.rows == 0 { Color.clear.frame(height: 100).accessibilityIdentifier("TimelineEmptyDates") }
             }
             .frame(width: labelWidth + width, alignment: .leading)
             .background(AccountDragScrollProbe(drop: drop))
@@ -298,7 +349,7 @@ struct AccountProjectTimeline: View {
 
     private func feedback(_ target: AccountTimelineDrop.Target, title: String, step: CGFloat) -> some View {
         GeometryReader { size in
-            Color.accentColor.frame(width: step, height: 2).offset(x: target.left, y: 32)
+            Color.accentColor.frame(width: step, height: 2).offset(x: target.left, y: headerHeight - 2)
             Text(title).font(.callout).lineLimit(1).padding(.horizontal, 4)
                 .frame(width: max(4, step - 4), height: 24, alignment: .leading)
                 .background(Color(hex: timeline.color).opacity(0.72), in: RoundedRectangle(cornerRadius: 5))
@@ -316,11 +367,18 @@ struct AccountProjectTimeline: View {
         }.clipped()
     }
 
-    private func title(_ row: PersonalLists.Row) -> some View {
-        Text(row.record.title ?? "").font(.system(size: 14)).lineLimit(1)
-            .strikethrough(row.record.isClosed && navigation.listDisplay.strikeClosed)
-            .foregroundStyle(model.selection == row.record.key ? Color.accentColor : Color.primary)
-            .help(row.record.title ?? "")
+    private func weekMarks(_ days: [AccountDay], step: CGFloat) -> some View {
+        let ticks = view.scale == .years ? [] : Scale.weeks.markerIndices(days, firstWeekday: workspace.firstWeekday)
+        let minimum = Calendar.autoupdatingCurrent.minimumDaysInFirstWeek
+        return ZStack(alignment: .leading) {
+            Color.clear
+            ForEach(ticks, id: \.self) { index in
+                let number = days[index].weekNumber(firstWeekday: workspace.firstWeekday, minimumDays: minimum)
+                Text((ru ? "Н" : "W") + String(number)).font(.system(size: 10)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("timeline-week-" + days[index].value)
+                    .offset(x: CGFloat(index) * step + 4, y: stackedWeeks ? (index == 0 ? -6 : 6) : 0)
+            }
+        }.clipped()
     }
 
     private func axis(_ days: [AccountDay], step: CGFloat) -> some View {
@@ -360,7 +418,7 @@ struct AccountProjectTimeline: View {
                     .contentShape(Rectangle()).help(caption)
                     .offset(x: CGFloat(i) * step, y: stagger ? (i == 0 ? -8 : 8) : 0)
             }
-        }.clipped().accessibilityIdentifier("TimelineAxis")
+        }.clipped().accessibilityElement(children: .contain).accessibilityIdentifier("TimelineAxis")
     }
 
     private func tray(_ rows: [PersonalLists.Row]) -> some View {

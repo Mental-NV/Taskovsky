@@ -50,6 +50,19 @@ struct AccountNavigation: Equatable, Codable {
     var normalFrame: CGRect?
     // Optional keys preserve views saved before the account Calendar existed.
     private var timelineViews: [String: PersonalProjectTimeline.Viewport]?
+    private var timelineDisplays: [String: AccountTimelineDisplay]?
+    var timelineDisplay: AccountTimelineDisplay {
+        get { timelineDisplays?[project] ?? .init() }
+        set {
+            if timelineDisplays == nil { timelineDisplays = [:] }
+            timelineDisplays?[project] = newValue
+        }
+    }
+    func timelinePage(_ timeline: PersonalProjectTimeline) -> PersonalProjectTimeline.Page {
+        let display = timelineDisplay
+        return timeline.page(projectViewport(timeline), includingCompleted: showsCompleted,
+                             group: display.group, checklist: display.checklist)
+    }
     private var timelineNumberedDays: Set<String>?
     var timelineShowsWeekdays: Bool {
         get { timelineNumberedDays?.contains(project) != true }
@@ -400,7 +413,7 @@ struct AccountNavigation: Equatable, Codable {
         } else if let route, projection.smart != nil, projection.smartOrders[route]?.showsSections != true {
             rows = projection.rows(route, includingCompleted: showsCompleted, foldedDates: foldedCompletionDays)
         } else if isProject, let timeline = projection.timelines[project] {
-            rows = timeline.page(projectViewport(timeline), includingCompleted: showsCompleted).rows
+            rows = timelinePage(timeline).rows
         } else if route == nil, let board = projection.boards[project] {
             rows = board.showingCompleted(showsCompleted).lanes.flatMap(\.cards)
         } else if route != nil || projection.orders[project]?.showsSections == true {

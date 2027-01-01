@@ -22,18 +22,45 @@ public struct PersonalProjectTimeline: Sendable {
         }
     }
 
+    public enum Group: String, Codable, Sendable, CaseIterable {
+        case ungrouped, priority, tag, section
+    }
+
+    public enum Heading: Hashable, Sendable {
+        case ungrouped
+        case priority(CapturePriority)
+        case tag(String?)
+        case section(id: String?, name: String?)
+    }
+
     public struct Block: Identifiable, Sendable {
         public let row: PersonalLists.Row
-        public var id: String { row.id }
+        public let entry: PersonalChecklist.Entry?
+        public let id: String
         public let start: Int
         public let length: Int
+        public let tagColor: String?
+        public var title: String { entry?.title ?? row.record.title ?? "" }
+        public var done: Bool { entry?.completed ?? row.record.isClosed }
+    }
+
+    public struct Section: Identifiable, Sendable {
+        public let id: Heading
+        public fileprivate(set) var blocks: [Block] = []
+        fileprivate var loose: [PersonalLists.Row] = []
     }
 
     public struct Page: Sendable {
         public let days: [AccountDay]
-        public let scheduled: [Block]
-        public let unscheduled: [PersonalLists.Row]
-        public var rows: [PersonalLists.Row] { unscheduled + scheduled.map(\.row) }
+        public let sections: [Section]
+        public var scheduled: [Block] { sections.flatMap(\.blocks) }
+        public var unscheduled: [PersonalLists.Row] { sections.flatMap(\.loose) }
+        public var rows: [PersonalLists.Row] {
+            // Several checklist bars can point to one task, even if the task's
+            // own schedule is outside this page. Detail selects the owner once.
+            var seen = Set<RecordKey>()
+            return (unscheduled + scheduled.map(\.row)).filter { seen.insert($0.record.key).inserted }
+        }
     }
 
     /// Hold the two visible images from pointer down. Confirmation may advance
@@ -68,36 +95,96 @@ public struct PersonalProjectTimeline: Sendable {
     private struct Entry: Sendable {
         let row: PersonalLists.Row
         let schedule: AccountSchedule?
+        let check: PersonalChecklist.Entry?
+        let id: String
+        let tag: AccountRecord?
+
+        func heading(_ group: Group, byColumn: [String: Heading]) -> Heading {
+            switch group {
+            case .ungrouped: .ungrouped
+            case .priority: .priority(row.record.priority ?? .none)
+            case .tag: .tag(tag?.payload["name"]?.string)
+            case .section:
+                row.record.payload["columnId"]?.string.flatMap { byColumn[$0] } ?? .section(id: nil, name: nil)
+            }
+        }
     }
 
     public let today: AccountDay
     public let color: String
     private let entries: [Entry]
+    private let columns: [AccountRecord]
 
-    init(_ project: AccountRecord, tasks: [AccountRecord], tags: [String: String], clock: AccountClock, today: AccountDay) {
+    init(_ project: AccountRecord, tasks: [AccountRecord], tags: [String: String], tagRecords: [String: AccountRecord],
+         columns: [AccountRecord], clock: AccountClock, today: AccountDay) {
         self.today = today
         color = project.payload["color"]?.string ?? "#4772FA"
-        entries = tasks.map { Entry(row: .flat($0, tags: tags), schedule: $0.schedule(clock: clock)) }.sorted { a, b in
+        self.columns = PersonalBoard.ordered(columns, by: "sortOrder")
+        var source = [Entry]()
+        for task in tasks {
+            let row = PersonalLists.Row.flat(task, tags: tags)
+            let tag = task.personalTagIDs.lazy.compactMap { tagRecords[$0] }.first
+            source.append(Entry(row: row, schedule: task.schedule(clock: clock), check: nil, id: row.id, tag: tag))
+            for check in PersonalChecklist(task)?.entries ?? [] {
+                guard let date = check.schedule(clock: clock) else { continue }
+                let id = "checklist:" + row.id + ":" + check.id
+                source.append(Entry(row: row, schedule: date, check: check, id: id, tag: tag))
+            }
+        }
+        entries = source.sorted { a, b in
             if let x = a.schedule, let y = b.schedule {
                 if x.startSeconds != y.startSeconds { return x.startSeconds < y.startSeconds }
             } else if (a.schedule == nil) != (b.schedule == nil) { return a.schedule == nil }
             let x = a.row.record.rank ?? 0, y = b.row.record.rank ?? 0
             if x != y { return x < y }
-            return a.row.id.utf16.lexicographicallyPrecedes(b.row.id.utf16)
+            return a.id.utf16.lexicographicallyPrecedes(b.id.utf16)
         }
     }
 
-    public func page(_ view: Viewport, includingCompleted: Bool) -> Page {
+    public func page(_ view: Viewport, includingCompleted: Bool, group: Group = .ungrouped,
+                     checklist: Bool = false) -> Page {
         let anchor = view.anchor ?? today
         let days = (0..<(view.scale.page * 2)).compactMap { anchor.adding(days: $0) }
-        var loose = [PersonalLists.Row](), scheduled = [Block]()
-        for entry in entries where includingCompleted || !entry.row.record.isClosed {
-            guard let schedule = entry.schedule else { loose.append(entry.row); continue }
+        var sections = [Heading: Section]()
+        var ordered: [Heading] = []
+        var byColumn = [String: Heading]()
+        if group == .section {
+            ordered = [.section(id: nil, name: nil)]
+            for column in columns {
+                let heading = Heading.section(id: column.key.id, name: column.payload["name"]?.string)
+                ordered.append(heading)
+                byColumn[column.key.id] = heading
+            }
+        }
+        for entry in entries {
+            if let check = entry.check, !checklist || (!includingCompleted && check.completed) { continue }
+            guard includingCompleted || !entry.row.record.isClosed else { continue }
+            let heading = entry.heading(group, byColumn: byColumn)
+            guard let schedule = entry.schedule else {
+                sections[heading, default: Section(id: heading)].loose.append(entry.row)
+                continue
+            }
             let first = max(0, anchor.days(until: schedule.start.day))
             let last = min(days.count - 1, anchor.days(until: schedule.lastDay))
             guard first <= last else { continue }
-            scheduled.append(Block(row: entry.row, start: first, length: last - first + 1))
+            let block = Block(row: entry.row, entry: entry.check, id: entry.id, start: first, length: last - first + 1,
+                              tagColor: entry.tag?.payload["color"]?.string)
+            sections[heading, default: Section(id: heading)].blocks.append(block)
         }
-        return Page(days: days, scheduled: scheduled, unscheduled: loose)
+        switch group {
+        case .ungrouped: ordered = [.ungrouped]
+        case .section: break
+        case .priority:
+            // Shell.Timeline orders invariant priority names alphabetically.
+            ordered = [CapturePriority.high, .low, .medium, .none].map(Heading.priority).filter { sections[$0] != nil }
+        case .tag:
+            ordered = sections.keys.sorted { a, b in
+                guard case .tag(let lhs) = a, case .tag(let rhs) = b else { return false }
+                let comparison = (lhs ?? "No tag").localizedCaseInsensitiveCompare(rhs ?? "No tag")
+                if comparison == .orderedSame { return (lhs ?? "") < (rhs ?? "") }
+                return comparison == .orderedAscending
+            }
+        }
+        return Page(days: days, sections: ordered.map { sections[$0] ?? Section(id: $0) })
     }
 }

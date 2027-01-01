@@ -14,7 +14,8 @@ const transfer = process.argv[3] === '--transfer';
 const search = process.argv[3] === '--search';
 const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
-const layouts = process.argv[3] === '--layouts';
+const timelineDisplay = process.argv[3] === '--timeline-display';
+const layouts = timelineDisplay || process.argv[3] === '--layouts';
 const display = process.argv[3] === '--display';
 const completedPages = process.argv[3] === '--completed-pages';
 const scopedOrder = process.argv[3] === '--scoped-order';
@@ -218,6 +219,35 @@ if (cardRanks) {
     for (const row of seed) assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId).payload, row.payload);
     save('populated.json', fresh);
     console.log('Verified two columns and three existing cards at 1024, 2048 and 3072.');
+    process.exit(0);
+}
+if (timelineDisplay) {
+    const projectId = account.inboxId;
+    const closed = task('T-done', 'Send report', 3, {schedule: {...allDay, start: '2026-03-07'}});
+    const seed = [
+        put('column', 'T-desk', {...named('Desk', 10), projectId}),
+        put('column', 'T-empty', {...named('On deck', 20), projectId}),
+        put('tag', 'T-dock', {...named('Dock'), color: '#4CA1FF', parentTagId: null}),
+        put('tag', 'T-sea', {...named('Sea', 10), color: '#169872', parentTagId: null}),
+        task('T-map', 'Chart the route', 0, {columnId: 'T-desk', schedule: {...allDay, due: '2026-03-06'},
+            priority: 5, tagIds: ['T-sea', 'T-dock'], content: '> **Gauge** [log](./log) e\u0301\r\n', checklist: [
+                {id: 'T-fix', title: 'Take bearing', completed: false, sortOrder: '0', schedule: {...allDay, start: '2026-03-04'}},
+                {id: 'T-log', title: 'Read log', completed: true, sortOrder: '1', schedule: {...allDay, start: '2026-03-05'}},
+                {id: 'T-call', title: 'Call ahead', completed: false, sortOrder: '2'}
+            ]}),
+        task('T-tide', 'Check the tide', 1, {priority: 1, tagIds: ['T-dock'], schedule: {...allDay, start: '2026-03-03'}}),
+        task('T-loose', 'Return radio', 2, {priority: 3}),
+        closed
+    ];
+    await submit(seed);
+    await submit([put('task', closed.entityId, {...closed.payload, status: 'completed', completedAt: '2026-03-07T12:57:00Z'}, '1')]);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.nextPageToken, null);
+    assert.equal(fresh.entities.length, 9);
+    assert.equal(fresh.entities.find(e => e.entityId === 'T-done').payload.status, 'completed');
+    save('populated.json', fresh);
+    console.log('Verified Timeline tags, columns, checklist dates and a completed task.');
     process.exit(0);
 }
 if (layouts) {
@@ -807,6 +837,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
     for (const folder of ['layouts', 'timeline-tray', 'timeline-navigation'])
         execFileSync(process.execPath, [script, join(directory, folder), '--layouts'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'timeline-display'), '--timeline-display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'completed-pages'), '--completed-pages'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'scoped-order'), '--scoped-order'], {stdio: 'inherit'});

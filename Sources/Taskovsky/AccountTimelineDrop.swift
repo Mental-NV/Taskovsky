@@ -11,6 +11,8 @@ final class AccountTimelineDrop: AccountDragScroller {
         let step: CGFloat
         let days: [AccountDay]
         let rows: Int
+        var header: CGFloat = 34
+        var headings: Set<Int> = []
         static let lane: CGFloat = 160
         static let row: CGFloat = 34
 
@@ -22,14 +24,15 @@ final class AccountTimelineDrop: AccountDragScroller {
             guard days.indices.contains(column) else { return nil }
             let contentY = y + offset.y
             let top: CGFloat
-            if y < Self.row {
+            if y < header {
                 top = 0
             } else if rows == 0 {
-                guard contentY < Self.row + 100 else { return nil }
-                top = Self.row - offset.y
+                guard contentY < header + 100 else { return nil }
+                top = header - offset.y
             } else {
-                guard contentY < CGFloat(rows + 1) * Self.row else { return nil }
-                top = floor(contentY / Self.row) * Self.row - offset.y
+                let index = Int(floor((contentY - header) / Self.row))
+                guard index >= 0, index < rows, !headings.contains(index) else { return nil }
+                top = header + CGFloat(index) * Self.row - offset.y
             }
             func shift(_ position: CGFloat, _ length: CGFloat, _ zone: CGFloat, _ limit: CGFloat) -> CGFloat {
                 let delta = max(0, position - (length - zone)) - max(0, zone - position)

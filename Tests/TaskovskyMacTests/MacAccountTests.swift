@@ -2921,6 +2921,7 @@ final class MacAccountTests: XCTestCase {
         case layouts
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"
+        case timelineDisplay = "timeline-display"
     }
 
     func populatedAccount(board: Bool = false, transfer: Bool = false,

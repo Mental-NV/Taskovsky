@@ -47,7 +47,7 @@ Trace [Shell.Timeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533
 | `Jump`, the range calendar and `Navigate` page from the visible date or reset to local Today. | `toolbar` → [AccountDatePicker](../../../Sources/Taskovsky/AccountWeekView.swift) or `stepButton` → `MacAccount.setProjectViewport`. Cancel restores the range. Clamp at civil bounds as in [MonthGeometry](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/MonthGeometry.cs#L16-L20). |
 | `Draw`, `ShowTimelineDisplay` and `Persist` select ticks, full date tips and optional month labels. | `axis` and `setTimelineWeekdays` use the account week start and profile-local `AccountNavigation`. No server handler or mutation. Track the other display choices under LINE1-03. |
 
-[Hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineNavigationTests.swift) cover native keyboard commands and both month leads. Still verify packaged hover beyond the text and the date range during grouping.
+[Hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineNavigationTests.swift) cover native keyboard commands and both month leads. The [display checks](../phase-0.md#timeline-display) exercise grouping after scrolling. Still verify packaged hover beyond the text.
 
 Windows · `timeline-day-month-boundary` · `timeline-day-month-boundary-100`
 
@@ -56,6 +56,15 @@ Windows · `timeline-day-month-boundary` · `timeline-day-month-boundary-100`
 ### LINE1-03 · Group and color Timeline task blocks
 
 Group the same rows and switch color among list, tag and priority. Check week marks, completed and checklist visibility and settings on reopen.
+
+Use the [display plan](../evidence/LINE1-03.json), [design observations](../mac-design.md#timeline-display) and [hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineDisplayTests.swift). Trace [BuildTimeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L313-L397) and the [restart assertions](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6606-L6634).
+
+| Handler and expected effect | Active Mac route |
+| --- | --- |
+| `Option`, `Draw`, `Section` and `FirstTag` regroup the current page and Arrange tray. | `AccountPanel` → `AccountProjectTimeline.toolbar` → `MacAccount.setTimelineDisplay` → `AccountNavigation.timelinePage`. [PersonalProjectTimeline](../../../Sources/TaskovskySync/PersonalProjectTimeline.swift) resolves tags and orders columns, tasks and entries. Only the date header, blank dates and task rows accept placements. |
+| `ShowTimelineDisplay`, `ApplyDisplay`, `ColorFor` and `Persist` apply choices immediately. Escape closes without reverting them. | [Display sheet](../../../Sources/Taskovsky/AccountTimelineDisplay.swift) → guarded Mac account setters → profile-local navigation keyed by project. Week ticks use the account week start and local calendar rule. No service operation. |
+| [CalendarTask](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTask.cs#L10-L60) creates a separate bar for each eligible date. `Open` selects the owner. | `blockRow` opens the task through `AccountPanel` detail. `MacAccount.changeCompletedView` filters tasks and entries together. The projection retains each selectable task once. |
+| [PlanningSectionHeading](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Sections.cs#L299-L370) also exposes section changes. | **Open** · Timeline headings have no write controls yet. Connect rename, add above or below and delete to [section naming](VIEW1.md#view1-01) and [removal](VIEW1.md#view1-02). Extend the List-only guards with equivalent session and order checks. Exclude Board transfer. |
 
 Windows · `timeline-display-settings` · `timeline-display-settings-100`
 
