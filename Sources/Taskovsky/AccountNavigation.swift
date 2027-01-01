@@ -50,6 +50,17 @@ struct AccountNavigation: Equatable, Codable {
     var normalFrame: CGRect?
     // Optional keys preserve views saved before the account Calendar existed.
     private var timelineViews: [String: PersonalProjectTimeline.Viewport]?
+    private var timelineNumberedDays: Set<String>?
+    var timelineShowsWeekdays: Bool {
+        get { timelineNumberedDays?.contains(project) != true }
+        set {
+            if newValue { timelineNumberedDays?.remove(project) }
+            else {
+                if timelineNumberedDays == nil { timelineNumberedDays = [] }
+                timelineNumberedDays?.insert(project)
+            }
+        }
+    }
     func projectViewport(_ timeline: PersonalProjectTimeline) -> PersonalProjectTimeline.Viewport {
         timelineViews?[project] ?? .init(timeline.today)
     }

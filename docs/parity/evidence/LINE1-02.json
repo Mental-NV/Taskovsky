@@ -1,0 +1,196 @@
+{
+  "id": "LINE1-02",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Private Inbox in Timeline. Use the layouts fixture and March 2, 2026 local clock. Start March 25 or March 30 for the seven-day and two-day leads into April. Use a fresh profile per run.",
+  "expected": "Zoom preserves the first visible day. Paging advances 14, 42, 90 or 365 days. Today uses the local clock. Escape cancels the date picker. Profile-local anchor, scale and weekday display survive reopen. No server writes or task changes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Timeline BuildTimeline → UpdateRange, Jump, Navigate, TimelineDatePicker, scale.SelectionChanged, ShowTimelineDisplay and Persist → store.WriteSetting",
+  "macRoute": "AccountPanel → AccountProjectTimeline toolbar, axis and date picker → MacAccount → AccountNavigation project-local settings",
+  "states": [
+    {
+      "key": "days",
+      "case": "timeline-day-month-boundary",
+      "state": "Scrolled Days ruler and pinned labels",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "picker",
+      "case": "timeline-day-month-boundary",
+      "state": "Date picker at first visible date",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "escape",
+      "case": "timeline-day-month-boundary",
+      "state": "Dismissed picker with range focused",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "weeks",
+      "case": "timeline-day-month-boundary",
+      "state": "Weeks after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "months",
+      "case": "timeline-day-month-boundary",
+      "state": "Months after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "years",
+      "case": "timeline-day-month-boundary",
+      "state": "Years after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "boundary",
+      "case": "timeline-day-month-boundary",
+      "state": "Weekday labels hidden, April 1 after 7 days",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "hover",
+      "case": "timeline-day-month-boundary",
+      "state": "Full date under pointer beyond day caption",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "today",
+      "case": "timeline-day-month-boundary",
+      "state": "Today after paging away",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "days-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Scrolled Days ruler and pinned labels",
+      "phase": "start",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "picker-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Date picker at first visible date",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "escape-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Dismissed picker with range focused",
+      "phase": "cancel",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "weeks-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Weeks after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "months-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Months after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "years-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Years after zoom",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "boundary-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Weekday labels hidden, April 1 after 2 days",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "hover-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Full date under pointer beyond day caption",
+      "phase": "midpoint",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    },
+    {
+      "key": "today-100",
+      "case": "timeline-day-month-boundary-100",
+      "state": "Today after paging away",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "TickTick 8.2.20 Inbox, File and List menus did not establish the equivalent Timeline axis, picker or zoom controls.",
+      "nextObservation": "Check a private project view chooser and the date header, scale and keyboard controls. Verify preferences and focus after dismissal.",
+      "retry": "When a recoverable private project fixture is ready, inspect accessible Timeline controls with matching dates, then review the plan before capture."
+    }
+  ]
+}

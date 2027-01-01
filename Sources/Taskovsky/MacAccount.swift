@@ -353,6 +353,13 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func setTimelineWeekdays(_ visible: Bool, project: String, session: UUID) {
+        guard canChangeLists, workspace?.session == session, var nav = navigation, nav.isProject,
+              nav.project == project, lists?.timelines[project] != nil else { return }
+        nav.timelineShowsWeekdays = visible
+        updateNavigation(nav)
+    }
+
     func changeList(_ source: AccountRecord, _ change: PersonalListChange) {
         changeLists { client, owner in
             try await client.changeList(session: owner.session, generation: owner.state.generation, list: source, change: change)

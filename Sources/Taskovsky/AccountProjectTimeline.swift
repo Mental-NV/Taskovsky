@@ -5,6 +5,17 @@ extension PersonalProjectTimeline.Scale {
     func dayWidth(available: CGFloat) -> CGFloat {
         switch self { case .days: max(48, available / 12); case .weeks: 23; case .months: 12; case .years: 4 }
     }
+
+    func markerIndices(_ days: [AccountDay], firstWeekday: Int) -> [Int] {
+        // Calendar.firstWeekday starts at 1. AccountDay.weekday starts at 0.
+        days.indices.filter { i in
+            i == 0 || self == .days || (self == .weeks ? days[i].weekday + 1 == firstWeekday : days[i].components.day == 1)
+        }
+    }
+
+    func page(from first: AccountDay, forward: Bool) -> AccountDay {
+        first.adding(days: forward ? page : -page) ?? AccountDay(forward ? "9999-12-31" : "0001-01-01") ?? first
+    }
 }
 
 struct AccountLayoutChoices: View {
@@ -34,6 +45,7 @@ struct AccountLayoutChoices: View {
 /// against its offset so they always describe the visible cells.
 struct AccountProjectTimeline: View {
     typealias Scale = PersonalProjectTimeline.Scale
+    private enum Control { case previous, today, next, range, display }
     @ObservedObject var model: MacAccount
     let workspace: AccountWorkspace
     let navigation: AccountNavigation
@@ -44,9 +56,12 @@ struct AccountProjectTimeline: View {
     @State private var gridFrame: CGRect = .zero
     @State private var placedFromTray = false
     @FocusState private var trayFocus: RecordKey?
+    @FocusState private var control: Control?
+    @FocusState private var weekdayFocus: Bool
     @State private var expanded = true
     @State private var filter = ""
     @State private var picker = false
+    @State private var display = false
     @State private var reset = false
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var view: PersonalProjectTimeline.Viewport { navigation.projectViewport(timeline) }
@@ -132,24 +147,36 @@ struct AccountProjectTimeline: View {
 
     private func toolbar(_ first: AccountDay, through last: AccountDay) -> some View {
         let controls = HStack(spacing: 5) {
-            Picker(ru ? "Масштаб" : "Scale", selection: Binding(get: { view.scale }, set: { jump(first, scale: $0) })) {
-                Text(ru ? "Дни" : "Days").tag(Scale.days)
-                Text(ru ? "Недели" : "Weeks").tag(Scale.weeks)
-                Text(ru ? "Месяцы" : "Months").tag(Scale.months)
-                Text(ru ? "Годы" : "Years").tag(Scale.years)
-            }.labelsHidden().fixedSize().accessibilityIdentifier("TimelineScale")
+            AccountChoiceField(identifier: "TimelineScale", label: ru ? "Масштаб" : "Scale",
+                values: [(Scale.days.rawValue, ru ? "Дни" : "Days"), (Scale.weeks.rawValue, ru ? "Недели" : "Weeks"),
+                         (Scale.months.rawValue, ru ? "Месяцы" : "Months"), (Scale.years.rawValue, ru ? "Годы" : "Years")],
+                selection: Binding(get: { view.scale.rawValue }, set: { value in
+                    if let scale = Scale(rawValue: value) { jump(first, scale: scale) }
+                }), allowsBoundaryKeys: true)
+                .frame(width: ru ? 98 : 93)
             stepButton(first, forward: false)
-            Button(ru ? "Сегодня" : "Today") { jump(AccountClock(zone: .current).local(model.localNow()).day) }
-                .accessibilityIdentifier("TimelineToday")
+            Button(ru ? "Сегодня" : "Today") {
+                control = .today
+                jump(AccountClock(zone: .current).local(model.localNow()).day)
+            }
+            .focusable(true, interactions: .edit).focused($control, equals: .today)
+            .onKeyPress(.space) {
+                Task { @MainActor in jump(AccountClock(zone: .current).local(model.localNow()).day) }
+                return .handled
+            }
+            .accessibilityIdentifier("TimelineToday")
             stepButton(first, forward: true)
         }
         let range = Button {
+            control = .range
             picker = true
         } label: {
             Text(format(first, ru ? "d MMM" : "MMM d") + " – " + format(last, ru ? "d MMM yyyy" : "MMM d, yyyy"))
                 .lineLimit(1).fixedSize()
         }
         .buttonStyle(.plain).help(ru ? "Перейти к дате" : "Go to a date").accessibilityIdentifier("TimelineRange")
+        .focusable(true, interactions: .edit).focused($control, equals: .range)
+        .onKeyPress(.space) { picker = true; return .handled }
         .popover(isPresented: $picker) {
             AccountDatePicker(initial: first, firstWeekday: workspace.firstWeekday, label: ru ? "Дата" : "Date") { day in
                 picker = false
@@ -157,19 +184,56 @@ struct AccountProjectTimeline: View {
             }
             .accessibilityIdentifier("TimelineDatePicker").onExitCommand { picker = false }
         }
+        .onChange(of: picker) { _, open in if !open { control = .range } }
+        let options = Button {
+            control = .display
+            display = true
+        } label: {
+            Label(ru ? "Отображение" : "Display", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+        }
+        .help(ru ? "Отображение шкалы времени" : "Timeline display")
+        .accessibilityIdentifier("TimelineDisplay")
+        .focusable(true, interactions: .edit).focused($control, equals: .display)
+        .onKeyPress(.space) { display = true; return .handled }
+        .popover(isPresented: $display) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(ru ? "Отображение шкалы времени" : "Timeline display").font(.headline)
+                Toggle(ru ? "Дни недели" : "Weekday labels", isOn: Binding(
+                    get: { navigation.timelineShowsWeekdays },
+                    set: { model.setTimelineWeekdays($0, project: navigation.project, session: workspace.session) }
+                ))
+                .accessibilityIdentifier("TimelineWeekdayLabels")
+                .focusable(true, interactions: .edit).focused($weekdayFocus)
+                Button(ru ? "Закрыть" : "Close") { display = false }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            .onAppear { weekdayFocus = true }
+            .onKeyPress(.escape) { display = false; return .handled }
+            .onExitCommand { display = false }
+        }
+        .onChange(of: display) { _, open in if !open { control = .display } }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { controls; range }.fixedSize()
-            VStack(alignment: .leading, spacing: 4) { controls; range }
+            HStack(spacing: 12) { controls; range; options }.fixedSize()
+            VStack(alignment: .leading, spacing: 4) { controls; HStack { range; options } }
         }.disabled(!model.canChangeLists)
     }
 
     private func stepButton(_ first: AccountDay, forward: Bool) -> some View {
-        let target = first.adding(days: forward ? view.scale.page : -view.scale.page)
-        return Button { if let target { jump(target) } } label: {
+        let target = view.scale.page(from: first, forward: forward)
+        let name = forward ? (ru ? "Следующая страница" : "Next page") : (ru ? "Предыдущая страница" : "Previous page")
+        return Button {
+            control = forward ? .next : .previous
+            jump(target)
+        } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
-        }.disabled(target == nil)
+        }.disabled(target == first)
+        .focusable(true, interactions: .edit).focused($control, equals: forward ? .next : .previous)
+        .onKeyPress(.space) {
+            Task { @MainActor in jump(target) }
+            return .handled
+        }
         .accessibilityIdentifier(forward ? "TimelineNext" : "TimelinePrevious")
-        .accessibilityLabel(forward ? (ru ? "Следующая страница" : "Next page") : (ru ? "Предыдущая страница" : "Previous page"))
+        .accessibilityLabel(name).help(name)
     }
 
     private func grid(_ page: PersonalProjectTimeline.Page, step: CGFloat) -> some View {
@@ -210,10 +274,19 @@ struct AccountProjectTimeline: View {
             }
         }
         .coordinateSpace(name: "ProjectTimeline")
+        .accessibilityIdentifier("TimelineViewport")
         .id(anchor.value + view.scale.rawValue + String(reset))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("TimelinePanel")) } action: { gridFrame = $0 }
-        .onChange(of: geometry, initial: true) { _, grid in drop.measure(grid) }
+        .onChange(of: geometry, initial: true) { old, grid in
+            drop.measure(grid)
+            // Preserve a fractional first day when the Days ruler stretches.
+            // A page jump or zoom creates a new scroller at the new anchor.
+            if old.step != grid.step, old.days == grid.days, old.offset.x > 0 {
+                let x = old.offset.x / old.step * grid.step
+                drop.advance(by: CGSize(width: x - grid.offset.x, height: 0))
+            }
+        }
         .overlay {
             if let preview = drop.preview, let source = drop.source {
                 feedback(preview, title: source.task.title ?? "", step: step)
@@ -252,25 +325,40 @@ struct AccountProjectTimeline: View {
 
     private func axis(_ days: [AccountDay], step: CGFloat) -> some View {
         let scale = view.scale
+        let numbered = scale == .days && !navigation.timelineShowsWeekdays
         let pattern = switch scale {
-        case .days: "EEE d"
+        case .days: numbered ? "d" : "EEE d"
         case .weeks: "MMM d"
         case .months: "MMMM"
         case .years: "MMM yyyy"
         }
-        let markers = days.indices.filter { i in
-            i == 0 || scale == .days || (scale == .weeks ? days[i].weekday == workspace.firstWeekday : days[i].components.day == 1)
-        }
+        let markers = scale.markerIndices(days, firstWeekday: workspace.firstWeekday)
+        let full = DateFormatter()
+        full.locale = locale
+        full.calendar = Calendar(identifier: .gregorian)
+        full.timeZone = .gmt
+        full.dateStyle = .full
         // Separate a partial first week or month from the following tick at a close boundary.
         let stagger = scale != .days && markers.count > 1 && CGFloat(markers[1]) * step < 82
         return ZStack(alignment: .leading) {
             Color.clear
             ForEach(markers, id: \.self) { i in
                 let day = days[i]
-                Text(format(day, pattern)).font(.system(size: 11, weight: day == timeline.today ? .bold : .regular))
+                let caption = full.string(from: day.utcMidnight)
+                VStack(alignment: .leading, spacing: 0) {
+                    if numbered {
+                        if i == 0 || day.components.day == 1 {
+                            Text(format(day, "MMM")).font(.system(size: 10)).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("timeline-month-" + day.value)
+                        } else { Color.clear.frame(width: 1, height: 12) }
+                    }
+                    Text(format(day, pattern)).font(.system(size: 11, weight: day == timeline.today ? .bold : .regular))
+                        .accessibilityIdentifier("timeline-day-" + day.value)
+                }
                     .lineLimit(1).padding(.leading, 4)
+                    .frame(width: scale == .days ? step : nil, height: scale == .days ? 34 : nil, alignment: .leading)
+                    .contentShape(Rectangle()).help(caption)
                     .offset(x: CGFloat(i) * step, y: stagger ? (i == 0 ? -8 : 8) : 0)
-                    .help(day.value).accessibilityIdentifier("timeline-day-" + day.value)
             }
         }.clipped().accessibilityIdentifier("TimelineAxis")
     }

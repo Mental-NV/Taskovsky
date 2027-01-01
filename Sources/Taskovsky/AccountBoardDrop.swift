@@ -112,7 +112,9 @@ struct AccountDragScrollProbe: NSViewRepresentable {
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); connect() }
         override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); connect() }
         func connect() {
-            if let scroll = enclosingScrollView { drop?.scroll = scroll }
+            // A disappearing page can still have a superview after detaching.
+            // Never replace the new viewport with that retiring scroll view.
+            if window != nil, let scroll = enclosingScrollView { drop?.scroll = scroll }
         }
     }
 }

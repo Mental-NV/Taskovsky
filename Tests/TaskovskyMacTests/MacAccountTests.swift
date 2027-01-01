@@ -89,7 +89,7 @@ final class MacAccountTests: XCTestCase {
         for url in [workspace, settings, recovery] { XCTAssertEqual(try Data(contentsOf: url), bytes) }
     }
 
-    private func waitForIdle(_ m: MacAccount) async throws {
+    func waitForIdle(_ m: MacAccount) async throws {
         for _ in 0..<500 {
             if m.operation == nil && !m.adding && !m.syncing && !m.savingDetail { return }
             try await Task.sleep(for: .milliseconds(20))
@@ -1211,7 +1211,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNil(empty.target(at: CGPoint(x: 170, y: 154)))
     }
 
-    private struct TrayHost: View {
+    struct ProjectTimelineHost: View {
         @ObservedObject var model: MacAccount
         var body: some View {
             if let owner = model.workspace, let nav = model.navigation, let timeline = model.lists?.timelines[nav.project] {
@@ -1221,7 +1221,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     func testTimelineTrayFilterEscapePlacementAndReplay() async throws {
-        let (root, first, owner) = try await populatedAccount(timelineTray: true)
+        let (root, first, owner) = try await populatedAccount(layout: .tray)
         let origin = owner.profile.origin
         let vault = DeviceKeychain(root: root)
         let device = try Installation(root: root).device(for: origin, create: false)
@@ -1264,7 +1264,7 @@ final class MacAccountTests: XCTestCase {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 480),
                                   styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            let panel = TrayHost(model: model).environment(\.locale, Locale(identifier: "en_US"))
+            let panel = ProjectTimelineHost(model: model).environment(\.locale, Locale(identifier: "en_US"))
             let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
             window.contentView = view
             window.appearance = NSAppearance(named: .aqua)
@@ -1345,7 +1345,7 @@ final class MacAccountTests: XCTestCase {
             XCTAssertEqual(model.workspace?.state.pending, [desk.key])
             window.setContentSize(CGSize(width: 799, height: 480))
             window.appearance = NSAppearance(named: .darkAqua)
-            view.rootView = TrayHost(model: model).environment(\.locale, Locale(identifier: "ru_RU"))
+            view.rootView = ProjectTimelineHost(model: model).environment(\.locale, Locale(identifier: "ru_RU"))
                 .background(Color(nsColor: .windowBackgroundColor))
             try await Task.sleep(for: .milliseconds(250))
             try frame("below")
@@ -1381,7 +1381,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(synced.workspace).state.pending.isEmpty)
         synced.signOut()
         try await waitForIdle(synced)
-        let (_, clean, fresh) = try await populatedAccount(timelineTray: true)
+        let (_, clean, fresh) = try await populatedAccount(layout: .tray)
         try check(clean, meterPlaced: true)
         for key in [desk.key, meter.key] { XCTAssertEqual(fresh.state.records[key]?.version, 2) }
         clean.setProjectViewport(.init(day), project: owner.inbox, session: fresh.session)
@@ -1394,7 +1394,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     func testInboxLayoutsKeepSectionsAndOrderAfterLostReplyAndCleanDownload() async throws {
-        let (root, first, owner) = try await populatedAccount(layouts: true)
+        let (root, first, owner) = try await populatedAccount(layout: .layouts)
         XCTAssertTrue(owner.supportsListPresentation)
         let origin = owner.profile.origin
         let vault = DeviceKeychain(root: root)
@@ -1538,7 +1538,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(try project(synced).version, 3)
         synced.signOut()
         try await waitForIdle(synced)
-        let (_, clean, _) = try await populatedAccount(layouts: true)
+        let (_, clean, _) = try await populatedAccount(layout: .layouts)
         try check(clean, .timeline)
         let fresh = try XCTUnwrap(clean.lists?.timelines[owner.inbox])
         XCTAssertEqual(clean.navigation?.projectViewport(fresh).scale, .days)
@@ -2917,31 +2917,37 @@ final class MacAccountTests: XCTestCase {
         try await waitForIdle(reopened)
     }
 
-    private func populatedAccount(board: Bool = false, transfer: Bool = false,
-                                  sections: Bool = false, groups: Bool = false,
-                                  search: Bool = false, dates: Bool = false, repeating: Bool = false,
-                                  linked: Bool = false, future: Bool = false,
-                                  timeline: Bool = false, arrange: Bool = false,
-                                  placement: Bool = false, events: Bool = false,
-                                  calendarPreferences: Bool = false, mini: Bool = false,
-                                  range: Bool = false, ending: Bool = false,
-                                  smart: Bool = false, pins: Bool = false,
-                                  inboxReplacement: Bool = false, tagPicker: Bool = false,
-                                  tagMerge: Bool = false, tagRemoval: Bool = false,
-                                  sectionNames: Bool = false,
-                                  sectionTransfer: Bool = false,
-                                  sectionRemoval: Bool = false,
-                                  sectionRestore: Bool = false, scopedOrder: Bool = false,
-                                  completedPages: Bool = false, display: Bool = false,
-                                  layouts: Bool = false, timelineTray: Bool = false, cardRanks: Bool = false,
-                                  boardColumns: Bool = false, boardOptions: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
+    enum LayoutFixture: String {
+        case layouts
+        case tray = "timeline-tray"
+        case navigation = "timeline-navigation"
+    }
+
+    func populatedAccount(board: Bool = false, transfer: Bool = false,
+                          sections: Bool = false, groups: Bool = false,
+                          search: Bool = false, dates: Bool = false, repeating: Bool = false,
+                          linked: Bool = false, future: Bool = false,
+                          timeline: Bool = false, arrange: Bool = false,
+                          placement: Bool = false, events: Bool = false,
+                          calendarPreferences: Bool = false, mini: Bool = false,
+                          range: Bool = false, ending: Bool = false,
+                          smart: Bool = false, pins: Bool = false,
+                          inboxReplacement: Bool = false, tagPicker: Bool = false,
+                          tagMerge: Bool = false, tagRemoval: Bool = false,
+                          sectionNames: Bool = false,
+                          sectionTransfer: Bool = false,
+                          sectionRemoval: Bool = false,
+                          sectionRestore: Bool = false, scopedOrder: Bool = false,
+                          completedPages: Bool = false, display: Bool = false,
+                          layout: LayoutFixture? = nil, cardRanks: Bool = false,
+                          boardColumns: Bool = false, boardOptions: Bool = false) async throws -> (URL, MacAccount, AccountWorkspace) {
         guard let folder = ProcessInfo.processInfo.environment["TASKOVSKY_DISPOSABLE_FIXTURE"] else {
             throw XCTSkip("Only run with an isolated TaskovskyNet service")
         }
         let directoryURL = URL(filePath: folder)
-        let name = boardOptions ? "board-options" : boardColumns ? "board-columns" : cardRanks ? "board-ranks" : timelineTray ? "timeline-tray" : layouts ? "layouts" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac"
+        let name = layout?.rawValue ?? (boardOptions ? "board-options" : boardColumns ? "board-columns" : cardRanks ? "board-ranks" : display ? "display" : completedPages ? "completed-pages" : scopedOrder ? "scoped-order" : sectionRestore ? "section-restore" : sectionRemoval ? "section-removal" : sectionTransfer ? "section-transfer" : sectionNames ? "section-names" : tagRemoval ? "tag-removal" : tagMerge ? "tag-merge" : tagPicker ? "tag-picker" : inboxReplacement ? "inbox" : pins ? "pins" : smart ? "smart" : ending ? "ending" : range ? "range" : mini ? "mini" : calendarPreferences ? "calendar-preferences" : events ? "events" : placement ? "placement" : arrange ? "arrange" : timeline ? "timeline" : future ? "future" : linked ? "linked" : repeating ? "repeat" : dates ? "dates" : search ? "search" : groups ? "groups" : sections ? "sections" : transfer ? "transfer" : board ? "board" : "mac")
         let mac = directoryURL.appending(path: name + "/account.json")
-        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layouts || timelineTray || cardRanks || boardColumns || boardOptions, !FileManager.default.fileExists(atPath: mac.path) {
+        if board || transfer || sections || groups || search || dates || repeating || linked || future || timeline || arrange || placement || events || calendarPreferences || mini || range || ending || smart || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || sectionRestore || scopedOrder || completedPages || display || layout != nil || cardRanks || boardColumns || boardOptions, !FileManager.default.fileExists(atPath: mac.path) {
             throw XCTSkip("Seed the separate " + name + " account with --duplicate")
         }
         let fixture = FileManager.default.fileExists(atPath: mac.path) ? mac : directoryURL.appending(path: "account.json")
@@ -10641,7 +10647,7 @@ final class MacAccountTests: XCTestCase {
         }
     }
 
-    private func capture(_ view: NSView, name: String, width: Int) throws {
+    func capture(_ view: NSView, name: String, width: Int) throws {
         if let path = ProcessInfo.processInfo.environment["TASKOVSKY_ACCOUNT_CAPTURES"] {
             let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: rep)

@@ -4,13 +4,13 @@
 
 ## Current checkpoint
 
-**Latest Mac change** · [LINE1-01 tray placement](phase-0.md#timeline-tray-placement) on main over `2f28c5a`. Filter, preview, date drop, Escape, offline reopen, replay and fresh readback exercised on the account path. Packaged focus, Windows interoperability and TickTick equivalence remain open. No scored pair or release qualification.
+**Latest Mac change** · [LINE1-02 Timeline navigation](phase-0.md#timeline-navigation) on main over [1674e5a](https://github.com/Mental-NV/Taskovsky/commit/1674e5a20d2d1a37e4b7db3688014139bb2cfd58). The account route now preserves the scrolled day during resize and zoom, uses the configured week start and persists weekday labels locally. Check packaged hover and grouped date retention. No scored pair or release qualification.
 
-**Previous focused check** · [a14bdc3](https://github.com/Mental-NV/Taskovsky/commit/a14bdc3f01521ff78184b40e4a620fbe6d3c4853) with TaskovskyNet `b4c6ce05`. The [connected TickTick pilot](phase-0.md#connected-ticktick-pilot) exercised date cancellation and hosted Mac controls. [Previous app build and suite](phase-0.md#mac-and-service-pilot) at `5bd5093`. No final candidate has qualified.
+**Previous focused check** · [1674e5a tray placement](phase-0.md#timeline-tray-placement) with TaskovskyNet `b4c6ce05`. The [date pilot](phase-0.md#connected-ticktick-pilot) and [Inbox readiness](phase-0.md#connected-inbox-readiness) record earlier reference observations. Historical tests add no current credit.
 
 **Next verification** · [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md). Connected access works. Matched capture is blocked. The window adapter returned JPEG and the local PNG process lacks Screen Recording access. Retry with a lossless full-window path. Recheck empty Inbox and expanded sidebar sections, content bounds, clock, locale, counts and scale. Review and freeze the plan before scoring. Repeat English 1440 × 900 and Russian 1024 × 768 twice with fresh records, keyboard return and the shifted-control test.
 
-**Next independent implementation** · [LINE1-02](groups/LINE1.md#line1-02). Trace date range, Today, page and scale controls. Retain the first visible day during zoom and resize, verify both month-boundary cases and reopen without a server write. For [LINE1-01](evidence/LINE1-01.json) retry the private project chooser when recoverable cleanup is established. Apply [the escalation procedure](ticktick-qa.md#resolve-an-unavailable-state) if equivalent controls remain inaccessible. Revisit earlier blocked rows when their prerequisites are available.
+**Next independent implementation** · [LINE1-03](groups/LINE1.md#line1-03). Trace group, color, week and checklist controls. Extend Display without losing weekday labels or visible dates. Check completed visibility, section actions, negative cases and profile-local restoration. Recheck earlier blocked rows when their prerequisites become available. For [tray](evidence/LINE1-01.json) and [navigation](evidence/LINE1-02.json) inspect the private project chooser with recoverable cleanup. Escalate [persistently inaccessible states](ticktick-qa.md#resolve-an-unavailable-state) to the project owner.
 
 | Phase 0 prerequisite | Current evidence and retry condition |
 | --- | --- |

@@ -39,6 +39,16 @@ Windows · `timeline-scheduled-from-arrange` · `timeline-scheduled-from-arrange
 
 Use both header and navigation controls. Change all four scales, cross a month boundary and jump to Today. Verify anchor date, headers and label alignment.
 
+Trace [Shell.Timeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L412-L505) and [the Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6445-L6525). Use the [provisional plan](../evidence/LINE1-02.json) and [Mac observations](../mac-design.md#timeline-navigation).
+
+| Pinned handler and effect | Signed-in Mac route |
+| --- | --- |
+| `UpdateRange`, resize and `scale.SelectionChanged` keep the first visible day. | `AccountPanel` → `AccountProjectTimeline` measures one scroller. Preserve fractional Days offset on resize and pass the visible date to [AccountChoiceField](../../../Sources/Taskovsky/AccountChoiceField.swift) changes. |
+| `Jump`, the range calendar and `Navigate` page from the visible date or reset to local Today. | `toolbar` → [AccountDatePicker](../../../Sources/Taskovsky/AccountWeekView.swift) or `stepButton` → `MacAccount.setProjectViewport`. Cancel restores the range. Clamp at civil bounds as in [MonthGeometry](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/MonthGeometry.cs#L16-L20). |
+| `Draw`, `ShowTimelineDisplay` and `Persist` select ticks, full date tips and optional month labels. | `axis` and `setTimelineWeekdays` use the account week start and profile-local `AccountNavigation`. No server handler or mutation. Track the other display choices under LINE1-03. |
+
+[Hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineNavigationTests.swift) cover native keyboard commands and both month leads. Still verify packaged hover beyond the text and the date range during grouping.
+
 Windows · `timeline-day-month-boundary` · `timeline-day-month-boundary-100`
 
 <a id="line1-03"></a>
