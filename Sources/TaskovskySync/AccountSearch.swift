@@ -116,15 +116,18 @@ public struct AccountSearch: Sendable {
 
     public func results(for rule: PersonalFilterRule, completed: Bool,
                         clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) -> [Hit] {
-        let today = clock.local(now).day
-        return tasks.compactMap { item -> Hit? in
+        filtered(rule, completed: completed, clock: clock, today: clock.local(now).day)
+            .map(\.hit).sorted { PersonalTag.precedes($0.record, $1.record) }
+    }
+
+    private func filtered(_ rule: PersonalFilterRule, completed: Bool, clock: AccountClock, today: AccountDay) -> [Indexed] {
+        tasks.filter { item in
             let hit = item.hit
-            guard completed || hit.record.payload["status"] != .string("completed"),
-                  rule.matches(hit, text: item.text, folder: folders[hit.project],
-                               recurring: hit.record.occurrence != nil || (hit.id.scope == .personal && linkedSeries.contains(hit.id.id)),
-                               clock: clock, today: today, firstWeekday: firstWeekday) else { return nil }
-            return hit
-        }.sorted { PersonalTag.precedes($0.record, $1.record) }
+            return (completed || !hit.record.isCompleted)
+                && rule.matches(hit, text: item.text, folder: folders[hit.project],
+                                recurring: hit.record.occurrence != nil || (hit.id.scope == .personal && linkedSeries.contains(hit.id.id)),
+                                clock: clock, today: today, firstWeekday: firstWeekday)
+        }
     }
 
     public func results(saved id: String, completed: Bool, clock: AccountClock, now: Date) -> [Hit] {
@@ -203,6 +206,69 @@ public struct AccountSearch: Sendable {
             let l = a.item.hit.record, r = b.item.hit.record
             if l.rank != r.rank { return before(l.rank, r.rank) }
             return l.key.searchID.utf16.lexicographicallyPrecedes(r.key.searchID.utf16)
+        }
+    }
+}
+
+extension AccountSearch {
+    public struct PreviewGroup: Identifiable, Sendable {
+        public struct Row: Identifiable, Sendable {
+            public var id: RecordKey { hit.id }
+            public let hit: Hit
+            public let depth: Int
+            public let hasChildren: Bool
+        }
+
+        public let id: String
+        public let name: String
+        public let rows: [Row]
+
+        /// Build a local tree only from the matches in this project. A
+        /// matching child whose parent didn't match becomes a root.
+        fileprivate init(project: String, ranked: [Hit]) {
+            id = project
+            name = ranked.first?.projectName ?? ""
+            let ids = Set(ranked.map(\.id.id))
+            let children = Dictionary(grouping: ranked) { hit -> String? in
+                guard let parent = hit.record.payload["parentId"]?.string, ids.contains(parent) else { return nil }
+                return parent
+            }
+            var entries = [Row]()
+            var stack = (children[nil] ?? []).reversed().map { ($0, 0) }
+            while let (hit, depth) = stack.popLast() {
+                let nested = children[hit.id.id] ?? []
+                entries.append(Row(hit: hit, depth: depth, hasChildren: !nested.isEmpty))
+                for child in nested.reversed() { stack.append((child, depth + 1)) }
+            }
+            rows = entries
+        }
+
+        public func visibleRows(folded: Set<RecordKey>) -> [Row] {
+            guard !folded.isEmpty else { return rows }
+            var hiddenBelow: Int?
+            return rows.filter { row in
+                if let hiddenBelow, row.depth > hiddenBelow { return false }
+                hiddenBelow = folded.contains(row.id) ? row.depth : nil
+                return true
+            }
+        }
+    }
+
+    /// Preview uses the saved filter predicate, then the Search ranking
+    /// with a neutral text score, even for a rule containing keywords.
+    public func preview(_ rule: PersonalFilterRule, completed: Bool,
+                        clock: AccountClock = AccountClock(zone: .current), now: Date = Date()) -> [PreviewGroup] {
+        let today = clock.local(now).day
+        let matches = filtered(rule, completed: completed, clock: clock, today: today)
+        let groups = Dictionary(grouping: matches, by: \.hit.project)
+        return groups.sorted { a, b in
+            let left = a.value.first?.projectOrder ?? 0, right = b.value.first?.projectOrder ?? 0
+            if left != right { return left < right }
+            return a.key.utf16.lexicographicallyPrecedes(b.key.utf16)
+        }.map { project, values in
+            let ranked = values.map { Ranked($0, rank: 0, clock: clock, today: today) }
+                .sorted(by: Ranked.precedes).map(\.item.hit)
+            return PreviewGroup(project: project, ranked: ranked)
         }
     }
 }

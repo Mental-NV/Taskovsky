@@ -174,6 +174,8 @@ In [Normal conditions](../../Sources/Taskovsky/NormalFilterFields.swift), open a
 
 Switch to [Advanced](../../Sources/Taskovsky/AdvancedFilterFields.swift) to combine conditions. The first switch copies the current Normal choices. Later switches retain each draft separately. Select a card to choose a field, exclude or include a condition, edit a nested child or remove the card. Select **Logic** between adjacent conditions for **AND** or **OR**. **More Filters** adds a third card. **Examples** shows rule patterns. Reopen from the pencil above the results or **Edit filter** on the sidebar menu. Cancel leaves the saved rule intact.
 
+Choose [Preview](../../Sources/Taskovsky/AccountFilterPreview.swift) to inspect matches before saving. Use Up and Down to move between rows. Click a list heading or parent, or press Space or Return on it, to collapse or expand its branch. The rows are read-only. Cancel or Escape returns to the same filter with the name field focused. Save returns to the editor if the name needs correction.
+
 On servers with team filters, the assignee menu includes Assigned to me, Assigned to others, Assigned, Unassigned and each joined member’s email. Choose Everyone to remove that condition. When a list is revoked, its results disappear. An open filter can show Unavailable list or Former member until you change the selection.
 
 The full results list keeps the selected row when the window narrows. Select a row to show compact detail. Eligible personal titles use the same local save and validation as list detail. The description stays read-only here. Returning to Inbox saves a valid title first.

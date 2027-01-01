@@ -6,7 +6,8 @@ import {join} from 'node:path';
 
 const [folder, option] = process.argv.slice(2);
 const advanced = option === '--advanced';
-const scoped = option === '--scoped' || advanced;
+const preview = option === '--preview';
+const scoped = option === '--scoped' || advanced || preview;
 assert.ok(folder && (!option || scoped || option === '--rejections') && process.argv.length <= 4);
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -60,6 +61,11 @@ function verifyCreations(current) {
             return;
         }
         assert.equal(filter.version, '1');
+        if (preview) {
+            assert.deepEqual(filter.payload, {name: 'Harbor review', editorMode: 'normal', match: 'all', sortOrder: '0', conditions: []});
+            console.log('Verified one empty Normal filter from Preview and 51 unchanged v3 entities.');
+            return;
+        }
         assert.deepEqual(filter.payload, {name: 'Station review', editorMode: 'normal', match: 'all', sortOrder: '0',
             conditions: [{folderId: 'R-folder'}, {tagState: 'untagged'}, {relativeSpan: {from: 0, to: 7}}]});
         console.log('Verified one folder ID, untagged state, rolling offsets and 51 unchanged v3 entities.');

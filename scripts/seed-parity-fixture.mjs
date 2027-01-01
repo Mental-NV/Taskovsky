@@ -898,7 +898,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
-    for (const name of ['scoped-filter', 'advanced-filter']) {
+    for (const name of ['scoped-filter', 'advanced-filter', 'preview-filter']) {
         execFileSync(process.execPath, [script, join(directory, name), '--scoped-filter'], {stdio: 'inherit'});
     }
     for (const name of ['saved-filter', 'member-filter']) {

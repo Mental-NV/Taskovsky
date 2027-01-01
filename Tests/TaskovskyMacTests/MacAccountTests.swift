@@ -2926,6 +2926,7 @@ final class MacAccountTests: XCTestCase {
         case savedFilter = "saved-filter"
         case scopedFilter = "scoped-filter"
         case advancedFilter = "advanced-filter"
+        case previewFilter = "preview-filter"
         case memberFilter = "member-filter"
         case timelineSections = "timeline-sections"
     }

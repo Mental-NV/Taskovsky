@@ -5,6 +5,13 @@ import TaskovskySync
     var draft: PersonalFilterDraft
     var rejection: PersonalFilterDraft.Issue?
     var failed = false
+    var previewing = false
+    var foldedProjects = Set<String>()
+    var foldedTasks = Set<RecordKey>()
+    var canPreview: Bool {
+        let rule = draft.rule
+        return rule.advanced?.issue == nil && !rule.invalidDates && !rule.exceedsLimit
+    }
     var touched = false
     private var storedCards: AdvancedFilter?
 
@@ -99,10 +106,22 @@ struct AccountSavedFilterSheet: View {
         else if field != nil { field = nil }
         else if card != nil { card = nil }
         else if examples { examples = false }
+        else if editor.previewing { editor.previewing = false }
         else { model.cancelFilter(editor) }
     }
 
     var body: some View {
+        Group {
+            if editor.previewing {
+                AccountFilterPreview(model: model, editor: editor, ru: ru, cancel: cancel)
+            } else { form }
+        }
+        .padding(20).frame(width: width, height: height)
+        .disabled(model.operation != nil).interactiveDismissDisabled(editor.previewing || model.operation != nil)
+        .onExitCommand(perform: cancel)
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(editor.draft.original == nil ? (ru ? "Добавить фильтр" : "Add Filter") :
                     (ru ? "Изменить фильтр" : "Edit Filter")).font(.title3.weight(.semibold))
@@ -119,26 +138,32 @@ struct AccountSavedFilterSheet: View {
             }
             modes
             ScrollView {
-                if let advanced = Binding($editor.draft.rule.advanced) {
-                    AdvancedFilterFields(filter: advanced, card: $card, options: FilterChoices(owner),
+                if let cards = editor.draft.rule.advanced {
+                    // SwiftUI can still read a retiring card after Normal has
+                    // cleared the optional. Never write it back across modes.
+                    let active = Binding(get: { editor.draft.rule.advanced ?? cards }, set: { value in
+                        if editor.draft.rule.advanced != nil { editor.draft.rule.advanced = value }
+                    })
+                    AdvancedFilterFields(filter: active, card: $card, options: FilterChoices(owner),
                                          team: owner.supportsTeamFilters, firstWeekday: owner.firstWeekday, ru: ru)
                 } else { normal }
             }
             HStack {
-                Spacer()
+                Button(ru ? "Предпросмотр" : "Preview") { model.previewFilter(editor) }
+                    .accessibilityIdentifier("Preview")
+                    .disabled(picking || !editor.canPreview || !owner.supportsFilterEditor || owner.state.paused)
+                Spacer(minLength: 0)
                 Button(ru ? "Отмена" : "Cancel", action: cancel)
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("CancelFilter")
                 Button(ru ? "Сохранить" : "Save") { model.saveFilter(editor) }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).accessibilityIdentifier("SaveFilter")
                     .disabled(picking || editor.draft.issue != nil || editor.rejection != nil || !owner.supportsFilterEditor || owner.state.paused)
             }
-        }.padding(20).frame(width: width, height: height)
-            .disabled(model.operation != nil).interactiveDismissDisabled(model.operation != nil)
-            .onAppear { focused = true }
+        }
+            .task { await Task.yield(); focused = true }
             .onChange(of: editor.draft.rule) { _, _ in editor.rejection = nil }
             .onChange(of: FilterChoices(owner)) { _, _ in field = nil; card = nil }
             .onChange(of: owner.supportsTeamFilters) { _, _ in field = nil; card = nil }
-            .onExitCommand(perform: cancel)
     }
 
     private var modes: some View {

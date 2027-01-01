@@ -771,10 +771,29 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func previewFilter(_ editor: AccountFilterEditor) {
+        guard filterEditor === editor, !editor.previewing, editor.canPreview, let current = workspace,
+              current.session == editor.draft.session, current.supportsFilterEditor,
+              current.state.schema == 3, !current.state.paused, operation == nil, !adding else { return }
+        editor.foldedProjects.removeAll()
+        editor.foldedTasks.removeAll()
+        editor.previewing = true
+    }
+
+    func filterPreview(_ editor: AccountFilterEditor) -> [AccountSearch.PreviewGroup] {
+        guard filterEditor === editor, editor.previewing, let owner = workspace, owner.session == editor.draft.session,
+              owner.supportsFilterEditor, !owner.state.paused, let navigation else { return [] }
+        return AccountSearch(owner).preview(editor.draft.rule, completed: navigation.showsCompleted, now: localNow())
+    }
+
     func saveFilter(_ editor: AccountFilterEditor) {
         guard filterEditor === editor, let current = workspace, current.session == editor.draft.session,
-              current.supportsFilterEditor, !current.state.paused, operation == nil, !adding,
-              editor.draft.issue == nil else { return }
+              current.supportsFilterEditor, !current.state.paused, operation == nil, !adding else { return }
+        if editor.previewing {
+            editor.previewing = false
+            editor.touched = true
+        }
+        guard editor.draft.issue == nil, editor.rejection == nil else { return }
         let draft = editor.draft
         operation = .changingLists
         revision += 1

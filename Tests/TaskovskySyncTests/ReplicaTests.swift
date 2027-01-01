@@ -4460,6 +4460,39 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testFilterPreviewOrdersGroupsAndBranchesWithoutBroadeningMatches() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let index = AccountSearch(owner)
+        let clock = AccountClock(zone: .gmt)
+        let today = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-02T12:00:00Z"))
+        let rule = PersonalFilterRule()
+        let full = index.preview(rule, completed: true, clock: clock, now: today)
+        XCTAssertEqual(full.map(\.id), ["Inbox_A", "A-board", "A-line"])
+        let line = try XCTUnwrap(full.first { $0.id == "A-line" })
+        XCTAssertEqual(line.rows.map(\.id.id), ["A-slot0", "A-slot1", "A-range"])
+        let inbox = try XCTUnwrap(full.first { $0.id == "Inbox_A" })
+        XCTAssertEqual(inbox.rows.suffix(2).map(\.id.id), ["A-completed", "A-abandoned"])
+        let visible = index.preview(rule, completed: false, clock: clock, now: today)
+        let live = Set(visible.flatMap(\.rows).map(\.id))
+        XCTAssertEqual(Set(full.flatMap(\.rows).map(\.id)).subtracting(live).map(\.id), ["A-completed"])
+        XCTAssertEqual(Set(index.results(for: rule, completed: false, clock: clock, now: today).map(\.id)), live)
+        XCTAssertFalse(live.contains { $0.id == "A-trash" })
+        let alone = index.preview(PersonalFilterRule(words: "Level 4"), completed: true, clock: clock, now: today)
+        XCTAssertEqual(alone.flatMap(\.rows).map(\.id.id), ["A-level3"])
+        XCTAssertEqual(alone.flatMap(\.rows).map(\.depth), [0])
+        var nested = PersonalFilterRule()
+        nested.advanced = AdvancedFilter(terms: [.choice(.project("A-board")), .not(.choice(.priority(3)))])
+        let board = try XCTUnwrap(index.preview(nested, completed: true, clock: clock, now: today).first)
+        XCTAssertEqual(board.rows.map(\.id.id), ["A-level1", "A-level2", "A-level3", "A-level4", "A-note"])
+        XCTAssertEqual(board.rows.map(\.depth), [0, 1, 2, 3, 0])
+        XCTAssertEqual(board.visibleRows(folded: [board.rows[0].id]).map(\.id.id), ["A-level1", "A-note"])
+        let state = try await replica.snapshot()
+        XCTAssertTrue(state.pending.isEmpty)
+        XCTAssertEqual(state.drafts, 0)
+    }
+
     func testAdvancedFilterGroupingGapsLimitsAndCategoryRoundTrip() async throws {
         typealias Term = AdvancedFilter.Expression
         let replica = try open()

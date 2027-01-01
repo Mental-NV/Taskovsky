@@ -1,0 +1,227 @@
+{
+  "id": "FIND2-04",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Use new v3 preview-filter and member-filter profiles. Start with Harbor review, then Unlisted antenna model and the scoped station rows. Use a parent with children, closed rows and a joined task assigned to the synthetic member. Do not retain TickTick frames until equivalent editor access is established.",
+  "expected": "Show live eligible results grouped by list, ordered by list rank and ID. Rank within each list and nest matching children. Toggle groups and branches without writes. Reject incomplete expressions. Return to the same draft with name focus on Escape, Cancel or invalid name. Save a valid definition once and reopen after restart. Revoked shared rows disappear.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "SavedFilterWindow.OnPreview, ValidRule and Edit → SavedFilterPreview.RefreshReview, Toggle, Render and OnSave → TaskSearch.Results and Ranked → Replica.Put or PutIfUnchanged",
+  "macRoute": "MacAccount → AccountSavedFilterSheet → AccountFilterEditor → saved-filter preview → AccountSearch → AccountClient.saveFilter only on confirmed Save",
+  "readiness": "Connected Filters heading and global Search previously accessible. No independent pointer hover on this host to inspect the trailing action. Editor remains a release dependency. No subscription visuals, measured result or native exception.",
+  "states": [
+    {
+      "key": "filter-preview-all",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Populated list groups with task rows and counts",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "filter-preview-empty",
+      "case": "filter-preview-empty",
+      "phase": "midpoint",
+      "state": "Empty preview with no task rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "filter-preview-all-100",
+      "case": "filter-preview-all-100",
+      "phase": "midpoint",
+      "state": "Populated list groups with task rows and counts",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "filter-preview-empty-100",
+      "case": "filter-preview-empty-100",
+      "phase": "midpoint",
+      "state": "Empty preview with no task rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "ru-filter-preview-all",
+      "case": "ru-filter-preview-all",
+      "phase": "midpoint",
+      "state": "Populated list groups with task rows and counts",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "ru-filter-preview-empty",
+      "case": "ru-filter-preview-empty",
+      "phase": "midpoint",
+      "state": "Empty preview with no task rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "ru-filter-preview-all-100",
+      "case": "ru-filter-preview-all-100",
+      "phase": "midpoint",
+      "state": "Populated list groups with task rows and counts",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "ru-filter-preview-empty-100",
+      "case": "ru-filter-preview-empty-100",
+      "phase": "midpoint",
+      "state": "Empty preview with no task rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "draft",
+      "case": "filter-preview-all",
+      "phase": "start",
+      "state": "Named Normal sheet with Preview command",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "invalid",
+      "case": "filter-preview-all",
+      "phase": "start",
+      "state": "Incomplete Advanced rule",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "fold",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Collapse a list and retain header focus",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "expand",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Mouse-expand a folded group",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "children",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Matched parent with children, toggle branch",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "closed",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Hide completed while retaining abandoned rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "member",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Joined list and shared assignee",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "revoked",
+      "case": "filter-preview-all",
+      "phase": "midpoint",
+      "state": "Membership loss removes shared rows",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "back",
+      "case": "filter-preview-all",
+      "phase": "cancel",
+      "state": "Escape to named draft with name focus",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "cancel",
+      "case": "filter-preview-all",
+      "phase": "cancel",
+      "state": "Cancel to an unsaved nested expression",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "invalidname",
+      "case": "filter-preview-all",
+      "phase": "cancel",
+      "state": "Invalid name returns from Preview without a write",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "saved",
+      "case": "filter-preview-all",
+      "phase": "final",
+      "state": "Save to the selected sidebar filter",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    },
+    {
+      "key": "restart",
+      "case": "filter-preview-all",
+      "phase": "final",
+      "state": "Fresh profile has matching results and original data",
+      "class": "blocked",
+      "reason": "No equivalent TickTick filter editor or preview verified on the installed build.",
+      "nextObservation": "Verify the editor on interactive hover, then inspect Preview, keyboard focus, folding and return.",
+      "retry": "Reproduce the state with reversible private fixtures and confirm matched geometry, locale, counts and plan review."
+    }
+  ]
+}
