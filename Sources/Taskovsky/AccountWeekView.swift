@@ -28,6 +28,8 @@ struct AccountWeekView: View {
     var display = AccountCalendarDisplay()
     var displaySaveFailed = false
     var setDisplay: (AccountCalendarDisplay) -> Void = { _ in }
+    var zones = AccountCalendarZones()
+    var setZones: (AccountCalendarZones) -> Void = { _ in }
     var strikeClosed = false
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
@@ -53,7 +55,7 @@ struct AccountWeekView: View {
     @GestureState var tracking = false
     @FocusState var arrangeFocused: Bool
     let select: (AccountDay) -> Void
-    @Environment(\.locale) private var locale
+    @Environment(\.locale) var locale
     var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     private func editAction(for entry: AccountWeek.Entry) -> ((Bool) -> Void)? {
@@ -67,12 +69,26 @@ struct AccountWeekView: View {
     }
 
     @State private var displayOptions = false
+    @State private var zoneDraft: AccountCalendarZoneEditor.Draft?
     @FocusState private var filterFocused: Bool
     @State private var jumping = false
     @State private var choosing = false
     @FocusState private var modeFocused: Bool
     @FocusState var focusedTask: String?
-    let gutter = 56.0
+    static let zoneWidth = 56.0
+
+    // Pan the outer clocks with the days if pinning all of them would leave
+    // less than a single usable day. Keep the device clock nearest the grid.
+    static func pinnedGutter(_ gutter: Double, in width: Double) -> Double {
+        min(gutter, max(0, floor((width - 110) / zoneWidth)) * zoneWidth)
+    }
+    var visibleZones: AccountCalendarZones {
+        workspace.state.schema == 3 ? zones.normalized(for: clock.zone) : .init()
+    }
+    var gutter: Double {
+        let saved = visibleZones
+        return Self.zoneWidth * Double(1 + (saved.visible ? saved.ids.count : 0))
+    }
     let hour = 44.0
     var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -155,7 +171,8 @@ struct AccountWeekView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("AccountCalendar")
         .onKeyPress(.escape) {
-            guard arrange.visible || tracking, selected == nil, !jumping, !choosing else { return .ignored }
+            guard zoneDraft == nil, !displayOptions, !miniOpen,
+                  arrange.visible || tracking, selected == nil, !jumping, !choosing else { return .ignored }
             let cancel = tracking || pointer.drag != nil
             Task { @MainActor in
                 if cancel { pointer.cancel() } else { closeArrange() }
@@ -163,7 +180,8 @@ struct AccountWeekView: View {
             return .handled
         }
         .onKeyPress(keys: ["d", "1", "w", "2", "m", "3", "y", "4", "a", "5"]) { press in
-            guard press.modifiers.isEmpty, !tracking, !jumping, !choosing, selected == nil else { return .ignored }
+            guard zoneDraft == nil, !displayOptions, !miniOpen, press.modifiers.isEmpty,
+                  !tracking, !jumping, !choosing, selected == nil else { return .ignored }
             let mode: AccountTimeline.Mode
             switch press.key {
             case "d", "1": mode = .day
@@ -185,20 +203,22 @@ struct AccountWeekView: View {
     }
 
     private func hours(_ week: AccountCalendarPage, today: AccountDay) -> some View {
-        GeometryReader { proxy in
-            let available = max(1, proxy.size.width - gutter)
+        let rulers = visibleZones.columns(on: date, clock: clock)
+        return GeometryReader { proxy in
+            let pinned = Self.pinnedGutter(gutter, in: proxy.size.width)
+            let available = max(1, proxy.size.width - pinned)
             let capacity = min(week.days.count, max(1, Int(available / 110)))
             let width = available / Double(capacity)
             let position = week.days.firstIndex(of: date) ?? 0
             let leading = week.days[max(0, position - capacity / 2)]
-            let anchor = UnitPoint(x: gutter / max(gutter, proxy.size.width - width), y: 0)
+            let anchor = UnitPoint(x: pinned / max(1, proxy.size.width - width), y: 0)
             ScrollViewReader { scroller in
                 ScrollView(.horizontal) {
                     VStack(spacing: 0) {
-                        headers(week, today: today, width: width)
-                        allDay(week, width: width, height: proxy.size.height)
+                        headers(week, today: today, width: width, rulers: rulers, pinned: pinned)
+                        allDay(week, width: width, height: proxy.size.height, pinned: pinned)
                         Divider()
-                        timeline(week, width: width)
+                        timeline(week, width: width, rulers: rulers, pinned: pinned)
                     }
                     .frame(width: gutter + width * Double(week.days.count), height: proxy.size.height)
                 }
@@ -207,6 +227,10 @@ struct AccountWeekView: View {
                     scroller.scrollTo(day, anchor: anchor)
                 }
                 .onChange(of: proxy.size.width) { _, _ in scroller.scrollTo(leading, anchor: anchor) }
+                .onChange(of: gutter) { _, _ in
+                    if tracking { pointer.cancel() }
+                    scroller.scrollTo(leading, anchor: anchor)
+                }
             }
         }
     }
@@ -249,8 +273,19 @@ struct AccountWeekView: View {
             }
             modeButton
             if workspace.state.schema == 3 {
-                AccountCalendarFilters(view: self, showMini: { miniOpen = true }, options: { displayOptions = true })
+                AccountCalendarFilters(view: self, showMini: { miniOpen = true }, options: { displayOptions = true }) {
+                    zoneDraft = .init(id: workspace.session, device: clock.zone, saved: zones)
+                }
                     .frame(width: 20, height: 24).focused($filterFocused)
+                    .sheet(item: $zoneDraft, onDismiss: { filterFocused = true }) { draft in
+                        AccountCalendarZoneEditor(draft: draft, ru: ru) { edited in
+                            zoneDraft = nil
+                            if let edited, draft.id == workspace.session, draft.saved == zones {
+                                setZones(edited)
+                            }
+                        }
+                    }
+                    .onChange(of: workspace.session) { _, _ in zoneDraft = nil }
                     .sheet(isPresented: $displayOptions, onDismiss: { filterFocused = true }) {
                         if let setCountdowns {
                             AccountCalendarVisibility(showFuture: .init(get: { showFuture }, set: setFuture),
@@ -317,14 +352,16 @@ struct AccountWeekView: View {
             .buttonStyle(.plain).disabled(target == nil).accessibilityLabel(label).help(label).accessibilityIdentifier(id)
     }
 
-    private func headers(_ week: AccountWeek, today: AccountDay, width: Double) -> some View {
+    private func headers(_ week: AccountWeek, today: AccountDay, width: Double,
+                         rulers: [AccountCalendarZones.Column], pinned: Double) -> some View {
         HStack(spacing: 0) {
-            Group {
+            VStack(spacing: 1) {
                 if showWeekNumbers, let start = week.days.first {
                     Text(weekName(start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         .accessibilityIdentifier("CalendarWeekNumber")
-                } else { Color.clear }
-            }.frame(width: gutter, height: 40).fixedWeekGutter()
+                }
+                if rulers.count > 1 { clockHeaders(rulers) }
+            }.frame(width: gutter, height: 40).fixedWeekGutter(pinned: pinned)
             ForEach(week.days, id: \.self) { day in
                 Button { select(day) } label: {
                     HStack(spacing: 3) {
@@ -344,13 +381,13 @@ struct AccountWeekView: View {
         }
     }
 
-    private func allDay(_ week: AccountWeek, width: Double, height: Double) -> some View {
+    private func allDay(_ week: AccountWeek, width: Double, height: Double, pinned: Double) -> some View {
         let rows = (week.spans.map(\.row).max() ?? -1) + 1
         let content = max(36, Double(rows) * 22 + 6)
         let band = min(content, min(100, max(48, height * 0.28)))
         return HStack(spacing: 0) {
             Text(ru ? "Весь день" : "All day").font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary)
-                .frame(width: gutter, height: band).fixedWeekGutter()
+                .frame(width: gutter, height: band).fixedWeekGutter(pinned: pinned)
             ScrollView(.vertical) {
                 ZStack(alignment: .topLeading) {
                     columns(week, width: width)
@@ -376,7 +413,7 @@ struct AccountWeekView: View {
         }
     }
 
-    private func timeline(_ week: AccountWeek, width: Double) -> some View {
+    private func timeline(_ week: AccountWeek, width: Double, rulers: [AccountCalendarZones.Column], pinned: Double) -> some View {
         ScrollView {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
@@ -398,14 +435,7 @@ struct AccountWeekView: View {
             }
             .frame(height: 24 * hour)
             .overlay(alignment: .leading) {
-                VStack(spacing: 0) {
-                    ForEach(0..<24, id: \.self) { index in
-                        Text(String(format: "%02d:00", index)).font(.caption).monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: gutter, height: hour, alignment: .top)
-                    }
-                }
-                .fixedWeekGutter()
+                clockAxis(rulers).fixedWeekGutter(pinned: pinned)
             }
             .clipped()
             .background(AccountHoursViewport(pointer: pointer, initial: hourOffset ?? 7 * hour, save: saveOffset))
@@ -437,7 +467,7 @@ struct AccountWeekView: View {
                 Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
             }
             if showsTime && !item.schedule.allDay {
-                Text(TaskDateText.time(item.schedule.start.second, ru: ru))
+                Text(TaskDateText.time(item.schedule.start.second, ru: clockUses24Hours))
                     .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize()
                     .accessibilityIdentifier("CalendarMonthTime-" + item.record.calendarID)
             }
@@ -460,7 +490,7 @@ struct AccountWeekView: View {
         } else {
             if item.id.kind == "task" || item.record.isEditableCalendarEvent || item.record.activityDay != nil {
                 let control = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
-                    .buttonStyle(.plain).help(activityDescription ?? title)
+                    .buttonStyle(.plain).help(activityDescription ?? calendarHelp(title, record: item.record, timed: timed))
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.record.calendarID)
                     .onKeyPress(keys: [.space, .return]) { _ in
                         Task { @MainActor in (open ?? openTask)(item.record) }
@@ -717,10 +747,10 @@ struct WeekCell: Identifiable {
 }
 
 private extension View {
-    func fixedWeekGutter() -> some View {
+    func fixedWeekGutter(pinned: Double) -> some View {
         background(Color(nsColor: .textBackgroundColor))
             .visualEffect { view, proxy in
-                view.offset(x: max(0, -proxy.frame(in: .named("AccountWeek")).minX))
+                view.offset(x: max(0, pinned - proxy.frame(in: .named("AccountWeek")).maxX))
             }
             .zIndex(1)
     }

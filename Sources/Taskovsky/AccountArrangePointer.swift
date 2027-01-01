@@ -60,7 +60,8 @@ final class AccountArrangePointer: ObservableObject {
 
     private func viewport(gutter: CGFloat) -> CGRect {
         guard let grid = frames[.grid] else { return .null }
-        return frames[.hours] == nil ? grid : grid.divided(atDistance: gutter, from: .minXEdge).remainder
+        let pinned = AccountWeekView.pinnedGutter(gutter, in: grid.width)
+        return frames[.hours] == nil ? grid : grid.divided(atDistance: pinned, from: .minXEdge).remainder
     }
 
     private func source(at start: CGPoint, view: AccountWeekView) -> Drag? {
@@ -274,7 +275,7 @@ extension AccountWeekView {
             .frame(width: rect.width, height: rect.height)
             .overlay(alignment: end ? .bottomTrailing : .topLeading) {
                 if let minute, rect.width > 12 {
-                    let time = TaskDateText.time(minute % 1440 * 60, ru: ru)
+                    let time = TaskDateText.time(minute % 1440 * 60, ru: clockUses24Hours)
                     Text(verbatim: placing ? drag.move.task.title ?? "" : time)
                         .font(.system(size: 11)).lineLimit(1)
                         .foregroundStyle(placing ? Color.white : Color.primary)
@@ -286,7 +287,7 @@ extension AccountWeekView {
             .clipped()
             .overlay(alignment: .topLeading) {
                 if let minute, placing {
-                    Text(TaskDateText.time(minute % 1440 * 60, ru: ru))
+                    Text(TaskDateText.time(minute % 1440 * 60, ru: clockUses24Hours))
                         .font(.system(size: 10, weight: .semibold)).fixedSize()
                         .padding(.horizontal, 4).padding(.vertical, 2)
                         .background(.background, in: RoundedRectangle(cornerRadius: 3))

@@ -1,0 +1,486 @@
+{
+  "id": "CAL2-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Disposable v3. Sunday start, November 29, 2026. Inspection log, pier and radio overlap, tide, gauge and unscheduled desk. Separate March 7, 2026 account with 11:00–12:00 local instant handover edited in America/New_York, opaque content and a control. Device Europe/Moscow. Also test New York gaps and folds with an injected clock. The -dst states supplement calendar-week-second-zone using the separate March account from the pinned desktop test.",
+  "handler": "CalendarPane filters → ConfigureTimelineZones and LoadTimelineZones → profile timeZones/showTimeZones → CalendarViews hour axis and CalendarTask.EditingZoneCaption. Only the separate Reschedule gesture may change the task.",
+  "macRoute": "Active v3 account → Calendar filters → Calendar time zones. Save local settings through MacAccount and AccountNavigation. AccountWeekView header and time axis, AccountArrange.Move → PersonalTaskDate.place for offline moves.",
+  "expected": "Save up to four valid ordered distinct non-local zones. Cancel, Escape, invalid input and stale sessions leave preferences unchanged. Visibility and order survive offline restart. Preserve scroll, schedule and server cursor for view changes. Align additional clocks to local instants on the selected date. Cross DST, inspect editing-zone tooltip and offsets, replay one dropped reply for the moved task only and check a fresh snapshot. Verify keyboard return, compact/wide resize, language, focus and motion.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "week",
+      "case": "calendar-week-second-zone",
+      "phase": "start",
+      "state": "Week, Sunday 29 selected, December heading, four items and local clock",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "editor",
+      "case": "calendar-week-second-zone",
+      "phase": "start",
+      "state": "Open time zones from Filters and verify focus, local ID and empty order",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "search",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Find New York using spaces and case-insensitive text",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "none",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Unmatched, local and duplicate searches disable Add",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "draft",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Add New York and verify selected item, cleared search and disabled moves",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "cancel",
+      "case": "calendar-week-second-zone",
+      "phase": "cancel",
+      "state": "Escape or Cancel restores local-only display, focus and scroll",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "save",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Save and check header, local border and aligned noon labels",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "compact",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "510 × 600 pt owner, sidebar closed, both clocks and task inputs accessible",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "full",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Restore sidebar and scroll to midnight to inspect the full week",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "relaunch",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Restore visible clocks after offline restart without writes",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "motion",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Repeat dismissal and resizing with reduced motion",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "week-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "start",
+      "state": "Week, Sunday 29 selected, December heading, four items and local clock",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "editor-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "start",
+      "state": "Open time zones from Filters and verify focus, local ID and empty order",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "search-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "static",
+      "state": "Find New York using spaces and case-insensitive text",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "none-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "static",
+      "state": "Unmatched, local and duplicate searches disable Add",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "draft-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "static",
+      "state": "Add New York and verify selected item, cleared search and disabled moves",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "cancel-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "cancel",
+      "state": "Escape or Cancel restores local-only display, focus and scroll",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "save-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "final",
+      "state": "Save and check header, local border and aligned noon labels",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "compact-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "static",
+      "state": "510 × 600 pt owner, sidebar closed, both clocks and task inputs accessible",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "full-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "static",
+      "state": "Restore sidebar and scroll to midnight to inspect the full week",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "relaunch-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "final",
+      "state": "Restore visible clocks after offline restart without writes",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "motion-100",
+      "case": "calendar-week-second-zone-100",
+      "phase": "final",
+      "state": "Repeat dismissal and resizing with reduced motion",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "week-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "start",
+      "state": "Week, Sunday 29 selected, December heading, four items and local clock",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "editor-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "start",
+      "state": "Open time zones from Filters and verify focus, local ID and empty order",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "search-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "static",
+      "state": "Find New York using spaces and case-insensitive text",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "none-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "static",
+      "state": "Unmatched, local and duplicate searches disable Add",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "draft-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "static",
+      "state": "Add New York and verify selected item, cleared search and disabled moves",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "cancel-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "cancel",
+      "state": "Escape or Cancel restores local-only display, focus and scroll",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "save-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "final",
+      "state": "Save and check header, local border and aligned noon labels",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "compact-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "static",
+      "state": "510 × 600 pt owner, sidebar closed, both clocks and task inputs accessible",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "full-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "static",
+      "state": "Restore sidebar and scroll to midnight to inspect the full week",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "relaunch-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "final",
+      "state": "Restore visible clocks after offline restart without writes",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "motion-compact",
+      "case": "calendar-week-second-zone-compact-100",
+      "phase": "final",
+      "state": "Repeat dismissal and resizing with reduced motion",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "order-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Add Los Angeles. Move it up and down, then restore first position",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "limit-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Four additional zones, fifth Add disabled. Remove one, check selection and retry",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "before-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "24-hour clock, March 7 noon before the offset change, selected date in header help",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "caption-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Multi-day editing-zone interval and local ruler alignment",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "pick-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "start",
+      "state": "Offline, grab the center of the hour-long handover",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "move-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "midpoint",
+      "state": "Preview the same wall time on Sunday March 8",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "escape-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "cancel",
+      "state": "Escape cancels the drag without changing the task",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "drop-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Repeat and drop once. Verify the retained editing zone, duration and caption",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "after-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "static",
+      "state": "Day on March 9. Project local noon in each zone after the US offset change",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "hide-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Hide clocks, save, restart offline and confirm retained hidden order",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "remove-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Re-enable clocks, remove Los Angeles and save only New York",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "replay-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Lose a reply. Reopen and sync once more. Check one move and unchanged controls",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "stale-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "cancel",
+      "state": "Reject a stale sheet or invalid drag across a changed workspace",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    },
+    {
+      "key": "error-dst",
+      "case": "calendar-week-second-zone",
+      "phase": "final",
+      "state": "Interrupted local preference write shows warning. Reopen last saved order",
+      "class": "blocked",
+      "reason": "Equivalent TickTick Calendar time-zone controls remain unidentified.",
+      "nextObservation": "Review the time axis, header, picker and keyboard effects with the owner.",
+      "retry": "Resume with identifiable private controls, matched clocks and reviewed plan."
+    }
+  ]
+}

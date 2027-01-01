@@ -18,6 +18,7 @@ const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
 const repeatScope = process.argv[3] === '--repeat-scope';
+const calendarZones = process.argv[3] === '--calendar-zones';
 const calendarDisplay = process.argv[3] === '--calendar-display';
 const calendarActivity = calendarDisplay || process.argv[3] === '--calendar-activity';
 const calendarLayers = calendarActivity || process.argv[3] === '--calendar-layers';
@@ -57,7 +58,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -1034,6 +1035,18 @@ if (sections) {
     ]);
 }
 
+if (calendarZones) {
+    const at = hour => new Date(2026, 2, 7, hour).toISOString().replace('.000Z', 'Z');
+    await submit([
+        task('Z-handover', 'Check the New York handover', -5, {
+            schedule: {mode: 'instant', timeZone: 'America/New_York', start: at(11), due: at(12)},
+            content: '**Night watch** · 🌲 e\u0301\r\n> [Log](./handover)\r\n',
+            tagIds: ['A-childTag'], priority: 3, focusEstimate: {unit: 'pomo', value: 2}
+        }),
+        task('Z-control', 'Leave the gauge unchanged', -4)
+    ]);
+}
+
 if (timelineTasks) {
     const floating = (start, due) => ({mode: 'floating', timeZone: null,
         start: '2026-11-29T' + start + ':00', due: '2026-11-29T' + due + ':00'});
@@ -1207,6 +1220,8 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'calendar-clocks'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'mini'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'placement'), '--timeline'], {stdio: 'inherit'});

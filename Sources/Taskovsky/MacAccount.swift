@@ -973,6 +973,13 @@ final class MacAccount: ObservableObject {
         updateNavigation(nav)
     }
 
+    func setCalendarZones(_ value: AccountCalendarZones, session: UUID) {
+        guard workspace?.session == session, workspace?.state.schema == 3,
+              var next = navigation, next.inCalendar, next.timelineZones != value else { return }
+        next.timelineZones = value
+        updateNavigation(next)
+    }
+
     func setCalendarDisplay(_ value: AccountCalendarDisplay, session: UUID) {
         guard workspace?.session == session, workspace?.state.schema == 3, let nav = navigation,
               nav.inCalendar, nav.calendarOptions != value else { return }

@@ -113,7 +113,8 @@ struct AccountTaskZonePanel: View {
 
 /// The SwiftUI List reenters the table delegate while sizing the popover.
 /// Use fixed native rows and apply a search result before its selection.
-private struct AccountZoneList: NSViewRepresentable {
+struct AccountZoneList: NSViewRepresentable {
+    var identifier = "Zones"
     typealias Row = AccountTaskZoneChoice.Row
     let rows: [Row]
     @Binding var selection: String?
@@ -135,7 +136,7 @@ private struct AccountZoneList: NSViewRepresentable {
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.delegate = context.coordinator
         table.dataSource = context.coordinator
-        table.setAccessibilityIdentifier("Zones")
+        table.setAccessibilityIdentifier(identifier)
         scroll.documentView = table
         return scroll
     }

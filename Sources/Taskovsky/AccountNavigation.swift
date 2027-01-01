@@ -89,6 +89,11 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    private var calendarZones: AccountCalendarZones?
+    var timelineZones: AccountCalendarZones {
+        get { calendarZones?.normalized(for: .current) ?? .init() }
+        set { calendarZones = newValue.normalized(for: .current) }
+    }
     private var calendarDisplay: AccountCalendarDisplay?
     var calendarOptions: AccountCalendarDisplay {
         get { calendarDisplay ?? .init() }

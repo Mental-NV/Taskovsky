@@ -62,6 +62,14 @@ Windows · `calendar-item-icon-choices` · `calendar-item-icon-choices-100`
 
 Add a second time-zone gutter, reorder and remove it. Cross a DST boundary. Check labels share the same instant, no schedule changed, and local visibility survives.
 
+| Pinned path | Active Mac route and effect |
+| --- | --- |
+| [CalendarPane](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarPane.cs#L245) → [ConfigureTimelineZones](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTimeZones.cs#L27) | [Filters](../../../Sources/Taskovsky/AccountCalendarFilters.swift) → [time zone sheet](../../../Sources/Taskovsky/AccountCalendarZoneEditor.swift). Edit a draft with up to four non-local IDs. Dismiss without saving or confirm once. |
+| [LoadTimelineZones](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTimeZones.cs#L18) and [CalendarViews](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarViews.cs#L97) | [Profile navigation](../../../Sources/Taskovsky/AccountNavigation.swift) → [zone projection](../../../Sources/TaskovskySync/AccountCalendarZones.swift) → [headers and rulers](../../../Sources/Taskovsky/AccountCalendarClocks.swift). Retain hidden order and scroll. Keep the outbox and cursor unchanged. |
+| [EditingZoneCaption and Reschedule](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarTask.cs#L65), [timed help](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/CalendarGestures.cs#L225) and [schedule validation](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/src/Server/Payloads.cs#L126) | [Timed bar](../../../Sources/Taskovsky/AccountWeekView.swift) → [drag](../../../Sources/Taskovsky/AccountArrangePointer.swift) → [PersonalTaskDate.place](../../../Sources/TaskovskySync/PersonalTaskDate.swift). Display the original editing zone and ambiguous offsets. Move in device time, retain the named zone and preserve the rest of the record. |
+
+Run the [November and March checks](../../spec/testing/calendar.md#additional-clocks) from the [desktop scenarios](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L9921). See the [state plan](../evidence/CAL2-03.json) for reference gaps.
+
 Windows · `calendar-week-second-zone` · `calendar-week-second-zone-100` · `calendar-week-second-zone-compact-100`
 
 <a id="cal2-04"></a>

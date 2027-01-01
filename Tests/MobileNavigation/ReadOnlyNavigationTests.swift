@@ -5707,6 +5707,13 @@ extension ReadOnlyNavigationTests {
 
         let filled = app.buttons["calendarYearDay-2026-11-9"]
         reveal(filled, in: app)
+        // iOS 27 can report a tappable day underneath the floating tab bar.
+        // Scroll the cell above the entire bottom overlay before tapping it.
+        let capture = app.buttons["openCapture"]
+        XCTAssertTrue(capture.exists)
+        if filled.frame.maxY >= capture.frame.minY { year.swipeUp() }
+        XCTAssertLessThan(filled.frame.maxY, capture.frame.minY)
+        XCTAssertTrue(filled.isHittable)
         filled.tap()
         XCTAssertTrue(app.staticTexts["Prepare the weekly plan"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Review the project outline"].exists)
@@ -8304,12 +8311,20 @@ extension ReadOnlyNavigationTests {
         let note = app.buttons["boardCard-00000000-0000-0000-0000-000000000005"]
         let completed = app.buttons["boardColumn-completed"]
         reveal(note, in: app)
-        note.press(forDuration: 0.9, thenDragTo: completed)
-        XCTAssertTrue(app.staticTexts["boardMoveNotice"].waitForExistence(timeout: 5))
+        // The first card is only 64 pt from the destination. Keep the drag
+        // over the tab long enough for the system to deliver its drop proposal.
+        func drag(_ card: XCUIElement) {
+            card.press(forDuration: 0.9, thenDragTo: completed, withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
+        drag(note)
+        let refusal = app.staticTexts["boardMoveNotice"]
+        XCTAssertTrue(refusal.waitForExistence(timeout: 5))
+        XCTAssertEqual(refusal.label, "Notes stay in Open.")
         XCTAssertTrue(app.buttons["boardColumn-open"].isSelected)
+        XCTAssertTrue(note.isHittable)
         let task = app.buttons["boardCard-00000000-0000-0000-0000-000000000006"]
         reveal(task, in: app)
-        task.press(forDuration: 0.9, thenDragTo: completed)
+        drag(task)
         XCTAssertTrue(app.buttons["undoLifecycle"].waitForExistence(timeout: 5))
         XCTAssertTrue(completed.isSelected)
         XCTAssertTrue(task.isHittable)

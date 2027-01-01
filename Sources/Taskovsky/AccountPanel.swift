@@ -386,6 +386,8 @@ struct AccountPanel: View {
                                 setActivity: { model.setCalendarActivity($0, session: workspace.session) },
                                 display: nav.calendarOptions, displaySaveFailed: model.navigationError,
                                 setDisplay: { model.setCalendarDisplay($0, session: workspace.session) },
+                                zones: nav.timelineZones,
+                                setZones: { model.setCalendarZones($0, session: workspace.session) },
                                 strikeClosed: nav.listDisplay.strikeClosed,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,

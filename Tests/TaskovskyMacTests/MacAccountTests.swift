@@ -112,6 +112,21 @@ final class MacAccountTests: XCTestCase {
         XCTFail("Timed out waiting for account operation")
     }
 
+    // A restored window can start its own refresh. syncNow coalesces with
+    // an active worker, so drain that attempt while still offline. Require
+    // a fresh transport and unchanged pending work before dropping a reply.
+    func settleOfflineRefresh(_ model: MacAccount, transport: SearchReplayTransport) async throws {
+        let pending = try XCTUnwrap(model.workspace).state.pending
+        XCTAssertFalse(pending.isEmpty)
+        model.syncNow()
+        try await waitForIdle(model)
+        let refreshes = await transport.offlineRefreshes
+        let changes = await transport.changes
+        XCTAssertGreaterThan(refreshes, 0, model.status)
+        XCTAssertTrue(changes.isEmpty)
+        XCTAssertEqual(model.workspace?.state.pending, pending)
+    }
+
     func testFailedAndCancelledLoginClearPasswordAndDoNotOpenOtherData() async throws {
         let root = try directory()
         let m = MacAccount(client: AccountClient(root: root))
@@ -2007,11 +2022,14 @@ final class MacAccountTests: XCTestCase {
         try checkToday(offline)
         try await frame(offline, "offline", 1024, 768)
         XCTAssertEqual(Set(try XCTUnwrap(offline.workspace?.state.pending)), [projectKey, todayKey])
+        try await settleOfflineRefresh(offline, transport: retry)
         await retry.connect(dropping: true)
         offline.syncNow()
         try await waitForIdle(offline)
         let lost = await retry.changes, replies = await retry.replies
-        XCTAssertEqual(replies.count, 1)
+        XCTAssertEqual(lost.count, 1, offline.status)
+        XCTAssertEqual(replies.count, 1, offline.status)
+        XCTAssertEqual(Set(try XCTUnwrap(offline.workspace?.state.pending)), [projectKey, todayKey])
         let http = SearchReplayTransport(origin: origin)
         await http.connect(dropping: false)
         let final = try await launch(http)
@@ -2276,15 +2294,15 @@ final class MacAccountTests: XCTestCase {
         var local = Calendar(identifier: .gregorian)
         local.timeZone = .current
         let midnight = try XCTUnwrap(local.date(from: DateComponents(year: 2026, month: 11, day: 30)))
-        func launch() async throws -> MacAccount {
-            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
+        func launch(_ transport: SearchReplayTransport) async throws -> MacAccount {
+            let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in transport }
             let model = MacAccount(client: client)
             model.localNow = { midnight.addingTimeInterval(-1) }
             model.restore()
             try await waitForIdle(model)
             return model
         }
-        let model = try await launch()
+        let model = try await launch(SearchReplayTransport(origin: session.profile.origin))
         let daily = try XCTUnwrap(session.inboxTasks.first { $0.occurrence?.series.id == "A-daily" }?.key.id)
         let weekly = try XCTUnwrap(session.inboxTasks.first { $0.occurrence?.series.id == "fd847120-5300-4c16-90fa-ac3d42c98d63" }?.key.id)
         let old = ["A-range", "A-due", daily, "A-journal", "A-slot0", "A-slot1", weekly]
@@ -2410,18 +2428,21 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(added.schedule(clock: AccountClock(zone: .gmt))?.start.day, second)
         XCTAssertEqual(model.lists?.smart?.count(.tomorrow), 2)
         model.selection = added.key
-        let reopened = try await launch()
+        let reopened = try await launch(http)
         XCTAssertEqual(reopened.navigation?.smartView, .tomorrow)
         XCTAssertEqual(reopened.smartSidebar, [.all, .today, .tomorrow, .week])
         XCTAssertEqual(reopened.selection, added.key)
         XCTAssertEqual(reopened.navigation?.showsCompleted, false)
         XCTAssertEqual(Set(reopened.visibleRows.map(\.id)), [added.key.id, item.key.id])
+        try await settleOfflineRefresh(reopened, transport: http)
         await http.connect(dropping: true)
         reopened.syncNow()
         try await waitForIdle(reopened)
         XCTAssertFalse(try XCTUnwrap(reopened.workspace).state.pending.isEmpty)
+        let lostReplies = await http.replies
+        XCTAssertEqual(lostReplies.count, 1, reopened.status)
         await http.connect(dropping: false)
-        let final = try await launch()
+        let final = try await launch(http)
         final.syncNow()
         try await waitForIdle(final)
         XCTAssertTrue(final.workspace?.state.pending.isEmpty == true)
@@ -2957,6 +2978,8 @@ final class MacAccountTests: XCTestCase {
         case repeatPatterns = "repeat-patterns"
         case repeatAnchors = "repeat-anchors"
         case repeatScope = "repeat-scope"
+        case calendarZones = "calendar-zones"
+        case calendarClocks = "calendar-clocks"
         case calendarDisplay = "calendar-display"
         case calendarLayers = "calendar-layers"
         case calendarActivity = "calendar-activity"
@@ -3738,7 +3761,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertFalse(MacWorkspaceMode.hasSavedAccount(root))
     }
 
-    @MainActor private final class CalendarWindow {
+    @MainActor final class CalendarWindow {
         let target: MacAccount
         let parent: NSWindow
         let view: NSHostingView<AccountPanel>
@@ -4258,12 +4281,13 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(retry.workspace?.state.records[key]?.payload, moved.payload)
         retry.showCalendar(on: later, timeline: AccountTimeline(.week))
         try await render(AccountPanel(model: retry, openLocal: {}), name: "event-offline", widths: [1140, 400])
+        try await settleOfflineRefresh(retry, transport: dropped)
         await dropped.connect(dropping: true)
         retry.syncNow()
         try await waitForIdle(retry)
         XCTAssertEqual(retry.workspace?.state.pending, offline.state.pending)
         let originalReplies = await dropped.replies
-        XCTAssertEqual(originalReplies.count, 1)
+        XCTAssertEqual(originalReplies.count, 1, retry.status)
         let service = SearchReplayTransport(origin: session.profile.origin)
         await service.connect(dropping: false)
         let online = try await launch(service)
@@ -4416,9 +4440,8 @@ final class MacAccountTests: XCTestCase {
         let (root, initial, session) = try await populatedAccount(arrange: true)
         var signedOut = false
         defer { if !signedOut { initial.signOut() } }
-        let service = SearchReplayTransport(origin: session.profile.origin)
         let clock = AccountClock(zone: .current)
-        func launch() async throws -> MacAccount {
+        func launch(_ service: SearchReplayTransport) async throws -> MacAccount {
             let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in service }
             let model = MacAccount(client: client)
             model.restore()
@@ -4428,7 +4451,7 @@ final class MacAccountTests: XCTestCase {
         let sunday = try XCTUnwrap(AccountDay("2026-11-29"))
         let monday = try XCTUnwrap(sunday.adding(days: 1))
         let desk = try XCTUnwrap(session.inboxTasks.first { $0.key.id == "T-desk" })
-        let model = try await launch()
+        let model = try await launch(SearchReplayTransport(origin: session.profile.origin))
         model.showCalendar(on: sunday)
         model.setCalendarSidebar(false)
         var options = AccountArrange.Options()
@@ -4531,7 +4554,8 @@ final class MacAccountTests: XCTestCase {
         XCTAssertNotNil(model.arrangeError)
         model.arrangeError = nil
         XCTAssertEqual(model.workspace?.state.records[desk.key]?.payload, stored.payload)
-        let offline = try await launch()
+        let service = SearchReplayTransport(origin: session.profile.origin)
+        let offline = try await launch(service)
         XCTAssertEqual(offline.navigation?.arrange, options)
         XCTAssertEqual(offline.navigation?.calendarDay, sunday)
         XCTAssertEqual(try rows(offline), ["A-Inbox"])
@@ -4539,25 +4563,32 @@ final class MacAccountTests: XCTestCase {
         offline.arrange(lifted, on: .timed(sunday, minute: 60))
         XCTAssertEqual(offline.workspace?.state.records[desk.key]?.payload, stored.payload)
         try await shot(offline, "reopen")
+        try await settleOfflineRefresh(offline, transport: service)
         await service.connect(dropping: false)
         offline.syncNow()
         try await waitForIdle(offline)
         XCTAssertEqual(offline.workspace?.state.records[desk.key]?.version, desk.version + 1)
-        XCTAssertTrue(offline.workspace?.state.pending.isEmpty == true)
+        XCTAssertTrue(offline.workspace?.state.pending.isEmpty == true, offline.status)
+        let firstWrites = await service.changes
+        XCTAssertEqual(firstWrites.count, 1)
         await service.disconnect()
         try await gestures(offline, clear: true)
-        let cleared = try await launch()
+        let clearing = SearchReplayTransport(origin: session.profile.origin)
+        let cleared = try await launch(clearing)
         XCTAssertEqual(cleared.navigation?.arrange.list, session.inbox)
         XCTAssertTrue(cleared.navigation?.arrange.visible == false)
         XCTAssertEqual(cleared.workspace?.state.pending, [desk.key])
         cleared.setArrange(options)
         XCTAssertEqual(try rows(cleared), ["T-desk", "A-Inbox"])
         XCTAssertEqual(try cleared.workspace?.state.records[desk.key]?.payload.encoded(), try desk.payload.encoded())
-        await service.connect(dropping: false)
+        try await settleOfflineRefresh(cleared, transport: clearing)
+        await clearing.connect(dropping: false)
         cleared.syncNow()
         try await waitForIdle(cleared)
         let server = try XCTUnwrap(cleared.workspace)
-        XCTAssertTrue(server.state.pending.isEmpty)
+        XCTAssertTrue(server.state.pending.isEmpty, cleared.status)
+        let clearWrites = await clearing.changes
+        XCTAssertEqual(clearWrites.count, 1)
         XCTAssertEqual(server.state.drafts, 0)
         XCTAssertEqual(server.state.records[desk.key]?.version, desk.version + 2)
         XCTAssertEqual(try server.state.records.mapValues { try $0.payload.encoded() },

@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Additional Calendar clocks, DST drag and replay](clocks.md) · CAL2-03.
 - [Calendar display preferences and checklist targets](display.md) · CAL2-02.
 - [Calendar Agenda layers and habit check-in replay](agenda.md) · CAL2-01.
 - [Visual QA permission, window captures and dual-scale diagnostics](visual-qa.md) · unscored diagnostic.

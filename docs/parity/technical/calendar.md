@@ -26,6 +26,12 @@ The account marker remembers the server’s support for `weekStartAllDays` and `
 
 The calendar grid owns a move or resize through a page change. [AccountHoursViewport](../../../Sources/Taskovsky/AccountHoursViewport.swift) addresses the vertical clip view within the horizontal scroller. The profile stores a bounded vertical offset. The date command takes device wall components for pointer edits, resolves them once and rehydrates the editor’s saved zone. The replica checks the expected image inside the transaction.
 
+### Extra clock columns
+
+[Calendar identifiers](../../../Sources/TaskovskySync/PinnedCalendarZoneIDs.swift) come from the pinned Core dependency. Regenerate with `python3 -B scripts/generate-calendar-zones.py` when updating the pin. [AccountCalendarZones](../../../Sources/TaskovskySync/AccountCalendarZones.swift) filters by exact local ID and resolves the selected day’s wall hours with AccountClock. Use the earlier instant at a fold and the pre-transition offset at a gap. Retain the actual instant for each endpoint in editing help. Offset rules use the device time-zone database.
+
+[MacAccount](../../../Sources/Taskovsky/MacAccount.swift) checks session, schema and route on Save. Store only the ordered IDs and visibility in the existing per-profile navigation file. Both the [grid](../../../Sources/Taskovsky/AccountWeekView.swift) and [drag targets](../../../Sources/Taskovsky/AccountArrangePointer.swift) use the same pinned width so that the local ruler always borders the days. At narrow widths scroll the outer clocks with the day columns.
+
 ## Series drafts and occurrence edits
 
 [Draft previews](../../../Sources/Taskovsky/AccountCaptureDate.swift) use the selected civil date, interval and optional count or inclusive ending. The sheet owns the date and ending until Apply. The scheduled date pattern stores anchor zone and ISO week start. For every supported scheduled task validate the full pattern and nominal cursor before projecting a head. [Calendar selections](../../../Sources/TaskovskySync/PersonalRepeatSelection.swift) combine month dates or indexed weekdays in civil order. Count each selected date once. Use the Gregorian 400-year cycle for distant dates and the original clock for each occurrence. Validate explicit dates against the origin and parse them once per Calendar projection. Keep unsupported patterns intact. Update the cursor with the series and history in one transaction.

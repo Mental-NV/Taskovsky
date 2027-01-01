@@ -43,3 +43,14 @@ For [Month](../../../Tests/TaskovskyMacTests/CalendarOverlayTests.swift) and [Ag
 For [display options](../../../Tests/TaskovskyMacTests/CalendarDisplayTests.swift), also seed `calendar-display --calendar-display`. Start on Thursday of the fixture week. Hide Harbor inspections, restore it and hide Pilot notes. Enable completed, dated steps and future occurrences. Hide weekends and children. Check both same-ID steps, their distinct owners, tag fallback, Modern, By priority, task icons and restart. Restore Pilot notes. In `calendar-layers`, check all tabs at compact width, Escape focus and the live countdown target. Test interrupted preference writes only on a disposable profile. The [shared cases](../../../Tests/TaskovskySyncTests/AccountCalendarDisplayTests.swift) include an interior weekend and both civil date limits.
 
 Run `node scripts/check-parity-calendar.mjs <child-directory>` for each read-only account. Append `--habit-replay` only for `calendar-check-in`. Compare every entity, change group and sequence. The [activity tests](../../../Tests/TaskovskySyncTests/AccountCalendarActivityTests.swift) cover calendars, reminders and quantities. The [countdown tests](../../../Tests/TaskovskySyncTests/AccountCountdownTests.swift) check moving holidays against the pinned Core digest for 1901 through 2101.
+
+## Additional clocks
+
+Run the [projection tests](../../../Tests/TaskovskySyncTests/AccountCalendarZoneTests.swift) and [Mac account tests](../../../Tests/TaskovskyMacTests/CalendarZoneTests.swift) with a fresh duplicate fixture. For isolated runs, seed both child directories under the same fixture root.
+
+| Directory and seed switch | Test | Independent readback switch |
+| --- | --- | --- |
+| `calendar-clocks --timeline` | November 29, 2026. Add New York, check December heading, four items, order, alignment, 510 × 600 and 1440 × 900 layouts, midnight scroll, Arrange, Escape, stale session, failed save and restart. | `--clocks` |
+| `calendar-zones --calendar-zones` | March 7, 2026. Move Los Angeles before New York. Cancel the offline handover drag, then drop on March 8 at 11. Check the one-hour duration, editing caption, March 9 noon, hidden order after restart and removal. Lose a reply and retry. | `--zone-replay` |
+
+Run `node scripts/check-parity-calendar.mjs <child-directory> <switch>` with the same device zone used for seeding. Require an unchanged cursor for the first account and exactly one task revision for the second. Compare complete payloads, including unsupported formatting and unrelated records.

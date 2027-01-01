@@ -5,6 +5,7 @@ struct AccountCalendarFilters: NSViewRepresentable {
     let view: AccountWeekView
     let showMini: () -> Void
     let options: () -> Void
+    let timeZones: () -> Void
     @Environment(\.isEnabled) private var enabled
     @Environment(\.locale) private var locale
 
@@ -68,6 +69,7 @@ struct AccountCalendarFilters: NSViewRepresentable {
             layer("CalendarShowFocus", ru ? "Показывать фокус-сессии" : "Show focus records", \.focus)
             add("CalendarDisplayOptions", ru ? "Отображение календаря…" : "Calendar display options…", perform: options)
         }
+        add("CalendarTimeZones", ru ? "Часовые пояса календаря…" : "Calendar time zones…", perform: timeZones)
         if let archive = view.showArchive {
             add("CalendarArchive", ru ? "Архив календаря" : "Archived Calendar items", perform: archive)
         }
