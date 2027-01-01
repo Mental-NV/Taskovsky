@@ -296,7 +296,7 @@ struct AccountPanel: View {
                 if showing == nil, let change = model.checklistWarning { model.cancelChecklistSwitch(change) }
             }), onDismiss: {
                 if let key = model.selection, let task = model.workspace?.state.records[key] {
-                    focus = PersonalChecklist(task)?.isVisible == false && task.supportsDescriptionEdit ? .taskBody : .taskChecklist
+                    focus = PersonalChecklist(task)?.isVisible == false && task.supportsWriting ? .taskBody : .taskChecklist
                 }
             }) { change in
                 AccountChecklistWarning(model: model, change: change)
@@ -990,7 +990,7 @@ struct AccountPanel: View {
                         if showsChecklist {
                             AccountChecklistView(model: model, task: item).id(item.key.id + "-checklist")
                         }
-                        if model.workspace?.canEditTitle(item) == true && item.supportsDescriptionEdit {
+                        if model.workspace?.canEditTitle(item) == true && item.supportsWriting {
                             if model.detailDraft?.introducesStructure == true {
                                 Text("This Markdown will be read-only after saving.").font(.callout).foregroundStyle(.secondary)
                             }
@@ -1007,7 +1007,7 @@ struct AccountPanel: View {
                                 }
                                 .disabled(model.operation != nil || model.adding)
                         } else {
-                            if item.schema == 3 && !item.supportsDescriptionEdit {
+                            if item.schema == 3 && !item.supportsWriting {
                                 Label("Read-only Markdown", systemImage: "lock")
                                     .font(.callout).foregroundStyle(.secondary)
                                     .accessibilityIdentifier("ProtectedDescription")
@@ -1022,9 +1022,9 @@ struct AccountPanel: View {
                 }
                 .onChange(of: model.lastConversion?.id) { _, _ in
                     guard let change = model.lastConversion, change.task.key == item.key, !change.toChecklist else { return }
-                    focus = item.supportsDescriptionEdit ? .taskBody : .taskChecklist
+                    focus = item.supportsWriting ? .taskBody : .taskChecklist
                 }
-                if writing.visible == item.key, item.supportsDescriptionEdit, model.workspace?.canEditTitle(item) == true {
+                if writing.visible == item.key, item.supportsWriting, model.workspace?.canEditTitle(item) == true {
                     AccountFormatBar(writing: writing, key: item.key, ru: ru)
                         .disabled(model.operation != nil || model.adding || model.detailDraft?.introducesStructure == true)
                 }
@@ -1039,7 +1039,7 @@ struct AccountPanel: View {
                             AccountTaskMenu(model: model, task: item, destination: list.name)
                                 .frame(height: 24).focused($focus, equals: .taskMove)
                             Spacer(minLength: 4)
-                            if item.supportsDescriptionEdit {
+                            if item.supportsWriting {
                                 AccountFormatButton(writing: writing, key: item.key, ru: ru)
                                     .disabled(model.operation != nil || model.adding)
                             }

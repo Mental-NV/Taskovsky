@@ -22,6 +22,8 @@ public struct PersonalTaskText: Equatable, Sendable {
 
     public var needsSpanEditor: Bool { Self.needsSpanEditor(content, allowHeadings: true) }
 
+    public var needsWritingProtection: Bool { MarkdownListItem.needsSpanEditor(content) }
+
     // Checklist conversion still treats headings as structure.
     static func needsSpanEditor(_ content: String, allowHeadings: Bool = false) -> Bool {
         if content.contains(where: { "[]<>`\\".contains($0) }) || content.contains("attachment:") { return true }
@@ -53,7 +55,7 @@ public struct PersonalTaskText: Equatable, Sendable {
         guard item.key == owner, item.key.kind == "task", !item.deleted, item.payload["lifecycle"] == .string("active"),
               var fields = item.payload.object else { throw ReplicaError.staleRecord }
         if item.content?.utf8.elementsEqual(content.utf8) != true {
-            guard item.supportsDescriptionEdit else { throw Issue.protectedSource }
+            guard item.supportsWriting else { throw Issue.protectedSource }
             guard content.unicodeScalars.count <= 32_768 else { throw Issue.tooLong }
             fields["content"] = .string(content)
         }
@@ -67,9 +69,13 @@ public struct PersonalTaskText: Equatable, Sendable {
 }
 
 extension AccountRecord {
-    /// Until the span editor can map structural Markdown, keep existing code,
-    /// links, HTML, embedded checks and block structure selectable and intact.
-    /// Inline punctuation stays in the source, without a formatting round trip.
+    /// The writing editor maps list controls to source offsets. Simpler
+    /// description fields and checklist conversion keep their stricter guards.
+    public var supportsWriting: Bool {
+        guard key.kind == "task", schema == 3, let content else { return false }
+        return !MarkdownListItem.needsSpanEditor(content)
+    }
+
     public var supportsDescriptionEdit: Bool {
         guard key.kind == "task", schema == 3, let content else { return false }
         return !PersonalTaskText.needsSpanEditor(content, allowHeadings: true)

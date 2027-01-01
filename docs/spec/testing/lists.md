@@ -20,6 +20,12 @@ For [NOTE2-01](../../parity/groups/NOTE2.md#note2-01), create a fresh `writing` 
 
 Use a separate fresh account in the packaged app. Save Logbook. Select all, open Format and click Bold. Undo and Redo. Go to the end, press Return and type a slash. Escape keeps the slash. Delete and retype it, choose Heading 2 and type Readings. Pause to sync after each committed change. Reopen and check the literal content and both styles. Check Escape without editing, selection after a command, paste and keyboard shortcuts separately.
 
+## Lists in the writing area
+
+For [NOTE2-02](../../parity/groups/NOTE2.md#note2-02), seed a new `list-writing` directory with `--list-writing` or use the child of `--duplicate`. With the parent in `TASKOVSKY_DISPOSABLE_FIXTURE`, run `testWritingListSelectionPlainPasteChecksUndoAndReplay`. Read the child with `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/list-writing" --list-replay`. Check one content revision and all five full records.
+
+On another account verify `--list-initial`. Select both check states in Survey checklist. Toggle the first and press Escape before save. Copy both lines of Observations. Select Salinity signal in Salinity log. Paste, Undo and Redo. After each action wait for sync. Select both lines before each command. Number them, apply bullets, then use Check Item. Click the first checkbox. Go to the end and use Toggle Check. Select both, press Tab and Undo. Verify the two checked lines on relaunch. Check `--list-steps` for exactly ten revisions and unchanged Survey, Observations and Sample bottles. Inspect keyboard focus, dark compact layout and the localized strip. Keep paired reference results separate.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.

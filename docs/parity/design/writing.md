@@ -13,3 +13,11 @@ Observed on 2027-01-01 by the Mac workflow implementer in TickTick 8.2.20 (922),
 ### Mac adaptation
 
 Use the underlined A, a compact floating strip above the footer and a keyboard-accessible choice at the insertion point. Keep the final line reachable. Reserve the extra heading levels and Bold command required by the [pinned handlers](../groups/NOTE2.md#note2-01). Retain literal Markdown, select the complete replacement and keep a single Undo group for slash replacement. Use ⌘ for Control and ⇧⌘Z for Redo. Omit subscription cues, unavailable commands and unrelated reference actions. Recheck all widths, fonts, transitions, focus, dark appearance, reduced motion and keyboard paths against fresh private fixtures. Keep unobserved states blocked.
+
+## Lists and checkboxes
+
+[NOTE2-02](../groups/NOTE2.md#note2-02) · 2027-01-01, TickTick 8.2.20 (922), English, light, marked private Inbox task, normal sync.
+
+Paste preserved two lines, the bicycle emoji and a combining accent. Undo cleared the description. Redo restored both lines. Select All included the line break. The underlined A opened a strip with Check Item, Bulleted List and Numbered List grouped in that order between dividers. Applying numbering and then bullets exposed an attachment and space before each line to accessibility. It did not distinguish the two kinds. Check Item put small gray rounded squares next to both lines and kept the selection. Clicking the first square filled it gray with a white tick and struck through the dimmed line. The next line stayed in place, the task stayed open and the subtask count stayed zero. Both checked lines kept their text after Tab and Undo. The accessibility readback did not establish indentation or storage semantics. Verified recoverable removal and the original empty Inbox and sidebar expansion after relaunch.
+
+Keep the group and line spacing. Use a native accessible control anchored at the literal marker and derive the dimmed appearance from that marker. Store only the change required by the [pinned handler](../groups/NOTE2.md#note2-02). Use ⇧⌘7, ⇧⌘8 and ⇧⌘S for the three formats. Use ⇧⌥⌘D for Toggle Check to avoid the Dock shortcut ⌥⌘D. Offer the same action in Format. Use Tab for the selected block. Keep unobserved keyboard, layout and note-specific states open.

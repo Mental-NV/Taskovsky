@@ -5,7 +5,14 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant = '--replay'] = process.argv.slice(2);
+const pasted = 'Gauge 🚲\nTide э\u0301';
+const both = '- [x] Gauge 🚲\n- [x] Tide э\u0301';
 const formats = new Map([
+    ['--list-initial', []],
+    ['--list-replay', [both]],
+    ['--list-steps', [pasted, 'Salinity signal', pasted, '1. Gauge 🚲\n2. Tide э\u0301',
+        '* Gauge 🚲\n* Tide э\u0301', '- [ ] Gauge 🚲\n- [ ] Tide э\u0301', '- [x] Gauge 🚲\n- [ ] Tide э\u0301',
+        both, '    - [x] Gauge 🚲\n    - [x] Tide э\u0301', both]],
     ['--writing-initial', []],
     ['--writing-replay', ['**Logbook**\n## Readings']],
     ['--writing-steps', ['Logbook', '**Logbook**', 'Logbook', '**Logbook**', '**Logbook**\n/',
@@ -63,8 +70,16 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        assert.equal(expected.size, 2);
-        assert.equal(expected.get('task/W-log').payload.content, '');
+        if (variant.startsWith('--list-')) {
+            assert.equal(expected.size, 5);
+            assert.equal(expected.get('task/W-source').payload.content, pasted);
+            assert.equal(expected.get('task/W-log').payload.content, 'Salinity signal');
+            assert.equal(expected.get('task/W-log').payload.itemType, 'note');
+            assert.equal(expected.get('task/W-control').payload.progress, 40);
+        } else {
+            assert.equal(expected.size, 2);
+            assert.equal(expected.get('task/W-log').payload.content, '');
+        }
         for (const content of formats.get(variant)) revise('task/W-log', {content});
     } else if (filtering) {
         const note = expected.get('task/N-station').payload;

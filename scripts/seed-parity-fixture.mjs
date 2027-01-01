@@ -52,7 +52,8 @@ const sectionNames = process.argv[3] === '--section-names';
 const sectionTransfer = process.argv[3] === '--section-transfer';
 const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3] === '--section-restore';
 const smart = process.argv[3] === '--smart';
-const writing = process.argv[3] === '--writing';
+const listWriting = process.argv[3] === '--list-writing';
+const writing = listWriting || process.argv[3] === '--writing';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
@@ -223,7 +224,14 @@ async function submit(mutations, invalid = false) {
 }
 if (datePilot || writing) {
     const marker = 'TXQ' + randomUUID().slice(0, 8).toUpperCase();
-    const rows = writing ? [task('W-log', 'Taskovsky QA Juniper ' + marker, 0)] : [task('harbor-birch', 'QA Harbor Birch ' + marker, 0),
+    const rows = listWriting ? [
+        task('W-survey', 'Survey checklist', 0, {itemType: 'note',
+            content: 'Check both posts\n- [x] Inspect the mooring\n- [ ] Check the tide'}),
+        task('W-log', 'Salinity log', 1, {itemType: 'note', content: 'Salinity signal'}),
+        task('W-source', 'Observations', 2, {itemType: 'note', content: 'Gauge 🚲\nTide э\u0301'}),
+        task('W-control', 'Sample bottles', 3, {progress: 40, priority: 5,
+            checklist: [{id: 'W-step', title: 'Label each', completed: false, sortOrder: '0'}]})
+    ] : writing ? [task('W-log', 'Taskovsky QA Juniper ' + marker, 0)] : [task('harbor-birch', 'QA Harbor Birch ' + marker, 0),
         task('harbor-cedar', 'QA Harbor Cedar ' + marker, 1)];
     await submit(rows);
     token = await login(randomUUID());
@@ -232,7 +240,8 @@ if (datePilot || writing) {
     for (const row of rows)
         assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId)?.payload, row.payload);
     save('populated.json', fresh);
-    console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
+    if (listWriting) console.log('Verified writing selection and Unicode fixture');
+    else console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
     process.exit(0);
 }
 if (notes) {
@@ -1313,6 +1322,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'notes'), '--notes'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-filter'), '--note-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing'), '--writing'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'list-writing'), '--list-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});

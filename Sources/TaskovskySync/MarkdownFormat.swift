@@ -5,6 +5,7 @@ import Foundation
 public enum MarkdownFormat: Equatable, Sendable {
     case bold
     case heading(Int)
+    case numbered, bullet, checklist, toggleCheck, indent
 
     public struct Edit: Equatable, Sendable {
         public let range: NSRange
@@ -75,30 +76,43 @@ public enum MarkdownFormat: Equatable, Sendable {
             return Edit(range: range, replacement: replacement, selection: selected)
         case .heading(let level):
             guard (1...6).contains(level) else { return nil }
-            let marker = String(repeating: "#", count: level) + " "
-            let lines = source.lineRange(for: selection)
-            let fragment = source.substring(with: lines) as NSString
-            let matches = Self.prefix.matches(in: fragment as String,
-                                              range: NSRange(location: 0, length: fragment.length))
-            // A selection ending at the next line's start excludes that line.
-            let prefixes = matches.filter { $0.range.location < fragment.length || fragment.length == 0 }
-                .map { $0.range(at: 1) }
-            let clear = prefixes.allSatisfy { fragment.substring(with: $0) == marker }
-            let next = clear ? "" : marker
-            var start = selection.location, end = NSMaxRange(selection)
-            let result = NSMutableString(string: fragment)
-            for prefix in prefixes.reversed() {
-                let offset = lines.location + prefix.location
-                func move(_ position: Int) -> Int {
-                    position < offset ? position : offset + next.utf16.count + max(0, position - offset - prefix.length)
-                }
-                result.replaceCharacters(in: prefix, with: next)
-                start = move(start)
-                end = move(end)
-            }
-            return Edit(range: lines, replacement: result as String,
-                        selection: NSRange(location: start, length: max(0, end - start)))
+            return lines(source, selection) { _, _ in String(repeating: "#", count: level) + " " }
+        case .numbered: return lines(source, selection) { index, _ in "\(index + 1). " }
+        case .bullet: return lines(source, selection) { _, _ in "* " }
+        case .checklist: return lines(source, selection) { _, _ in "- [ ] " }
+        case .toggleCheck: return lines(source, selection) { _, old in old == "- [x] " ? "- [ ] " : "- [x] " }
+        case .indent: return lines(source, selection, indent: true) { _, _ in "    " }
         }
+    }
+
+    private func lines(_ source: NSString, _ selection: NSRange, indent: Bool = false,
+                       marker: (Int, String) -> String) -> Edit? {
+        // End at the last selected character, even for a selection ending with CRLF.
+        let lines = source.lineRange(for: selection)
+        let fragment = source.substring(with: lines) as NSString
+        let matches = Self.prefix.matches(in: fragment as String, range: NSRange(location: 0, length: fragment.length))
+        let changes = matches.filter { $0.range.location < fragment.length || fragment.length == 0 }
+            .enumerated().map { index, match in
+                let range = indent ? NSRange(location: match.range.location, length: 0) : match.range(at: 1)
+                let old = fragment.substring(with: range)
+                return (range, old, marker(index, old))
+            }
+        guard !changes.isEmpty else { return nil }
+        let clear = changes.allSatisfy { $0.1 == $0.2 }
+        var start = selection.location, end = NSMaxRange(selection)
+        let result = NSMutableString(string: fragment)
+        for (prefix, _, replacement) in changes.reversed() {
+            let next = clear ? "" : replacement
+            let offset = lines.location + prefix.location
+            func move(_ position: Int) -> Int {
+                position < offset ? position : offset + next.utf16.count + max(0, position - offset - prefix.length)
+            }
+            result.replaceCharacters(in: prefix, with: next)
+            start = move(start)
+            end = move(end)
+        }
+        return Edit(range: lines, replacement: result as String,
+                    selection: NSRange(location: start, length: max(0, end - start)))
     }
 
     private static let prefix = try! NSRegularExpression(

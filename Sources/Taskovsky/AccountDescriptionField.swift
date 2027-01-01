@@ -15,7 +15,7 @@ struct AccountDescriptionField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = AccountWritingScrollView()
         let view = AccountWritingTextView(frame: .zero)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
@@ -74,7 +74,7 @@ struct AccountDescriptionField: NSViewRepresentable {
             let model = field.model, item = field.item
             guard let input, field.writing.input === input, model.operation == nil, !model.adding,
                   model.relativeDraft == nil, let workspace = model.workspace,
-                  workspace.canEditTitle(item), item.supportsDescriptionEdit,
+                  workspace.canEditTitle(item), item.supportsWriting,
                   let current = workspace.state.records[item.key],
                   current.content?.utf8.elementsEqual(item.content?.utf8 ?? "".utf8) == true else { return false }
             let selected = model.navigation?.searchQuery == nil ? model.selection == item.key :
@@ -117,10 +117,23 @@ struct AccountDescriptionField: NSViewRepresentable {
             switch selector {
             case #selector(NSResponder.cancelOperation(_:)) where field.model.detailDraft != nil:
                 field.model.cancelDetail()
+                // A command and Escape may arrive before SwiftUI sees the draft.
+                // In that case the next render has the same value as the last.
+                if field.model.detailDraft == nil, let input,
+                   let current = field.model.workspace?.state.records[field.item.key]?.content {
+                    input.string = current
+                    history.removeAllActions()
+                    input.refreshStyle()
+                }
             case #selector(NSResponder.cancelOperation(_:)) where field.writing.visible == field.item.key:
                 field.writing.close(field.item.key)
             case #selector(NSResponder.insertBacktab(_:)): view.window?.selectPreviousKeyView(view)
-            case #selector(NSResponder.insertTab(_:)): view.window?.selectNextKeyView(view)
+            case #selector(NSResponder.insertTab(_:)):
+                if let input, input.selectedRange().length > 0, canFormat {
+                    input.apply(.indent)
+                } else {
+                    view.window?.selectNextKeyView(view)
+                }
             default: return false
             }
             return true

@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Lists in the writing editor](list-writing.md) · NOTE2-02.
 - [Bold and slash headings](writing.md) · NOTE2-01.
 - [Mixed list note filters](note-filter.md) · NOTE1-03.
 - [Task and note conversion](conversion.md) · NOTE1-02.

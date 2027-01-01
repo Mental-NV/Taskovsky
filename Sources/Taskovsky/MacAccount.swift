@@ -223,7 +223,7 @@ final class MacAccount: ObservableObject {
         var error: String?
         var descriptionError = false
         var checklistError: String?
-        var introducesStructure: Bool { original.supportsDescriptionEdit && text.needsSpanEditor }
+        var introducesStructure: Bool { original.supportsWriting && text.needsWritingProtection }
     }
     @Published private(set) var detailDraft: DetailDraft?
     @Published private(set) var savingDetail = false
@@ -3432,7 +3432,7 @@ final class MacAccount: ObservableObject {
     }
 
     func changeDescription(_ content: String, of item: AccountRecord) {
-        guard item.supportsDescriptionEdit else { return }
+        guard item.supportsWriting else { return }
         changeText(of: item) { $0.content = content }
     }
 
