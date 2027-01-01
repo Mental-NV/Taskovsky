@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ~ | [English light at 1440 × 900, 1×](../history/date-pilot.md) failed geometry twice. [DetailDate shift detected](../history/date-pilot.md#displacement-check). Resolve opaque picker capture and repeat at all required sizes and scales. |
-| EXIT-02 | · | Resolve [picker transparency](../history/date-pilot.md#diagnostics). Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
+| EXIT-01 | ~ | [English repeat at 1440 × 900, 1×](../history/inbox-repeat.md) improved field and row placement. Remaining geometry failed twice. [DetailDate shift detected](../history/date-pilot.md#displacement-check). Resolve opaque picker capture and repeat at all required sizes and scales. |
+| EXIT-02 | · | Resolve [picker transparency](../history/inbox-repeat.md). Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |

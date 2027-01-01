@@ -13,6 +13,10 @@ The [live trial](../history/README.md#connected-ticktick-pilot) used TickTick 8.
 | Detail header · [AccountPanel](../../../Sources/Taskovsky/AccountPanel.swift) | Selecting a task permits opening Due Date from detail. The same task remained selected after Escape. | Check anchor bounds, text truncation, compact overlay, focus return and the next Space or Tab. |
 | Date popover · [AccountTaskDatePanel](../../../Sources/Taskovsky/AccountTaskDate.swift) | Date and Duration above four icon shortcuts, six calendar weeks, circular day selection, Time, Reminder, Repeat, then Clear and OK. | Measure placement, icon targets, selected day, footer spacing and dismissal. Check both display edges, year change, localized names and keyboard access. |
 
+## Task and note conversion
+
+2027-01-01 · [NOTE1-02](../groups/NOTE1.md#note1-02) · On fresh undated tasks in the [folded Inbox](../history/inbox-repeat.md), TickTick 8.2.20 (922) placed Convert to Note just after Open as Sticky Note, before Print in the detail footer’s More menu and before Delete on right-click. Escape dismissed the menu. Command-clicking the second row showed a count at upper left and Cancel at upper right, with properties above a two-column grid. A blue conversion icon appeared above the label to the right of Duplicate. Cancel cleared selection and both tasks remained. No conversion submitted in these observations. Check closed tasks, conversion, feedback, reverse action and mixed eligibility separately.
+
 ## Notes in a personal list
 
 2027-01-01 · [NOTE1-01](../groups/NOTE1.md#note1-01) · TickTick 8.2.20 (922) opened to an empty private Inbox. File offered Add Task, Search and Sync. Focusing Add task revealed a blue border with a plus on the left, a calendar and chevron on the right. The empty Inbox menus, sidebar header and composer did not establish how to create and safely remove a private note list. No item submitted. Verified original Inbox, section expansion and order, then quit.

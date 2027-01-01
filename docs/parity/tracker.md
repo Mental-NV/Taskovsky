@@ -143,7 +143,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [Pilot](history/date-pilot.md) failed geometry and 98% twice. [Inbox layout and focus](history/inbox-layout.md) revised. Verify opaque capture and repeat the pairs. |
+| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [English repeat](history/inbox-repeat.md) above 98% before and after Escape. Row and detail geometry failed. Reference picker transparency unresolved. |
 | [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | ~ | · | · | · | · | · | Test all picker routes and compare with TickTick. |
 | [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | Verify zone and duration round trips across a civil-day boundary. |
 | [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | ~ | · | · | · | · | · | Verify live system delivery, snooze and skip on a disposable signed installation. |
