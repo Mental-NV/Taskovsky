@@ -46,7 +46,7 @@ struct AccountCaptureDateView: View {
     @FocusState private var focused: Bool
     @FocusState private var repeatFocused: Bool
 
-    private func openRepeat() { draft.form = AccountRepeatEditor(draft.rule) }
+    private func openRepeat() { draft.form = AccountRepeatEditor(draft.rule, firstWeekday: draft.firstWeekday) }
 
     var body: some View {
         let start = draft.pivot.monthStart

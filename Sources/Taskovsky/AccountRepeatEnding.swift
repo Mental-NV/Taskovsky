@@ -46,10 +46,9 @@ extension PersonalTaskRepeat {
             return
         }
         do {
-            let rule = try PersonalTaskRepeat(initial.frequency, interval: initial.interval, count: count,
-                                              until: until, firstWeekday: firstWeekday)
+            let rule = try initial.changingEnding(count: count, until: until, firstWeekday: firstWeekday)
             invalid = false
-            save(initial.until == rule.until && initial.count == rule.count ? initial : rule)
+            save(rule)
         } catch { invalid = true }
     }
 }

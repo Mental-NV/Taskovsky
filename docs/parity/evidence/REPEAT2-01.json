@@ -1,0 +1,476 @@
+{
+  "id": "REPEAT2-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Two v3 personal setups with Last workday harbor audit, monthly interval one, last workday and count three. Keep a separate preloaded January 2027 series for future then current Skip, linked and generated controls, Markdown with combining characters, reminders, large order and unrelated fields. Exercise the quick and saved task routes separately. The connected reference uses a private marked Inbox title.",
+  "handler": "Shell.OnQuickRepeat and TaskDatePicker.EditRepeat → RepeatDialog.OnApply → RecurringSeries.Create. TaskDetail.OnSkipOccurrence → Replica.SkipOccurrence → RecurringSeries.Skip, Advance, LinkedAfterResolution → Sync.ResolveOccurrence. Only active personal series in writable lists. No operation for dismissal, stale input, invalid date or invalid pattern.",
+  "macRoute": "AccountPanel → AccountCaptureDate or AccountTaskDate → AccountRepeatPanel. Current detail date and AccountWeekView future detail → MacAccount.skipOccurrence → AccountClient → ProfileReplica → PersonalTaskRepeat. Reopen offline, replay an interrupted response and compare a second profile. Check both local validation and server changes.",
+  "expected": "Save interval one with workday last and ordinal null. Count includes origin. Current Skip advances to the next nominal workday. Future Skip excludes one index without changing the head. Skipping through the exclusion consumes it. No completion rows from Skip. Preserve linked ID until terminal abandonment. Preserve other payloads and test completion separately. Cancel returns to the invoking control with draft intact. Keep all supported commands without subscription cues. See mac-design.md#task-series-and-skip.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "quick",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Quick Add title and date anchor",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "date",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Date panel, Time, Reminder and Repeat",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "weekday",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Monthly by weekday, Last and interval two",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "workday",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Monthly by workday, Last workday and interval one with focused interval",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "count",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "After three occurrences with nominal preview",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "invalid",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Invalid interval, empty selection or count leaves draft open",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "cancel",
+      "case": "repeat-last-workday",
+      "phase": "cancel",
+      "state": "Escape on compact owner keeps the quick draft and returns focus",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "saved",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Applied rule and first active generated task",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "variants",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Ordinal weekday, leap day and end of short month controls",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "custom",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Explicit dates after the start and duplicate handling",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "source",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Current occurrence detail, date and summary",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "skip-menu",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Current date actions with Skip this recurrence",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "dismiss",
+      "case": "repeat-last-workday",
+      "phase": "cancel",
+      "state": "Dismiss current menu without changing date or focus owner",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "preview",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Show future occurrences with dashed future date and current head",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "future",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Open future occurrence detail, date, ordinal and Skip",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "future-cancel",
+      "case": "repeat-last-workday",
+      "phase": "cancel",
+      "state": "Escape returns to the future block without writing",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "exclude",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "After future Skip only the requested ordinal disappears",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "advance",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Current Skip advances past the exclusion with no history",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "linked",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Linked head advances in place and last Skip leaves it abandoned",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "stale",
+      "case": "repeat-last-workday",
+      "phase": "cancel",
+      "state": "Stale, paused, archived or edited occurrence cannot be skipped",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "offline",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Offline restart preserves the queued exclusions and next date",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "replayed",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Recovered receipt and fresh profile show the same remaining task",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "complete",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Independent restored occurrence completion creates exactly one history record",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "quick-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Quick Add title and date anchor",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "date-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Date panel, Time, Reminder and Repeat",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "weekday-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Monthly by weekday, Last and interval two",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "workday-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Monthly by workday, Last workday and interval one with focused interval",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "count-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "After three occurrences with nominal preview",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "invalid-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Invalid interval, empty selection or count leaves draft open",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "cancel-100",
+      "case": "repeat-last-workday-100",
+      "phase": "cancel",
+      "state": "Escape on compact owner keeps the quick draft and returns focus",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "saved-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Applied rule and first active generated task",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "variants-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Ordinal weekday, leap day and end of short month controls",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "custom-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Explicit dates after the start and duplicate handling",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "source-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Current occurrence detail, date and summary",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "skip-menu-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Current date actions with Skip this recurrence",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "dismiss-100",
+      "case": "repeat-last-workday-100",
+      "phase": "cancel",
+      "state": "Dismiss current menu without changing date or focus owner",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "preview-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Show future occurrences with dashed future date and current head",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "future-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Open future occurrence detail, date, ordinal and Skip",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "future-cancel-100",
+      "case": "repeat-last-workday-100",
+      "phase": "cancel",
+      "state": "Escape returns to the future block without writing",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "exclude-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "After future Skip only the requested ordinal disappears",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "advance-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Current Skip advances past the exclusion with no history",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "linked-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Linked head advances in place and last Skip leaves it abandoned",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "stale-100",
+      "case": "repeat-last-workday-100",
+      "phase": "cancel",
+      "state": "Stale, paused, archived or edited occurrence cannot be skipped",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "offline-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Offline restart preserves the queued exclusions and next date",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "replayed-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Recovered receipt and fresh profile show the same remaining task",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "complete-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Independent restored occurrence completion creates exactly one history record",
+      "class": "blocked",
+      "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
+      "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
+      "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    }
+  ]
+}

@@ -261,6 +261,7 @@ public struct AccountCalendarPage: Sendable {
         public let series: RecordKey
         public let index: Int
         public let rule: PersonalTaskRepeat
+        let original: WireValue
     }
 
     public struct Entry: Identifiable, Sendable {
@@ -319,7 +320,7 @@ public struct AccountCalendarPage: Sendable {
                           workspace.state.records[task.key] == nil,
                           let schedule = AccountSchedule(value, clock: clock), schedule.lastDay >= start else { continue }
                     entries.append(Entry(record: task, schedule: schedule, preview: Preview(
-                        series: record.key, index: index, rule: rule)))
+                        series: record.key, index: index, rule: rule, original: record.payload)))
                 }
                 continue
             case "event":

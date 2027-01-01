@@ -22,6 +22,73 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    func testSkipOccurrenceValidatesTheSelectedPreviewAndParksDependentChangesOnConflict() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let head = try XCTUnwrap(before.inboxTasks.first { $0.occurrence?.series.id == "A-daily" })
+        let original = try XCTUnwrap(PersonalOccurrenceSkip(head, in: before))
+        let ordinary = try XCTUnwrap(before.inboxTasks.first { $0.key.id == "A-Inbox" })
+        XCTAssertNil(PersonalOccurrenceSkip(ordinary, in: before))
+        let day = try XCTUnwrap(AccountDay("2026-03-02"))
+        let week = AccountWeek(before, containing: day, clock: .init(zone: .gmt), showFuture: true)
+        XCTAssertFalse(week.entries.contains { $0.preview?.series == original.series && $0.preview?.index == 1 })
+        let preview = try XCTUnwrap(week.entries.first { $0.preview?.series == original.series && $0.preview?.index == 2 })
+        let future = try XCTUnwrap(PersonalOccurrenceSkip(preview, in: before))
+        XCTAssertNil(PersonalOccurrenceSkip(preview.record, in: before))
+        XCTAssertTrue(future.future)
+        let state = before.state
+        func modified(_ records: [RecordKey: AccountRecord], paused: Bool = false, generation: String? = nil) -> ReplicaSnapshot {
+            ReplicaSnapshot(generation: generation ?? state.generation, sequence: state.sequence, schema: state.schema,
+                            paused: paused, records: records, pending: [], drafts: 0)
+        }
+        XCTAssertThrowsError(try future.plan(in: modified(state.records, paused: true)))
+        XCTAssertThrowsError(try future.plan(in: modified(state.records, generation: "obsolete")))
+        var records = state.records
+        let list = try XCTUnwrap(records.values.first { $0.key.kind == "project" && $0.key.id == head.projectID })
+        records[list.key] = nil
+        XCTAssertThrowsError(try original.plan(in: modified(records)))
+        var fields = try XCTUnwrap(list.payload.object)
+        fields["archived"] = .bool(true)
+        records[list.key] = try AccountRecord(image: .object([
+            "kind": .string("project"), "entityId": .string(list.key.id), "version": .string("2"),
+            "deleted": .bool(false), "schemaVersion": .integer(3), "payload": .object(fields)
+        ]), profile: before.profile, contract: Contract.load(3))
+        XCTAssertThrowsError(try future.plan(in: modified(records)))
+        try await replica.skipOccurrence(future, now: day.utcMidnight)
+        let updated = try await defaultsWorkspace(open())
+        XCTAssertNil(PersonalOccurrenceSkip(preview, in: updated))
+        XCTAssertNil(PersonalOccurrenceSkip(head, in: updated))
+        XCTAssertEqual(updated.state.records[future.series]?.payload["excludedIndexes"], .array([.integer(1), .integer(2)]))
+        for stale in [future, original] {
+            do {
+                try await replica.skipOccurrence(stale, now: day.utcMidnight)
+                XCTFail("Accepted an obsolete action")
+            } catch ReplicaError.staleRecord {}
+        }
+        let frozen = try await replica.prepare()
+        let command = try XCTUnwrap(WireValue.parse(frozen.body)["mutations"]?.array?.first)
+        XCTAssertEqual(command["operation"], .string("skipOccurrence"))
+        XCTAssertEqual(command["payload"], .object(["occurrenceKey": .string("2"),
+                                                     "skippedAt": .string("2026-03-02T00:00:00Z")]))
+        let current = try XCTUnwrap(updated.inboxTasks.first { $0.key == head.key })
+        try await replica.skipOccurrence(XCTUnwrap(PersonalOccurrenceSkip(current, in: updated)), now: day.utcMidnight)
+        let projected = try await open().snapshot()
+        XCTAssertNil(projected.records[future.series]?.payload["excludedIndexes"])
+        XCTAssertEqual(projected.records[future.series]?.payload["nextIndex"], .integer(3))
+        XCTAssertEqual(projected.records.count, before.state.records.count)
+        let retry = try await open().prepare()
+        XCTAssertEqual(frozen.body, retry.body)
+        let conflict = WireValue.object(["mutationId": .string(retry.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await replica.apply(response(retry, results: [conflict], groups: [], through: state.sequence, more: false), to: retry)
+        let restored = try await open().snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 2)
+        XCTAssertEqual(restored.records[original.series]?.payload, before.state.records[original.series]?.payload)
+        let drafts = try await replica.parkedDrafts()
+        XCTAssertTrue(drafts.allSatisfy { $0.savedFields.contains("skippedAt") })
+    }
+
     func testLinkedSeriesArmsOnlyCurrentRulesAcrossRestartAndTerminalCompletion() async throws {
         let replica = try open()
         let (initial, task) = try await alertFixture(replica)

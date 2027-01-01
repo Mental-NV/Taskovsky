@@ -986,6 +986,26 @@ extension ProfileReplica {
         }
     }
 
+    func skipOccurrence(_ skip: PersonalOccurrenceSkip, now: Date) throws {
+        try db.transaction {
+            let p = try writablePosition()
+            guard p.generation == skip.generation, p.schema == 3, skip.series.profile == profile else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            let plan = try skip.plan(in: readSnapshot())
+            let body = WireValue.object([
+                "occurrenceKey": .string(String(skip.index)),
+                "skippedAt": .string(try PersonalTaskReminder.stamp(now))
+            ])
+            let command = try Mutation(key: skip.series, schema: 3, base: plan.series.version,
+                                       operation: .skipOccurrence, payload: body)
+            try enqueue(command, base: plan.series.version, position: p, predecessor: predecessor(of: skip.series),
+                        desired: plan.next, repeatCommand: body.encoded())
+            try predict(plan.effects, for: command, position: p)
+        }
+    }
+
     func completeOccurrence(_ task: AccountRecord, generation: String, now: Date) throws {
         try db.transaction {
             let p = try writablePosition()
@@ -1189,7 +1209,7 @@ extension ProfileReplica {
             guard source == nil, dependency == nil || restore, checklistMove == nil, ["series", "task"].contains(key.kind),
                   !restore || request["projectId"] == payload["projectId"] else { throw ReplicaError.incompatibleDatabase }
             let operation: Mutation.Operation = key.kind == "task" ? .startTaskRepeat :
-                restore ? .restoreRepeatingTask : .completeOccurrence
+                restore ? .restoreRepeatingTask : request["skippedAt"] != nil ? .skipOccurrence : .completeOccurrence
             return try Mutation(key: key, schema: schema, base: base, operation: operation, payload: request, id: id)
         }
         if let checklistMove {

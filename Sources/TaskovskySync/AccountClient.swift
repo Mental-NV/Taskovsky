@@ -841,6 +841,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func skipOccurrence(_ skip: PersonalOccurrenceSkip) async throws -> AccountWorkspace {
+        let session = try current(skip.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.skipOccurrence(skip, now: Date())
+        guard active?.id == skip.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func completeOccurrence(session id: UUID, generation: String, task: AccountRecord) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }

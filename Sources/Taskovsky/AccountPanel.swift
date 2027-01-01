@@ -371,7 +371,8 @@ struct AccountPanel: View {
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
-                                setFuture: model.showCalendarFuture, newEvent: model.newCalendarEvent,
+                                setFuture: model.showCalendarFuture, skipOccurrence: model.skipOccurrence,
+                                newEvent: model.newCalendarEvent,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
                                 setSidebar: model.setCalendarSidebar, toggleList: model.toggleCalendarList,
@@ -829,6 +830,19 @@ struct AccountPanel: View {
                         Button("Save") { model.saveDetail() }
                             .keyboardShortcut(.return, modifiers: .command)
                             .disabled(model.savingDetail)
+                    } else if let owner = model.workspace, let skip = PersonalOccurrenceSkip(item, in: owner) {
+                        let clock = AccountClock(zone: .current)
+                        let date = item.schedule(clock: clock)?.listCaption(today: clock.local(model.localNow()).day, russian: ru)
+                        Menu {
+                            Button(ru ? "Пропустить повтор" : "Skip this recurrence") { model.skipOccurrence(skip) }
+                                .accessibilityIdentifier("SkipOccurrence")
+                        } label: {
+                            Label(date ?? (ru ? "Дата" : "Date"), systemImage: "calendar")
+                                .lineLimit(1)
+                        }
+                        .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("DetailDate")
+                        .disabled(!model.canChangeLists || model.savingDetail || model.hasTaskDraft)
                     } else if item.schema == 3 && model.workspace?.canEditTitle(item) == true {
                         AccountTaskDateButton(model: model, item: item).id(item.key)
                     } else if item.schema == 3 {

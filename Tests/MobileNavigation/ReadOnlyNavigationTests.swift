@@ -4461,9 +4461,11 @@ extension ReadOnlyNavigationTests {
         let viewport = app.scrollViews["calendarMonthGrid"].frame
         XCTAssertTrue(viewport.contains(grip.frame))
         XCTAssertTrue(viewport.contains(CGPoint(x: destination.frame.midX, y: destination.frame.midY)))
+        // Allow the system drag to lift and register the adjacent day before
+        // release. On iOS 27 a short press can end while the grip is lifting.
         grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
-                   withVelocity: .slow, thenHoldForDuration: 0.25)
+            .press(forDuration: 1.2, thenDragTo: destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.9)
     }
 
     @MainActor private func expectNovemberForecasts(in app: XCUIApplication, title: String) {

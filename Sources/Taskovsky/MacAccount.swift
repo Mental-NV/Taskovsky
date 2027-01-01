@@ -2794,6 +2794,43 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func skipOccurrence(_ skip: PersonalOccurrenceSkip) {
+        guard canChangeLists, let owner = workspace, owner.session == skip.session,
+              !savingDetail, taskDateEditor == nil, !hasTaskDraft else {
+            if hasTaskDraft {
+                status = AccountComposer.russian ? "Сохраните изменения перед пропуском повтора."
+                    : "Save your edits before skipping this occurrence."
+            }
+            return
+        }
+        if skip.future {
+            guard navigation?.inCalendar == true, navigation?.showFuture == true else { return }
+        } else {
+            guard selection == skip.task.key else { return }
+        }
+        operation = .changingTask
+        revision += 1
+        Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.skipOccurrence(skip)
+                guard workspace?.session == next.session else { return }
+                if !skip.future, selection == skip.task.key { selection = nil }
+                workspace = next
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard workspace?.session == owner.session else { return }
+                if error as? ReplicaError == .staleRecord {
+                    status = AccountComposer.russian ? "Повтор изменился. Откройте его заново."
+                        : "This occurrence changed. Reopen it before skipping."
+                } else {
+                    status = Self.describe(error)
+                }
+            }
+        }
+    }
+
     func chooseTaskDate(_ task: AccountRecord, now: Date = Date(), zone: TimeZone = .current) {
         guard selection == task.key, task.schema == 3 else { return }
         afterTaskText(task) { [weak self] item, current in

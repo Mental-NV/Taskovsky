@@ -33,6 +33,57 @@ final class PersonalTaskRepeatTests: XCTestCase {
         return next
     }
 
+    func testMonthlyWorkdaysStayOnTheInitialCadenceAcrossBoundaries() throws {
+        func rule(_ which: PersonalTaskRepeat.Workday = .last, every: Int = 1,
+                  count: Int? = nil, until: String? = nil) throws -> PersonalTaskRepeat {
+            try PersonalTaskRepeat(.monthly, interval: every, count: count, until: until.flatMap(AccountDay.init),
+                                   anchorZone: "Europe/Moscow", firstWeekday: 1, workday: which)
+        }
+        func start(_ date: String, _ pattern: PersonalTaskRepeat) throws -> WireValue {
+            try pattern.create(XCTUnwrap(series("allDay", nil, date, nil)["template"]))
+        }
+        XCTAssertThrowsError(try PersonalTaskRepeat(.monthly, interval: 1, count: nil))
+        XCTAssertThrowsError(try PersonalTaskRepeat(.weekly, interval: 1, count: nil, workday: .first))
+        XCTAssertThrowsError(try rule(every: 0))
+        XCTAssertThrowsError(try rule(count: 3, until: "2027-02-28"))
+        let first = try start("2027-01-28", rule(count: 3))
+        XCTAssertEqual(first["pattern"]?["weekStart"], .integer(7))
+        XCTAssertEqual(first["pattern"]?["ordinal"], .null)
+        XCTAssertEqual(first["pattern"]?["workday"], .string("last"))
+        XCTAssertEqual(PersonalTaskRepeat(first), try rule(count: 3))
+        let second = try check(first, 1, "2027-01-29")
+        let third = try check(second, 2, "2027-02-26")
+        let end = try check(third, 3)
+        XCTAssertEqual(end["cursorStart"], .null)
+        XCTAssertNil(end["excludedIndexes"])
+        _ = try check(start("2027-01-29", rule(every: 2)), 1, "2027-03-31")
+        _ = try check(start("2027-01-30", rule()), 1, "2027-02-26")
+        _ = try check(start("2027-05-01", rule(.first)), 1, "2027-05-03")
+        _ = try check(start("2027-08-01", rule(.first)), 1, "2027-08-02")
+        _ = try check(start("2028-02-01", rule()), 1, "2028-02-29")
+        _ = try check(start("9999-12-31", rule()), 1)
+        let revised = try rule(count: 3).changingEnding(count: nil, until: AccountDay("2027-02-26"), firstWeekday: 3)
+        XCTAssertEqual(revised, try rule(until: "2027-02-26"))
+        let day = try XCTUnwrap(AccountDay("2027-01-01"))
+        let last = try XCTUnwrap(AccountDay("2027-03-31"))
+        XCTAssertEqual(revised.previewDates(start: day, first: day, last: last).sorted().map(\.value),
+                       ["2027-01-29", "2027-02-26"])
+        XCTAssertEqual(revised.previewDates(start: day, first: try XCTUnwrap(day.adding(days: 30)), last: last)
+            .map(\.value), ["2027-02-26"])
+        var linked = try XCTUnwrap(first.object)
+        linked["excludedIndexes"] = .array([.integer(1)])
+        let advanced = try check(.object(linked), 2, "2027-02-26")
+        XCTAssertNil(advanced["excludedIndexes"])
+        XCTAssertEqual(advanced["cursorStart"], .string("2027-02-26"))
+        linked["cursorStart"] = .string("2027-01-29")
+        XCTAssertNil(PersonalTaskRepeat(.object(linked)))
+        let timed = try XCTUnwrap(series("instant", "America/New_York", "2027-02-26T14:00:00Z",
+                                          "2027-02-26T15:00:00Z")["template"])
+        let march = try rule().create(timed)
+        XCTAssertEqual(march["pattern"]?["anchorZone"], .string("America/New_York"))
+        _ = try check(march, 1, "2027-03-31T13:00:00Z", "2027-03-31T14:00:00Z")
+    }
+
     func testFutureWeekSeeksPastExcludedDatesAndSpansAndStopsAtSplit() throws {
         func dates(_ value: WireValue, _ from: String, _ to: String, zone: TimeZone = .gmt) throws -> [Int] {
             PersonalTaskRepeat.futureSchedules(value, first: try XCTUnwrap(AccountDay(from)),

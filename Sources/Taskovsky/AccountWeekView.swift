@@ -15,6 +15,7 @@ struct AccountWeekView: View {
     let openTask: (AccountRecord) -> Void
     let showFuture: Bool
     let setFuture: (Bool) -> Void
+    var skipOccurrence: ((PersonalOccurrenceSkip) -> Void)?
     var newEvent: (() -> Void)?
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
@@ -42,6 +43,11 @@ struct AccountWeekView: View {
     let select: (AccountDay) -> Void
     @Environment(\.locale) private var locale
     var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+
+    private func skipAction(for entry: AccountWeek.Entry) -> (() -> Void)? {
+        guard let skipOccurrence, let skip = PersonalOccurrenceSkip(entry, in: workspace) else { return nil }
+        return { skipOccurrence(skip) }
+    }
 
     @State private var jumping = false
     @State private var choosing = false
@@ -424,7 +430,8 @@ struct AccountWeekView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
         if let preview = item.preview {
-            AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label)
+            AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label,
+                               skip: skipAction(for: item))
         } else {
             if item.id.kind == "task" || item.record.isSingleCalendarEvent {
                 let button = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
@@ -541,6 +548,7 @@ struct AccountFutureBlock<Content: View>: View {
     let preview: AccountWeek.Preview
     let today: AccountDay
     let content: Content
+    var skip: (() -> Void)?
     @Environment(\.locale) private var locale
     @State private var presenting = false
     @FocusState private var focused: Bool
@@ -559,7 +567,7 @@ struct AccountFutureBlock<Content: View>: View {
             .accessibilityLabel(entry.record.title ?? "").accessibilityHint(hint).help(hint)
             .accessibilityIdentifier("CalendarTask-" + entry.id.id)
             .popover(isPresented: $presenting) {
-                AccountFutureDetail(entry: entry, preview: preview, today: today) { presenting = false }
+                AccountFutureDetail(entry: entry, preview: preview, today: today, close: { presenting = false }, skip: skip)
             }
             .onChange(of: presenting) { _, visible in
                 if !visible { focused = true }
@@ -572,6 +580,7 @@ struct AccountFutureDetail: View {
     let preview: AccountWeek.Preview
     let today: AccountDay
     let close: () -> Void
+    var skip: (() -> Void)?
     @Environment(\.locale) private var locale
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     @FocusState private var closing: Bool
@@ -594,6 +603,12 @@ struct AccountFutureDetail: View {
             }
             Label(summary, systemImage: "repeat").font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("RepeatSummary")
+            if let skip {
+                Button(ru ? "Пропустить этот повтор" : "Skip this occurrence") {
+                    close()
+                    skip()
+                }.accessibilityIdentifier("SkipOccurrence")
+            }
             Text(verbatim: entry.record.title ?? "").font(.title3.bold()).lineLimit(4)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             if let body = entry.record.content, !body.isEmpty {

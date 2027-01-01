@@ -2947,6 +2947,7 @@ final class MacAccountTests: XCTestCase {
         case matrix
         case matrixEditor = "matrix-editor"
         case matrixBatch = "matrix-batch"
+        case repeatSkip = "repeat-skip"
         case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"
@@ -7127,15 +7128,17 @@ final class MacAccountTests: XCTestCase {
         let (root, initial, session) = try await populatedAccount(ending: true)
         var signedOut = false
         defer { if !signedOut { initial.signOut() } }
-        let http = SearchReplayTransport(origin: session.profile.origin)
-        func launch() async throws -> MacAccount {
+        // Each launch owns its connection. A debounced sync in an earlier
+        // window must stay offline when the relaunched client reconnects.
+        func launch(_ http: SearchReplayTransport) async throws -> MacAccount {
             let client = AccountClient(root: root, vault: DeviceKeychain(root: root)) { _ in http }
             let model = MacAccount(client: client)
             model.restore()
             try await waitForIdle(model)
             return model
         }
-        let model = try await launch()
+        let original = SearchReplayTransport(origin: session.profile.origin)
+        let model = try await launch(original)
         let today = try XCTUnwrap(AccountDay("2026-11-29"))
         let tomorrow = try XCTUnwrap(today.adding(days: 1))
         let title = "Check harbor tide twice"
@@ -7316,7 +7319,8 @@ final class MacAccountTests: XCTestCase {
         let pending = try XCTUnwrap(model.workspace)
         XCTAssertEqual(pending.state.records.count, session.state.records.count + 2)
         XCTAssertEqual(pending.state.pending.count, 2)
-        let restarted = try await launch()
+        let http = SearchReplayTransport(origin: session.profile.origin)
+        let restarted = try await launch(http)
         let prepared = try XCTUnwrap(restarted.workspace)
         let first = try XCTUnwrap(prepared.inboxTasks.first { $0.title == weeklyTitle })
         let occurrence = try XCTUnwrap(first.occurrence)
@@ -7336,12 +7340,22 @@ final class MacAccountTests: XCTestCase {
         let offline = try XCTUnwrap(restarted.workspace)
         XCTAssertEqual(offline.state.records[occurrence.series]?.payload["cursorStart"], .string(finalDay.value))
         XCTAssertTrue(offline.state.records[first.key]?.isCompleted == true)
-        await http.connect(dropping: false)
-        let final = try await launch()
+        let replay = SearchReplayTransport(origin: session.profile.origin)
+        await replay.connect(dropping: false)
+        let final = try await launch(replay)
         final.syncNow()
         try await waitForIdle(final)
-        let changes = await http.changes
+        let originalReplies = await original.replies
+        XCTAssertTrue(originalReplies.isEmpty)
+        let firstWrites = await http.changes, retries = await replay.changes
+        XCTAssertEqual(firstWrites.count, 2)
+        XCTAssertEqual(retries.count, 1)
+        let changes = firstWrites + retries
         XCTAssertEqual(changes.count, 3)
+        let receipts = await http.replies, replayReceipts = await replay.replies
+        XCTAssertEqual(receipts.count, 2)
+        XCTAssertEqual(replayReceipts.count, 1)
+        XCTAssertEqual(receipts.last?["results"], replayReceipts.first?["results"])
         XCTAssertEqual(Set(changes.suffix(2)).count, 1)
         let secondTask = try XCTUnwrap(final.workspace?.inboxTasks.first { $0.title == weeklyTitle })
         XCTAssertEqual(secondTask.occurrence?.index, 1)
@@ -10619,7 +10633,7 @@ final class MacAccountTests: XCTestCase {
         return view.subviews.flatMap(editableFields)
     }
 
-    private func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400],
+    func render<V: View>(_ panel: V, name: String, widths: [Int] = [1140, 946, 945, 582, 581, 400],
                                  fittingHeight: ClosedRange<Int>? = nil, dark: Bool = false,
                                  check: (NSView, Int) async throws -> Void = { _, _ in }) async throws {
         _ = NSApplication.shared

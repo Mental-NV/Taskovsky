@@ -3,13 +3,16 @@ import TaskovskySync
 
 extension PersonalTaskOccurrence {
     func summary(ru: Bool) -> String {
-        guard linked else { return rule.label(ru: ru, remaining: remaining) }
-        return rule.label(ru: ru) + (ru ? " · Повтор \(number)" : " · Occurrence \(number)")
+        rule.label(ru: ru) + (ru ? " · Повтор \(number)" : " · Occurrence \(number)")
     }
 }
 
 extension PersonalTaskRepeat {
     func cadence(ru: Bool) -> String {
+        if frequency == .monthly {
+            if interval == 1 { return ru ? "Ежемесячно" : "Monthly" }
+            return ru ? "Каждые \(interval) мес." : "Every \(interval) months"
+        }
         let weekly = frequency == .weekly
         let name: String
         if interval == 1 {
@@ -36,6 +39,8 @@ extension PersonalTaskRepeat {
     var frequency: PersonalTaskRepeat.Frequency? { didSet { if frequency != oldValue { invalid = nil } } }
     var interval: String { didSet { if interval != oldValue { invalid = nil } } }
     private let original: PersonalTaskRepeat?
+    private let firstWeekday: Int
+    var workday: PersonalTaskRepeat.Workday
     var priorUntil: AccountDay? { original?.until }
     var end: AccountRepeatEnding.Choice { didSet { if end != oldValue { invalid = nil } } }
     var counted: Bool {
@@ -45,7 +50,9 @@ extension PersonalTaskRepeat {
     var count: String { didSet { if count != oldValue { invalid = nil } } }
     private(set) var invalid: Field?
 
-    init(_ rule: PersonalTaskRepeat?) {
+    init(_ rule: PersonalTaskRepeat?, firstWeekday: Int = 2) {
+        self.firstWeekday = firstWeekday
+        workday = rule?.workday ?? .first
         frequency = rule?.frequency
         interval = String(rule?.interval ?? 1)
         original = rule
@@ -61,10 +68,15 @@ extension PersonalTaskRepeat {
         }
         do {
             let rule: PersonalTaskRepeat
-            if end == .date, let original {
-                rule = try original.changingCadence(frequency, interval: number(interval))
+            let day = frequency == .monthly ? workday : nil
+            let total = counted ? number(count) : nil
+            if let original {
+                rule = try original.changingCadence(frequency, interval: number(interval),
+                                                    workday: day, firstWeekday: firstWeekday)
+                    .changingEnding(count: total, until: end == .date ? original.until : nil, firstWeekday: firstWeekday)
             } else {
-                rule = try PersonalTaskRepeat(frequency, interval: number(interval), count: counted ? number(count) : nil)
+                rule = try PersonalTaskRepeat(frequency, interval: number(interval), count: total,
+                                              firstWeekday: firstWeekday, workday: day)
             }
             invalid = nil
             accept(rule)
@@ -92,15 +104,23 @@ struct AccountRepeatPanel: View {
                 Text(ru ? "Нет" : "None").tag(PersonalTaskRepeat.Frequency?.none)
                 Text(ru ? "Ежедневно" : "Daily").tag(PersonalTaskRepeat.Frequency.daily)
                 Text(ru ? "Еженедельно" : "Weekly").tag(PersonalTaskRepeat.Frequency.weekly)
-            }.labelsHidden().pickerStyle(.segmented).accessibilityIdentifier("RepeatFrequency")
+                Text(ru ? "Ежемесячно" : "Monthly").tag(PersonalTaskRepeat.Frequency.monthly)
+            }.pickerStyle(.menu).accessibilityIdentifier("RepeatFrequency")
             if let frequency = editor.frequency {
                 HStack {
                     Text(ru ? "Интервал" : "Every")
                     TextField("1", text: $editor.interval)
                         .accessibilityLabel(ru ? "Интервал" : "Interval").accessibilityIdentifier("RepeatInterval")
                         .frame(width: 64).focused($focus, equals: .interval)
-                    let unit = frequency == .weekly ? "week" : "day"
-                    Text(ru ? (frequency == .weekly ? "нед." : "дн.") : unit + (editor.interval == "1" ? "" : "s"))
+                    let unit = frequency == .monthly ? "month" : frequency == .weekly ? "week" : "day"
+                    let short = frequency == .monthly ? "мес." : frequency == .weekly ? "нед." : "дн."
+                    Text(ru ? short : unit + (editor.interval == "1" ? "" : "s"))
+                }
+                if frequency == .monthly {
+                    Picker(ru ? "Рабочий день" : "By workday", selection: $editor.workday) {
+                        Text(ru ? "Первый рабочий день" : "First workday").tag(PersonalTaskRepeat.Workday.first)
+                        Text(ru ? "Последний рабочий день" : "Last workday").tag(PersonalTaskRepeat.Workday.last)
+                    }.labelsHidden().frame(maxWidth: .infinity).accessibilityIdentifier("Workday")
                 }
                 Divider()
                 Picker(ru ? "Окончание" : "Ends", selection: $editor.end) {

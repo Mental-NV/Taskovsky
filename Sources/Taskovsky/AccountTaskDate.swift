@@ -67,7 +67,7 @@ import TaskovskySync
     func chooseRepeat() {
         guard canRepeat else { return }
         error = nil
-        repeatEditor = AccountRepeatEditor(repetition)
+        repeatEditor = AccountRepeatEditor(repetition, firstWeekday: firstWeekday)
     }
 
     func closeRepeat(_ form: AccountRepeatEditor) {

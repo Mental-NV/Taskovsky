@@ -226,7 +226,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT2-01](groups/REPEAT2.md#repeat2-01) Save a last-workday pattern and skip one occurrence | · | · | · | · | · | · | · | — |
+| [REPEAT2-01](groups/REPEAT2.md#repeat2-01) Save a last-workday pattern and skip one occurrence | ~ | ~ | · | · | · | · | · | [Workday and Skip](phase-0.md#workday-repeats-and-skip). Finish weekday ordinals, short months, leap day and custom dates. Check Windows and [reference states](evidence/REPEAT2-01.json). |
 | [REPEAT2-02](groups/REPEAT2.md#repeat2-02) Change the repeat anchor and ending | · | · | · | · | · | · | · | — |
 | [REPEAT2-03](groups/REPEAT2.md#repeat2-03) Skip, detach or split a task occurrence | · | · | · | · | · | · | · | — |
 | [REPEAT2-04](groups/REPEAT2.md#repeat2-04) Edit the scope of an owned recurring Calendar event | · | · | · | · | · | · | · | — |

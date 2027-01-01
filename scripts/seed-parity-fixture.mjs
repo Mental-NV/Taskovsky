@@ -15,6 +15,7 @@ const matrixOrder = process.argv[3] === '--matrix-order';
 const matrixSwap = process.argv[3] === '--matrix-swap';
 const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
+const repeatSkip = process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
 const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -49,7 +50,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -103,7 +104,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -205,6 +206,32 @@ async function submit(mutations, invalid = false) {
     cursor = page.nextCursor;
     return page;
 }
+if (repeatSkip) {
+    const schedule = {...allDay, start: '2027-01-28'};
+    const pattern = {anchor: 'scheduled', anchorZone: 'America/New_York', weekStart: 1,
+        weekdays: [], monthDays: [], months: [], ordinal: null, workday: 'last', skipWeekends: false, until: null};
+    const item = task('R-linked', 'B. Linked watch', '9007199254740993', {
+        schedule, content: '**Logs**\r\n==潮== [ship](./ship) e\u0301', priority: 3, progress: 20,
+        reminders: [{id: 'R-alarm', anchor: 'start', offsetMinutes: -5}]
+    });
+    const series = {projectId: account.inboxId, template: {...item.payload, title: 'A. Last workday harbor audit'},
+        originStart: schedule.start, mode: 'allDay', timeZone: null, span: null, frequency: 'monthly', interval: 1,
+        pattern, cursorStart: schedule.start, count: 3, nextIndex: 0, finished: false};
+    const rows = [put('series', 'R-harbor', series), item, task('R-control', 'C. Weather radio', 4)];
+    await submit(rows);
+    await submit([{...put('task', item.entityId, {seriesId: 'R-watch',
+        series: {...series, linkedTaskId: item.entityId, template: item.payload, count: 2}}, '1'), operation: 'startTaskRepeat'}]);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, 5);
+    assert.deepEqual(fresh.entities.find(e => e.entityId === 'R-harbor').payload, series);
+    assert.deepEqual(fresh.entities.find(e => e.entityId === 'R-linked').payload, item.payload);
+    assert.equal(fresh.entities.find(e => e.entityId === 'R-watch').payload.linkedTaskId, item.entityId);
+    save('populated.json', fresh);
+    console.log('Verified generated and linked workday series and unrelated control.');
+    process.exit(0);
+}
+
 if (matrixBatch) {
     const quadrants = [
         {level: 1, priority: [5], dates: []}, {level: 2, priority: [], dates: ['today']},
@@ -1072,6 +1099,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-batch'), '--matrix-batch'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-swap'), '--matrix-swap'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-editor'), '--matrix-editor'], {stdio: 'inherit'});
