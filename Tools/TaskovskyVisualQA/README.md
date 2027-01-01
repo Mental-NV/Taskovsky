@@ -8,6 +8,10 @@ Use the [date pilot plan](../../docs/parity/evidence/TIME1-01.json) for the two 
 
 For this tooling checkpoint exercise the permission status and refusal paths first. Use the utility's own synthetic two-color window with a real button, a second independent run and an intentionally displaced button. Require native scale, opaque PNGs, exact dimensions and a detectable layout change. Check the permission window, keyboard controls, invalid arguments, storage isolation and the signed installation. No app permission, TickTick record, date change or measured cross-app result is expected at this checkpoint.
 
+## Diagnose a rejected picker frame
+
+For [TIME1-01 staged](../../docs/parity/evidence/TIME1-01.json), keep the entire three-window scene and the existing zero-mask plan. Test with synthetic opaque, translucent, fully clear and isolated partially transparent pixels. Verify the count, pixel bounds and alpha range independently. Reject every nonopaque frame before saving. Report the acquisition or PNG stage and geometry only. Never composite, trim or fill the image. Recheck the opaque round trip, storage permissions and a shifted control at 1× and 2×. Leave the installed build in place during diagnostics.
+
 ## Install and check access
 
 From the repository root, run these on macOS 14.4 or later with Xcode installed.

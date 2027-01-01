@@ -80,8 +80,33 @@ final class VerificationTests: XCTestCase {
         let frame = try Frame(image(alpha: 1), expected: size)
         XCTAssertEqual(Array(frame.png.prefix(8)), [137, 80, 78, 71, 13, 10, 26, 10])
         XCTAssertEqual(frame.digest.count, 64)
-        XCTAssertThrowsError(try Frame(image(alpha: 0.5), expected: size))
+        XCTAssertThrowsError(try Frame(image(alpha: 0.5), expected: size)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Nonopaque pixels 1000"))
+            XCTAssertTrue(error.localizedDescription.contains("x 0…39, y 0…24"))
+        }
         XCTAssertThrowsError(try Frame(image(alpha: 1), expected: CGSize(width: 20, height: 25)))
+    }
+
+    func testRejectedPixelsUseTopLeftNativeCoordinatesAndExcludeOpaqueInterior() throws {
+        let width = 9, height = 7
+        let size = CGSize(width: width, height: height)
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        for index in stride(from: 3, to: rgba.count, by: 4) { rgba[index] = 255 }
+        func check(_ report: String) throws {
+            let bytes = try XCTUnwrap(CGDataProvider(data: Data(rgba) as CFData))
+            let source = try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 8,
+                bitsPerPixel: 32, bytesPerRow: 4 * width, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: bytes, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            XCTAssertThrowsError(try Frame(source, expected: size)) { error in
+                XCTAssertEqual(error.localizedDescription, "Capture rejected. Nonopaque pixels \(report) from top left.")
+            }
+        }
+        rgba[4 * (width + 6) + 3] = 254
+        try check("1, alpha 254…254, inclusive bounds x 6…6, y 1…1")
+        rgba[4 * (3 * width + 2) + 3] = 0
+        rgba[4 * (2 * width + 3) + 3] = 91
+        try check("3, alpha 0…254, inclusive bounds x 2…6, y 1…3")
     }
 
     func testOwnerOnlyStorageNoReuseOrLinks() throws {

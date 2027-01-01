@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · [TIME1-01 English repeat](history/inbox-repeat.md)**
+**2027-01-01 · [TIME1-01 picker diagnostics](history/opacity.md)**
 
-Two new pairs at 1440 × 900, 1× measured at least 98.46% before and 98.54% after Escape. Row and detail geometry still failed. The complete reference picker still has transparency. Mac cancellation and restart produced zero writes. Last independent action was [note capture and move](history/notes.md). No gate credit.
+The diagnostic build located synthetic alpha defects and rejected the frames. The [English repeat](history/inbox-repeat.md) still has row and title differences. The installed helper retains access. No new matched result or gate credit.
 
 ## Phase 0 readiness
 
@@ -16,7 +16,7 @@ Two new pairs at 1440 × 900, 1× measured at least 98.46% before and 98.54% aft
 
 ## Next verification
 
-Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. A [three-window simulation](history/inbox-layout.md#capture-investigation) passed. The [real picker](history/inbox-repeat.md) still failed twice. Locate nonopaque pixels in controlled capture diagnostics. Require opaque raw acquisition without postprocessing. Repeat [fresh pairs](ticktick-qa.md#comparison-pilot) under the [frozen plan](history/visual-qa.md#date-pilot-scope) when the complete picker captures intact. Verify the 3 pt row and 7 pt title differences, rail, date anchor, focus, fonts, timing, locale, clock, bounds and scale. Use Window → Main Window for TickTick activation and the lower right corner for height. Avoid dragging the lists pane.
+Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Recheck the [separate diagnostic build](history/opacity.md#retry) after macOS grants it Screen Recording. Locate nonopaque pixels on the complete three-window scene. Require opaque raw acquisition without postprocessing. Repeat [fresh pairs](ticktick-qa.md#comparison-pilot) under the [frozen plan](history/visual-qa.md#date-pilot-scope) when the complete picker captures intact. Verify the 3 pt row and 7 pt title differences, rail, date anchor, focus, fonts, timing, locale, clock, bounds and scale. Use Window → Main Window for TickTick activation and the lower right corner for height. Avoid dragging the lists pane.
 
 ## Next independent Mac action
 

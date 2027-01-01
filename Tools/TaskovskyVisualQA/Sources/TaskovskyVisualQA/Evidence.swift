@@ -15,6 +15,8 @@ struct Frame {
         }
         width = image.width
         height = image.height
+        let original = try Self.rgba(image)
+        try Self.requireOpaque(original, width: width, stage: "Capture")
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
             throw QAError("Cannot prepare a PNG.")
@@ -27,11 +29,31 @@ struct Frame {
               let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
               decoded.width == width && decoded.height == height else { throw QAError("Invalid PNG result.") }
         let pixels = try Self.rgba(decoded)
-        guard stride(from: 3, to: pixels.count, by: 4).allSatisfy({ pixels[$0] == 255 }) else {
-            throw QAError("The window has transparent pixels. Use an opaque capture background.")
+        guard original == pixels else {
+            try Self.requireOpaque(pixels, width: width, stage: "Decoded PNG")
+            throw QAError("PNG did not preserve the original pixels.")
         }
-        guard try Self.rgba(image) == pixels else { throw QAError("PNG did not preserve the original pixels.") }
         png = data as Data
+    }
+
+    // Report only alpha statistics. Never retain a failed frame or its colors.
+    private static func requireOpaque(_ pixels: [UInt8], width: Int, stage: String) throws {
+        var count = 0, left = width, right = 0, top = Int.max, bottom = 0
+        var low = UInt8.max, high = UInt8.min
+        for i in stride(from: 3, to: pixels.count, by: 4) where pixels[i] != 255 {
+            let x = i / 4 % width, y = i / 4 / width
+            count += 1
+            left = min(left, x)
+            right = max(right, x)
+            top = min(top, y)
+            bottom = max(bottom, y)
+            low = min(low, pixels[i])
+            high = max(high, pixels[i])
+        }
+        guard count == 0 else {
+            throw QAError("\(stage) rejected. Nonopaque pixels \(count), alpha \(low)…\(high), " +
+                          "inclusive bounds x \(left)…\(right), y \(top)…\(bottom) from top left.")
+        }
     }
 
     static func rgba(_ image: CGImage) throws -> [UInt8] {
