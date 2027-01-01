@@ -229,6 +229,18 @@ extension ProfileReplica {
         }
     }
 
+    func convertTasks(_ change: PersonalTaskConversion, undo: Bool = false) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard position.schema == 3, change.keys.allSatisfy({ $0.profile == profile && $0.scope == .personal })
+            else { throw ReplicaError.staleRequest }
+            try verifyInbox(Contract.load(3))
+            for (record, payload) in try change.changes(in: readSnapshot(), undo: undo) {
+                try enqueueTaskReplacement(record, payload: payload, position: position)
+            }
+        }
+    }
+
     /// The tag is its own user action. A subsequent title Undo or draft
     /// cancellation must leave the new tag available to other captures.
     func saveTaskTags(_ draft: PersonalTaskTags) throws {
@@ -239,13 +251,17 @@ extension ProfileReplica {
             }
             try verifyInbox(Contract.load(3))
             for (record, payload) in try draft.changes(in: readSnapshot()) {
-                let edit = try Mutation(key: record.key, schema: 3, base: record.version, operation: .put, payload: payload)
-                guard let project = record.projectID else { throw ReplicaError.staleRecord }
-                let list = try RecordKey(profile: profile, scope: .personal, kind: "project", id: project)
-                try enqueue(edit, base: record.version, position: position, predecessor: predecessor(of: record.key),
-                            dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
+                try enqueueTaskReplacement(record, payload: payload, position: position)
             }
         }
+    }
+
+    private func enqueueTaskReplacement(_ record: AccountRecord, payload: WireValue, position: Position) throws {
+        let edit = try Mutation(key: record.key, schema: 3, base: record.version, operation: .put, payload: payload)
+        guard let project = record.projectID else { throw ReplicaError.staleRecord }
+        let list = try RecordKey(profile: profile, scope: .personal, kind: "project", id: project)
+        try enqueue(edit, base: record.version, position: position, predecessor: predecessor(of: record.key),
+                    dependency: predecessor(of: list).flatMap(UUID.init(uuidString:)))
     }
 
     func deleteTag(_ source: AccountRecord, generation: String) throws {

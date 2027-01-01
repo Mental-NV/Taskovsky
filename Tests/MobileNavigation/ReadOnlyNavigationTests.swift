@@ -1003,12 +1003,20 @@ final class ReadOnlyNavigationTests: XCTestCase {
         let input = app.textViews["richFieldEditor"]
         let source = "Review the project outline"
         let target = "Prepare the weekly plan"
+        func selectDescription() {
+            // Enter hardware-keyboard navigation before asking UIKit to
+            // select the text. Check selection before either clipboard command.
+            input.typeKey(.leftArrow, modifierFlags: [])
+            input.typeKey("a", modifierFlags: .command)
+            let inline = app.buttons["richInlineMenu"]
+            XCTAssertTrue(inline.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        }
         app.buttons[source].tap()
         reveal(format, in: app)
         format.tap()
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         let copied = input.value as? String
-        input.typeKey("a", modifierFlags: .command)
+        selectDescription()
         input.typeKey("c", modifierFlags: .command)
         app.buttons["fieldEditorCancel"].tap()
         waitGone(input)
@@ -1020,7 +1028,7 @@ final class ReadOnlyNavigationTests: XCTestCase {
         format.tap()
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         let original = input.value as? String
-        input.typeKey("a", modifierFlags: .command)
+        selectDescription()
         input.typeKey("v", modifierFlags: .command)
         XCTAssertEqual(input.value as? String, copied)
         app.buttons["richUndo"].tap()
@@ -1619,8 +1627,13 @@ final class ReadOnlyNavigationTests: XCTestCase {
     }
     @MainActor private func finishCapture(_ app: XCUIApplication) {
         app.buttons["captureAdd"].tap()
-        XCTAssertTrue(app.buttons["taskDetailDone"].waitForExistence(timeout: 8)); app.buttons["taskDetailDone"].tap()
-        XCTAssertTrue(app.staticTexts["captureSuccess"].waitForExistence(timeout: 4))
+        // The five-second notice starts when the save succeeds, behind
+        // detail. Check immediately before starting a polling interval.
+        let done = app.buttons["taskDetailDone"]
+        XCTAssertTrue(done.exists || done.waitForExistence(timeout: 8))
+        done.tap()
+        let notice = app.staticTexts["captureSuccess"]
+        XCTAssertTrue(notice.exists || notice.waitForExistence(timeout: 4))
     }
     @MainActor func testCaptureCalendarContextAndDurableTask() {
         let app = launch(); app.buttons["Calendar"].tap(); let title = openCapture(app)

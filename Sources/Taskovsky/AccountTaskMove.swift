@@ -132,6 +132,10 @@ struct AccountTaskRowActions: View {
                     }
                     Button(ru ? "Выбрать список…" : "Choose a list…") { model.chooseTaskDestination(item) }
                 }
+                Button { model.convertTask(item) } label: {
+                    Label(TaskTypeAction.title(toNote: !item.isNote, ru: ru), systemImage: TaskTypeAction.icon(toNote: !item.isNote))
+                }
+                .accessibilityIdentifier("RowConvertTask")
                 Divider()
                 Button(ru ? "Удалить…" : "Delete…", role: .destructive) { model.requestTaskTrash(item) }
                     .accessibilityIdentifier("RowDelete")

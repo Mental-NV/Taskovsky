@@ -532,6 +532,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func convertTasks(_ change: PersonalTaskConversion, undo: Bool = false) async throws -> AccountWorkspace {
+        let session = try current(change.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.convertTasks(change, undo: undo)
+        guard active?.id == change.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveTaskTags(_ draft: PersonalTaskTags) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

@@ -804,7 +804,7 @@ struct AccountPanel: View {
                                 overlayEdge: covered ? layout.area - layout.detail : nil) { presentation.show() }
                     .id([nav.project, nav.closedView?.rawValue ?? "", nav.smartView?.rawValue ?? "", nav.tag ?? ""]).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if model.selection == nil || (!layout.docked && presentation.hidden) {
+            if model.selection == nil || (!layout.docked && (presentation.hidden || model.selectionGroup != nil)) {
                 AccountTaskNotice(model: model)
             }
             if model.navigationError {
@@ -855,6 +855,7 @@ struct AccountPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if let group = model.selectionGroup {
                 AccountBatchTags(model: model, count: group.keys.count)
+                AccountTaskNotice(model: model)
             } else if let item, case .shared = item.key.scope {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 let list = model.visibleRows.first { $0.record.key == item.key }?.joinedList

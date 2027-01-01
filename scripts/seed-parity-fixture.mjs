@@ -54,7 +54,8 @@ const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3
 const smart = process.argv[3] === '--smart';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
-const notes = process.argv[3] === '--notes';
+const noteConversion = process.argv[3] === '--note-conversion';
+const notes = noteConversion || process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
 const calendarPreferences = process.argv[3] === '--calendar-preferences';
@@ -246,7 +247,31 @@ if (notes) {
         task('N-station', 'Station names', 2, {projectId: 'N-mixed', itemType: 'note', columnId: 'N-berth'}),
         task('N-radio', 'Radio checks', 3, {projectId: 'N-mixed', columnId: 'N-berth', priority: 5, progress: 25})
     ];
+    if (noteConversion) {
+        const projectId = 'N-mixed';
+        const endpoint = {mode: 'instant', timeZone: 'America/New_York', start: stamp, due: '2026-03-03T15:00:00Z'};
+        rows.push(
+            task('N-done', 'Water samples', 0, {projectId, pinned: true, priority: 5, progress: 80,
+                focusEstimate: {unit: 'pomo', value: 3},
+                content: '> **Survey** [tides](./tides) 🌊 e\u0301', schedule: endpoint,
+                reminders: [{id: 'N-start', anchor: 'start', offsetMinutes: -15},
+                    {id: 'N-end', anchor: 'due', offsetMinutes: -5}],
+                checklist: [{id: 'N-log', title: 'Log results', completed: true, sortOrder: '10', schedule: allDay},
+                    {id: 'N-fill', title: 'Fill vial', completed: false, sortOrder: '2', schedule: {...endpoint, due: null}}]}),
+            task('N-due', 'Collect sample', 1, {projectId, schedule: {...allDay, start: null, due: day},
+                reminders: [{id: 'N-due-alarm', anchor: 'due', offsetMinutes: 0}]}),
+            task('N-parent', 'Route', 4, {projectId}),
+            task('N-leaf', 'Buoy', 5, {projectId, parentId: 'N-parent'}),
+            task('N-old', 'Archive', 1, {projectId: 'N-archive'})
+        );
+    }
     await submit(rows);
+    if (noteConversion) {
+        // The initial put must be active/open. Close only after creation.
+        const done = rows.find(row => row.entityId === 'N-done');
+        done.payload = {...done.payload, status: 'completed', completedAt: stamp};
+        await submit([put('task', done.entityId, done.payload, '1')]);
+    }
     archive.payload.archived = true;
     await submit([put('project', archive.entityId, archive.payload, '1')]);
     token = await login(randomUUID());
@@ -1284,6 +1309,7 @@ if (duplicate) {
     const script = fileURLToPath(import.meta.url);
     execFileSync(process.execPath, [script, join(directory, 'date-pilot'), '--date-pilot'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'notes'), '--notes'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-clocks'), '--timeline'], {stdio: 'inherit'});

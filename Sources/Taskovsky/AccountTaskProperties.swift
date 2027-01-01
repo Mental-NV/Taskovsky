@@ -200,6 +200,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         var parentLink: (() -> Void)?
         var child: (() -> Void)?
         var duplicate: (() -> Void)?
+        var convert: (() -> Void)?
         var trash: (() -> Void)?
         var abandon: (() -> Void)?
         var properties: (() -> Void)?
@@ -219,6 +220,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         @objc func linkParent() { parentLink?() }
         @objc func addChild() { child?() }
         @objc func copyTask() { duplicate?() }
+        @objc func convertType() { convert?() }
         @objc func togglePin() { pin?() }
         @objc func showTags(_ sender: NSMenuItem) { tags?(sender.representedObject as? String) }
         @objc func showProperties() { properties?() }
@@ -276,6 +278,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
         control.duplicate = { model.duplicateTask(task, russian: ru) }
+        control.convert = { model.convertTask(task) }
         control.trash = { model.trashTask(task) }
         control.properties = { model.showTaskProperties(task) }
         let menu = NSMenu()
@@ -325,6 +328,11 @@ struct AccountTaskMenu: NSViewRepresentable {
                                      action: #selector(Control.copyTask), keyEquivalent: "")
         duplicate.setAccessibilityIdentifier("ReadingDuplicate")
         duplicate.target = control
+        let convert = menu.addItem(withTitle: TaskTypeAction.title(toNote: !task.isNote, ru: ru),
+                                   action: #selector(Control.convertType), keyEquivalent: "")
+        convert.image = NSImage(systemSymbolName: TaskTypeAction.icon(toNote: !task.isNote), accessibilityDescription: nil)
+        convert.setAccessibilityIdentifier("ReadingConvert")
+        convert.target = control
         menu.addItem(withTitle: ru ? "Свойства задачи" : "Task properties",
                      action: #selector(Control.showProperties), keyEquivalent: "").target = control
         menu.addItem(.separator())

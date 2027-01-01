@@ -191,7 +191,7 @@ extension PersonalMatrix {
                     guard !row.isCompleted, fields["parentId"]?.string == nil, !parents.contains(item.id) else {
                         throw TransferIssue.noteConversion
                     }
-                    Self.convertToNote(&fields)
+                    PersonalTaskConversion.convertToNote(&fields)
                 } else { fields["itemType"] = .string("task") }
             }
             if !destination.includes(item.project) {
@@ -217,34 +217,6 @@ extension PersonalMatrix {
             ]), profile: row.key.profile, contract: Contract.load(row.schema)),
                   destination.matches(try task(result), today: today) else { throw TransferIssue.conditions }
             return value
-        }
-
-        /// TaskTemplates.SetItemType appends plain checklist titles in rank
-        /// order. Preserve the original content verbatim, including its EOLs.
-        private static func convertToNote(_ fields: inout [String: WireValue]) {
-            fields["itemType"] = .string("note")
-            fields["checklistMode"] = nil
-            fields["priority"] = .integer(0)
-            fields["progress"] = .integer(0)
-            fields["status"] = .string("open")
-            fields["completedAt"] = .null
-            if let rows = fields["checklist"]?.array, !rows.isEmpty {
-                func rank(_ row: WireValue) -> Int64 { row["sortOrder"]?.string.flatMap(Int64.init) ?? 0 }
-                var text = fields["content"]?.string ?? ""
-                let breakLine = "\r\n  \r\n"
-                if !text.isEmpty && !text.hasSuffix(breakLine) { text += breakLine }
-                text += rows.sorted { rank($0) < rank($1) }.compactMap { $0["title"]?.string }.joined(separator: "\r\n")
-                fields["content"] = .string(text)
-                fields["checklist"] = .array([])
-            }
-            if var schedule = fields["schedule"]?.object {
-                schedule["due"] = .null
-                fields["schedule"] = schedule["start"]?.string == nil ? .null : .object(schedule)
-            }
-            let hasStart = fields["schedule"]?["start"]?.string != nil
-            fields["reminders"] = .array((fields["reminders"]?.array ?? []).filter {
-                hasStart && $0["anchor"] == .string("start")
-            })
         }
     }
 }

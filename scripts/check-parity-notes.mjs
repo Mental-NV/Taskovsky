@@ -1,11 +1,13 @@
-// Independent v3 readback for NOTE1-01. Never use the Mac session or its local cache.
+// Independent v3 readback for NOTE1-01 and NOTE1-02. Never use the Mac session or its local cache.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant = '--replay'] = process.argv.slice(2);
-assert.ok(folder && process.argv.length <= 4 && ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant));
+const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
+assert.ok(folder && process.argv.length <= 4 && (conversion ||
+    ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
@@ -32,7 +34,7 @@ try {
     const {changes} = await response.json();
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
     const expected = byIdentity(before);
-    assert.equal(expected.size, 10);
+    assert.equal(expected.size, conversion ? 15 : 10);
     assert.equal(expected.get('project/N-source')?.payload.listType, 'note');
     assert.equal(expected.get('project/N-mixed')?.payload.listType, 'mixed');
     assert.equal(expected.get('project/N-archive')?.payload.archived, true);
@@ -51,7 +53,39 @@ try {
         expectWrite({...original, version: String(BigInt(original.version) + 1n),
             payload: {...original.payload, ...patch}});
     }
-    if (variant !== '--initial') {
+    if (conversion) {
+        const closed = expected.get('task/N-done').payload;
+        assert.equal(closed.status, 'completed');
+        assert.deepEqual(closed.checklist.map(c => c.title), ['Log results', 'Fill vial']);
+        assert.equal(closed.reminders.length, 2);
+        const converted = {...closed, itemType: 'note', status: 'open', completedAt: null, progress: 0, priority: 0,
+            content: closed.content + '\r\n  \r\nFill vial\r\nLog results', checklist: [],
+            schedule: {...closed.schedule, due: null}, reminders: [closed.reminders[0]]};
+        if (variant === '--conversion-replay') {
+            // A valid detail edit precedes conversion. Undo restores that edit.
+            // Different keys can drain in different requests as predecessors clear.
+            const saved = {...closed, title: 'Sample report'};
+            const note = {...converted, title: saved.title};
+            const due = expected.get('task/N-due').payload;
+            const radio = expected.get('task/N-radio').payload;
+            const pending = new Map([
+                ['N-done', [saved, note, saved, note, {...note, itemType: 'task'}]],
+                ['N-due', [{...due, itemType: 'note', schedule: null, reminders: []}, due]],
+                ['N-radio', [{...radio, itemType: 'note', priority: 0, progress: 0}, radio]]
+            ]);
+            while (count < changes.length) {
+                const key = changes[count].entities[0].entityId;
+                const next = pending.get(key)?.shift();
+                assert.ok(next, 'Unexpected write for ' + key);
+                revise('task/' + key, next);
+            }
+            for (const remaining of pending.values()) assert.equal(remaining.length, 0);
+        } else if (variant !== '--conversion-initial') {
+            revise('task/N-done', converted);
+            if (variant === '--undo') revise('task/N-done', closed);
+            if (variant === '--reversed') revise('task/N-done', {itemType: 'task'});
+        }
+    } else if (variant !== '--initial') {
         const created = current.entities.filter(e => e.kind === 'task' && e.payload.title === 'Dock bearings');
         assert.equal(created.length, 1);
         const id = created[0].entityId;

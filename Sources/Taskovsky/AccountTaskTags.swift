@@ -125,27 +125,74 @@ struct AccountTaskTags: View {
     }
 }
 
+enum TaskTypeAction {
+    static func title(toNote: Bool, ru: Bool) -> String {
+        if toNote { return ru ? "Преобразовать в заметку" : "Convert to Note" }
+        return ru ? "Преобразовать в задачу" : "Convert to Task"
+    }
+
+    static func icon(toNote: Bool) -> String { toNote ? "note.text" : "checkmark.square" }
+}
+
 struct AccountBatchTags: View {
     @ObservedObject var model: MacAccount
     let count: Int
     var compact = false
     @Environment(\.locale) private var locale
+
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+
     var body: some View {
-        let ru = locale.language.languageCode?.identifier == "ru"
-        let layout = compact ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 14))
-        layout {
-            if compact {
+        let conversion = model.groupConversion
+        if compact {
+            HStack(spacing: 8) {
                 Text(ru ? "Выбрано \(count)" : "\(count) selected").lineLimit(1)
                 Spacer(minLength: 0)
-            } else {
-                Text(ru ? "Выбрано элементов: \(count)" : "You have chosen \(count) items").font(.headline)
+                tags.labelStyle(.iconOnly).help(ru ? "Теги" : "Tags")
+                if let conversion { convert(conversion) }
+                cancel
             }
-            Button { model.chooseGroupTags() } label: {
-                Label(ru ? "Теги" : "Tags", systemImage: "tag")
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text(ru ? "Выбрано элементов: \(count)" : "You have chosen \(count) items").font(.headline)
+                    Spacer(minLength: 0)
+                    cancel.buttonStyle(.link)
+                }
+                tags.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+                if let conversion { convert(conversion) }
+                Spacer(minLength: 0)
             }
-            .accessibilityIdentifier("BatchTags").disabled(!model.canChangeLists || model.groupTags == nil)
-            Button(ru ? "Отмена" : "Cancel") { model.selection = nil }.accessibilityIdentifier("BatchCancel")
         }
-        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
+    }
+
+    private var tags: some View {
+        Button { model.chooseGroupTags() } label: {
+            Label(ru ? "Теги" : "Tags", systemImage: "tag")
+        }
+        .accessibilityIdentifier("BatchTags").disabled(!model.canChangeLists || model.groupTags == nil)
+    }
+
+    private var cancel: some View {
+        Button(ru ? "Отмена" : "Cancel") { model.selection = nil }.accessibilityIdentifier("BatchCancel")
+    }
+
+    private func convert(_ change: PersonalTaskConversion) -> some View {
+        let title = TaskTypeAction.title(toNote: change.toNote, ru: ru)
+        return Button { model.convertSelection(change) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: TaskTypeAction.icon(toNote: change.toNote)).foregroundStyle(Color.accentColor)
+                if !compact { Text(title).multilineTextAlignment(.center) }
+            }
+            .frame(maxWidth: compact ? 28 : .infinity, minHeight: compact ? 26 : 64)
+            .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canChangeLists || model.savingDetail)
+        .accessibilityIdentifier("BatchConvert").accessibilityLabel(title).help(title)
+        .focusable(true, interactions: .edit)
+        .onKeyPress(keys: [.space, .return]) { _ in model.convertSelection(change); return .handled }
     }
 }

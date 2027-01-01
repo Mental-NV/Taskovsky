@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Task and note conversion](conversion.md) · NOTE1-02.
 - [Rejected picker diagnostics](opacity.md) · TIME1-01, EXIT-01 and EXIT-02.
 - [English date cancellation repeat](inbox-repeat.md) · TIME1-01, EXIT-01 and EXIT-02.
 - [Folded Inbox layout and keyboard checks](inbox-layout.md) · TIME1-01.

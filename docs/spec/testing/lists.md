@@ -8,6 +8,12 @@ For [NOTE1-01](../../parity/groups/NOTE1.md#note1-01), use the `notes` child of 
 
 For a separate signed-app run, seed another directory with `--notes`. Use the same reader against it with `--initial` before editing, `--captured` after adding Dock bearings in Dock notebook, `--moved` after a direct move to Harbor reference and `--direct` after switching that list to Board. Verify three writes, a null column, the saved board after relaunch and the distinct controls of Dock bearings and Radio checks.
 
+## Convert a task and undo
+
+For [NOTE1-02](../../parity/groups/NOTE1.md#note1-02) seed the `note-conversion` child with `--note-conversion` or `--duplicate`. Set the two paths above and run `swift test --disable-sandbox --filter 'TaskConversionTests|testConvertTaskFromDetailBatchUndoAndReplay'`. Check detail validation, ordered steps, Markdown, reminders, invalid groups, stale and oversized writes, batch Cancel and Undo, restart and a lost response. Run `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/note-conversion" --conversion-replay`. Expect nine revisions across three identities and fifteen complete records.
+
+Use a fresh seed for the packaged app. Open Harbor reference and show completed tasks. Check zero writes with `--conversion-initial` after Escape and selection cancellation. Convert Water samples to a note. Expect one revision with `--converted` before and after restart. Convert back and use `--reversed` to check a type-only second revision. On a separate seed, using Undo immediately after the first conversion should pass `--undo` and restore the entire closed task.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.

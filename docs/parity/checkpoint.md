@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · [TIME1-01 picker diagnostics](history/opacity.md)**
+**2027-01-01 · [Task and note conversion](history/conversion.md)**
 
-The diagnostic build located synthetic alpha defects and rejected the frames. The [English repeat](history/inbox-repeat.md) still has row and title differences. The installed helper retains access. No new matched result or gate credit.
+Task and note conversion, batch checks and Undo passed local Mac checks and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
 
 ## Phase 0 readiness
 
@@ -20,11 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [NOTE1-02](groups/NOTE1.md#note1-02). Trace detail, row and batch conversion and Undo. Check ordered step titles, original Markdown, start and reminder anchors, same identity, restart and replay. Reuse the shared Matrix conversion rule where it matches Core. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE1-03](groups/NOTE1.md#note1-03). Check identical titles across List, Board, preview and saved results, then verify the selected key and original records on replay. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [iOS 27 run](history/inbox-layout.md#findings) has unresolved drawer, duration, archive, tag picker, reminder formatting, highlight and skip failures. The skip test failed its “Nov 16” text check at [line 3564](../../Tests/MobileNavigation/ReadOnlyNavigationTests.swift#L3564). Review the final result and reproduce on both simulators. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
+- **iPhone** · The [iOS 27 run](history/inbox-layout.md#findings) has unresolved drawer, duration, archive, tag picker, reminder formatting, highlight and skip failures. The skip test failed its “Nov 16” text check at [line 3564](../../Tests/MobileNavigation/ReadOnlyNavigationTests.swift#L3564). The [final count](history/conversion.md#findings) was 12 navigation tests with 19 failed assertions. Two iOS 26.5 navigation failures passed [focused reruns](history/conversion.md#iphone-reruns) with revised test input. Repeat the full scheme and test on iOS 27. Board note refusal remains intermittent on iOS 27. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md) and [notes](design/shared.md#notes-in-a-personal-list) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

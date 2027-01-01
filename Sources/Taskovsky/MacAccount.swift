@@ -1486,6 +1486,73 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var groupConversion: PersonalTaskConversion? {
+        guard let owner = workspace, let group = selectionGroup else { return nil }
+        let rows = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
+        guard rows.count == group.keys.count, rows.count >= 2 else { return nil }
+        return PersonalTaskConversion(owner, selection: rows)
+    }
+
+    func convertSelection(_ change: PersonalTaskConversion) {
+        guard let owner = workspace, canChangeLists, !savingDetail, !hasTaskDraft,
+              let group = selectionGroup, group.keys == Set(change.keys) else { return }
+        performConversion(change, in: owner)
+    }
+
+    func convertTask(_ task: AccountRecord) {
+        guard selectionGroup == nil else { return }
+        afterTaskText(task) { [weak self] item, owner in
+            guard let self, self.selectionGroup == nil, task.isNote == item.isNote,
+                  let change = PersonalTaskConversion(owner, selection: [item]) else { return }
+            self.performConversion(change, in: owner)
+        }
+    }
+
+    struct ConversionNotice: Identifiable {
+        let id = UUID()
+        let change: PersonalTaskConversion
+    }
+    @Published private(set) var conversionNotice: ConversionNotice?
+
+    func undoConversion(_ notice: ConversionNotice) {
+        guard conversionNotice?.id == notice.id, canChangeLists, !savingDetail else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.conversionNotice?.id == notice.id, self.canChangeLists,
+                  let owner = self.workspace else { return }
+            self.showTaskNotice()
+            self.performConversion(notice.change, in: owner, undo: true)
+        }
+    }
+
+    private func performConversion(_ change: PersonalTaskConversion, in owner: AccountWorkspace, undo: Bool = false) {
+        operation = .changingTask
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let next = try await client.convertTasks(change, undo: undo)
+                guard workspace?.session == next.session else { return }
+                workspace = next
+                if undo {
+                    let affected = Set(change.keys)
+                    let visible = visibleRows.map(\.record.key).filter(affected.contains)
+                    if let first = visible.first, navigation?.inCalendar != true, navigation?.inMatrix != true {
+                        selection = first
+                        if visible.count > 1 { selectionGroup = SelectionGroup(anchor: first, keys: Set(visible)) }
+                    }
+                } else {
+                    showTaskNotice(conversion: change)
+                }
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch {
+                guard workspace?.session == owner.session else { return }
+                status = error as? ReplicaError == .staleRecord
+                    ? "The selection changed. Review it and try again." : Self.describe(error)
+            }
+        }
+    }
+
     var groupTags: PersonalTaskTags? {
         guard let owner = workspace, let group = selectionGroup else { return nil }
         let items = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
@@ -2917,17 +2984,19 @@ final class MacAccount: ObservableObject {
     private var noticeTimer: Task<Void, Never>?
 
     private func showTaskNotice(undo: PersonalTaskCompletion? = nil, destination: MoveNotice? = nil,
-                                trash: TrashNotice? = nil) {
+                                trash: TrashNotice? = nil, conversion: PersonalTaskConversion? = nil) {
         noticeTimer?.cancel()
         moveNotice = destination
         trashNotice = trash
         completionNotice = undo.map(CompletionNotice.init)
-        guard let id = completionNotice?.id ?? moveNotice?.id ?? trashNotice?.id else { return }
+        conversionNotice = conversion.map(ConversionNotice.init)
+        guard let id = completionNotice?.id ?? moveNotice?.id ?? trashNotice?.id ?? conversionNotice?.id else { return }
         noticeTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             if self?.completionNotice?.id == id { self?.completionNotice = nil }
             if self?.trashNotice?.id == id { self?.trashNotice = nil }
             if self?.moveNotice?.id == id { self?.moveNotice = nil }
+            if self?.conversionNotice?.id == id { self?.conversionNotice = nil }
         }
     }
 
@@ -3968,6 +4037,8 @@ final class MacAccount: ObservableObject {
     func displayStatus(russian: Bool) -> String {
         guard russian else { return status }
         switch status {
+        case "The selection changed. Review it and try again.": return "Выбранные элементы изменились. Проверьте их и повторите попытку."
+        case "The note would be too long. Shorten the description or checklist.": return "Заметка слишком длинная. Сократите описание или список."
         case Self.offlineStatus: return "Нет связи с сервером"
         case "Waiting to sync": return "Ожидание синхронизации"
         case "Up to date": return "Синхронизировано"
@@ -3977,6 +4048,7 @@ final class MacAccount: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         switch error {
+        case PersonalTaskConversion.Issue.contentTooLong: return "The note would be too long. Shorten the description or checklist."
         case WireError.unsupported("origin"): return "Enter a server origin. HTTP is available only on loopback."
         case WireError.unsupported("Email"): return "Enter a valid email address."
         case WireError.unsupported("Password"): return "Use 15 to 128 characters for the password."

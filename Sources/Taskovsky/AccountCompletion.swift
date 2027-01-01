@@ -179,8 +179,8 @@ struct AccountTaskNotice: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
+        let ru = locale.language.languageCode?.identifier == "ru"
         if let notice = model.moveNotice {
-            let ru = locale.language.languageCode?.identifier == "ru"
             HStack(spacing: 10) {
                 Text(ru ? "Перемещено в список «\(notice.name)»" : "Moved to “\(notice.name)”")
                     .lineLimit(2).accessibilityIdentifier("TaskMoved")
@@ -193,19 +193,26 @@ struct AccountTaskNotice: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        } else if let notice = model.conversionNotice {
+            let note = notice.change.toNote
+            let title = note ? (ru ? "Преобразовано в заметку" : "Converted to note")
+                             : (ru ? "Преобразовано в задачу" : "Converted to task")
+            undo(russian: ru, status: (TaskTypeAction.icon(toNote: note), title)) {
+                model.undoConversion(notice)
+            }
         } else if let notice = model.trashNotice {
-            undo(russian: locale.language.languageCode?.identifier == "ru", outcome: nil) { model.undoTrash(notice) }
+            undo(russian: ru, status: ("trash", ru ? "Перемещено в корзину" : "Moved to Trash")) {
+                model.undoTrash(notice)
+            }
         } else if let notice = model.completionNotice {
-            undo(russian: locale.language.languageCode?.identifier == "ru", outcome: notice.change.outcome) {
+            undo(russian: ru, status: message(notice.change.outcome, russian: ru)) {
                 model.undoCompletion(notice)
             }
         }
     }
 
-    private func undo(russian ru: Bool, outcome: PersonalTaskCompletion.Outcome?, perform: @escaping () -> Void) -> some View {
+    private func undo(russian ru: Bool, status: (icon: String, title: String), perform: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            let status = outcome.map { message($0, russian: ru) }
-                ?? (icon: "trash", title: ru ? "Перемещено в корзину" : "Moved to Trash")
             Image(systemName: status.icon)
             Text(status.title).lineLimit(2)
             Spacer(minLength: 0)
