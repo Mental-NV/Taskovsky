@@ -6,12 +6,12 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). [Private Inbox prepared and relaunch verified](../phase-0.md#connected-inbox-readiness). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
+| EXIT-01 | ~ | [Connected English interaction verified](../history/README.md#connected-ticktick-pilot). [Private Inbox prepared and relaunch verified](../history/README.md#connected-inbox-readiness). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
 | EXIT-02 | · | Connected Inbox available. Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
-| EXIT-06 | ~ | [Recovery drill](../phase-0.md#recovery-drill) passed the HTTP and Mac subset. Repeat on the final data with Windows readback and a phone pull. |
+| EXIT-06 | ~ | [Recovery drill](../history/README.md#recovery-drill) passed the HTTP and Mac subset. Repeat on the final data with Windows readback and a phone pull. |
 
 ### EXIT-01 · Establish the 100% and compact reference desktop
 

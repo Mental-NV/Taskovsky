@@ -1,0 +1,47 @@
+# Test cases · Lists, sections and Board
+
+[Fixture setup](fixtures.md) · [Recipes](README.md) · [VIEW1](../../parity/groups/VIEW1.md) · [BOARD1](../../parity/groups/BOARD1.md) · [TASK2](../../parity/groups/TASK2.md) · [CAP1](../../parity/groups/CAP1.md)
+
+## Restore a series
+
+With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.
+
+## Remove a section
+
+With `--section-removal` or `--duplicate`, cancel a List section deletion, keep closed tasks, trash a second section’s unpinned members, move Board items to another column and trash a pinned card. Verify replay and compare the linked task, series template, retained child and Markdown note after a fresh download.
+
+## Transfer a section
+
+With `--section-transfer` or `--duplicate`, verify both stale membership rejections and their exact replays before connecting. Move Soundings from List to Board and back. Retry a lost receipt. Compare column, child, parent, completed and pinned tasks on a clean download.
+
+## Section names
+
+With `--section-names` or `--duplicate`, cancel a List section name, reject empty, duplicate and reserved characters, create and move a section, rename another and add a task through a heading. Switch layouts, restore a folded group, replay a lost reply and compare all columns and untouched task fields.
+
+## Inbox layouts
+
+For Inbox layouts, seed a fresh private directory’s `layouts` child with `--layouts` or take the child from `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testInboxLayouts` once per seed. Reject a blank title, cancel, switch List → Board → Timeline offline and reopen with Weeks selected. Repeat the lost request. Download into a clean profile, check Timeline with Days, then switch back to List. Compare all eight images with an independent reader. Only the Inbox version advances from 1 to 4. Inspect the March boundary and both 799 and 800 point hosts. Run `--filter testProjectLayout` for stale, unsupported, range and midnight cases.
+
+## Board positions
+
+For Board card positions, seed the `board-ranks` child of a fresh private directory with `--board-ranks` or use the child from `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testBoardRankInsertion` once per seed. Check the held insertion line, column highlight, Escape, Space, restart and title edit. Re-read the v3 snapshot independently. Only B-move reaches version 6, with rank 1536 and title Inspect outer breakwater. Run `--filter testBoardMove` for dense ranks, hidden peers, repeating heads and stale targets.
+
+## Column names
+
+For Board column names, use a separate `board-columns` child seeded with `--board-ranks` or use `--duplicate`. Set the same two environment variables and run `swift test --disable-sandbox --filter testBoardColumnRename` once per seed. Check double-click, Escape, blank, duplicate and reserved names, Return, canceled transfer and removal, lost response and clean download. Independently compare all seven images. Only B-watch changes to Morning watch at version 2. Recheck `testSectionTransferKeyboardSearch` and `testSectionRemovalChoices` with their own fixtures.
+
+## Board display
+
+For Board display options, seed the `board-options` child with `--board-options` or use `--duplicate`. Set the same two environment variables and run `swift test --disable-sandbox --filter testBoardDisplay`. With the presentation clock on 2026-03-02, check 282 → 242 → 342 points, paired badges, due-only and midnight captions, hidden drafts, Escape, stale controls and offline restart. The new local profile should start at Medium. Independently check all ten server images for exact equality.
+
+## List display
+
+For list display, seed a fresh private directory’s `display` child with `--display` or use the one from `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter 'testSidebarCountsCanExcludeNotes|testListDisplaySettings'`. Compare the same four All rows with counts hidden, including notes and tasks only. Check the closed title and its first body line in Second station and All. Compare a separate snapshot with all seven records in `display/populated.json`.
+
+## Completed pages
+
+For completed pages, seed the `completed-pages` child of a fresh private directory with `--completed-pages` or use the child supplied by `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testCompletedPages`. Inspect Inbox counts 5, 55 and 57, the selection and the folded and hidden states. Look for one completion in Second station. Compare a separate snapshot against all 61 records in `completed-pages/populated.json`.
+
+## Scoped order
+
+For scoped list order, seed a fresh private directory’s `scoped-order` child with `--scoped-order`, or use the child created by `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testScopedOrder`. Inspect the two Berth check rows in both directions, the reset list and the independent Today date heading. Check a separate v3 snapshot for five project writes and one Today write. Compare all seven original records, including versions and description bytes, with `scoped-order/populated.json`. Reseed before repeating the test.

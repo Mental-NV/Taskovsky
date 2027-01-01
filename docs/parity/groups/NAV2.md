@@ -12,7 +12,7 @@ Resolve Inbox by account inboxId. Recompute counts and memberships on local day,
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+[Acceptance rules](../verification.md#five-gates-per-mac-workflow) · [Smart lists and tags](../../spec/organization.md) · [Tests](../../spec/testing/tags.md) · [Design](../design/shared.md)
 
 <a id="nav2-01"></a>
 

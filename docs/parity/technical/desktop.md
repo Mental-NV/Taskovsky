@@ -1,14 +1,14 @@
 # Desktop layout, input and behavior
 
-[Plan](README.md) · [Windows sizing and media](resources.md) · [Workflow tests](tracker.md) · [Comparison method](verification.md)
+[Technical index](README.md) · [Plan](../README.md) · [Windows sizing and media](resources.md) · [Workflow tests](../tracker.md) · [Comparison method](../verification.md)
 
-Implement the full TaskovskyNet command set. Use [locally installed TickTick](ticktick-qa.md) for Mac layout and input, including hierarchy, typography, spacing, hit targets, selection, focus, gestures and feedback. Omit all indications of paid access. If TickTick shows a crown by a command, keep the command whenever TaskovskyNet implements it. If only an upgrade prompt is visible, apply equivalent TickTick control patterns and document the Mac adaptation.
+Implement the full TaskovskyNet command set. Use [locally installed TickTick](../ticktick-qa.md) for Mac layout and input, including hierarchy, typography, spacing, hit targets, selection, focus, gestures and feedback. Omit all indications of paid access. If TickTick shows a crown by a command, keep the command whenever TaskovskyNet implements it. If only an upgrade prompt is visible, apply equivalent TickTick control patterns and document the Mac adaptation.
 
-Record and reuse build-specific [Mac design observations](mac-design.md). Trace each control to its signed-in owner before applying a measurement.
+Record and reuse build-specific [Mac design observations](../design/README.md). Trace each control to its signed-in owner before applying a measurement.
 
 **How to read the measurements.** Windows dimensions, colors, breakpoints, placements and gesture timings below are regression inputs from the pinned client. For the Mac design, measure the actual TickTick state and record any necessary platform differences. Never infer a TickTick measurement from WPF. Keep TaskovskyNet validation, local preferences, command effects and persisted values independent of presentation.
 
-Start in [ResponsiveLayout.swift](../../Sources/TaskovskyCore/ResponsiveLayout.swift), [App.swift](../../Sources/Taskovsky/App.swift), [PanelDivider.swift](../../Sources/Taskovsky/PanelDivider.swift) and [WindowFloor.swift](../../Sources/Taskovsky/WindowFloor.swift). Retain native editing and event bridges. Check the existing 62 pt rail, 215 pt default sidebar, 300 pt drawer, 382 × 580 floor and docking rules against measured Mac states.
+Start in [ResponsiveLayout.swift](../../../Sources/TaskovskyCore/ResponsiveLayout.swift), [App.swift](../../../Sources/Taskovsky/App.swift), [PanelDivider.swift](../../../Sources/Taskovsky/PanelDivider.swift) and [WindowFloor.swift](../../../Sources/Taskovsky/WindowFloor.swift). Retain native editing and event bridges. Check the existing 62 pt rail, 215 pt default sidebar, 300 pt drawer, 382 × 580 floor and docking rules against measured Mac states.
 
 ## Window and split geometry
 

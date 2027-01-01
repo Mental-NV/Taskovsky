@@ -2,15 +2,13 @@
 
 [Plan](README.md) · [Roadmap](roadmap.md) · [Gate definitions](verification.md) · [Shared checks](groups/EXIT.md) · [iPhone checks](iphone.md)
 
-**Initial coverage** · 44 groups · 173 workflows · 835 Windows case entries. The register below preserves the original order, priorities, phases, IDs and titles. A case entry is a reference to a setup, never a Mac result. The six shared checks have their own page. The iPhone scope has a separate denominator.
+[Current checkpoint](checkpoint.md) · [History by workflow](history/README.md) · [Evidence records](evidence.md)
 
-Use pinned TaskovskyNet for the full feature set and behavior. For Mac UI and UX compare with [locally installed TickTick](ticktick-qa.md). Skip crowns, Premium labels and upgrade prompts. Keep the associated TaskovskyNet commands. If a reference state is unavailable, record the gap and continue implementation and functional tests.
-
-[Current checkpoint](roadmap.md#current-checkpoint) · [Gate rules](verification.md#five-gates-per-mac-workflow) · [Evidence records](evidence.md)
+Read the relevant group below. The register preserves the pinned order, priorities, titles and cases for 44 groups and 173 workflows. The 835 Windows case entries specify setups only.
 
 **Reading a row** · Code tracks implementation. B tracks the complete user action and its negative paths. Wire records interoperability separately. F, V90 and V95 cover direct visual pairs. Q requires complete behavior, every applicable direct comparison and every approved native check. Code and Wire describe progress and add no points to the five gates. A partial implementation can have external checks pending.
 
-Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured failure and `x` for reviewed success. Use `na` only for reviewed local-only Wire or all three pixel gates of a fully native workflow. Give the exact blocker and retry event for `!`, the observed discrepancy for `f` and a next action for partial work. Keep the [common environment blockers](roadmap.md#current-checkpoint) separate from per-action defects. Rows show the latest review at its tested SHA. Read the [audit totals](verification.md#count-and-resume) for the current candidate. Older reviews remain in history without current credit. Earlier phase 0 links are implementation history. At the 2027-01-01 review the 66 partially exercised rows were recorded with partial Code and B. Wire and pixel checks remain uncredited.
+Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured failure and `x` for reviewed success. Use `na` only for reviewed local-only Wire or all three pixel gates of a fully native workflow. Give the exact blocker and retry event for `!`, the observed discrepancy for `f` and a next action for partial work. Keep the [common environment blockers](checkpoint.md) separate from per-action defects. Rows show the latest review at its tested SHA. Read the [audit totals](verification.md#count-and-resume) for the current candidate. Older reviews remain in history without current credit.
 
 | Priority | Phase | Feature and acceptance tests | Workflows | Windows cases | Status rows |
 | --- | --- | --- | ---: | ---: | --- |
@@ -63,107 +61,107 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAP1-01](groups/CAP1.md#cap1-01) Accept, undo and cancel inline slash and priority tokens | ~ | ~ | · | · | · | · | · | [Inbox priority](phase-0.md#account-priority-capture). Check remaining TaskovskyNet commands and compare both languages with TickTick. |
-| [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | ~ | · | · | · | · | · | [Inbox dates](phase-0.md#account-date-capture). Compare picker, undo and removal with TickTick. Check replay with Windows. |
-| [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | ~ | · | · | · | · | · | [Personal destinations and links](phase-0.md#account-capture-references). Compare both languages, shared cases and clipboard paths. |
-| [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | ~ | ~ | · | · | · | · | · | [Mac capture windows](phase-0.md#account-capture-windows). Compare the running tray, global shortcut and both window types. |
-| [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | ~ | ~ | · | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Compare both languages, the complete date picker and remaining toolbar routes. |
-| [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | ~ | ~ | · | · | · | · | · | [Column capture](phase-0.md#account-board-capture). Verify insertion rank and keyboard return in each column. |
+| [CAP1-01](groups/CAP1.md#cap1-01) Accept, undo and cancel inline slash and priority tokens | ~ | ~ | · | · | · | · | · | Check remaining TaskovskyNet commands and compare both languages with TickTick. |
+| [CAP1-02](groups/CAP1.md#cap1-02) Resolve Tomorrow from the inline date suggestions | ~ | ~ | · | · | · | · | · | Compare picker, undo and removal with TickTick. Check replay with Windows. |
+| [CAP1-03](groups/CAP1.md#cap1-03) Accept list and tag suggestions and paste a task link | ~ | ~ | · | · | · | · | · | Compare both languages, shared cases and clipboard paths. |
+| [CAP1-04](groups/CAP1.md#cap1-04) Keep separate list and global capture drafts | ~ | ~ | · | · | · | · | · | Compare the running tray, global shortcut and both window types. |
+| [CAP1-05](groups/CAP1.md#cap1-05) Apply capture defaults or override them from the toolbar | ~ | ~ | · | · | · | · | · | Compare both languages, the complete date picker and remaining toolbar routes. |
+| [CAP1-06](groups/CAP1.md#cap1-06) Capture in a board column and retain the insertion point | ~ | ~ | · | · | · | · | · | Verify insertion rank and keyboard return in each column. |
 
 ## FIND1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | ~ | · | · | · | · | · | [Empty search and recall](phase-0.md#account-command-menu-and-search). [Live ⌘F](phase-0.md#account-window-activation). Check all sources and compare results UI with TickTick. |
-| [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | ~ | · | · | · | · | · | [Personal hits](phase-0.md#account-command-menu-and-search) and [single selection](phase-0.md#search-suggestion-selection). Checked [shared duplicates](phase-0.md#joined-list-search). Test shared list actions, remaining groups and live input. |
-| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | ~ | · | · | · | · | · | [Personal facets](phase-0.md#full-search-filters) and [joined lists, named assignees and revocation](phase-0.md#joined-list-search). Test writable commands and compare filters with TickTick. |
-| [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | ~ | ~ | · | · | · | · | · | [Date overlap and local history](phase-0.md#full-search-filters). Trace the Windows route and map the TickTick UI. |
+| [FIND1-01](groups/FIND1.md#find1-01) Open Search and reach full results from the no-match state | ~ | ~ | · | · | · | · | · | Check all sources and compare results UI with TickTick. |
+| [FIND1-02](groups/FIND1.md#find1-02) Open a result or its owning list from grouped suggestions | ~ | ~ | · | · | · | · | · | Test shared list actions, remaining groups and live input. |
+| [FIND1-03](groups/FIND1.md#find1-03) Narrow full results using facets and retain the selected task | ~ | ~ | · | · | · | · | · | Test writable commands and compare filters with TickTick. |
+| [FIND1-04](groups/FIND1.md#find1-04) Search by time span and revisit search history | ~ | ~ | · | · | · | · | · | Trace the Windows route and map the TickTick UI. |
 
 ## NAV1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | ~ | · | · | · | · | · | [Wide](phase-0.md#personal-list-navigation), [compact](phase-0.md#compact-navigation-and-window-restore) and [narrow focus](phase-0.md#restored-row-focus) checks. Verify all 17 reference cases. |
-| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | ~ | · | · | · | · | · | [Menu and Week action](phase-0.md#account-command-menu-and-search). [Live ⌘K and pointer](phase-0.md#account-window-activation). Map the registered cases to TickTick, including compact widths and Russian. |
-| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | ~ | · | · | · | · | · | [Title save and validation](phase-0.md#mac-title-editing). Repeat with live input and capture the TickTick pair. |
-| [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | ~ | · | · | · | · | · | [Compact check](phase-0.md#compact-navigation-and-window-restore). Map four cases to TickTick and verify reduced motion. |
-| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | ~ | ~ | · | · | · | · | · | [Saved startup and AppKit restore](phase-0.md#account-window-activation). Check live Dock and menu bar input with Settings open and map eight registered states to TickTick. |
+| [NAV1-01](groups/NAV1.md#nav1-01) Reopen the selected list, task and folded branch | ~ | ~ | · | · | · | · | · | Verify all 17 reference cases. |
+| [NAV1-02](groups/NAV1.md#nav1-02) Open the Command Menu and navigate to Calendar by keyboard | ~ | ~ | · | · | · | · | · | Map the registered cases to TickTick, including compact widths and Russian. |
+| [NAV1-03](groups/NAV1.md#nav1-03) Keep task selection when the detail pane folds | ~ | ~ | · | · | · | · | · | Repeat with live input and capture the TickTick pair. |
+| [NAV1-04](groups/NAV1.md#nav1-04) Open and dismiss the compact sidebar | ~ | ~ | · | · | · | · | · | Map four cases to TickTick and verify reduced motion. |
+| [NAV1-05](groups/NAV1.md#nav1-05) Restore the shell from launch, loading and tray entry | ~ | ~ | · | · | · | · | · | Check live Dock and menu bar input with Settings open and map eight registered states to TickTick. |
 
 ## ORG1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | ~ | ~ | · | · | · | · | · | [Personal list creation](phase-0.md#account-list-creation). Check native layout destinations, alternate locale and 20 registered states against TickTick. |
-| [ORG1-02](groups/ORG1.md#org1-02) Choose and retain a list icon | ~ | ~ | · | · | · | · | · | [Personal list icons](phase-0.md#account-list-icons). Compare picker search, tone variants and focus with TickTick. |
-| [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | ~ | ~ | · | · | · | · | · | [Nested folder creation](phase-0.md#account-folder-creation). Map 12 registered cases to TickTick in both locales. |
-| [ORG1-04](groups/ORG1.md#org1-04) Reorder, regroup and remove folders without losing tasks | ~ | ~ | · | · | · | · | · | [Move lists and folders](phase-0.md#account-list-order). [Remove a folder](phase-0.md#account-folder-removal). Check remaining sidebar routes and Windows round trip. |
-| [ORG1-05](groups/ORG1.md#org1-05) Duplicate a list with each completion policy | ~ | ~ | · | · | · | · | · | [Duplicate List](phase-0.md#account-list-copies). Check all three copy policies and independent files in Windows. |
-| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | ~ | · | · | · | · | · | [Pin, default and archive](phase-0.md#account-list-archive) and [edit and delete](phase-0.md#account-list-editing). Verify Windows readback. |
+| [ORG1-01](groups/ORG1.md#org1-01) Create a list in a folder with its chosen type and layout | ~ | ~ | · | · | · | · | · | Check native layout destinations, alternate locale and 20 registered states against TickTick. |
+| [ORG1-02](groups/ORG1.md#org1-02) Choose and retain a list icon | ~ | ~ | · | · | · | · | · | Compare picker search, tone variants and focus with TickTick. |
+| [ORG1-03](groups/ORG1.md#org1-03) Create a folder from the list editor | ~ | ~ | · | · | · | · | · | Map 12 registered cases to TickTick in both locales. |
+| [ORG1-04](groups/ORG1.md#org1-04) Reorder, regroup and remove folders without losing tasks | ~ | ~ | · | · | · | · | · | Check remaining sidebar routes and Windows round trip. |
+| [ORG1-05](groups/ORG1.md#org1-05) Duplicate a list with each completion policy | ~ | ~ | · | · | · | · | · | Check all three copy policies and independent files in Windows. |
+| [ORG1-06](groups/ORG1.md#org1-06) Manage archived, pinned and default lists from the sidebar | ~ | ~ | · | · | · | · | · | Verify Windows readback. |
 
 ## TASK1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TASK1-01](groups/TASK1.md#task1-01) Edit a selected task and preserve its detail after completion and Undo | ~ | ~ | · | · | · | · | · | [Detail text](phase-0.md#account-detail-text) and [completion](phase-0.md#account-task-completion). Verify focus through completion, Undo and a stale edit. |
-| [TASK1-02](groups/TASK1.md#task1-02) Set priority and reject invalid progress | ~ | ~ | · | · | · | · | · | [Task properties](phase-0.md#account-task-properties). Check manual and derived progress with Windows readback. |
-| [TASK1-03](groups/TASK1.md#task1-03) Move, copy and pin a task from its action menus | ~ | ~ | · | · | · | · | · | [Pin](phase-0.md#account-task-properties), [move](phase-0.md#account-task-moves) and [duplicate](phase-0.md#account-task-copies). Verify all action menus and the resulting IDs across clients. |
-| [TASK1-04](groups/TASK1.md#task1-04) Complete, abandon, restore and purge a task | ~ | ~ | · | · | · | · | · | [Complete and reopen](phase-0.md#account-task-completion), [status and date](phase-0.md#account-closure-choices-and-completion-dates), [history](phase-0.md#account-task-history), [Trash](phase-0.md#account-task-trash). Verify completed, abandoned and trashed records on a fresh client. |
-| [TASK1-05](groups/TASK1.md#task1-05) Edit, check and reorder checklist entries | ~ | ~ | · | · | · | · | · | [Personal checklist rows](phase-0.md#account-checklist-entries). Check reorder cancellation and Windows readback of step order. |
-| [TASK1-06](groups/TASK1.md#task1-06) Switch between description and checklist in detail | ~ | ~ | · | · | · | · | · | [Personal checklist conversion](phase-0.md#account-checklist-conversion). Check multiline conversion and empty checklist mode on Windows. |
-| [TASK1-07](groups/TASK1.md#task1-07) Drop a task onto a checklist row | ~ | ~ | · | · | · | · | · | [Personal branch drops](phase-0.md#account-checklist-branch-drops). Verify branch membership after a rejected and accepted drop. |
-| [TASK1-08](groups/TASK1.md#task1-08) Set and clear the date of a checklist entry | ~ | ~ | · | · | · | · | · | [Personal entry dates](phase-0.md#account-checklist-dates). Repeat delivery with system notifications and verify date clearing. |
+| [TASK1-01](groups/TASK1.md#task1-01) Edit a selected task and preserve its detail after completion and Undo | ~ | ~ | · | · | · | · | · | Verify focus through completion, Undo and a stale edit. |
+| [TASK1-02](groups/TASK1.md#task1-02) Set priority and reject invalid progress | ~ | ~ | · | · | · | · | · | Check manual and derived progress with Windows readback. |
+| [TASK1-03](groups/TASK1.md#task1-03) Move, copy and pin a task from its action menus | ~ | ~ | · | · | · | · | · | Verify all action menus and the resulting IDs across clients. |
+| [TASK1-04](groups/TASK1.md#task1-04) Complete, abandon, restore and purge a task | ~ | ~ | · | · | · | · | · | Verify completed, abandoned and trashed records on a fresh client. |
+| [TASK1-05](groups/TASK1.md#task1-05) Edit, check and reorder checklist entries | ~ | ~ | · | · | · | · | · | Check reorder cancellation and Windows readback of step order. |
+| [TASK1-06](groups/TASK1.md#task1-06) Switch between description and checklist in detail | ~ | ~ | · | · | · | · | · | Check multiline conversion and empty checklist mode on Windows. |
+| [TASK1-07](groups/TASK1.md#task1-07) Drop a task onto a checklist row | ~ | ~ | · | · | · | · | · | Verify branch membership after a rejected and accepted drop. |
+| [TASK1-08](groups/TASK1.md#task1-08) Set and clear the date of a checklist entry | ~ | ~ | · | · | · | · | · | Repeat delivery with system notifications and verify date clearing. |
 
 ## TASK2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TASK2-01](groups/TASK2.md#task2-01) Create siblings and children and follow the parent breadcrumb | ~ | ~ | · | · | · | · | · | [Personal task insertion](phase-0.md#relative-tasks-and-parent-navigation). Check keyboard insertion and parent navigation after reopen. |
-| [TASK2-02](groups/TASK2.md#task2-02) Drag to reparent, outdent or cancel a branch | ~ | ~ | · | · | · | · | · | [Personal branch drag](phase-0.md#personal-branch-drag). Check drag feedback, Escape and cross-client order. |
-| [TASK2-03](groups/TASK2.md#task2-03) Link a parent across lists and handle the fifth-level limit | ~ | ~ | · | · | · | · | · | [Personal parent links](phase-0.md#personal-parent-links). Verify cross-list movement and fifth-level denial with Windows. |
-| [TASK2-04](groups/TASK2.md#task2-04) Drop a branch into a sorted group or across a section boundary | ~ | ~ | · | · | · | · | · | [Title and section drops](phase-0.md#sorted-section-drops) · [Priority and date](phase-0.md#priority-and-date-drops). Compare sorted drop results and replay across section boundaries. |
+| [TASK2-01](groups/TASK2.md#task2-01) Create siblings and children and follow the parent breadcrumb | ~ | ~ | · | · | · | · | · | Check keyboard insertion and parent navigation after reopen. |
+| [TASK2-02](groups/TASK2.md#task2-02) Drag to reparent, outdent or cancel a branch | ~ | ~ | · | · | · | · | · | Check drag feedback, Escape and cross-client order. |
+| [TASK2-03](groups/TASK2.md#task2-03) Link a parent across lists and handle the fifth-level limit | ~ | ~ | · | · | · | · | · | Verify cross-list movement and fifth-level denial with Windows. |
+| [TASK2-04](groups/TASK2.md#task2-04) Drop a branch into a sorted group or across a section boundary | ~ | ~ | · | · | · | · | · | Compare sorted drop results and replay across section boundaries. |
 
 ## CAL1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | ~ | · | · | · | · | · | [Personal Week](phase-0.md#account-calendar-week) and [timeline navigation](phase-0.md#calendar-timeline-navigation). Compare input, geometry and scroll with TickTick. |
-| [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | ~ | ~ | · | · | · | · | · | [Calendar overviews](phase-0.md#calendar-overviews). Compare live input and scroll with TickTick at both backing scales. |
-| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | ~ | · | · | · | · | · | [Arrange scheduling](phase-0.md#arrange-scheduling). Compare scrolling and drag frames with TickTick at both backing scales. |
-| [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | ~ | ~ | · | · | · | · | · | [Task moves and resizes](phase-0.md#task-moves-and-resizes). Compare live drag frames, edge timing and non-task paths. |
-| [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | ~ | ~ | · | · | · | · | · | [Single calendar events](phase-0.md#single-calendar-events). Compare dialog placement and keyboard return with TickTick. Verify reminders against TaskovskyNet. |
-| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | ~ | ~ | · | · | · | · | · | [Calendar preferences](phase-0.md#calendar-preferences) and [sidebar](phase-0.md#calendar-sidebar). Compare compact filters and focus with TickTick at both scales. |
+| [CAL1-01](groups/CAL1.md#cal1-01) Navigate Day, Week and MultiDay at the selected date | ~ | ~ | · | · | · | · | · | Compare input, geometry and scroll with TickTick. |
+| [CAL1-02](groups/CAL1.md#cal1-02) Navigate Month, MultiWeek, Year and Agenda | ~ | ~ | · | · | · | · | · | Compare live input and scroll with TickTick at both backing scales. |
+| [CAL1-03](groups/CAL1.md#cal1-03) Schedule an unscheduled task from the arrange tray | ~ | ~ | · | · | · | · | · | Compare scrolling and drag frames with TickTick at both backing scales. |
+| [CAL1-04](groups/CAL1.md#cal1-04) Move and resize timed and all-day entries | ~ | ~ | · | · | · | · | · | Compare live drag frames, edge timing and non-task paths. |
+| [CAL1-05](groups/CAL1.md#cal1-05) Create or reschedule an owned Calendar event | ~ | ~ | · | · | · | · | · | Compare dialog placement and keyboard return with TickTick. Verify reminders against TaskovskyNet. |
+| [CAL1-06](groups/CAL1.md#cal1-06) Respect the first weekday, week numbers and alternate calendar | ~ | ~ | · | · | · | · | · | Compare compact filters and focus with TickTick at both scales. |
 
 ## REPEAT1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | ~ | · | · | · | · | · | [Generated dates and recovery](phase-0.md#quick-add-series) and [ending controls](phase-0.md#repeat-endings). Compare localized input with TickTick at both scales. Check weekly patterns on Windows. |
-| [REPEAT1-02](groups/REPEAT1.md#repeat1-02) Attach a repeat rule to an existing task | ~ | ~ | · | · | · | · | · | [Linked tasks and final completion](phase-0.md#linked-task-series). Verify original identity through completion and terminal replay. |
-| [REPEAT1-03](groups/REPEAT1.md#repeat1-03) Preview future occurrences while only the current alarm fires | ~ | ~ | · | · | · | · | · | [Future dates and alarms](phase-0.md#future-dates-and-alarms). Check preview visibility and one current alarm on a signed install. |
+| [REPEAT1-01](groups/REPEAT1.md#repeat1-01) Create a daily or weekly series in Quick Add and advance it once | ~ | ~ | · | · | · | · | · | Compare localized input with TickTick at both scales. Check weekly patterns on Windows. |
+| [REPEAT1-02](groups/REPEAT1.md#repeat1-02) Attach a repeat rule to an existing task | ~ | ~ | · | · | · | · | · | Verify original identity through completion and terminal replay. |
+| [REPEAT1-03](groups/REPEAT1.md#repeat1-03) Preview future occurrences while only the current alarm fires | ~ | ~ | · | · | · | · | · | Check preview visibility and one current alarm on a signed install. |
 
 ## TIME1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates) and [connected TickTick trial](phase-0.md#connected-ticktick-pilot). Check standalone pointer input. [Clean Inbox verified](phase-0.md#connected-inbox-readiness). Match bounds, counts and locales for the paired pilot. |
-| [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | ~ | · | · | · | · | · | [Default duration](phase-0.md#personal-task-dates) and [direct range times](phase-0.md#direct-range-times). Test all picker routes and compare with TickTick. |
-| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | [Zoned shifts and offsets](phase-0.md#personal-schedule-adjustments) · [Zone list](phase-0.md#zone-list-selection). Verify zone and duration round trips across a civil-day boundary. |
-| [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | ~ | · | · | · | · | · | [Rules](phase-0.md#personal-reminder-rules) · [Local receipts and actions](phase-0.md#personal-task-alerts) · system check open |
+| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | Check standalone pointer input and the [paired pilot](ticktick-qa.md#comparison-pilot). Recheck Inbox, bounds, counts and locales. |
+| [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | ~ | · | · | · | · | · | Test all picker routes and compare with TickTick. |
+| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | Verify zone and duration round trips across a civil-day boundary. |
+| [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | ~ | · | · | · | · | · | Verify live system delivery, snooze and skip on a disposable signed installation. |
 
 ## BOARD1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [BOARD1-01](groups/BOARD1.md#board1-01) Insert a card between two ranks in a column | ~ | ~ | · | · | · | · | · | [Board card positions](phase-0.md#board-card-positions). Verify neighbors and card ID after Windows pull. |
-| [BOARD1-02](groups/BOARD1.md#board1-02) Move a card between columns | ~ | ~ | · | · | · | · | · | [Board card positions](phase-0.md#board-card-positions). Check edge timing, cancel and manual rank after reload. |
-| [BOARD1-03](groups/BOARD1.md#board1-03) Rename, delete or transfer a populated column | ~ | ~ | · | · | · | · | · | [Board column names](phase-0.md#board-column-names) · [Transfer](phase-0.md#transfer-a-section-between-list-and-board) · [Removal](phase-0.md#remove-a-section). Verify full destination search and removal policies on Windows. |
-| [BOARD1-04](groups/BOARD1.md#board1-04) Persist board display options | ~ | ~ | · | · | · | · | · | [Board display options](phase-0.md#board-display-options). Check menu focus and compact display against TickTick. |
+| [BOARD1-01](groups/BOARD1.md#board1-01) Insert a card between two ranks in a column | ~ | ~ | · | · | · | · | · | Verify neighbors and card ID after Windows pull. |
+| [BOARD1-02](groups/BOARD1.md#board1-02) Move a card between columns | ~ | ~ | · | · | · | · | · | Check edge timing, cancel and manual rank after reload. |
+| [BOARD1-03](groups/BOARD1.md#board1-03) Rename, delete or transfer a populated column | ~ | ~ | · | · | · | · | · | Verify full destination search and removal policies on Windows. |
+| [BOARD1-04](groups/BOARD1.md#board1-04) Persist board display options | ~ | ~ | · | · | · | · | · | Check menu focus and compact display against TickTick. |
 
 ## CAL2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAL2-01](groups/CAL2.md#cal2-01) Show or hide a countdown and open its detail from Calendar | ~ | ~ | · | · | · | · | · | [Countdown display and detail](phase-0.md#calendar-countdowns) at [b8c5382](https://github.com/Mental-NV/Taskovsky/commit/b8c5382d3eb1eeb099f1b9580dce03d4f619671d) · Agenda open · [Plan](evidence/CAL2-01.json) |
+| [CAL2-01](groups/CAL2.md#cal2-01) Show or hide a countdown and open its detail from Calendar | ~ | ~ | · | · | · | · | · | Verify Agenda layers and dated detail. [Plan](evidence/CAL2-01.json) |
 | [CAL2-02](groups/CAL2.md#cal2-02) Apply Calendar visibility and item-display choices | · | · | · | · | · | · | · | — |
 | [CAL2-03](groups/CAL2.md#cal2-03) Display a second local time zone | · | · | · | · | · | · | · | — |
 | [CAL2-04](groups/CAL2.md#cal2-04) Open event details, overflow and archive from Calendar | · | · | · | · | · | · | · | — |
@@ -172,73 +170,73 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [FIND2-01](groups/FIND2.md#find2-01) Save a named Normal filter with no conditions | ~ | ~ | · | · | · | · | · | [Normal creation, search and replay](phase-0.md#normal-saved-filters). Verify revoked membership during editing, legacy fallback, Windows and [reference editor](evidence/FIND2-01.json). |
-| [FIND2-02](groups/FIND2.md#find2-02) Save a Normal filter scoped by folder, tag presence and rolling date | ~ | ~ | · | · | · | · | · | [Direct save and midnight rollover](phase-0.md#normal-filter-conditions). Verify Preview, seeded edits, live team changes, Windows and [picker visuals](evidence/FIND2-02.json). |
-| [FIND2-03](groups/FIND2.md#find2-03) Save a nested Advanced rule including negation | ~ | ~ | · | · | · | · | · | [Nested edits, shared membership and replay](phase-0.md#advanced-filter-cards). Verify open-picker refresh, Windows readback and [reference cards](evidence/FIND2-03.json). |
-| [FIND2-04](groups/FIND2.md#find2-04) Preview results by list and return to the unsaved draft | ~ | ~ | · | · | · | · | · | [Preview, editing and revocation](phase-0.md#saved-filter-preview). Verify matched [preview states](evidence/FIND2-04.json), focus timings and Windows readback. |
-| [FIND2-05](groups/FIND2.md#find2-05) Delete a saved filter and preserve it on Escape | ~ | ~ | · | · | · | · | · | [Confirmation, conflict and replay](phase-0.md#saved-filter-deletion). Verify [reference controls](evidence/FIND2-05.json), assistive focus and Windows round trips. |
+| [FIND2-01](groups/FIND2.md#find2-01) Save a named Normal filter with no conditions | ~ | ~ | · | · | · | · | · | Verify revoked membership during editing, legacy fallback, Windows and [reference editor](evidence/FIND2-01.json). |
+| [FIND2-02](groups/FIND2.md#find2-02) Save a Normal filter scoped by folder, tag presence and rolling date | ~ | ~ | · | · | · | · | · | Verify Preview, seeded edits, live team changes, Windows and [picker visuals](evidence/FIND2-02.json). |
+| [FIND2-03](groups/FIND2.md#find2-03) Save a nested Advanced rule including negation | ~ | ~ | · | · | · | · | · | Verify open-picker refresh, Windows readback and [reference cards](evidence/FIND2-03.json). |
+| [FIND2-04](groups/FIND2.md#find2-04) Preview results by list and return to the unsaved draft | ~ | ~ | · | · | · | · | · | Verify matched [preview states](evidence/FIND2-04.json), focus timings and Windows readback. |
+| [FIND2-05](groups/FIND2.md#find2-05) Delete a saved filter and preserve it on Escape | ~ | ~ | · | · | · | · | · | Verify [reference controls](evidence/FIND2-05.json), assistive focus and Windows round trips. |
 
 ## LINE1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | ~ | ~ | · | · | · | · | · | [Tray drag, cancellation and replay](phase-0.md#timeline-tray-placement). Check packaged focus, Windows round trips and [TickTick filter and drag](evidence/LINE1-01.json). |
-| [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | ~ | · | · | · | · | · | [Navigation and boundary checks](phase-0.md#timeline-navigation). Verify packaged hover, [Years and date focus](evidence/LINE1-02.json) and local ownership review. |
-| [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | ~ | ~ | · | · | · | · | · | [Display, checklist and restart](phase-0.md#timeline-display). [Section writes and replay](phase-0.md#timeline-section-actions). Verify Windows readback, [reference states](evidence/LINE1-03.json) and an external layout change during rename. |
-| [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | ~ | ~ | · | · | · | · | · | [Scheduled moves, resizing and replay](phase-0.md#timeline-block-movement). Check instance scope, accessibility focus, Windows and [reference bars](evidence/LINE1-04.json). |
+| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | ~ | ~ | · | · | · | · | · | Check packaged focus, Windows round trips and [TickTick filter and drag](evidence/LINE1-01.json). |
+| [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | ~ | · | · | · | · | · | Verify packaged hover, [Years and date focus](evidence/LINE1-02.json) and local ownership review. |
+| [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | ~ | ~ | · | · | · | · | · | Verify Windows readback, [reference states](evidence/LINE1-03.json) and an external layout change during rename. |
+| [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | ~ | ~ | · | · | · | · | · | Check instance scope, accessibility focus, Windows and [reference bars](evidence/LINE1-04.json). |
 
 ## MATRIX1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [MATRIX1-01](groups/MATRIX1.md#matrix1-01) Open the four quadrants and classify scheduled and unscheduled tasks | ~ | ~ | · | · | · | · | · | [Presets and replay](phase-0.md#matrix-presets), [older accounts](phase-0.md#matrix-upgrade). Verify [reference controls](mac-design.md#matrix-presets), both Windows directions and matched pairs. |
-| [MATRIX1-02](groups/MATRIX1.md#matrix1-02) Create and complete a task inside a quadrant | ~ | ~ | · | · | · | · | · | [Quadrant creation and completion](phase-0.md#matrix-task-creation). Finish options and editor setups, verify [reference states](mac-design.md#matrix-task-creation), Windows round trips and matched pairs. |
-| [MATRIX1-03](groups/MATRIX1.md#matrix1-03) Keep separate sort and drag order for each grouping | ~ | ~ | · | · | · | · | · | [Per-quadrant orders](phase-0.md#matrix-order). Verify [menu and drag states](mac-design.md#matrix-order), Windows interoperability and matched pairs. |
+| [MATRIX1-01](groups/MATRIX1.md#matrix1-01) Open the four quadrants and classify scheduled and unscheduled tasks | ~ | ~ | · | · | · | · | · | Verify [reference controls](design/matrix.md#matrix-presets), both Windows directions and matched pairs. |
+| [MATRIX1-02](groups/MATRIX1.md#matrix1-02) Create and complete a task inside a quadrant | ~ | ~ | · | · | · | · | · | Finish options and editor setups, verify [reference states](design/matrix.md#matrix-task-creation), Windows round trips and matched pairs. |
+| [MATRIX1-03](groups/MATRIX1.md#matrix1-03) Keep separate sort and drag order for each grouping | ~ | ~ | · | · | · | · | · | Verify [menu and drag states](design/matrix.md#matrix-order), Windows interoperability and matched pairs. |
 
 ## MATRIX2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [MATRIX2-01](groups/MATRIX2.md#matrix2-01) Save a quadrant name and emoji and preserve them on Cancel | ~ | ~ | · | · | · | · | · | [Editor and scope](phase-0.md#matrix-editor). Verify [editor and popup states](mac-design.md#matrix-editor), Windows interoperability and matched pairs. |
-| [MATRIX2-02](groups/MATRIX2.md#matrix2-02) Move a folded branch into a custom quadrant | ~ | ~ | · | · | · | · | · | [Transfer and scope](phase-0.md#matrix-branch-transfer). Verify [drag and fold states](mac-design.md#matrix-branch-transfer), Windows interoperability and matched pairs. |
-| [MATRIX2-03](groups/MATRIX2.md#matrix2-03) Collapse a group and swap two quadrant headers | ~ | ~ | · | · | · | · | · | [Group and position](phase-0.md#matrix-group-and-position). Verify [header gestures](mac-design.md#matrix-group-and-position), Windows interoperability and matched pairs. |
-| [MATRIX2-04](groups/MATRIX2.md#matrix2-04) Reject an unsatisfiable or cancelled multi-task drop | ~ | ~ | · | · | · | · | · | [Mixed selection](phase-0.md#matrix-mixed-selection). Verify [drag feedback](mac-design.md#matrix-mixed-selection), Windows interoperability and matched pairs. |
+| [MATRIX2-01](groups/MATRIX2.md#matrix2-01) Save a quadrant name and emoji and preserve them on Cancel | ~ | ~ | · | · | · | · | · | Verify [editor and popup states](design/matrix.md#matrix-editor), Windows interoperability and matched pairs. |
+| [MATRIX2-02](groups/MATRIX2.md#matrix2-02) Move a folded branch into a custom quadrant | ~ | ~ | · | · | · | · | · | Verify [drag and fold states](design/matrix.md#matrix-branch-transfer), Windows interoperability and matched pairs. |
+| [MATRIX2-03](groups/MATRIX2.md#matrix2-03) Collapse a group and swap two quadrant headers | ~ | ~ | · | · | · | · | · | Verify [header gestures](design/matrix.md#matrix-group-and-position), Windows interoperability and matched pairs. |
+| [MATRIX2-04](groups/MATRIX2.md#matrix2-04) Reject an unsatisfiable or cancelled multi-task drop | ~ | ~ | · | · | · | · | · | Verify [drag feedback](design/matrix.md#matrix-mixed-selection), Windows interoperability and matched pairs. |
 
 ## NAV2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [NAV2-01](groups/NAV2.md#nav2-01) Distinguish dated, completed and abandoned smart-list results | ~ | ~ | · | · | · | · | · | [Personal closed views](phase-0.md#account-task-history), [Trash](phase-0.md#account-task-trash), [dated lists](phase-0.md#dated-smart-lists). Recheck local-day boundaries and Windows history readback. |
-| [NAV2-02](groups/NAV2.md#nav2-02) Pin and hide a smart list and restore its scoped sort | ~ | ~ | · | · | · | · | · | [Personal smart-list order](phase-0.md#smart-list-pins-and-order). Verify saved scope order and visibility on relaunch. |
-| [NAV2-03](groups/NAV2.md#nav2-03) Show only authorized tasks in Assigned to Me | ~ | ~ | · | · | · | · | · | [Assigned to Me](phase-0.md#assigned-to-me). Test assigned results after role changes with TEAM2. |
-| [NAV2-04](groups/NAV2.md#nav2-04) Replace the default capture list when hiding Inbox | ~ | ~ | · | · | · | · | · | [Inbox replacement](phase-0.md#inbox-replacement). Check replacement choice, cancellation and default capture after restart. |
+| [NAV2-01](groups/NAV2.md#nav2-01) Distinguish dated, completed and abandoned smart-list results | ~ | ~ | · | · | · | · | · | Recheck local-day boundaries and Windows history readback. |
+| [NAV2-02](groups/NAV2.md#nav2-02) Pin and hide a smart list and restore its scoped sort | ~ | ~ | · | · | · | · | · | Verify saved scope order and visibility on relaunch. |
+| [NAV2-03](groups/NAV2.md#nav2-03) Show only authorized tasks in Assigned to Me | ~ | ~ | · | · | · | · | · | Test assigned results after role changes with TEAM2. |
+| [NAV2-04](groups/NAV2.md#nav2-04) Replace the default capture list when hiding Inbox | ~ | ~ | · | · | · | · | · | Check replacement choice, cancellation and default capture after restart. |
 
 ## ORG2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [ORG2-01](groups/ORG2.md#org2-01) Create and edit a nested colored tag | ~ | ~ | · | · | · | · | · | [Nested personal tags](phase-0.md#nested-personal-tags). Verify nested colors and parent changes on Windows. |
-| [ORG2-02](groups/ORG2.md#org2-02) Assign and create tags through pickers and batch selection | ~ | ~ | · | · | · | · | · | [Task tag pickers](phase-0.md#task-tag-pickers). Check batch picker behavior with TASK3. |
-| [ORG2-03](groups/ORG2.md#org2-03) Merge two tags without stale references | ~ | ~ | · | · | · | · | · | [Merge personal tags](phase-0.md#merge-personal-tags). Check saved filter and template references after merge. |
-| [ORG2-04](groups/ORG2.md#org2-04) Delete or reorder a tag in the sidebar | ~ | ~ | · | · | · | · | · | [Sidebar tag order and deletion](phase-0.md#sidebar-tag-order-and-deletion). Verify remaining tag order and cancellation after restart. |
+| [ORG2-01](groups/ORG2.md#org2-01) Create and edit a nested colored tag | ~ | ~ | · | · | · | · | · | Verify nested colors and parent changes on Windows. |
+| [ORG2-02](groups/ORG2.md#org2-02) Assign and create tags through pickers and batch selection | ~ | ~ | · | · | · | · | · | Check batch picker behavior with TASK3. |
+| [ORG2-03](groups/ORG2.md#org2-03) Merge two tags without stale references | ~ | ~ | · | · | · | · | · | Check saved filter and template references after merge. |
+| [ORG2-04](groups/ORG2.md#org2-04) Delete or reorder a tag in the sidebar | ~ | ~ | · | · | · | · | · | Verify remaining tag order and cancellation after restart. |
 
 ## REPEAT2
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [REPEAT2-01](groups/REPEAT2.md#repeat2-01) Save a last-workday pattern and skip one occurrence | ~ | ~ | · | · | · | · | · | [Workday and Skip](phase-0.md#workday-repeats-and-skip), [ordinal weekdays, short months, leap days and custom dates](phase-0.md#calendar-patterns). Check Windows and [reference states](evidence/REPEAT2-01.json). |
-| [REPEAT2-02](groups/REPEAT2.md#repeat2-02) Change the repeat anchor and ending | ~ | ~ | · | · | · | · | · | [Completion date, weekday sets and endings](phase-0.md#repeat-anchors). Check Windows, [nested controls](mac-design.md#task-repeat-anchors) and [both setups](evidence/REPEAT2-02.json). |
-| [REPEAT2-03](groups/REPEAT2.md#repeat2-03) Skip, detach or split a task occurrence | ~ | ~ | · | · | · | · | · | [Preview and linked scope](phase-0.md#task-occurrence-scope) · [Plan](evidence/REPEAT2-03.json) |
-| [REPEAT2-04](groups/REPEAT2.md#repeat2-04) Edit the scope of an owned recurring Calendar event | ~ | ~ | · | · | · | · | · | [One event with indexed changes](phase-0.md#owned-event-edits) · [Plan](evidence/REPEAT2-04.json) |
+| [REPEAT2-01](groups/REPEAT2.md#repeat2-01) Save a last-workday pattern and skip one occurrence | ~ | ~ | · | · | · | · | · | Check Windows and [reference states](evidence/REPEAT2-01.json). |
+| [REPEAT2-02](groups/REPEAT2.md#repeat2-02) Change the repeat anchor and ending | ~ | ~ | · | · | · | · | · | Check Windows, [nested controls](design/scheduling.md#task-repeat-anchors) and [both setups](evidence/REPEAT2-02.json). |
+| [REPEAT2-03](groups/REPEAT2.md#repeat2-03) Skip, detach or split a task occurrence | ~ | ~ | · | · | · | · | · | Verify scope, Windows replay and [picker states](evidence/REPEAT2-03.json). |
+| [REPEAT2-04](groups/REPEAT2.md#repeat2-04) Edit the scope of an owned recurring Calendar event | ~ | ~ | · | · | · | · | · | Verify indexed edits in Windows and [event states](evidence/REPEAT2-04.json). |
 
 ## VIEW1
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | ~ | · | · | · | · | · | [Personal section folds](phase-0.md#sorted-section-drops) · [Section names and capture](phase-0.md#section-names-and-capture). Check fold retention, duplicate names and keyboard focus. |
-| [VIEW1-02](groups/VIEW1.md#view1-02) Transfer or remove a section with contained tasks | ~ | ~ | · | · | · | · | · | [Transfer a section](phase-0.md#transfer-a-section-between-list-and-board) · [Remove a section](phase-0.md#remove-a-section) · [Restore a series](phase-0.md#restore-a-series-from-trash). Verify list and board membership after a Windows pull. |
-| [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | ~ | ~ | · | · | · | · | · | [Title and custom order](phase-0.md#sorted-section-drops) · [Groups](phase-0.md#priority-and-date-drops) · [Scoped order and replay](phase-0.md#scoped-list-order). Check manual ties and direction in each scope on Windows. |
-| [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | ~ | ~ | · | · | · | · | · | [Completed pages and preview](phase-0.md#completed-pages) · [List display](phase-0.md#list-display) · [Inbox layouts](phase-0.md#inbox-layouts). Verify each Inbox layout and independent display settings on Windows. |
+| [VIEW1-01](groups/VIEW1.md#view1-01) Create, fold and rename a section in List view | ~ | ~ | · | · | · | · | · | Check fold retention, duplicate names and keyboard focus. |
+| [VIEW1-02](groups/VIEW1.md#view1-02) Transfer or remove a section with contained tasks | ~ | ~ | · | · | · | · | · | Verify list and board membership after a Windows pull. |
+| [VIEW1-03](groups/VIEW1.md#view1-03) Retain scoped sort and task order after reopening | ~ | ~ | · | · | · | · | · | Check manual ties and direction in each scope on Windows. |
+| [VIEW1-04](groups/VIEW1.md#view1-04) Restore list presentation and switch Inbox layouts | ~ | ~ | · | · | · | · | · | Verify each Inbox layout and independent display settings on Windows. |
 
 ## FILE1
 
@@ -335,7 +333,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [SET1-01](groups/SET1.md#set1-01) Open Settings from the keyboard and change application language | · | · | · | · | · | · | · | — |
-| [SET1-02](groups/SET1.md#set1-02) Apply and reset new-task defaults | ~ | ~ | · | · | · | · | · | [Task defaults](phase-0.md#account-task-defaults). Check overdue Today ordering, Settings subpages and Windows readback. |
+| [SET1-02](groups/SET1.md#set1-02) Apply and reset new-task defaults | ~ | ~ | · | · | · | · | · | Check overdue Today ordering, Settings subpages and Windows readback. |
 | [SET1-03](groups/SET1.md#set1-03) Restore functional display choices on the default theme | · | · | · | · | · | · | · | — |
 | [SET1-04](groups/SET1.md#set1-04) Change feature rail order and smart-list visibility | · | · | · | · | · | · | · | — |
 | [SET1-05](groups/SET1.md#set1-05) Set a global shortcut and reject a duplicate assignment | · | · | · | · | · | · | · | — |
@@ -449,5 +447,5 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | ~ | ~ | · | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Check HTTPS system mode and focus return on Mac. Map the matching TickTick controls. |
-| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | ~ | ~ | · | · | · | · | · | [Phase 0](phase-0.md#connection-settings). Exercise authenticated CONNECT. Compare the compact sheet with TickTick or document the adaptation. |
+| [SET3-01](groups/SET3.md#set3-01) Cancel or apply the selected proxy mode | ~ | ~ | · | · | · | · | · | Check HTTPS system mode and focus return on Mac. Map the matching TickTick controls. |
+| [SET3-02](groups/SET3.md#set3-02) Reconnect through an authenticated proxy without losing a queued task | ~ | ~ | · | · | · | · | · | Exercise authenticated CONNECT. Compare the compact sheet with TickTick or document the adaptation. |

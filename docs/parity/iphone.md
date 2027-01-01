@@ -2,7 +2,7 @@
 
 The [TickTick comparison](ticktick-qa.md) applies to Mac only. I01–I12 retain the existing iPhone UI and TaskovskyNet feature contract. Keep TickTick outside all shared service and cross-client tests.
 
-[Plan](README.md) · [Shared architecture](architecture.md) · [Wire protocol](sync-protocol.md) · [Data rules](data.md)
+[Plan](README.md) · [Shared architecture](technical/architecture.md) · [Wire protocol](technical/sync-protocol.md) · [Data rules](technical/data.md)
 
 Mac is the first delivery target. Compile iPhone throughout shared changes, then complete account integration and existing-screen qualification. The mobile reference is the current [TaskovskyMobile target](../../Sources/TaskovskyMobile). Preserve its Tasks, Calendar and Search navigation, drawer, phone-sized sheets, swipe actions, field editor and recovery prompts. No new feature tabs or desktop layout port.
 

@@ -12,7 +12,7 @@ Keep the seven existing renderers where they match. Feed tasks, owned events and
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+[Acceptance rules](../verification.md#five-gates-per-mac-workflow) · [Calendar and owned events](../../spec/calendar.md) · [Tests](../../spec/testing/calendar.md) · [Design](../design/calendar.md)
 
 <a id="cal1-01"></a>
 

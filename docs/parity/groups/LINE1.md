@@ -12,7 +12,7 @@ Synchronize the label lane, vertical scroll and date axis. Measure the lane, sca
 
 ## Acceptance on Mac
 
-Use pinned TaskovskyNet for all features and outcomes. Windows case keys describe setups. Classify Mac UI states for [local TickTick comparison or native review](../ticktick-qa.md). Keep missing proof blocked. Omit Premium cues and keep every supported action. Apply the [desktop rules](../desktop.md) and [verification matrix](../verification.md).
+[Acceptance rules](../verification.md#five-gates-per-mac-workflow) · [Timeline](../../spec/timeline.md) · [Tests](../../spec/testing/timeline.md) · [Design](../design/timeline.md)
 
 <a id="line1-01"></a>
 
@@ -29,7 +29,7 @@ Follow `FilterUnscheduled`, `BindDrag` and `Target` in Shell.Timeline.cs through
 
 Start with [the provisional plan](../evidence/LINE1-01.json). Filter two undated tasks down to one. Drop the match on a known date. Confirm the same task and project, an all-day start, no unintended due endpoint and preserved unrelated fields. Distinguish a filter with no matches from an empty tray after scheduling the last item. Clear the filter, start a second placement and press Escape. The schedule and queue must stay unchanged on cancellation or a stale drop. Verify offline reopen, lost reply, single replay and independent readback. Extend the [hosted layout](../../../Tests/TaskovskyMacTests/MacAccountTests.swift) and [replica](../../../Tests/TaskovskySyncTests/ReplicaTests.swift) tests.
 
-[Hosted input and replay](../phase-0.md#timeline-tray-placement) cover the Mac action. Still check packaged input, keyboard focus after release, the pinned Windows round trip and [reference states](../mac-design.md#timeline-tray). Return to the project and compare the tray, label and bar against the saved schedule.
+[Hosted input and replay](../history/README.md#timeline-tray-placement) cover the Mac action. Still check packaged input, keyboard focus after release, the pinned Windows round trip and [reference states](../design/timeline.md#timeline-tray). Return to the project and compare the tray, label and bar against the saved schedule.
 
 Windows · `timeline-scheduled-from-arrange` · `timeline-scheduled-from-arrange-100`
 
@@ -39,7 +39,7 @@ Windows · `timeline-scheduled-from-arrange` · `timeline-scheduled-from-arrange
 
 Use both header and navigation controls. Change all four scales, cross a month boundary and jump to Today. Verify anchor date, headers and label alignment.
 
-Trace [Shell.Timeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L412-L505) and [the Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6445-L6525). Use the [provisional plan](../evidence/LINE1-02.json) and [Mac observations](../mac-design.md#timeline-navigation).
+Trace [Shell.Timeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L412-L505) and [the Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6445-L6525). Use the [provisional plan](../evidence/LINE1-02.json) and [Mac observations](../design/timeline.md#timeline-navigation).
 
 | Pinned handler and effect | Signed-in Mac route |
 | --- | --- |
@@ -47,7 +47,7 @@ Trace [Shell.Timeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533
 | `Jump`, the range calendar and `Navigate` page from the visible date or reset to local Today. | `toolbar` → [AccountDatePicker](../../../Sources/Taskovsky/AccountWeekView.swift) or `stepButton` → `MacAccount.setProjectViewport`. Cancel restores the range. Clamp at civil bounds as in [MonthGeometry](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Calendar/MonthGeometry.cs#L16-L20). |
 | `Draw`, `ShowTimelineDisplay` and `Persist` select ticks, full date tips and optional month labels. | `axis` and `setTimelineWeekdays` use the account week start and profile-local `AccountNavigation`. No server handler or mutation. Track the other display choices under LINE1-03. |
 
-[Hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineNavigationTests.swift) cover native keyboard commands and both month leads. The [display checks](../phase-0.md#timeline-display) exercise grouping after scrolling. Still verify packaged hover beyond the text.
+[Hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineNavigationTests.swift) cover native keyboard commands and both month leads. The [display checks](../history/README.md#timeline-display) exercise grouping after scrolling. Still verify packaged hover beyond the text.
 
 Windows · `timeline-day-month-boundary` · `timeline-day-month-boundary-100`
 
@@ -57,7 +57,7 @@ Windows · `timeline-day-month-boundary` · `timeline-day-month-boundary-100`
 
 Group the same rows and switch color among list, tag and priority. Check week marks, completed and checklist visibility and settings on reopen.
 
-Use the [display plan](../evidence/LINE1-03.json), [design observations](../mac-design.md#timeline-display) and [hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineDisplayTests.swift). Trace [BuildTimeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L313-L397) and the [restart assertions](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6606-L6634).
+Use the [display plan](../evidence/LINE1-03.json), [design observations](../design/timeline.md#timeline-display) and [hosted tests](../../../Tests/TaskovskyMacTests/ProjectTimelineDisplayTests.swift). Trace [BuildTimeline](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Shell.Timeline.cs#L313-L397) and the [restart assertions](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6606-L6634).
 
 | Handler and expected effect | Active Mac route |
 | --- | --- |
@@ -78,7 +78,7 @@ Windows · `timeline-display-settings` · `timeline-display-settings-100`
 
 Move and end-resize both floating and inline blocks at the viewport edge. Keep label and ruler synchronized during scroll. Cancel and commit separately. Verify duration, section and date.
 
-Use the [provisional plan](../evidence/LINE1-04.json), [observed project controls](../mac-design.md#timeline-blocks) and [hosted test](../../../Tests/TaskovskyMacTests/ProjectTimelineBlockTests.swift). Follow [the Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6636-L6730) on an active personal project. Use a floating range, an all-day task and dated checklist rows. Reject stale, paused, archived and foreign workspaces.
+Use the [provisional plan](../evidence/LINE1-04.json), [observed project controls](../design/timeline.md#timeline-blocks) and [hosted test](../../../Tests/TaskovskyMacTests/ProjectTimelineBlockTests.swift). Follow [the Windows scenario](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L6636-L6730) on an active personal project. Use a floating range, an all-day task and dated checklist rows. Reject stale, paused, archived and foreign workspaces.
 
 | Pinned handler and effect | Signed-in Mac route |
 | --- | --- |

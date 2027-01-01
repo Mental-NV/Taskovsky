@@ -1,6 +1,6 @@
 # TaskovskyNet sync protocol
 
-[Plan](README.md) · [Profile and atomic writes](architecture.md) · [Field map and commands](data.md) · [Qualification](verification.md)
+[Technical index](README.md) · [Plan](../README.md) · [Profile and atomic writes](architecture.md) · [Field map and commands](data.md) · [Qualification](../verification.md)
 
 Use the [pinned server routes](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/src/Server/Program.cs) and implementations under `src/Server`. The executable client references are `client/Core/TaskovskyProfile*.cs`, `Replica*.cs` and `Wire.cs`. All paths below are relative to the configured server origin. No endpoint changes are required.
 

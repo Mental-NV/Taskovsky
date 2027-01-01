@@ -1,6 +1,6 @@
 # Account records and projections
 
-[Plan](README.md) · [Transport and queues](sync-protocol.md) · [Swift integration](architecture.md)
+[Technical index](README.md) · [Plan](../README.md) · [Transport and queues](sync-protocol.md) · [Swift integration](architecture.md)
 
 ## Wire catalog
 

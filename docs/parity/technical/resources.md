@@ -1,10 +1,10 @@
 # Mac resources and window sizes
 
-[Desktop](desktop.md) · [Tracker](tracker.md) · [Windows provenance](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Provenance.md)
+[Technical index](README.md) · [Desktop](desktop.md) · [Tracker](../tracker.md) · [Windows provenance](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Provenance.md)
 
 ## Window inventory
 
-This inventory covers all 42 WPF Window roots under `client/Windows`. Values are Windows device-independent units. Trace the active v3 route and owner in the code-behind. A declaration alone cannot add a screen. For Mac sizing, anchoring and wrapping use [measured TickTick content in points](ticktick-qa.md#capture-and-report). If a matching window is unavailable, use related Mac controls and document the adaptation. Keep action bars reachable when content scrolls.
+This inventory covers all 42 WPF Window roots under `client/Windows`. Values are Windows device-independent units. Trace the active v3 route and owner in the code-behind. A declaration alone cannot add a screen. For Mac sizing, anchoring and wrapping use [measured TickTick content in points](../ticktick-qa.md#capture-and-report). If a matching window is unavailable, use related Mac controls and document the adaptation. Keep action bars reachable when content scrolls.
 
 | Window source | Width × height | Minimum | Max height |
 | --- | ---: | ---: | ---: |
@@ -66,13 +66,13 @@ The pinned [Windows resources](https://github.com/Mental-NV/TaskovskyNet/tree/b4
 
 ## Empty personal lists on Mac
 
-[AccountEmptyList.swift](../../Sources/Taskovsky/AccountEmptyList.swift) draws four independent 200-point SwiftUI illustrations. For NAV2-04 and project navigation, the `client/Windows/Resources/EmptyStates.xaml` keys `Empty.Inbox`, `Empty.List`, `Empty.Notes` and `Empty.Completed` correspond to a tray and paper plane, checklist, notebook and hand. Use the light drawing on a white surface and adjust the background and accent in dark mode. No Windows drawing data is packaged. The headings and hints follow `Shell.xaml.cs` and switch between English and Russian. Run `MacAccountTests.testProjectEmptyStateArtworkAndLocalizedHintsFit` for the four states and `testInboxReplacementCancelsBeforeSaveAndCapturesOnlyToReplacementAfterRestart` for the live empty destination and first capture. Compare the rendered Mac states with the corresponding TickTick states separately.
+[AccountEmptyList.swift](../../../Sources/Taskovsky/AccountEmptyList.swift) draws four independent 200-point SwiftUI illustrations. For NAV2-04 and project navigation, the `client/Windows/Resources/EmptyStates.xaml` keys `Empty.Inbox`, `Empty.List`, `Empty.Notes` and `Empty.Completed` correspond to a tray and paper plane, checklist, notebook and hand. Use the light drawing on a white surface and adjust the background and accent in dark mode. No Windows drawing data is packaged. The headings and hints follow `Shell.xaml.cs` and switch between English and Russian. Run `MacAccountTests.testProjectEmptyStateArtworkAndLocalizedHintsFit` for the four states and `testInboxReplacementCancelsBeforeSaveAndCapturesOnlyToReplacementAfterRestart` for the live empty destination and first capture. Compare the rendered Mac states with the corresponding TickTick states separately.
 
 ## List icons on Mac
 
-[The generator](../../scripts/generate-list-icons.py) builds the checked-in [picker data](../../Sources/TaskovskySync/ListIcons/catalog.json) from [Emoji 11](https://www.unicode.org/Public/emoji/11.0/emoji-test.txt), [Emoji 12](https://www.unicode.org/Public/emoji/12.0/emoji-test.txt) and English [CLDR annotations](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotations/en.xml) with [derived names](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotationsDerived/en.xml). Keep the [Unicode license](../../Sources/TaskovskySync/ListIcons/LICENSE) with the data in the bundle. Mac supplies the glyphs and category symbols. No Windows artwork, fonts or keyword files ship in the app.
+[The generator](../../../scripts/generate-list-icons.py) builds the checked-in [picker data](../../../Sources/TaskovskySync/ListIcons/catalog.json) from [Emoji 11](https://www.unicode.org/Public/emoji/11.0/emoji-test.txt), [Emoji 12](https://www.unicode.org/Public/emoji/12.0/emoji-test.txt) and English [CLDR annotations](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotations/en.xml) with [derived names](https://github.com/unicode-org/cldr/blob/release-35-1/common/annotationsDerived/en.xml). Keep the [Unicode license](../../../Sources/TaskovskySync/ListIcons/LICENSE) with the data in the bundle. Mac supplies the glyphs and category symbols. No Windows artwork, fonts or keyword files ship in the app.
 
-Run `python3 scripts/generate-list-icons.py --unicode DIRECTORY` at the repository root with the filenames and digests in the script. Normal builds work offline. Run `python3 scripts/generate-list-icons.py --compare ../TaskovskyNet` to check the ordered categories and variant sequences against the pinned Git object. The comparison prints all variant differences. See the [icon checkpoint](phase-0.md#account-list-icons) for search coverage and outstanding discrepancies.
+Run `python3 scripts/generate-list-icons.py --unicode DIRECTORY` at the repository root with the filenames and digests in the script. Normal builds work offline. Run `python3 scripts/generate-list-icons.py --compare ../TaskovskyNet` to check the ordered categories and variant sequences against the pinned Git object. The comparison prints all variant differences. See the [icon checkpoint](../history/README.md#account-list-icons) for search coverage and outstanding discrepancies.
 
 ## Appearance and media tests
 

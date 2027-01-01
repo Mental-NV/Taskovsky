@@ -22,7 +22,6 @@ Open [TaskovskyMobile.xcodeproj](TaskovskyMobile.xcodeproj), select the `Taskovs
 ## Understand the app
 
 - [Source map and local storage](docs/README.md)
-- [Task and Calendar rules](docs/spec/business.md)
-- [Mac and iPhone interactions](docs/spec/ui-ux.md)
+- [Current feature rules and interactions](docs/spec/README.md)
 - [Tests and disposable workspaces](docs/spec/ci-cd.md)
-- [Mac QA with TaskovskyNet and local TickTick](docs/parity/ticktick-qa.md)
+- [Mac delivery and QA](docs/parity/README.md) · [Resume work](docs/parity/goal.md)
