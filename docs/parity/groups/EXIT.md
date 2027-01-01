@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ~ | [Connected English interaction verified](../history/README.md#connected-ticktick-pilot). [Private Inbox prepared and relaunch verified](../history/README.md#connected-inbox-readiness). The [two-display check](../history/visual-qa.md#two-display-check) passed on synthetic controls. [Fold the lists pane](../history/visual-qa.md#folded-inbox) in both apps. Check for unrelated content before independent English pairs at 1440 × 900, compact and wide. Verify the shifted-control failure with real frames. |
-| EXIT-02 | · | Connected Inbox available. Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
+| EXIT-01 | ~ | [English light at 1440 × 900, 1×](../history/date-pilot.md) failed geometry twice. Resolve opaque picker capture, verify deliberate displacement of a real control and repeat all required sizes and scales. |
+| EXIT-02 | · | Resolve [picker transparency](../history/date-pilot.md#diagnostics). Recheck visible sections after language changes and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |

@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Folded Inbox and date cancellation](date-pilot.md) · TIME1-01, EXIT-01 and EXIT-02.
 - [Month overflow, keyboard return and archive replay](overflow.md) · CAL2-04.
 - [Additional Calendar clocks, DST drag and replay](clocks.md) · CAL2-03.
 - [Calendar display preferences and checklist targets](display.md) · CAL2-02.
