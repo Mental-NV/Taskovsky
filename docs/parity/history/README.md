@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [iPhone duration popup placement](phone-duration.md) · I09.
 - [Inline styles in task and note descriptions](inline-styles.md) · NOTE2-06.
 - [Writing in immersive and separate views](writing-views.md) · NOTE2-05.
 - [Spelling and emoji in descriptions](spelling.md) · NOTE2-04.

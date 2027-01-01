@@ -163,10 +163,6 @@ struct PhoneScheduleSheet: View {
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
         .interactiveDismissDisabled(model.isBusy)
-        .popover(item: $durationPopup) { popup in
-            PhoneDurationPopup(request: popup) { staged in edit = staged }
-                .presentationCompactAdaptation(.popover)
-        }
         .sheet(isPresented: $showZones) {
             PhoneScheduleZoneSheet(current: edit.zoneID) { edit.setZone($0) }
         }
@@ -235,6 +231,12 @@ struct PhoneScheduleSheet: View {
                             durationCard("Date", value: durationDate(range.end), caption: "End date · move whole range", id: "scheduleDurationDate", kind: .moveDay)
                             durationCard("Time", value: Self.timeLabel(range.start, calendar: calendar) + " – " + Self.timeLabel(range.end, calendar: calendar), caption: durationCaption(range), id: "scheduleDurationTime", kind: .time)
                         }
+                    }
+                    // The whole navigation stack leaves the system no usable space
+                    // above or below its bounds. Anchor the editor to the cards.
+                    .popover(item: $durationPopup, attachmentAnchor: .point(.top), arrowEdge: .top) { popup in
+                        PhoneDurationPopup(request: popup) { staged in edit = staged }
+                            .presentationCompactAdaptation(.popover)
                     }
                     if range.isAllDay {
                         Button { durationPopup = PhoneDurationPopupRequest(edit: edit, kind: .moveDay) } label: {

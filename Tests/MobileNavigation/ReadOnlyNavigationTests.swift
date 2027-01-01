@@ -2969,6 +2969,49 @@ extension ReadOnlyNavigationTests {
         return original
     }
 
+    // Keep the fixture's civil dates and times exact across the simulator's
+    // date order and clock preferences. These helpers never read an app label.
+    private func november(_ day: Int, at hour: Int = 0, minute: Int = 0) -> Date {
+        Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 11, day: day,
+                                                                   hour: hour, minute: minute))!
+    }
+
+    private func durationDay(_ day: Int) -> String {
+        november(day).formatted(.dateTime.weekday(.wide).month(.wide).day())
+    }
+
+    @MainActor private func checkRange(_ card: XCUIElement, start: Int, end: Int,
+                                       startMinute: Int = 0, endMinute: Int = 0,
+                                       file: StaticString = #filePath, line: UInt = #line) {
+        let first = november(9, at: start, minute: startMinute).formatted(date: .omitted, time: .shortened)
+        let last = november(9, at: end, minute: endMinute).formatted(date: .omitted, time: .shortened)
+        let value = card.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix(first + " – " + last + ", Duration · "), value, file: file, line: line)
+    }
+
+    @MainActor private func setAfternoonHour(_ hour: Int, in app: XCUIApplication) {
+        let wheels = app.pickerWheels
+        let count = wheels.count
+        XCTAssertTrue([3, 4].contains(count))
+        if count == 4 {
+            // Both original endpoints are already in the afternoon.
+            XCTAssertEqual(wheels.element(boundBy: 3).value as? String, "PM")
+        }
+        wheels.element(boundBy: 1).adjust(toPickerWheelValue: String(count == 4 ? hour - 12 : hour))
+    }
+
+    @MainActor private func checkDurationControls(_ app: XCUIApplication, _ name: String,
+                                                  file: StaticString = #filePath, line: UInt = #line) {
+        let cancel = app.buttons["durationPopupCancel"]
+        let done = app.buttons["durationPopupDone"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), file: file, line: line)
+        for button in [cancel, done] {
+            XCTAssertTrue(app.frame.contains(button.frame), "\(button.identifier) \(button.frame)", file: file, line: line)
+            if button.isEnabled { XCTAssertTrue(button.isHittable, file: file, line: line) }
+        }
+        attach(app, name)
+    }
+
     @MainActor func testScheduleDateDurationTabsPreserveExistingConversionAndCancel() {
         let app = launch()
         _ = openSchedule(app, task: "Review the project outline")
@@ -2981,6 +3024,7 @@ extension ReadOnlyNavigationTests {
         XCTAssertEqual(app.switches["scheduleAllDay"].value as? String, "1")
         app.buttons["scheduleRangeStart"].tap()
         XCTAssertTrue(app.datePickers["durationEndpointDate"].waitForExistence(timeout: 5))
+        checkDurationControls(app, "All-day start date")
         XCTAssertTrue(app.segmentedControls["durationEndpoint"].buttons["Start"].isSelected)
         app.buttons["durationPopupCancel"].tap()
         waitGone(app.buttons["durationPopupDone"])
@@ -3092,14 +3136,14 @@ extension ReadOnlyNavigationTests {
         let beforeDate = date.value as? String, beforeTime = time.value as? String
         date.tap()
         XCTAssertTrue(app.datePickers["scheduleMoveDurationDate"].waitForExistence(timeout: 5))
-        let day = app.buttons["Tuesday, November 10"]
+        checkDurationControls(app, "Moving a timed duration by date")
+        let day = app.buttons[durationDay(10)]
         XCTAssertTrue(day.waitForExistence(timeout: 5), app.debugDescription); day.tap()
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
         XCTAssertNotEqual(date.value as? String, beforeDate)
-        XCTAssertEqual(date.value as? String, "Nov 10, 2026, End date · move whole range")
+        XCTAssertEqual(date.value as? String, november(10).formatted(date: .abbreviated, time: .omitted) + ", End date · move whole range")
         XCTAssertEqual(time.value as? String, beforeTime)
-        XCTAssertTrue((time.value as? String ?? "").contains("13:00"))
-        XCTAssertTrue((time.value as? String ?? "").contains("14:00"))
+        checkRange(time, start: 13, end: 14)
         XCTAssertEqual(app.switches["scheduleAllDay"].value as? String, "0")
         app.buttons["scheduleCancel"].tap(); waitGone(app.buttons["scheduleDone"])
         XCTAssertEqual(app.buttons["editSchedule"].label, original)
@@ -9466,17 +9510,17 @@ extension ReadOnlyNavigationTests {
         let before = time.value as? String
         time.tap(); XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
         app.pickerWheels.element(boundBy: 2).adjust(toPickerWheelValue: "15")
+        checkDurationControls(app, "Timed start after editing minutes")
         app.buttons["durationPopupCancel"].tap(); waitGone(app.buttons["durationPopupDone"])
         XCTAssertEqual(time.value as? String, before)
         time.tap(); XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
         app.pickerWheels.element(boundBy: 2).adjust(toPickerWheelValue: "15")
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
-        XCTAssertTrue((time.value as? String ?? "").contains("13:15"))
-        XCTAssertTrue((time.value as? String ?? "").contains("14:00"))
+        checkRange(time, start: 13, end: 14, startMinute: 15)
         time.tap(); app.segmentedControls["durationEndpoint"].buttons["End"].tap()
         app.pickerWheels.element(boundBy: 2).adjust(toPickerWheelValue: "30")
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
-        XCTAssertTrue((time.value as? String ?? "").contains("14:30"))
+        checkRange(time, start: 13, end: 14, startMinute: 15, endMinute: 30)
         let changed = time.value as? String
         attach(app, "Duration cards with edited endpoints")
         app.buttons["scheduleDone"].tap(); waitGone(app.buttons["scheduleDone"])
@@ -9498,19 +9542,19 @@ extension ReadOnlyNavigationTests {
         let before = end.value as? String
         end.tap()
         XCTAssertTrue(app.segmentedControls["durationEndpoint"].buttons["End"].isSelected)
-        app.buttons["Tuesday, November 10"].tap()
+        app.buttons[durationDay(10)].tap()
         app.buttons["durationPopupCancel"].tap(); waitGone(app.buttons["durationPopupDone"])
         XCTAssertEqual(end.value as? String, before)
-        end.tap(); app.buttons["Tuesday, November 10"].tap()
+        end.tap(); app.buttons[durationDay(10)].tap()
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
-        XCTAssertEqual(end.value as? String, "Nov 10, 2026, End date")
-        XCTAssertEqual(app.buttons["scheduleRangeStart"].value as? String, "Nov 9, 2026, Start date")
+        XCTAssertEqual(end.value as? String, november(10).formatted(date: .abbreviated, time: .omitted) + ", End date")
+        XCTAssertEqual(app.buttons["scheduleRangeStart"].value as? String, november(9).formatted(date: .abbreviated, time: .omitted) + ", Start date")
         app.buttons["scheduleDurationMove"].tap()
         XCTAssertTrue(app.datePickers["scheduleMoveDurationDate"].waitForExistence(timeout: 5))
-        app.buttons["Thursday, November 12"].tap()
+        app.buttons[durationDay(12)].tap()
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
-        XCTAssertEqual(app.buttons["scheduleRangeStart"].value as? String, "Nov 11, 2026, Start date")
-        XCTAssertEqual(end.value as? String, "Nov 12, 2026, End date")
+        XCTAssertEqual(app.buttons["scheduleRangeStart"].value as? String, november(11).formatted(date: .abbreviated, time: .omitted) + ", Start date")
+        XCTAssertEqual(end.value as? String, november(12).formatted(date: .abbreviated, time: .omitted) + ", End date")
         attach(app, "All Day duration endpoint cards")
         app.buttons["scheduleCancel"].tap(); waitGone(app.buttons["scheduleDone"])
         app.buttons["editSchedule"].tap()
@@ -9528,14 +9572,14 @@ extension ReadOnlyNavigationTests {
         let time = app.buttons["scheduleDurationTime"]
         let before = time.value as? String
         time.tap(); XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
-        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "15")
+        setAfternoonHour(15, in: app)
+        checkDurationControls(app, "Invalid timed range")
         XCTAssertFalse(app.buttons["durationPopupDone"].isEnabled)
         app.segmentedControls["durationEndpoint"].buttons["End"].tap()
-        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "16")
+        setAfternoonHour(16, in: app)
         XCTAssertTrue(app.buttons["durationPopupDone"].isEnabled)
         app.buttons["durationPopupDone"].tap(); waitGone(app.buttons["durationPopupDone"])
-        XCTAssertTrue((time.value as? String ?? "").contains("15:00"))
-        XCTAssertTrue((time.value as? String ?? "").contains("16:00"))
+        checkRange(time, start: 15, end: 16)
         app.buttons["scheduleCancel"].tap(); waitGone(app.buttons["scheduleDone"])
         app.buttons["editSchedule"].tap()
         XCTAssertTrue(time.waitForExistence(timeout: 5)); XCTAssertEqual(time.value as? String, before)
@@ -9742,8 +9786,8 @@ extension ReadOnlyNavigationTests {
             let row = preset(id); reveal(row, in: app)
             XCTAssertEqual(row.value as? String, id == "dayBefore9" ? "Not selected" : "Selected")
         }
-        // Actual stored absolute reminders retain the selected civil dates at09:00.
-        let expected = ["Nov 9, 2026 at 9:00", "Nov 13, 2026 at 9:00", "Nov 14, 2026 at 9:00", "Nov 16, 2026 at 9:00"]
+        // Absolute reminders retain the selected civil dates at 09:00.
+        let expected = [9, 13, 14, 16].map { november($0, at: 9).formatted(date: .abbreviated, time: .shortened) }
         for (index, value) in expected.enumerated() {
             let row = app.datePickers["scheduleManualReminder-\(index)"]; reveal(row, in: app)
             XCTAssertEqual(row.value as? String, value)

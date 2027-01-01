@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [Inline styles in task and note descriptions](history/inline-styles.md)**
+**2027-01-02 · [iPhone duration popup placement](history/phone-duration.md)**
 
-All six styles passed local tests, signed interaction checks, relaunch and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
+The [Mac inline styles](history/inline-styles.md) milestone is unchanged. The iPhone duration popup and reminder cases passed focused local checks. Full phone compatibility, matched results and gate credit remain open.
 
 ## Phase 0 readiness
 
@@ -25,6 +25,6 @@ Continue phase 4 with [NOTE2-07](groups/NOTE2.md#note2-07). Trace quote prefixes
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [iOS 27 run](history/inbox-layout.md#findings) has unresolved drawer, duration, archive, tag picker, reminder formatting, highlight and skip failures. The skip test failed its “Nov 16” text check at [line 3564](../../Tests/MobileNavigation/ReadOnlyNavigationTests.swift#L3564). The [final count](history/conversion.md#findings) was 12 navigation tests with 19 failed assertions. Two iOS 26.5 navigation failures passed [focused reruns](history/conversion.md#iphone-reruns) with revised test input. The [next iOS 27 run](history/writing-views.md#iphone-diagnostics) also failed. The [iOS 27 probe](history/inline-styles.md#iphone-checks) reproduced offscreen End and Cancel on a 24-hour clock and day-first reminder labels. Finish the 26.5 scheme and verify duration popup placement and localized times on iOS 27. Board note refusal remains intermittent on iOS 27. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
+- **iPhone** · The [earlier iOS 27 run](history/writing-views.md#iphone-diagnostics) had archive, parent tag and highlight failures. Repeat those cases, the drawer and Board note refusal separately. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. Finish the [26.5 scheme](history/spelling.md) and repeat mobile qualification on the final candidate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
