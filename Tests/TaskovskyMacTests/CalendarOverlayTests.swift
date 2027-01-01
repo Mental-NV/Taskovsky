@@ -115,9 +115,9 @@ extension MacAccountTests {
         XCTAssertNil(model.countdownDetail)
         try await panel("restored")
         let options = AccountCalendarVisibility(showFuture: .constant(false), showCountdowns: .constant(true),
-                                                activity: .constant(.init()), close: {})
+                                                activity: .constant(.init()), display: .constant(.init()), close: {})
         try await render(options.environment(\.locale, Locale(identifier: "ru_RU")), name: "countdown-options-ru",
-                         widths: [344], fittingHeight: 280...292, dark: true)
+                         widths: [344], fittingHeight: 391...393, dark: true)
         let other = try await populatedAccount(layout: .calendarActivity).2
         let otherKey = try XCTUnwrap(other.state.records.keys.first { $0.kind == "countdown" })
         let otherRow = try XCTUnwrap(other.state.records[otherKey])

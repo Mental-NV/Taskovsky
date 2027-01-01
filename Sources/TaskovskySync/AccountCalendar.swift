@@ -283,6 +283,7 @@ public struct AccountCalendarPage: Sendable {
     public struct Entry: Identifiable, Sendable {
         public let record: AccountRecord
         public let schedule: AccountSchedule
+        public fileprivate(set) var color: String?
         public fileprivate(set) var preview: Preview? = nil
         public var id: RecordKey { record.key }
     }
@@ -298,23 +299,27 @@ public struct AccountCalendarPage: Sendable {
     public let entries: [Entry]
     public let spans: [Span]
     public let timed: [AccountDay: [Entry]]
+    public let display: AccountCalendarDisplay
     public let hasRecurringEvents: Bool
     public let hasHiddenEvents: Bool
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
                 showFuture: Bool = false, timeline: AccountTimeline = .init(),
                 hidden: Set<String> = [], includeCourses: Bool = true, showCountdowns: Bool = true,
-                activity: AccountCalendarActivity = .init(), now: Date = Date()) {
+                activity: AccountCalendarActivity = .init(), display: AccountCalendarDisplay = .init(),
+                now: Date = Date()) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
         func preference(_ id: String) -> WireValue? {
             records.first { $0.key.kind == "preference" && $0.key.id == id }?.payload["value"]
         }
-        let days = timeline.dates(at: date, firstWeekday: workspace.firstWeekday)
-        let start = days.first ?? date
+        let range = timeline.dates(at: date, firstWeekday: workspace.firstWeekday)
+        let start = range.first ?? date, end = range.last ?? start
+        self.display = display
+        // Keep complete weeks for month row boundaries and the mini calendar.
+        let days = timeline.mode == .week ? range.filter { display.includes(weekday: $0.weekday, in: .week) } : range
         self.days = days
-        let end = days.last ?? start
         let projects = Set(records.compactMap { record in
             record.key.kind == "project" && record.payload["archived"] == .bool(false) &&
                 !hidden.contains(record.key.id) ? record.key.id : nil
@@ -327,7 +332,16 @@ public struct AccountCalendarPage: Sendable {
             switch record.key.kind {
             case "task":
                 guard payload["lifecycle"] == .string("active"), activity.completed || payload["status"] == .string("open"),
+                      display.subtasks || payload["parentId"]?.string == nil,
                       let project = record.projectID, projects.contains(project) else { continue }
+                if display.checklist, let checklist = PersonalChecklist(record) {
+                    for step in checklist.entries where activity.completed || !step.completed {
+                        guard let schedule = step.schedule(clock: clock),
+                              timeline.mode == .agenda || (schedule.start.day <= end && schedule.lastDay >= start)
+                        else { continue }
+                        entries.append(Entry(record: record.onCalendarStep(step), schedule: schedule))
+                    }
+                }
             case "series":
                 guard showFuture, workspace.state.schema == 3, let project = payload["projectId"]?.string,
                       projects.contains(project), let rule = PersonalTaskRepeat(payload),
@@ -370,6 +384,24 @@ public struct AccountCalendarPage: Sendable {
             entries += activity.entries(records, first: start, last: end, now: now, firstWeekday: workspace.firstWeekday,
                                         viewer: clock)
         }
+        if !display.weekends && (timeline.mode == .week || timeline.mode == .month || timeline.mode == .multiWeek) {
+            entries.removeAll { entry in
+                let first = max(start, entry.schedule.start.day)
+                let last = min(end, entry.schedule.lastDay)
+                guard first <= last else { return true }
+                return !(first.ordinal...last.ordinal).contains {
+                    display.includes(weekday: AccountDay(ordinal: $0).weekday, in: timeline.mode)
+                }
+            }
+        }
+        var lists = [String: String](), tags = [String: String]()
+        for row in records {
+            if row.key.kind == "project" { lists[row.key.id] = row.payload["color"]?.string }
+            if row.key.kind == "tag" { tags[row.key.id] = row.payload["color"]?.string }
+        }
+        for i in entries.indices {
+            entries[i].color = display.color(for: entries[i].record, lists: lists, tags: tags)
+        }
         hasRecurringEvents = recurring
         hasHiddenEvents = hiddenEvents
         entries.sort { a, b in
@@ -390,9 +422,8 @@ public struct AccountCalendarPage: Sendable {
         var spans = [Span](), timed = [AccountDay: [Entry]]()
         for entry in entries {
             let schedule = entry.schedule
-            let from = max(0, schedule.start.day.ordinal - start.ordinal)
-            let through = min(days.count - 1, schedule.lastDay.ordinal - start.ordinal)
-            guard from <= through else { continue }
+            guard let from = days.firstIndex(where: { $0 >= schedule.start.day }),
+                  let through = days.lastIndex(where: { $0 <= schedule.lastDay }), from <= through else { continue }
             if schedule.inAllDayLane {
                 let row = occupiedThrough.firstIndex { $0 < from } ?? occupiedThrough.count
                 if row == occupiedThrough.count { occupiedThrough.append(through) }

@@ -25,6 +25,9 @@ struct AccountWeekView: View {
     var setCountdowns: ((Bool) -> Void)?
     var activity = AccountCalendarActivity()
     var setActivity: ((AccountCalendarActivity) -> Void)?
+    var display = AccountCalendarDisplay()
+    var displaySaveFailed = false
+    var setDisplay: (AccountCalendarDisplay) -> Void = { _ in }
     var strikeClosed = false
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
@@ -79,7 +82,7 @@ struct AccountWeekView: View {
 
     var body: some View {
         let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline,
-                               hidden: hiddenLists, showCountdowns: showCountdowns, activity: activity, now: now)
+                               hidden: hiddenLists, showCountdowns: showCountdowns, activity: activity, display: display, now: now)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -136,6 +139,9 @@ struct AccountWeekView: View {
                 }
             }
             Divider()
+            if displaySaveFailed {
+                CalendarSaveWarning().padding(.horizontal, 14).padding(.top, 6)
+            }
             Text(week.hasHiddenEvents
                  ? (ru ? "Личные задачи и события. Некоторые повторы скрыты." :
                     "Personal tasks and events. Some repeats are hidden.")
@@ -206,7 +212,7 @@ struct AccountWeekView: View {
     }
 
     private func controls(_ week: AccountWeek, today: AccountDay) -> some View {
-        let middle = (timeline.mode == .week ? week.days[min(3, week.days.count - 1)] : date).components
+        let middle = (timeline.mode == .week ? week.days[week.days.count / 2] : date).components
         let full = gregorian.standaloneMonthSymbols[middle.month - 1] + " " + String(middle.year)
         let short = gregorian.shortStandaloneMonthSymbols[middle.month - 1] + " " + String(middle.year)
         return HStack(spacing: 8) {
@@ -249,7 +255,9 @@ struct AccountWeekView: View {
                         if let setCountdowns {
                             AccountCalendarVisibility(showFuture: .init(get: { showFuture }, set: setFuture),
                                                       showCountdowns: .init(get: { showCountdowns }, set: setCountdowns),
-                                                      activity: .init(get: { activity }, set: { setActivity?($0) })) {
+                                                      activity: .init(get: { activity }, set: { setActivity?($0) }),
+                                                      display: .init(get: { display }, set: setDisplay),
+                                                      saveFailed: displaySaveFailed) {
                                 displayOptions = false
                             }
                         }
@@ -259,7 +267,7 @@ struct AccountWeekView: View {
                             AccountCalendarSidebar(workspace: workspace, selected: date, showFuture: showFuture,
                                                    hidden: hiddenLists, select: { miniOpen = false; select($0) },
                                                    toggle: toggleList, clock: clock, now: now, showCountdowns: showCountdowns,
-                                                   showCompleted: activity.completed)
+                                                   showCompleted: activity.completed, display: display)
                                 .padding(.top, 12).frame(width: 242, height: 378)
                         }
                     }
@@ -416,10 +424,15 @@ struct AccountWeekView: View {
             default: return nil
             }
         }()
-        let color = item.id.kind == "event" ? Color.teal : Color.accentColor
+        let color = Color(hex: item.color ?? "#4772FA")
         let future = item.preview != nil
-        let done = item.record.activityDone || item.record.isClosed
+        let done = item.record.calendarDone
+        let wash = timeline.mode == .agenda ? (display.modern ? 0.22 : 0.10) : (display.modern ? 0.33 : 0.19)
         let label = HStack(spacing: 3) {
+            if let kind = item.record.calendarKind, display.icons.contains(kind) {
+                CalendarItemIcon(kind: kind, record: item.record)
+                    .accessibilityIdentifier("CalendarItemIcon-" + item.record.calendarID)
+            }
             if future && width >= 55 {
                 Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
             }
@@ -434,11 +447,11 @@ struct AccountWeekView: View {
         }
         .padding(.horizontal, min(5, width / 4))
         .frame(width: width, height: height, alignment: .leading)
-        .background(color.opacity(future ? 0.06 : 0.14))
+        .background(color.opacity(wash))
         .overlay(alignment: .leading) {
             if future {
                 RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [4, 2]))
-            } else { color.frame(width: 2) }
+            } else if !display.modern { color.frame(width: 2) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
         if let preview = item.preview {

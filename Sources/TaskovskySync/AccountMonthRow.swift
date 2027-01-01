@@ -13,8 +13,8 @@ extension AccountCalendarPage.Entry {
 
     fileprivate static func monthOrder(_ a: Self, _ b: Self) -> Bool {
         if a.spansDays != b.spansDays { return a.spansDays }
-        let leftDone = a.record.isClosed || a.record.activityDone
-        let rightDone = b.record.isClosed || b.record.activityDone
+        let leftDone = a.record.calendarDone
+        let rightDone = b.record.calendarDone
         if leftDone != rightDone { return !leftDone }
         if a.schedule.allDay != b.schedule.allDay { return !a.schedule.allDay }
         if a.schedule.start != b.schedule.start { return a.schedule.start < b.schedule.start }
@@ -51,10 +51,10 @@ public struct AccountMonthRow: Identifiable, Sendable {
         var used: [Set<Int>] = [], cards: [AccountCalendarPage.Span] = []
         var byDay = [Int: [AccountCalendarPage.Entry]]()
         for item in sorted {
-            let from = first.days(until: item.schedule.start.day)
-            let to = min(days.count - 1, first.days(until: item.schedule.lastDay))
-            guard from >= 0 || item.spansDays else { continue }
-            let columns = max(0, from)...(item.spansDays ? to : from)
+            let end = item.spansDays ? item.schedule.lastDay : item.schedule.start.day
+            guard let from = days.firstIndex(where: { $0 >= item.schedule.start.day }),
+                  let to = days.lastIndex(where: { $0 <= end }), from <= to else { continue }
+            let columns = from...to
             let row = used.firstIndex { $0.isDisjoint(with: columns) } ?? used.count
             if row == used.count { used.append([]) }
             used[row].formUnion(columns)
@@ -85,8 +85,10 @@ public struct AccountMonthRow: Identifiable, Sendable {
 
 extension AccountCalendarPage {
     public func monthRows(capacity: Int) -> [AccountMonthRow] {
-        stride(from: 0, to: days.count, by: 7).map { offset in
-            AccountMonthRow(days: Array(days[offset..<min(offset + 7, days.count)]), entries: entries, capacity: capacity)
+        stride(from: 0, to: days.count, by: 7).compactMap { offset in
+            let visible = days[offset..<min(offset + 7, days.count)].filter { display.includes(weekday: $0.weekday, in: .month) }
+            guard !visible.isEmpty else { return nil }
+            return AccountMonthRow(days: visible, entries: entries, capacity: capacity)
         }
     }
 

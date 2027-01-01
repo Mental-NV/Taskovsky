@@ -28,7 +28,7 @@ public struct AccountWorkspace: Sendable {
     }
 
     public func canEditTitle(_ item: AccountRecord) -> Bool {
-        guard !state.paused, item.occurrence == nil, item.key.profile == profile, item.key.scope == .personal,
+        guard !state.paused, item.occurrence == nil, item.calendarStep == nil, item.key.profile == profile, item.key.scope == .personal,
               item.key.kind == "task", let current = state.records[item.key],
               current.payload["lifecycle"] == .string("active"),
               current.payload["status"] == .string("open") || current.schema == 3 && current.isClosed,

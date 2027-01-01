@@ -4,19 +4,21 @@ import TaskovskySync
 extension AccountWeekView {
     func month(_ page: AccountCalendarPage, today: AccountDay) -> some View {
         GeometryReader { proxy in
-            let width = max(96, proxy.size.width / 7)
+            let weekdays = (0..<7).map { (workspace.firstWeekday - 1 + $0) % 7 }
+                .filter { display.includes(weekday: $0, in: timeline.mode) }
+            let width = max(96, proxy.size.width / CGFloat(weekdays.count))
             let count = max(1, (page.days.count + 6) / 7)
             let height = max(90, (proxy.size.height - 36) / CGFloat(count))
             let rows = page.monthRows(capacity: Int((height - 28) / 22))
             let position = page.days.firstIndex(of: date) ?? 0
             let row = rows[position / 7].id
-            let column = position % 7
+            let column = weekdays.firstIndex(of: date.weekday) ?? 0
             ScrollViewReader { columns in
                 ScrollView(.horizontal) {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
-                            ForEach(0..<7, id: \.self) { i in
-                                Text(gregorian.shortStandaloneWeekdaySymbols[(workspace.firstWeekday - 1 + i) % 7])
+                            ForEach(weekdays.indices, id: \.self) { i in
+                                Text(gregorian.shortStandaloneWeekdaySymbols[weekdays[i]])
                                     .foregroundStyle(.secondary).font(.callout).frame(width: width, height: 36)
                                     .id(i)
                             }
@@ -33,7 +35,7 @@ extension AccountWeekView {
                             .onChange(of: proxy.size.height) { _, _ in weeks.scrollTo(row, anchor: .center) }
                         }
                     }
-                    .frame(width: width * 7, height: proxy.size.height)
+                    .frame(width: width * CGFloat(weekdays.count), height: proxy.size.height)
                 }
                 .onChange(of: column, initial: true) { _, index in columns.scrollTo(index, anchor: .center) }
                 .onChange(of: proxy.size.width) { _, _ in columns.scrollTo(column, anchor: .center) }
@@ -96,13 +98,13 @@ extension AccountWeekView {
                     .offset(x: CGFloat(span.columns.lowerBound) * width + 2, y: CGFloat(span.row) * 22 + 28)
             }
         }
-        .frame(width: width * 7, height: height, alignment: .topLeading)
+        .frame(width: width * CGFloat(row.days.count), height: height, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("CalendarWeek-" + row.id.value)
     }
 
     func year(_ page: AccountCalendarPage, today: AccountDay) -> some View {
-        let occupied = page.occupiedDays()
+        let occupied = display.standardYear ? Set<AccountDay>() : page.occupiedDays()
         let start = page.days.first ?? date
         return GeometryReader { proxy in
             let count = min(4, max(1, Int(max(0, proxy.size.width - 32) / 172)))

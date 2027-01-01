@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · Phase 3 · [CAL2-01](groups/CAL2.md#cal2-01)**
+**2027-01-01 · Phase 3 · [CAL2-02](groups/CAL2.md#cal2-02)**
 
-[Agenda layers](history/agenda.md) at [fcbc46b](https://github.com/Mental-NV/Taskovsky/commit/fcbc46b8445172ccbe6c93b768823c8b97ffbdae) extend the [countdown checkpoint](history/README.md#calendar-countdowns) with independent visibility, dated targets and check-in replay. Run the audit for current totals.
+[Calendar display options](history/display.md) extend [Agenda layers](history/agenda.md) with local visibility, dated checklist targets, style, colors and seven icon choices. Use the Git trees in the history entry to identify the tested candidate. Run the audit for current totals.
 
 ## Phase 0 readiness
 
@@ -20,9 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Implement [CAL2-02](groups/CAL2.md#cal2-02) from the [two item-icon cases](evidence/CAL2-02.json). Start with the display tabs and the keyboard route to Item icons. Reuse the profile choices and dated targets, then verify visible IDs, wrapping, icons, color, keyboard return, restart and no account writes. Revisit full linked activity editors in their owning phases.
+Plan and implement [CAL2-03](groups/CAL2.md#cal2-03). Check the three November Week setups and the separate March 7–9 New York handover. Verify order, visibility, aligned clocks, editing-zone captions, offline drag, DST, restart and lost-reply replay. Revisit full linked activity editors in their owning phases.
 
 ## Open issues
 
+- **Replay** · [Upcoming Tasks](history/display.md#findings) failed once and passed in isolation and in the full rerun. If repeated, retain the ordered synthetic request bodies, outstanding records and refresh timing for diagnosis.
+- **iPhone** · The [focused checks](history/display.md#verification) passed. Check the running full navigation suite against the same shared inputs before drawing broader conclusions.
 - **Defect** · Investigate the [cross-build startup stall](history/README.md#matrix-task-creation) with a consistent signing identity and a disposable profile.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md) and [filters](design/filters.md) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

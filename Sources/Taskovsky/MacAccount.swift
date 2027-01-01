@@ -78,6 +78,7 @@ final class MacAccount: ObservableObject {
             taskAlarms.update(workspace)
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
+                navigationError = false
                 calendarTask = nil
                 matrixTask = nil
                 matrixEditor = nil
@@ -294,7 +295,7 @@ final class MacAccount: ObservableObject {
                 return
             }
             if next.inCalendar {
-                calendarTask = newValue.flatMap(calendarItem)
+                calendarTask = newValue.flatMap { calendarItem($0) }
                 clearChecklistConversion()
                 return
             }
@@ -972,16 +973,32 @@ final class MacAccount: ObservableObject {
         updateNavigation(nav)
     }
 
+    func setCalendarDisplay(_ value: AccountCalendarDisplay, session: UUID) {
+        guard workspace?.session == session, workspace?.state.schema == 3, let nav = navigation,
+              nav.inCalendar, nav.calendarOptions != value else { return }
+        saveDetail { [weak self] saved in
+            guard let self, saved, self.workspace?.session == session, var next = self.navigation,
+                  next.inCalendar else { return }
+            next.calendarOptions = value
+            self.updateNavigation(next)
+            if let row = self.calendarTask, self.calendarItem(row.key, step: self.calendarStepID) == nil {
+                self.calendarTask = nil
+            }
+        }
+    }
+
     func setCalendarActivity(_ value: AccountCalendarActivity, session: UUID) {
         guard workspace?.session == session, workspace?.state.schema == 3, var nav = navigation,
               nav.inCalendar, nav.activityLayers != value else { return }
-        if !value.completed, calendarTask?.isClosed == true {
+        if !value.completed, calendarTask?.isClosed == true || calendarStepID != nil {
             saveDetail { [weak self] saved in
                 guard saved, let self, self.workspace?.session == session,
                       var next = self.navigation, next.inCalendar else { return }
-                if self.calendarTask?.isClosed == true { self.calendarTask = nil }
                 next.activityLayers = value
                 self.updateNavigation(next)
+                if let row = self.calendarTask, self.calendarItem(row.key, step: self.calendarStepID) == nil {
+                    self.calendarTask = nil
+                }
             }
             return
         }
@@ -1124,15 +1141,22 @@ final class MacAccount: ObservableObject {
         updateNavigation(next)
     }
 
-    @Published private(set) var calendarTask: AccountRecord?
+    @Published private(set) var calendarTask: AccountRecord? {
+        didSet { if oldValue?.key != calendarTask?.key { calendarStepID = nil } }
+    }
+    private(set) var calendarStepID: String?
 
-    private func calendarItem(_ key: RecordKey) -> AccountRecord? {
+    private func calendarItem(_ key: RecordKey, step: String? = nil) -> AccountRecord? {
         guard key.kind == "task", key.scope == .personal, let owner = workspace,
               owner.profile == key.profile, let nav = navigation, nav.inCalendar, let day = nav.calendarDay else { return nil }
         let calendar = AccountWeek(owner, containing: day, clock: AccountClock(zone: .current), timeline: nav.timeline,
-                                   hidden: nav.hiddenCalendars, activity: nav.activityLayers, now: localNow())
-        return calendar.entries.first { $0.id == key && $0.preview == nil }?.record
-            ?? trayItem(key, in: owner, options: nav.arrange)
+                                   hidden: nav.hiddenCalendars, activity: nav.activityLayers,
+                                   display: nav.calendarOptions, now: localNow())
+        // A dated step projects its owner, including when the owner has no date.
+        if let row = calendar.entries.first(where: {
+            $0.id == key && $0.preview == nil && (step == nil || $0.record.calendarID == step)
+        }) { return row.record.calendarOwner }
+        return step == nil ? trayItem(key, in: owner, options: nav.arrange) : nil
     }
 
     @Published private(set) var eventEditor: AccountEventEditor?
@@ -1311,9 +1335,16 @@ final class MacAccount: ObservableObject {
             editCalendarEvent(task)
             return
         }
-        guard navigation?.inCalendar == true, operation == nil, !adding, let fresh = calendarItem(task.key),
+        let step = task.calendarStep == nil ? nil : task.calendarID
+        guard navigation?.inCalendar == true, operation == nil, !adding,
+              let fresh = calendarItem(task.key, step: step), fresh.version == task.version,
               task.occurrence?.index == fresh.occurrence?.index else { return }
+        if hasTaskDraft, selection != fresh.key {
+            saveDetail { [weak self] saved in if saved { self?.openCalendarTask(task) } }
+            return
+        }
         selection = fresh.key
+        if calendarTask?.key == fresh.key { calendarStepID = step }
     }
 
     func showCalendar(on day: AccountDay? = nil, timeline: AccountTimeline? = nil) {
@@ -1356,15 +1387,17 @@ final class MacAccount: ObservableObject {
             guard canChangeLists, !savingDetail, let selected = nav.calendarDay else { throw ReplicaError.staleRecord }
             if let list = move.task.projectID, nav.hiddenCalendars.contains(list) { throw ReplicaError.staleRecord }
             let page = AccountCalendarPage(owner, containing: selected, clock: AccountClock(zone: device),
-                                           timeline: nav.timeline, hidden: nav.hiddenCalendars)
+                                           timeline: nav.timeline, hidden: nav.hiddenCalendars,
+                                           activity: nav.activityLayers, display: nav.calendarOptions)
             switch target {
             case .tray:
                 guard nav.arrange.visible else { throw ReplicaError.staleRecord }
             case .allDay(let day), .calendarDay(let day), .timed(let day, _):
                 // Grabbing the interior of a span can put its new start
                 // before this page. At least the grabbed day must be visible.
-                if !page.days.contains(day) {
-                    guard !move.fromTray, !move.resize, let first = page.days.first, day < first,
+                let visible = page.days.filter { nav.calendarOptions.includes(weekday: $0.weekday, in: nav.timeline.mode) }
+                if !visible.contains(day) {
+                    guard !move.fromTray, !move.resize, let first = visible.first(where: { $0 > day }),
                           let schedule = move.task.schedule(clock: AccountClock(zone: device)),
                           day.days(until: first) <= schedule.start.day.days(until: schedule.lastDay)
                     else { throw ReplicaError.staleRecord }

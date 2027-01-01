@@ -86,12 +86,14 @@ public struct AccountRecord: Sendable {
     public private(set) var eventIndex: Int?
     public private(set) var activityDay: AccountDay?
     public private(set) var activityDone = false
+    public private(set) var calendarStep: PersonalChecklist.Entry?
     private(set) var activityCheckIn: WireValue?
     private(set) var eventSource: WireValue?
 
     /// Calendar rows share their owner's durable key. Only the view identity
     /// includes the occurrence index or civil day. Projections never enter the record map.
     public var calendarID: String {
+        if let step = calendarStep { return "checklist:" + key.id + ":" + step.id }
         if key.kind == "focusRecord" { return "focusRecord:" + key.id }
         if let day = activityDay { return key.kind + ":" + key.id + ":" + day.value }
         return (key.kind == "event" ? "event:" : "") + key.id + (eventIndex.map { ":\($0)" } ?? "")
@@ -105,8 +107,22 @@ public struct AccountRecord: Sendable {
         return row
     }
 
+    /// Keep a virtual series head intact when routing a projected step to detail.
+    public var calendarOwner: Self {
+        var row = self
+        row.calendarStep = nil
+        return row
+    }
+
+    func onCalendarStep(_ step: PersonalChecklist.Entry) -> Self {
+        var row = self
+        row.calendarStep = step
+        return row
+    }
+
     public var calendarTitle: String? {
-        activityDay == nil || key.kind == "focusRecord" ? title : payload["name"]?.string
+        if let step = calendarStep { return step.title }
+        return activityDay == nil || key.kind == "focusRecord" ? title : payload["name"]?.string
     }
 
     init(event root: AccountRecord, index: Int, fields: WireValue) {

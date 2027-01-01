@@ -50,15 +50,19 @@ public struct AccountMiniCalendar: Sendable {
 
     public init(_ workspace: AccountWorkspace, at pivot: AccountDay, clock: AccountClock,
                 showFuture: Bool, hidden: Set<String>, showCountdowns: Bool = true,
-                showCompleted: Bool = false) {
+                showCompleted: Bool = false, display: AccountCalendarDisplay = .init()) {
+        var mini = display
+        mini.weekends = true
         let grid = AccountCalendarPage(workspace, containing: pivot.monthStart, clock: clock,
                                        showFuture: showFuture, timeline: .init(.multiWeek, weeks: 6),
                                        hidden: hidden, includeCourses: false, showCountdowns: showCountdowns,
-                                       activity: .init(habits: false, completed: showCompleted))
+                                       activity: .init(habits: false, completed: showCompleted), display: mini)
         days = grid.days
         var filled = Set<AccountDay>()
         if let first = days.first, let last = days.last {
-            for entry in grid.entries {
+            // RefreshMarkers excludes completed tasks and checked steps even
+            // when the main Calendar displays them.
+            for entry in grid.entries where !entry.record.calendarDone {
                 let start = max(first, entry.schedule.start.day), end = min(last, entry.schedule.lastDay)
                 guard start <= end else { continue }
                 for index in first.days(until: start)...first.days(until: end) { filled.insert(days[index]) }

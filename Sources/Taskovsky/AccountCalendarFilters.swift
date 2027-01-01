@@ -22,7 +22,8 @@ struct AccountCalendarFilters: NSViewRepresentable {
 
     func updateNSView(_ button: AccountMenuButton, context: Context) {
         let ru = locale.language.languageCode?.identifier == "ru"
-        let active = view.showFuture || !view.showCountdowns || view.activity != .init() || !view.hiddenLists.isEmpty
+        let active = view.showFuture || !view.showCountdowns || view.activity != .init() ||
+            view.display != .init() || !view.hiddenLists.isEmpty
         let symbol = "line.3.horizontal.decrease.circle" + (active ? ".fill" : "")
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.contentTintColor = active ? .controlAccentColor : .labelColor

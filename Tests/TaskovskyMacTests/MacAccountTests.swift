@@ -2957,6 +2957,7 @@ final class MacAccountTests: XCTestCase {
         case repeatPatterns = "repeat-patterns"
         case repeatAnchors = "repeat-anchors"
         case repeatScope = "repeat-scope"
+        case calendarDisplay = "calendar-display"
         case calendarLayers = "calendar-layers"
         case calendarActivity = "calendar-activity"
         case calendarCheckIn = "calendar-check-in"

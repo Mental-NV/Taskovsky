@@ -18,7 +18,8 @@ const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
 const repeatScope = process.argv[3] === '--repeat-scope';
-const calendarActivity = process.argv[3] === '--calendar-activity';
+const calendarDisplay = process.argv[3] === '--calendar-display';
+const calendarActivity = calendarDisplay || process.argv[3] === '--calendar-activity';
 const calendarLayers = calendarActivity || process.argv[3] === '--calendar-layers';
 const ownedEvent = process.argv[3] === '--owned-event';
 const repeatSkip = ownedEvent || repeatScope || repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
@@ -236,7 +237,42 @@ if (calendarLayers) {
         rows.push(task('C-lamp', 'Check the desk', 0, {schedule: {...allDay, start: target}}),
             put('countdown', 'C-archived', {...light, name: 'Old lamp', details: {...light.details, archived: true}}));
     }
+    if (calendarDisplay) {
+        const at = weekday => civil(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + weekday));
+        const day = weekday => ({...allDay, start: at(weekday)});
+        const harbor = {projectId: 'C-harbor', schedule: day(4)};
+        const step = {id: 'C-tide', title: 'Check the tide recorder', completed: false, sortOrder: '0', schedule: day(5)};
+        const template = task('unused', 'Morning gauge test', 8, harbor).payload;
+        rows.push(list('C-harbor', 'Harbor inspections', 0, {color: '#FF7070', listType: 'task'}),
+            list('C-pilot', 'Pilot notes', 1, {color: '#4772FA', listType: 'task'}),
+            put('tag', 'C-clear', named('Sky')),
+            put('tag', 'C-mist', {...named('Mist', 1), color: '#349872'}),
+            put('tag', 'C-fog', {...named('Fog', 2), color: '#E13E39'}),
+            task('C-parent', 'Verify the forecast', 0, {...harbor, priority: 5, tagIds: ['C-clear', 'C-mist', 'C-fog'],
+                content: '**Log**\r\n==潮== [chart](./chart) e\u0301', checklist: [step]}),
+            task('C-child', 'Call the watch keeper', 1, {...harbor, parentId: 'C-parent'}),
+            task('C-done', 'Read the previous forecast', 2, harbor),
+            task('C-notes', 'Update the pilot notes', 3, {projectId: 'C-pilot', schedule: day(5)}),
+            task('C-page', 'Coastal navigation and weather notes from the harbor master', 4, {itemType: 'note', schedule: day(3)}),
+            task('C-log', 'Undated tide log', 5, {checklist: [
+                {...step, title: 'Read the gauge', schedule: day(1)},
+                {...step, id: 'C-closed', completed: true, sortOrder: '1', schedule: day(2)},
+                {id: 'C-blank', title: 'Review the log', sortOrder: '2', completed: false}]}),
+            put('event', 'C-weekend', {title: 'Weekend briefing', sortOrder: '0', schedule: day(0), reminders: []}),
+            put('event', 'C-course', {title: 'Tides', sortOrder: '1', reminders: [],
+                schedule: {mode: 'floating', start: at(3) + 'T13:00:00', due: at(3) + 'T13:45:00', timeZone: null},
+                details: {archived: false, rule: null, segments: [], exceptions: [], course: {
+                    name: 'Winter timetable', color: '#4772FA', lessons: [
+                        {weekday: 3, weeks: [1, 2], firstLesson: 2, lastLesson: 3, room: 'Chart room', teacher: 'Alex Marin'}]}}}),
+            put('series', 'C-gauge', {projectId: harbor.projectId, template, mode: 'allDay', timeZone: null,
+                originStart: at(4), span: null, frequency: 'daily', interval: 1, count: 2, nextIndex: 0, finished: false}));
+    }
     await submit(rows);
+    if (calendarDisplay) {
+        const previous = rows.find(row => row.entityId === 'C-done');
+        previous.payload = {...previous.payload, status: 'completed', completedAt: now.toISOString().slice(0, 19) + 'Z'};
+        await submit([put('task', previous.entityId, previous.payload, '1')]);
+    }
     token = await login(randomUUID());
     const fresh = await snapshot(3);
     assert.equal(fresh.entities.length, rows.length + 1);
@@ -1211,7 +1247,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
     // Keep the no-write Calendar account pristine when exercising lost check-in replies.
     execFileSync(process.execPath, [script, join(directory, 'calendar-check-in'), '--calendar-activity'], {stdio: 'inherit'});
-    for (const name of ['calendar-layers', 'calendar-activity']) {
+    for (const name of ['calendar-layers', 'calendar-activity', 'calendar-display']) {
         execFileSync(process.execPath, [script, join(directory, name), '--' + name], {stdio: 'inherit'});
     }
     for (const name of ['owned-event', 'owned-event-drag']) {

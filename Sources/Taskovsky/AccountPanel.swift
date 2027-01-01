@@ -356,7 +356,7 @@ struct AccountPanel: View {
                     AccountCalendarSidebar(workspace: workspace, selected: day, showFuture: nav.showFuture,
                                            hidden: nav.hiddenCalendars, select: { model.showCalendar(on: $0) },
                                            toggle: model.toggleCalendarList, showCountdowns: nav.showCountdowns,
-                                           showCompleted: nav.activityLayers.completed)
+                                           showCompleted: nav.activityLayers.completed, display: nav.calendarOptions)
                         .padding(.top, 24).frame(width: width)
                     CalendarDivider(width: width) { model.adjustPanels(sidebar: max(214, $0)) }
                         .frame(width: 9).frame(width: 3).zIndex(1)
@@ -372,16 +372,20 @@ struct AccountPanel: View {
                                 drill: { model.showCalendar(on: $0, timeline: $1) },
                                 selected: model.calendarTask?.key ?? model.eventEditor?.value.original?.key,
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
-                                setFuture: model.showCalendarFuture, skipOccurrence: model.skipOccurrence,
+                                setFuture: { visible in
+                                    if model.workspace?.session == workspace.session { model.showCalendarFuture(visible) }
+                                }, skipOccurrence: model.skipOccurrence,
                                 editOccurrence: { model.openOccurrence($0, date: $1) },
                                 newEvent: model.newCalendarEvent, archiveEvent: { model.archiveEvent($0) },
                                 showArchive: { model.eventArchive = true },
                                 selectedEvent: model.eventEditor?.value.original?.calendarID ?? model.countdownDetail?.id
-                                    ?? model.activityDetail?.id,
+                                    ?? model.activityDetail?.id ?? model.calendarStepID,
                                 showCountdowns: nav.showCountdowns,
                                 setCountdowns: { model.showCalendarCountdowns($0, session: workspace.session) },
                                 activity: nav.activityLayers,
                                 setActivity: { model.setCalendarActivity($0, session: workspace.session) },
+                                display: nav.calendarOptions, displaySaveFailed: model.navigationError,
+                                setDisplay: { model.setCalendarDisplay($0, session: workspace.session) },
                                 strikeClosed: nav.listDisplay.strikeClosed,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
