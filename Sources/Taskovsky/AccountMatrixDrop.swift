@@ -10,6 +10,7 @@ final class AccountMatrixDrop: AccountDragScroller {
         let matrix: PersonalMatrix
         let keys: Set<RecordKey>
         let level: Int
+        var header = false
     }
     @ObservationIgnored let sites = NSHashTable<MatrixDropSite.Area>.weakObjects()
     @ObservationIgnored private(set) weak var window: NSWindow?
@@ -36,6 +37,11 @@ final class AccountMatrixDrop: AccountDragScroller {
         let visible = sites.allObjects.filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }
         guard let panel = visible.first(where: { $0.key == nil && $0.contains(point) }) else {
             clearTarget()
+            return
+        }
+        if source.header {
+            destination = panel.level
+            available = panel.level != source.level
             return
         }
         let areas = visible.filter { $0.level == panel.level }
@@ -75,7 +81,13 @@ final class AccountMatrixDrop: AccountDragScroller {
     func release(at point: CGPoint, model: MacAccount) {
         update(point)
         defer { cancel() }
-        guard let active, let placement, let navigation = model.navigation,
+        guard let active else { return }
+        if active.header {
+            guard available, let destination else { return }
+            model.changeMatrix(.swap(active.level, destination), rules: active.matrix.rules)
+            return
+        }
+        guard let placement, let navigation = model.navigation,
               placement.acceptsDrop(now: model.localNow(), clock: AccountClock(zone: model.lists?.smart?.zone ?? .current),
                                     folded: navigation.folded) else { return }
         model.changeMatrix(.move(placement), rules: active.matrix.rules)
@@ -121,22 +133,29 @@ struct MatrixDropSite: NSViewRepresentable {
     }
 }
 
-struct MatrixRowInput: NSViewRepresentable {
+struct MatrixDragInput: NSViewRepresentable {
     let drop: AccountMatrixDrop
     let model: MacAccount
     let select: (NSEvent.ModifierFlags, Bool) -> AccountMatrixDrop.Source?
     let single: () -> Void
+    var header: Int? = nil
 
     func makeNSView(context: Context) -> Target { Target() }
     func updateNSView(_ view: Target, context: Context) {
+        let previous = view.owner?.header
         view.owner = context.environment.isEnabled ? self : nil
+        if previous != view.owner?.header { view.window?.invalidateCursorRects(for: view) }
     }
 
     final class Target: NSView {
-        var owner: MatrixRowInput?
+        var owner: MatrixDragInput?
         private var start: CGPoint?
         private var source: AccountMatrixDrop.Source?
         private var tracking = false
+
+        override func resetCursorRects() {
+            if owner?.header != nil { addCursorRect(bounds, cursor: .openHand) }
+        }
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) {

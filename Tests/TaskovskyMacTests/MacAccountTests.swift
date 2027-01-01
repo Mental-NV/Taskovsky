@@ -2946,6 +2946,7 @@ final class MacAccountTests: XCTestCase {
         case previewFilter = "preview-filter"
         case matrix
         case matrixEditor = "matrix-editor"
+        case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"
         case matrixCapture = "matrix-capture"

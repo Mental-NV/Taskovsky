@@ -12,7 +12,8 @@ const reservedMatrix = process.argv[3] === '--reserved-matrix';
 const legacyMatrix = reservedMatrix || process.argv[3] === '--legacy-matrix';
 const matrixCapture = process.argv[3] === '--matrix-capture';
 const matrixOrder = process.argv[3] === '--matrix-order';
-const matrixEditor = process.argv[3] === '--matrix-editor';
+const matrixSwap = process.argv[3] === '--matrix-swap';
+const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const matrix = matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -245,6 +246,11 @@ if (matrixEditor) {
     call.payload.completedAt = stamp;
     const quadrants = [5, 3, 1, 0].map((p, i) =>
         ({level: i + 1, name: '', emoji: '', priority: [p], dates: [], sort: 'date', manualOrder: []}));
+    if (matrixSwap) {
+        quadrants[0].name = 'At the pier';
+        quadrants[0].scope = {projectIds: [], folderIds: [], tagIds: ['Q-tag'], types: ['task'],
+            tagged: false, untagged: false};
+    }
     quadrants[3].presentation = {groupBy: 'date', orderBy: 'date',
         orders: [{groupBy: 'date', orderBy: 'date', taskIds: ['Q-call', 'Q-desk']}]};
     const settings = put('matrixSettings', 'matrix', {showCompleted: true, quadrants});
@@ -1045,6 +1051,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'reserved-matrix'), '--reserved-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'matrix-swap'), '--matrix-swap'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-editor'), '--matrix-editor'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-order'), '--matrix-order'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-capture'), '--matrix-capture'], {stdio: 'inherit'});

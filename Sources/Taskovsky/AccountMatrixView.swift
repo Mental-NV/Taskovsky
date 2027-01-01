@@ -23,6 +23,7 @@ struct AccountMatrixView: View {
         var focus = UUID()
     }
     @State private var drafts: [Int: Draft] = [:]
+    @State private var collapsed: [Int: Set<PersonalMatrix.Section>] = [:]
     @State private var drop = AccountMatrixDrop()
     @State private var selection: Pick?
     @State private var selectedKeys: Set<RecordKey> = []
@@ -81,7 +82,17 @@ struct AccountMatrixView: View {
                     .padding().allowsHitTesting(false).accessibilityIdentifier("MatrixDropRejected")
             }
         }
-        .onChange(of: matrix.quadrants.map { $0.rows.map(\.id) }) { _, _ in
+        .onChange(of: matrix.rules) { _, _ in
+            // Rebuilding the cards creates fresh, expanded groups.
+            collapsed.removeAll()
+            selection = nil
+            selectedKeys.removeAll()
+            drop.cancel()
+        }
+        .onChange(of: matrix.quadrants.map { $0.rows.map(\.id) }) { old, new in
+            for (index, card) in matrix.quadrants.enumerated() where !old.indices.contains(index) || old[index] != new[index] {
+                collapsed[card.id] = nil
+            }
             if let selection, !matrix.quadrants.contains(where: { quadrant in
                 quadrant.id == selection.level && quadrant.rows.contains { $0.id == selection.key }
             }) { self.selection = nil; selectedKeys.removeAll() }
@@ -116,27 +127,96 @@ struct AccountMatrixView: View {
         }
     }
 
+    private func heading(_ quadrant: PersonalMatrix.Quadrant, tint: Color) -> some View {
+        let level = quadrant.id
+        let label = title(quadrant)
+        let allowed = model.canChangeMatrix && matrix.rules.canEdit(in: workspace)
+        return HStack(spacing: 4) {
+            Text(verbatim: label).font(.headline).foregroundStyle(tint).lineLimit(2).minimumScaleFactor(0.82)
+            Text(String(quadrant.rows.count)).font(.caption).foregroundStyle(.secondary).fixedSize()
+        }
+        .frame(maxWidth: .infinity, minHeight: compactHeaders ? 32 : nil, alignment: .leading)
+        .help(label)
+        .overlay {
+            MatrixDragInput(drop: drop, model: model, select: { _, _ in
+                guard allowed else { return nil }
+                return .init(matrix: matrix, keys: [], level: level, header: true)
+            }, single: {}, header: level).disabled(!allowed).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("matrix-header-\(level)")
+        .accessibilityActions {
+            if allowed {
+                ForEach(matrix.quadrants.filter { $0.id != level }) { other in
+                    Button((ru ? "Поменять местами с " : "Swap with ") + title(other)) {
+                        model.changeMatrix(.swap(level, other.id), rules: matrix.rules)
+                    }
+                }
+            }
+        }
+    }
+
+    private func visibleRows(_ card: PersonalMatrix.Quadrant) -> [PersonalMatrix.Row] {
+        guard card.showSections, let hidden = collapsed[card.id], !hidden.isEmpty else { return card.rows }
+        return card.rows.filter { !hidden.contains($0.section) }
+    }
+
+    private func disclosure(_ card: PersonalMatrix.Quadrant, section: PersonalMatrix.Section, count: Int) -> some View {
+        let level = card.id
+        let expanded = collapsed[level]?.contains(section) != true
+        let label = caption(section)
+        return HStack(spacing: 5) {
+            Image(systemName: expanded ? "chevron.down" : "chevron.right").frame(width: 12)
+            Text(verbatim: label).lineLimit(2)
+            Text(String(count)).foregroundStyle(.secondary).fixedSize()
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+        .padding(.vertical, 2)
+        .accessibilityHidden(true)
+        .overlay {
+            MatrixSectionDisclosure(level: level, section: section, title: label,
+                                    count: count, expanded: expanded, ru: ru) {
+                toggleSection(section, in: card, expanded: expanded)
+            }
+        }
+        .padding(.horizontal, 6).padding(.top, 3)
+    }
+
+    private func toggleSection(_ section: PersonalMatrix.Section, in card: PersonalMatrix.Quadrant, expanded: Bool) {
+        let level = card.id
+        drop.cancel()
+        if expanded {
+            collapsed[level, default: []].insert(section)
+            if selection?.level == level {
+                selectedKeys.subtract(card.rows.lazy.filter { $0.section == section }.map(\.id))
+                if let selection, !selectedKeys.contains(selection.key) {
+                    self.selection = selectedKeys.first.map { Pick(level: level, key: $0) }
+                }
+            }
+        } else {
+            collapsed[level]?.remove(section)
+        }
+    }
+
     private func panel(_ quadrant: PersonalMatrix.Quadrant) -> some View {
         let level = quadrant.id
         let tint: Color = scheme == .dark ? [.red, .orange, .blue, .green][level - 1] : [
             Color(red: 0.77, green: 0.18, blue: 0.19), Color(red: 0.63, green: 0.34, blue: 0.02),
             Color(red: 0.10, green: 0.36, blue: 0.73), Color(red: 0.09, green: 0.46, blue: 0.24)
         ][level - 1]
-        let rows = quadrant.rows
+        let all = quadrant.rows
+        let rows = visibleRows(quadrant)
+        let counts = all.reduce(into: [PersonalMatrix.Section: Int]()) { $0[$1.section, default: 0] += 1 }
         let title = title(quadrant)
         let header = compactHeaders
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 4))
         return VStack(spacing: 2) {
             header {
+                heading(quadrant, tint: tint)
                 HStack(spacing: 4) {
-                    Text(verbatim: title).font(.headline).foregroundStyle(tint).lineLimit(2).minimumScaleFactor(0.82)
-                        .help(title)
-                    Text(String(rows.count)).font(.caption).foregroundStyle(.secondary).fixedSize()
-                }
-                .frame(minHeight: compactHeaders ? 32 : nil, alignment: .leading)
-                HStack(spacing: 4) {
-                    Spacer(minLength: 0)
+                    if compactHeaders { Spacer(minLength: 0) }
                     addButton(level)
                     AccountMatrixOptions(model: model, rules: matrix.rules, quadrant: quadrant, workspace: workspace)
                 }
@@ -145,19 +225,19 @@ struct AccountMatrixView: View {
             ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            if quadrant.showSections && (index == 0 || rows[index - 1].section != row.section) {
-                                Text(verbatim: caption(row.section)).font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary).lineLimit(1)
-                                    .padding(.leading, 8).padding(.top, 8).padding(.bottom, 2)
+                        ForEach(Array(all.enumerated()), id: \.element.id) { index, row in
+                            if quadrant.showSections && (index == 0 || all[index - 1].section != row.section) {
+                                disclosure(quadrant, section: row.section, count: counts[row.section] ?? 0)
                             }
-                            task(row, level: level).id(row.id)
+                            if !quadrant.showSections || collapsed[level]?.contains(row.section) != true {
+                                task(row, level: level).id(row.id)
+                            }
                         }
                     }.padding(.horizontal, 5).padding(.bottom, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay {
-                    if rows.isEmpty { Text(ru ? "Нет задач" : "No tasks").foregroundStyle(.secondary) }
+                    if all.isEmpty { Text(ru ? "Нет задач" : "No tasks").foregroundStyle(.secondary) }
                 }
                 .focusable().focused($focused, equals: level).focusEffectDisabled()
                 .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { key in
@@ -262,14 +342,15 @@ struct AccountMatrixView: View {
     private func pickRows(_ pick: Pick, modifiers: NSEvent.ModifierFlags, open: Bool) -> AccountMatrixDrop.Source? {
         focused = pick.level
         guard let card = matrix.quadrants.first(where: { $0.id == pick.level }) else { return nil }
+        let rows = visibleRows(card)
         let prior = selection
         var keys = prior?.level == pick.level ? selectedKeys : []
         if open {
             keys = [pick.key]
         } else if modifiers.contains(.shift), let prior, prior.level == pick.level,
-                  let a = card.rows.firstIndex(where: { $0.id == prior.key }),
-                  let b = card.rows.firstIndex(where: { $0.id == pick.key }) {
-            keys = Set(card.rows[min(a,b)...max(a,b)].map(\.id))
+                  let a = rows.firstIndex(where: { $0.id == prior.key }),
+                  let b = rows.firstIndex(where: { $0.id == pick.key }) {
+            keys = Set(rows[min(a,b)...max(a,b)].map(\.id))
         } else if modifiers.contains(.command) {
             if !keys.insert(pick.key).inserted { keys.remove(pick.key) }
         } else if !keys.contains(pick.key) { keys = [pick.key] }
@@ -320,7 +401,7 @@ struct AccountMatrixView: View {
             .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
             .padding(.vertical, compactHeaders ? 3 : 0)
             .overlay {
-                MatrixRowInput(drop: drop, model: model, select: { modifiers, open in
+                MatrixDragInput(drop: drop, model: model, select: { modifiers, open in
                     pickRows(pick, modifiers: modifiers, open: open)
                 }, single: {
                     selection = pick
@@ -502,5 +583,53 @@ private struct MatrixTitleInput: NSViewRepresentable {
         field.setAccessibilityHelp(error)
         if field.currentEditor() == nil && !field.stringValue.utf8.elementsEqual(title.utf8) { field.stringValue = title }
         field.requestFocus()
+    }
+}
+
+// Group expansion belongs to the mounted card, separately from task folds.
+struct MatrixSectionDisclosure: NSViewRepresentable {
+    let level: Int
+    let section: PersonalMatrix.Section
+    let title: String
+    let count: Int
+    let expanded, ru: Bool
+    let toggle: () -> Void
+
+    final class Disclosure: NSButton {
+        var owner: MatrixSectionDisclosure?
+        override var acceptsFirstResponder: Bool { isEnabled }
+        override var canBecomeKeyView: Bool { isEnabled }
+
+        @objc func activate() {
+            window?.makeFirstResponder(self)
+            owner?.toggle()
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
+               [36, 49, 76].contains(event.keyCode) { activate() }
+            else { super.keyDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Disclosure {
+        let button = Disclosure()
+        button.isBordered = false
+        button.title = ""
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentHuggingPriority(.defaultLow, for: .vertical)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.target = button
+        button.action = #selector(Disclosure.activate)
+        return button
+    }
+
+    func updateNSView(_ button: Disclosure, context: Context) {
+        button.owner = self
+        button.isEnabled = context.environment.isEnabled
+        button.toolTip = title
+        button.setAccessibilityIdentifier("matrix-group-\(level)-\(title)")
+        button.setAccessibilityLabel("\(title), \(count)")
+        button.setAccessibilityValue(expanded ? (ru ? "Развернуто" : "Expanded") : (ru ? "Свернуто" : "Collapsed"))
     }
 }

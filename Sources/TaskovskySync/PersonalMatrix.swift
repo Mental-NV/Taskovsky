@@ -9,10 +9,11 @@ extension AccountWorkspace {
 
 /// The account owns one versioned rule set. Retain the entire source so
 /// presets cannot overwrite unrelated presentation or arrangement fields.
-public struct PersonalMatrixRules: Sendable {
+public struct PersonalMatrixRules: Equatable, Sendable {
     public enum Action: Sendable {
         case simple, complex, toggleCompleted
         case arrange(Int, ArrangementChange)
+        case swap(Int, Int)
         case move(Placement)
         case edit(PersonalMatrixEdit)
     }
@@ -50,7 +51,7 @@ public struct PersonalMatrixRules: Sendable {
     func supports(_ action: Action, presentation: Bool) -> Bool {
         switch action {
         case .arrange, .move: return presentationEnabled == (schema == 3 && presentation)
-        case .edit, .toggleCompleted, .simple, .complex: return true
+        case .edit, .swap, .toggleCompleted, .simple, .complex: return true
         }
     }
 
@@ -78,6 +79,15 @@ public struct PersonalMatrixRules: Sendable {
         guard var fields = value.object else { throw ReplicaError.staleRecord }
         switch action {
         case .toggleCompleted: fields["showCompleted"] = .bool(!showCompleted)
+        case let .swap(source, destination):
+            // Level identifies the rule. Position is its index in the array.
+            var cards = quadrants
+            guard schema >= 2, source != destination,
+                  let a = cards.firstIndex(where: { $0["level"]?.integer == Int64(source) }),
+                  let b = cards.firstIndex(where: { $0["level"]?.integer == Int64(destination) })
+            else { throw ReplicaError.staleRequest }
+            cards.swapAt(a, b)
+            fields["quadrants"] = .array(cards)
         case let .edit(draft): fields["quadrants"] = try draft.replacing(in: self)
         case let .arrange(level, change):
             fields["quadrants"] = try changing(level, change: change)

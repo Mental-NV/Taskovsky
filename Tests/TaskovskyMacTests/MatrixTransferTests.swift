@@ -81,8 +81,8 @@ extension MacAccountTests {
         func drag(_ source: String, to level: Int, _ name: String, cancel: Bool = false) async throws {
             let first = try position(source, in: 4), last = try position(nil, in: level)
             XCTAssertNotEqual(first, last)
-            func input(_ view: NSView) -> MatrixRowInput.Target? {
-                if let field = view as? MatrixRowInput.Target { return field }
+            func input(_ view: NSView) -> MatrixDragInput.Target? {
+                if let field = view as? MatrixDragInput.Target { return field }
                 return view.subviews.lazy.compactMap(input).first
             }
             let drop = try XCTUnwrap(input(XCTUnwrap(window.contentView))?.owner?.drop)

@@ -35,6 +35,7 @@ try {
         checkUpgrade(current);
     } else if (capture) await checkCreation(current);
     else if (transferring) await checkTransfer(current);
+    else if (history[0] === '--swap') await checkSwap(current);
     else if (editing) await checkEditor(current);
     else if (ordering) await checkOrder(current);
     else await checkHistory(current);
@@ -161,6 +162,28 @@ async function checkTransfer(current) {
     assert.equal(changes.at(-1).sequence, current.asOfSequence);
     assert.deepEqual(current.entities, [...records.values()]);
     console.log('Verified six Matrix changes, exact branch effects, order, merged scope and all ten surviving records.');
+}
+
+async function checkSwap(current) {
+    assert.deepEqual(history, ['--swap']);
+    assert.equal(before.generation, current.generation);
+    const others = snapshot => snapshot.entities.filter(e => e.kind !== 'matrixSettings');
+    assert.deepEqual(others(current), others(before));
+    const changes = await readChanges();
+    assert.equal(changes.length, 2);
+    const expected = structuredClone(before.entities.find(e => e.kind === 'matrixSettings'));
+    const cards = expected.payload.quadrants;
+    assert.deepEqual(cards.map(q => q.level), [1, 2, 3, 4]);
+    assert.deepEqual(cards[0].scope.tagIds, ['Q-tag']);
+    assert.deepEqual(cards[3].presentation.orders[0].taskIds, ['Q-call', 'Q-desk']);
+    for (const [i, change] of changes.entries()) {
+        [cards[0], cards[3]] = [cards[3], cards[0]];
+        expected.version = String(i + 2);
+        assert.deepEqual(change.entities, [expected]);
+    }
+    assert.equal(changes.at(-1).sequence, current.asOfSequence);
+    assert.deepEqual(current.entities.filter(e => e.kind === 'matrixSettings'), [expected]);
+    console.log('Verified two quadrant swaps, unchanged scopes, orders and all seven other records.');
 }
 
 async function checkEditor(current) {

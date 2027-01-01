@@ -5115,6 +5115,61 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(converted.records[grid.rules.key]?.payload, grid.rules.original)
     }
 
+    func testMatrixSwapUsesLevelsPreservesAllOptionsAndRejectsStaleRules() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+        XCTAssertThrowsError(try rules.applying(.swap(1, 1)))
+        XCTAssertThrowsError(try rules.applying(.swap(0, 2)))
+        XCTAssertThrowsError(try rules.applying(.swap(4, 5)))
+        var entries = rules.quadrants
+        entries.swapAt(0, 3)
+        try await replica.applyMatrix(.swap(1, 4), to: rules)
+        let saved = try await defaultsWorkspace(open())
+        let reordered = try XCTUnwrap(PersonalMatrixRules(saved))
+        XCTAssertEqual(reordered.quadrants, entries)
+        XCTAssertFalse(reordered.canEdit(in: owner))
+        XCTAssertEqual(reordered.showCompleted, rules.showCompleted)
+        XCTAssertEqual(saved.state.pending, [rules.key])
+        do {
+            try await replica.applyMatrix(.swap(1, 3), to: rules)
+            XCTFail("A stale swap overwrote newer positions")
+        } catch ReplicaError.staleRecord {}
+        try await replica.applyMatrix(.swap(1, 2), to: reordered)
+        entries.swapAt(3, 1)
+        let final = try await defaultsWorkspace(open())
+        XCTAssertEqual(PersonalMatrixRules(final)?.quadrants, entries)
+        XCTAssertEqual(final.state.pending, [rules.key])
+        for (key, record) in owner.state.records where key != rules.key {
+            XCTAssertEqual(try final.state.records[key]?.payload.encoded(), try record.payload.encoded())
+        }
+    }
+
+    func testMatrixSwapOlderAccountsOnlyWriteDeviceSettingsOnV2() async throws {
+        for schema: Int64 in [1, 2] {
+            let account = UUID()
+            let replica = try open(account: account)
+            try await replica.stage(fixture("v\(schema)"), schema: schema)
+            let owner = try await defaultsWorkspace(replica)
+            let rules = try XCTUnwrap(PersonalMatrixRules(owner))
+            if schema == 1 {
+                XCTAssertFalse(rules.canEdit(in: owner))
+                do {
+                    try await replica.applyMatrix(.swap(2, 3), to: rules)
+                    XCTFail("Changed v1 settings")
+                } catch ReplicaError.staleRequest {}
+            } else {
+                try await replica.applyMatrix(.swap(2, 3), to: rules)
+            }
+            let current = try await defaultsWorkspace(open(account: account))
+            let matrix = try XCTUnwrap(PersonalMatrix(current))
+            XCTAssertEqual(matrix.quadrants.map(\.id), schema == 1 ? [1, 2, 3, 4] : [1, 3, 2, 4])
+            XCTAssertEqual(current.state.localMatrix == nil, schema == 1)
+            XCTAssertTrue(current.state.pending.isEmpty)
+        }
+    }
+
     func testMatrixOrderLegacyManualRequiresManualAndStaysOnDevice() async throws {
         let replica = try open()
         try await replica.stage(fixture("v2"), schema: 2)

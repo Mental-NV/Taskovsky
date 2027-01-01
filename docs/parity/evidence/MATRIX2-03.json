@@ -1,0 +1,256 @@
+{
+  "id": "MATRIX2-03",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "Synthetic v3 account with Harbor, hidden Dock rounds, Waterfront, an open formatted desk task, a completed call and an unrelated hidden task. Level one has a named tag scope. Level four has a saved Date order. Older schema checks use separate local profiles. TickTick inspection only while other content is present.",
+  "expected": "Collapse No Date on level four without changing its count, other groups, task folds or data. Expand with Space. Cancel a held swap, reject an outside or same-card drop and a stale request. Swap one and four. Save the entire quadrants in order 4, 2, 3, 1, preserving scope, sort and settings by level. On card rebuild and restart the disclosure starts expanded. Lose the first accepted response, verify exact replay and read from another device. Older accounts with schema 2 keep the swap local. No task writes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "MatrixPane.MatrixDateGroup and Refresh create temporary expanded groups. BuildCard and MatrixActions.BindDrag → Allowed and Drop → SaveRules → Replica.CommitMatrixChange → MatrixScope and server reference validation.",
+  "macRoute": "AccountPanel → AccountMatrixView disclosure controls and AccountMatrixDrop header gesture → MacAccount.changeMatrix → PersonalMatrixRules → AccountClient.applyMatrix → ProfileReplica.applyMatrix. The mounted card owns section expansion.",
+  "states": [
+    {
+      "key": "expanded",
+      "case": "matrix-swapped-collapsed",
+      "phase": "start",
+      "state": "Grid with level four at lower right, No Date and completed groups expanded",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "collapsed",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "No Date collapsed, focus on its disclosure, count retained and completed task visible",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "reopen",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "Space expands the same rows and focus remains on the disclosure",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "same",
+      "case": "matrix-swapped-collapsed",
+      "phase": "midpoint",
+      "state": "Header over the original quadrant with no available target",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "held",
+      "case": "matrix-swapped-collapsed",
+      "phase": "midpoint",
+      "state": "First header held over the fourth card with only the destination outlined",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "outside",
+      "case": "matrix-swapped-collapsed",
+      "phase": "cancel",
+      "state": "Release outside the cards without a swap",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "escape",
+      "case": "matrix-swapped-collapsed",
+      "phase": "cancel",
+      "state": "Escape while held clears the indication and leaves the card order and disclosure unchanged",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "swapped",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "Fourth level first and first level fourth, each retaining its own name, scope, rank and controls",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "swapped-collapsed",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "No Date collapsed on the relocated level four with completed rows still visible",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "stale",
+      "case": "matrix-swapped-collapsed",
+      "phase": "cancel",
+      "state": "Changed settings or session cancels the drag or rejects the stale save",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "restored",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "Restart with reordered cards, temporary groups expanded and original tasks intact",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "undo-swap",
+      "case": "matrix-swapped-collapsed",
+      "phase": "final",
+      "state": "A second header drag restores the original positions",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "expanded-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "start",
+      "state": "Grid with level four at lower right, No Date and completed groups expanded",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "collapsed-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "No Date collapsed, focus on its disclosure, count retained and completed task visible",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "reopen-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "Space expands the same rows and focus remains on the disclosure",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "same-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "midpoint",
+      "state": "Header over the original quadrant with no available target",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "held-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "midpoint",
+      "state": "First header held over the fourth card with only the destination outlined",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "outside-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "cancel",
+      "state": "Release outside the cards without a swap",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "escape-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "cancel",
+      "state": "Escape while held clears the indication and leaves the card order and disclosure unchanged",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "swapped-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "Fourth level first and first level fourth, each retaining its own name, scope, rank and controls",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "swapped-collapsed-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "No Date collapsed on the relocated level four with completed rows still visible",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "stale-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "cancel",
+      "state": "Changed settings or session cancels the drag or rejects the stale save",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "restored-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "Restart with reordered cards, temporary groups expanded and original tasks intact",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    },
+    {
+      "key": "undo-swap-100",
+      "case": "matrix-swapped-collapsed-100",
+      "phase": "final",
+      "state": "A second header drag restores the original positions",
+      "class": "blocked",
+      "reason": "The connected grid includes unrelated rows. No Date has a working disclosure. A matching header gesture and lossless captures remain unavailable.",
+      "nextObservation": "Inspect private group counts, heading hit area, keyboard focus, swap feedback, cancellation and reopening without subscription cues.",
+      "retry": "Retry on a comparable private grid with interactive heading access and a lossless full-window path. Keep owner review open and freeze the reviewed plan before scoring."
+    }
+  ]
+}
