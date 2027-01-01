@@ -185,6 +185,14 @@ extension AccountDay {
         return adding(days: -((weekday - first + 7) % 7)) ?? Self(ordinal: 0)
     }
 
+    static func monthBounds(_ index: Int) -> (start: Self, length: Int)? {
+        guard (0..<(9999 * 12)).contains(index) else { return nil }
+        let year = index / 12 + 1, month = index % 12 + 1
+        let start = first(year, month)
+        let end = month == 12 ? first(year + 1) : first(year, month + 1)
+        return (Self(ordinal: start), end - start)
+    }
+
     func shifted(months: Int) -> Self? {
         let p = components
         let target = (p.year - 1) * 12 + p.month - 1 + months
@@ -314,7 +322,7 @@ public struct AccountCalendarPage: Sendable {
                 guard showFuture, workspace.state.schema == 3, let project = payload["projectId"]?.string,
                       projects.contains(project), let rule = PersonalTaskRepeat(payload),
                       var template = payload["template"]?.object else { continue }
-                for (index, value) in PersonalTaskRepeat.futureSchedules(payload, first: start, last: end, clock: clock) {
+                for (index, value) in rule.project(payload, first: start, last: end, clock: clock) {
                     template["schedule"] = value
                     guard let task = try? PersonalTaskRepeat.occurrenceTask(record.key, index, payload: .object(template)),
                           workspace.state.records[task.key] == nil,

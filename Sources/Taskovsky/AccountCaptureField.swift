@@ -163,7 +163,9 @@ struct AccountCaptureField: NSViewRepresentable {
     func openRepeat() {
         guard allowsRepeat, !showingDate, input?.hasMarkedText() != true else { return }
         menu = nil
-        repeatEditor = AccountRepeatEditor(repetition, firstWeekday: model?.workspace?.firstWeekday ?? 2)
+        let inherited = composer == nil ? model?.smartCaptureDay : nil
+        repeatEditor = AccountRepeatEditor(repetition, start: inherited ?? draft.day ?? today(),
+                                           firstWeekday: model?.workspace?.firstWeekday ?? 2)
         if let field, field.currentEditor() === input { field.window?.makeFirstResponder(nil) }
     }
 

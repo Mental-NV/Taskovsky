@@ -2890,8 +2890,8 @@ final class MacAccount: ObservableObject {
 
     func saveTaskDate(_ editor: AccountTaskDateEditor, clear: Bool = false) {
         guard taskDateEditor === editor, editor.clockEntry == nil, editor.ending == nil, operation == nil else { return }
-        if !clear, let until = editor.repetition?.until, let start = editor.draft.start?.day, start > until {
-            editor.error = Self.describe(PersonalTaskRepeat.Issue.ending)
+        if !clear, let start = editor.draft.start?.day, let issue = editor.repetition?.startIssue(start) {
+            editor.error = Self.describe(issue)
             return
         }
         guard let owner = workspace, owner.session == editor.session,
@@ -3722,6 +3722,8 @@ final class MacAccount: ObservableObject {
         case PersonalTaskText.Issue.recordTooLarge: return "This task exceeds 65,536 bytes. Shorten its title or description."
         case PersonalTaskText.Issue.protectedSource: return "This description contains protected Markdown."
         case PersonalTaskRepeat.Issue.unsupported: return "Choose a task list and a supported start date or remove the repeat rule."
+        case PersonalTaskRepeat.Issue.selection:
+            return AccountComposer.russian ? "Даты повтора должны быть после начала." : "Repeat dates must follow the start."
         case PersonalTaskRepeat.Issue.ending:
             return AccountComposer.russian ? "Проверьте окончание повтора." : "Check the repeat ending."
         case PersonalTaskRepeat.Issue.missingStart: return "Choose a start date before repeating."

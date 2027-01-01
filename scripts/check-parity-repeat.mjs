@@ -1,17 +1,18 @@
-// Independent device on a synthetic --repeat-skip account.
+// Independent device on a synthetic --repeat-skip or --repeat-patterns account.
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
-assert.ok(folder && (!variant || ['--current', '--future', '--both'].includes(variant)));
+const patterns = variant === '--patterns' || variant === '--leap';
+assert.ok(folder && (!variant || patterns || ['--current', '--future', '--both'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, 5);
+assert.equal(before.entities.length, patterns ? 3 : 5);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -31,7 +32,7 @@ try {
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
-    assert.equal(changes.length, variant === '--both' ? 2 : variant ? 1 : 7);
+    assert.equal(changes.length, variant === '--patterns' ? 13 : variant === '--both' || variant === '--leap' ? 2 : variant ? 1 : 7);
     assert.equal(changes.at(-1).sequence, current.asOfSequence);
     const rows = changes.flatMap(group => group.entities);
     const expected = new Map(before.entities.map(e => [e.entityId, e]));
@@ -42,47 +43,113 @@ try {
         assert.deepEqual(history(id), updates);
         expected.set(id, updates.at(-1));
     }
-    const audit = expected.get('R-harbor').payload;
-    const excluded = {...audit, excludedIndexes: [1]};
-    const second = {...audit, nextIndex: 1, cursorStart: '2027-01-29'};
-    const third = {...audit, nextIndex: 2, cursorStart: '2027-02-26'};
-    revisions('R-harbor', variant === '--current' ? [second] : variant === '--future' ? [excluded] : [excluded, third]);
-    if (!variant) {
-        const {linkedTaskId, ...watch} = expected.get('R-watch').payload;
-        const task = expected.get(linkedTaskId).payload;
-        const advanced = {...task, schedule: {...task.schedule, start: '2027-01-29'}};
-        revisions(linkedTaskId, [advanced, {...advanced, status: 'abandoned'}]);
-        revisions('R-watch', [{...watch, linkedTaskId, nextIndex: 1, cursorStart: '2027-01-29'},
-            {...watch, nextIndex: 2, cursorStart: null, finished: true}]);
-        for (const change of changes.filter(c => c.entities.some(e => e.entityId === 'R-watch'))) {
-            assert.deepEqual(change.entities.map(e => e.entityId).sort(), [linkedTaskId, 'R-watch'].sort());
+    function checkPatterns() {
+        const base = {anchor: 'scheduled', anchorZone: Intl.DateTimeFormat().resolvedOptions().timeZone, weekStart: 7,
+            weekdays: [], monthDays: [], months: [], ordinal: null, workday: 'none', skipWeekends: false, until: null};
+        const linkedTaskId = 'R-linked';
+        const original = expected.get(linkedTaskId).payload;
+        const dates = ['2027-01-29', '2027-02-26', '2027-03-01'];
+        function created(title, frequency, start, selectors, linked = false) {
+            const match = rows.filter(e => e.kind === 'series' && e.version === '1' && e.payload.template.title === title);
+            assert.equal(match.length, 1, title);
+            const row = match[0];
+            const {template} = row.payload;
+            assert.match(row.entityId, /^[\da-f-]{36}$/);
+            assert.equal(template.projectId, account.inboxId);
+            assert.deepEqual(template.schedule, {...original.schedule, start});
+            assert.deepEqual(row.payload, {
+                projectId: account.inboxId, template, originStart: start, mode: 'allDay', timeZone: null, span: null,
+                frequency, interval: 1, pattern: {...base, ...selectors}, cursorStart: start,
+                count: linked ? null : 4, nextIndex: 0, finished: false,
+                ...(linked ? {linkedTaskId} : {})
+            });
+            return row;
         }
-        const created = rows.find(e => e.kind === 'series' && !expected.has(e.entityId));
-        assert.match(created.entityId, /^[\da-f-]{36}$/);
-        assert.equal(created.version, '1');
-        const {template, pattern} = created.payload;
-        assert.equal(template.title, 'Last workday harbor audit');
-        assert.deepEqual(template.schedule, audit.template.schedule);
-        assert.equal(pattern.anchorZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
-        // No weekStart preference in this account. Core defaults to Sunday (ISO 7).
-        assert.deepEqual(created.payload, {...audit, template, pattern: {...audit.pattern, weekStart: 7, anchorZone: pattern.anchorZone}});
-        expected.set(created.entityId, created);
-        const newRows = history(created.entityId);
-        assert.deepEqual(newRows, [created,
-            {...created, payload: {...second, template, pattern}, version: '2'},
-            {...created, payload: {...third, template, pattern}, version: '3'}]);
-        expected.set(created.entityId, newRows[2]);
-        const id = 'occ_' + createHash('sha256').update(JSON.stringify([accountId, created.entityId, '1'])).digest('hex');
+        function check(row, advances) {
+            const updates = advances.map((fields, i) =>
+                ({...row, version: String(i + 2), payload: {...row.payload, ...fields}}));
+            assert.deepEqual(history(row.entityId), [row, ...updates]);
+            expected.set(row.entityId, updates.at(-1) ?? row);
+        }
+        const day = (nextIndex, cursorStart) => ({nextIndex, cursorStart});
+        if (variant === '--leap') {
+            const row = created('Leap day maintenance', 'yearly', '2027-01-01', {months: [2], monthDays: [29]});
+            check(row, [day(1, '2028-02-29')]);
+            assert.equal(rows.length, 2);
+            return;
+        }
+        const custom = created('Harbor calendar', 'custom', '2027-01-28', {dates}, true);
+        const task = start => ({...original, schedule: {...original.schedule, start}});
+        assert.deepEqual(custom.payload.template, task('2027-01-28'));
+        check(custom, [{excludedIndexes: [2]}, {...day(1, dates[0]), excludedIndexes: [2]}, day(3, dates[2])]);
+        revisions(linkedTaskId, [task('2027-01-28'), task(dates[0]), task(dates[2])]);
+        const month = created('Month end inventory', 'monthly', '2027-01-31', {monthDays: [-1, 30, 31]});
+        check(month, [day(1, '2027-02-28'), day(2, '2027-03-30')]);
+        check(created('Fifth Monday audit', 'monthly', '2027-01-01', {ordinal: 5, weekdays: [1]}),
+              [day(1, '2027-03-29')]);
+        check(created('Last Friday checks', 'monthly', '2027-01-01', {ordinal: -1, weekdays: [5]}),
+              [day(1, '2027-01-29')]);
+        check(created('Leap day maintenance', 'yearly', '2028-02-29', {months: [2], monthDays: [29]}),
+              [day(1, '2032-02-29')]);
+        const id = 'occ_' + createHash('sha256').update(JSON.stringify([accountId, month.entityId, '1'])).digest('hex');
         const completed = history(id);
         assert.equal(completed.length, 1);
         const completedAt = completed[0].payload.completedAt;
         assert.match(completedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-        assert.deepEqual(completed[0], {...created, kind: 'task', entityId: id,
-            payload: {...template, status: 'completed', completedAt, schedule: {...template.schedule, start: '2027-01-29'}}});
+        const {template} = month.payload;
+        assert.deepEqual(completed[0], {...month, kind: 'task', entityId: id,
+            payload: {...template, status: 'completed', completedAt, schedule: {...template.schedule, start: '2027-02-28'}}});
         expected.set(id, completed[0]);
-        assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, created.entityId].sort());
+        assert.equal(rows.length, 17);
+        for (const group of changes.filter(c => c.entities.some(e => e.entityId === linkedTaskId))) {
+            assert.deepEqual(group.entities.map(e => e.entityId).sort(), [linkedTaskId, custom.entityId].sort());
+        }
+        assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, month.entityId].sort());
     }
-    assert.equal(rows.length, variant ? changes.length : 10);
+    if (patterns) checkPatterns();
+    else {
+        const audit = expected.get('R-harbor').payload;
+        const excluded = {...audit, excludedIndexes: [1]};
+        const second = {...audit, nextIndex: 1, cursorStart: '2027-01-29'};
+        const third = {...audit, nextIndex: 2, cursorStart: '2027-02-26'};
+        revisions('R-harbor', variant === '--current' ? [second] : variant === '--future' ? [excluded] : [excluded, third]);
+        if (!variant) {
+            const {linkedTaskId, ...watch} = expected.get('R-watch').payload;
+            const task = expected.get(linkedTaskId).payload;
+            const advanced = {...task, schedule: {...task.schedule, start: '2027-01-29'}};
+            revisions(linkedTaskId, [advanced, {...advanced, status: 'abandoned'}]);
+            revisions('R-watch', [{...watch, linkedTaskId, nextIndex: 1, cursorStart: '2027-01-29'},
+                {...watch, nextIndex: 2, cursorStart: null, finished: true}]);
+            for (const change of changes.filter(c => c.entities.some(e => e.entityId === 'R-watch'))) {
+                assert.deepEqual(change.entities.map(e => e.entityId).sort(), [linkedTaskId, 'R-watch'].sort());
+            }
+            const created = rows.find(e => e.kind === 'series' && !expected.has(e.entityId));
+            assert.match(created.entityId, /^[\da-f-]{36}$/);
+            assert.equal(created.version, '1');
+            const {template, pattern} = created.payload;
+            assert.equal(template.title, 'Last workday harbor audit');
+            assert.deepEqual(template.schedule, audit.template.schedule);
+            assert.equal(pattern.anchorZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+            // No weekStart preference in this account. Core defaults to Sunday (ISO 7).
+            assert.deepEqual(created.payload, {...audit, template, pattern: {...audit.pattern, weekStart: 7, anchorZone: pattern.anchorZone}});
+            expected.set(created.entityId, created);
+            const newRows = history(created.entityId);
+            assert.deepEqual(newRows, [created,
+                {...created, payload: {...second, template, pattern}, version: '2'},
+                {...created, payload: {...third, template, pattern}, version: '3'}]);
+            expected.set(created.entityId, newRows[2]);
+            const id = 'occ_' + createHash('sha256').update(JSON.stringify([accountId, created.entityId, '1'])).digest('hex');
+            const completed = history(id);
+            assert.equal(completed.length, 1);
+            const completedAt = completed[0].payload.completedAt;
+            assert.match(completedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+            assert.deepEqual(completed[0], {...created, kind: 'task', entityId: id,
+                payload: {...template, status: 'completed', completedAt, schedule: {...template.schedule, start: '2027-01-29'}}});
+            expected.set(id, completed[0]);
+            assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, created.entityId].sort());
+        }
+        assert.equal(rows.length, variant ? changes.length : 10);
+    }
     assert.equal(current.entities.length, expected.size);
     for (const entity of current.entities) assert.deepEqual(entity, expected.get(entity.entityId));
     console.log('Verified %d change groups and %d full records. No history for skipped occurrences.', changes.length, expected.size);

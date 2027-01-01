@@ -2,20 +2,24 @@ import Foundation
 
 /// Supported scheduled v3 series. The original start always counts as the first occurrence.
 public struct PersonalTaskRepeat: Sendable, Equatable {
-    public enum Frequency: String, Sendable { case daily, weekly, monthly }
+    public enum Frequency: String, Sendable { case daily, weekly, monthly, yearly, custom }
     public enum Workday: String, Sendable { case first, last }
-    public enum Issue: Error, Equatable { case interval, count, ending, unsupported, missingStart }
+    public enum Issue: Error, Equatable { case interval, count, ending, selection, unsupported, missingStart }
     public let frequency: Frequency
     public let interval: Int
     public let count: Int?
     public let until: AccountDay?
     private let pattern: WireValue?
     public let workday: Workday?
+    public let selection: Selection?
 
     public init(_ frequency: Frequency, interval: Int, count: Int?, until: AccountDay? = nil,
                 anchorZone: String? = nil, firstWeekday: Int = 2,
-                weeklyDay: Int? = nil, workday: Workday? = nil) throws {
-        guard (frequency == .monthly) == (workday != nil) else { throw Issue.unsupported }
+                weeklyDay: Int? = nil, workday: Workday? = nil, selection: Selection? = nil) throws {
+        if selection == nil {
+            guard frequency == .monthly ? workday != nil : workday == nil && (frequency == .daily || frequency == .weekly)
+            else { throw Issue.unsupported }
+        } else if workday != nil || weeklyDay != nil { throw Issue.selection }
         guard (1...365).contains(interval) else { throw Issue.interval }
         guard count.map({ (1...10000).contains($0) }) ?? true else { throw Issue.count }
         self.frequency = frequency
@@ -23,18 +27,21 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         self.count = count
         self.until = until
         self.workday = workday
-        if until != nil || workday != nil {
+        self.selection = selection
+        if until != nil || workday != nil || selection != nil {
             let anchorZone = anchorZone ?? TimeZone.current.identifier
             guard until == nil || count == nil, (1...7).contains(firstWeekday), TimeZone(identifier: anchorZone) != nil,
                   weeklyDay.map({ frequency == .weekly && (1...7).contains($0) }) ?? true else { throw Issue.ending }
-            pattern = .object([
+            var fields: [String: WireValue] = [
                 "anchor": .string("scheduled"), "anchorZone": .string(anchorZone),
                 "weekStart": .integer(Int64((firstWeekday + 5) % 7 + 1)),
                 "weekdays": .array(weeklyDay.map { [.integer(Int64($0))] } ?? []),
                 "monthDays": .array([]), "months": .array([]), "ordinal": .null,
                 "workday": .string(workday?.rawValue ?? "none"), "skipWeekends": .bool(false),
                 "until": until.map { .string($0.value) } ?? .null
-            ])
+            ]
+            try selection?.write(to: &fields, frequency: frequency, interval: interval)
+            pattern = .object(fields)
         } else {
             guard weeklyDay == nil else { throw Issue.ending }
             pattern = nil
@@ -42,13 +49,16 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     }
 
     public func changingCadence(_ frequency: Frequency, interval: Int, workday: Workday? = nil,
-                                firstWeekday: Int = 2) throws -> Self {
-        let choice = frequency == .monthly ? workday ?? self.workday : nil
-        if self.frequency == frequency && self.interval == interval && choice == self.workday { return self }
+                                selection: Selection? = nil, firstWeekday: Int = 2) throws -> Self {
+        let selected = selection ?? (frequency == self.frequency && workday == nil ? self.selection : nil)
+        let choice = frequency == .monthly && selected == nil ? workday ?? self.workday : nil
+        if self.frequency == frequency && self.interval == interval && choice == self.workday && selected == self.selection {
+            return self
+        }
         let first = pattern?["weekStart"]?.integer.map { Int($0 % 7) + 1 } ?? firstWeekday
         return try Self(frequency, interval: interval, count: count, until: until,
                         anchorZone: pattern?["anchorZone"]?.string, firstWeekday: first,
-                        workday: choice)
+                        workday: choice, selection: selected)
     }
 
     public func changingEnding(count: Int?, until: AccountDay?, firstWeekday: Int) throws -> Self {
@@ -56,8 +66,8 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         let first = pattern?["weekStart"]?.integer.map { Int($0 % 7) + 1 } ?? firstWeekday
         return try Self(frequency, interval: interval, count: count, until: until,
                         anchorZone: pattern?["anchorZone"]?.string, firstWeekday: first,
-                        weeklyDay: until == nil ? nil : pattern?["weekdays"]?.array?.first?.integer.map(Int.init),
-                        workday: workday)
+                        weeklyDay: frequency == .weekly && until != nil ? pattern?["weekdays"]?.array?.first?.integer.map(Int.init) : nil,
+                        workday: workday, selection: selection)
     }
 
     // CalendarRecurrence.ExpandMonthlyWorkdays examines the origin month too.
@@ -68,6 +78,8 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         let result: AccountDay?
         if offset == 0 {
             result = start
+        } else if let selection {
+            result = selection.date(after: start, interval: interval, offset: offset)
         } else if let workday {
             func boundary(_ month: AccountDay) -> AccountDay? {
                 let date = workday == .first ? month.monthStart : month.monthEnd
@@ -90,7 +102,7 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     /// Preview subsequent dates only. Seek to the visible range even when a
     /// draft's first occurrence is years earlier than the picker month.
     public func previewDates(start: AccountDay, first: AccountDay, last: AccountDay) -> Set<AccountDay> {
-        guard first <= last, start < last, until.map({ $0 >= start }) ?? true else { return [] }
+        guard first <= last, start < last, startIssue(start) == nil else { return [] }
         var low = 1, high = min(count ?? AccountDay.last + 1, start.days(until: last) + 1)
         while low < high {
             let mid = low + (high - low) / 2
@@ -124,9 +136,9 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
               limit.map({ $0 >= first }) ?? true, let index = series["nextIndex"]?.integer, case .bool(let finished)? = series["finished"],
               let rule = try? Self(frequency, interval: Int(every), count: count, until: limit, anchorZone: zone,
                                    firstWeekday: Int(week % 7) + 1,
-                                   weeklyDay: options["weekdays"]?.array?.isEmpty == false ? (first.weekday + 6) % 7 + 1 : nil,
-                                   workday: workday),
-              rule.pattern == options else { return nil }
+                                   weeklyDay: frequency == .weekly && options["weekdays"]?.array?.isEmpty == false ? (first.weekday + 6) % 7 + 1 : nil,
+                                   workday: workday, selection: Selection.read(options)),
+              rule.startIssue(first) == nil, rule.pattern == options else { return nil }
         if finished {
             guard series["cursorStart"] == .null else { return nil }
         } else {
@@ -180,7 +192,7 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
             "nextIndex": .integer(0), "finished": .bool(false)
         ]
         if var options = pattern?.object {
-            if let until, until < anchor.day { throw Issue.ending }
+            if let issue = startIssue(anchor.day) { throw issue }
             if mode == "instant" { options["anchorZone"] = zone }
             fields["pattern"] = .object(options)
             fields["cursorStart"] = .string(origin)
@@ -201,22 +213,26 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     /// Keep a nominal origin even when a gap pushes the resolved start
     /// into a different hour. An earlier occurrence never becomes the anchor.
     static func schedule(_ series: WireValue, index: Int) -> WireValue? {
+        Self(series)?.scheduleValue(series, index: index)
+    }
+
+    private func scheduleValue(_ series: WireValue, index: Int) -> WireValue? {
         let anchor = Int(series["anchorIndex"]?.integer ?? 0)
-        guard index >= anchor, index < limit(series), let rule = Self(series),
+        guard index >= anchor, index < Self.limit(series),
               let mode = series["mode"]?.string, let zone = series["timeZone"],
               let origin = series["originStart"]?.string, origin.utf8.count == (mode == "allDay" ? 10 : 19)
         else { return nil }
         let clock = zone.string.flatMap(TimeZone.init(identifier:)).map(AccountClock.init(zone:))
         if mode == "instant" && clock == nil || mode == "floating" && zone != .null { return nil }
         let civil = AccountClock(zone: .gmt).position(origin, mode: mode == "allDay" ? mode : "floating")
-        guard let day = rule.nominal(start: civil.day, offset: index - anchor) else { return nil }
-        if rule.pattern != nil, index != anchor, index < Int(series["nextIndex"]?.integer ?? 0) { return nil }
+        guard let day = nominal(start: civil.day, offset: index - anchor) else { return nil }
+        if pattern != nil, index != anchor, index < Int(series["nextIndex"]?.integer ?? 0) { return nil }
         func stamp(_ offset: Int) -> String? {
             if mode == "allDay" { return day.adding(days: offset)?.value }
             let total = civil.second + offset
             guard let date = day.adding(days: total / 86400) else { return nil }
             let second = total % 86400
-            if mode == "floating" { return wall(date, second) }
+            if mode == "floating" { return Self.wall(date, second) }
             guard let instant = clock?.resolve(date, second: second) else { return nil }
             return try? PersonalTaskReminder.stamp(instant)
         }
@@ -233,21 +249,32 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     /// overlapping multi-day items without walking years of past dates.
     static func futureSchedules(_ series: WireValue, first: AccountDay, last: AccountDay,
                                 clock: AccountClock) -> [(index: Int, schedule: WireValue)] {
+        Self(series)?.project(series, first: first, last: last, clock: clock) ?? []
+    }
+
+    /// Parse the selection just once per series, even for a thousand custom
+    /// dates. A civil rule contributes at most one nominal date per day.
+    func project(_ series: WireValue, first: AccountDay, last: AccountDay,
+                 clock: AccountClock) -> [(index: Int, schedule: WireValue)] {
         guard first <= last, series["finished"] == .bool(false),
               series["template"]?["lifecycle"] == .string("active"),
-              let current = series["nextIndex"]?.integer, Self(series) != nil else { return [] }
+              let current = series["nextIndex"]?.integer else { return [] }
         let excluded = Set(series["excludedIndexes"]?.array?.compactMap(\.integer) ?? [])
-        let stop = limit(series)
+        var stop = Self.limit(series)
+        if let cursor = series["cursorStart"]?.string, let day = AccountDay(String(cursor.prefix(10))),
+           series["mode"] != .string("instant") {
+            stop = min(stop, Int(current) + day.days(until: last) + 1)
+        }
         var low = Int(current) + 1, high = stop
         while low < high {
             let mid = low + (high - low) / 2
-            if let value = schedule(series, index: mid), let dates = AccountSchedule(value, clock: clock),
+            if let value = scheduleValue(series, index: mid), let dates = AccountSchedule(value, clock: clock),
                (dates.due ?? dates.start).day < first { low = mid + 1 }
             else { high = mid }
         }
         var result: [(Int, WireValue)] = []
         while low < stop {
-            guard let value = schedule(series, index: low), let dates = AccountSchedule(value, clock: clock),
+            guard let value = scheduleValue(series, index: low), let dates = AccountSchedule(value, clock: clock),
                   dates.start.day <= last else { break }
             if !excluded.contains(Int64(low)) { result.append((low, value)) }
             low += 1
@@ -257,21 +284,22 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
 
     static func advance(_ series: WireValue) throws -> WireValue {
         guard var fields = series.object, series["finished"] == .bool(false),
-              let index = series["nextIndex"]?.integer, schedule(series, index: Int(index)) != nil
+              let index = series["nextIndex"]?.integer, let rule = Self(series),
+              rule.scheduleValue(series, index: Int(index)) != nil
         else { throw Issue.unsupported }
         var excluded = Set(series["excludedIndexes"]?.array?.compactMap(\.integer) ?? [])
         var next = index + 1
-        var finished = schedule(series, index: Int(next)) == nil
+        var finished = rule.scheduleValue(series, index: Int(next)) == nil
         while !finished && excluded.remove(next) != nil {
             next += 1
-            finished = schedule(series, index: Int(next)) == nil
+            finished = rule.scheduleValue(series, index: Int(next)) == nil
         }
         fields["nextIndex"] = .integer(next)
         fields["finished"] = .bool(finished)
         if series["pattern"] != nil {
             if finished { fields["cursorStart"] = .null }
             else {
-                guard let cursor = Self(series)?.cursor(series, index: Int(next)) else { throw Issue.unsupported }
+                guard let cursor = rule.cursor(series, index: Int(next)) else { throw Issue.unsupported }
                 fields["cursorStart"] = .string(cursor)
             }
         }
@@ -299,7 +327,7 @@ extension PersonalTaskRepeat {
         guard record.key.kind == "series", record.key.scope == .personal, record.schema == 3,
               series["finished"] == .bool(false), series["linkedTaskId"]?.string == linked?.key.id,
               let rule = Self(series), let key = series["nextIndex"]?.integer,
-              var task = series["template"]?.object, let schedule = schedule(series, index: Int(key)) else { return nil }
+              var task = series["template"]?.object, let schedule = rule.scheduleValue(series, index: Int(key)) else { return nil }
         task["schedule"] = schedule
         let index = Int(key)
         var head: AccountRecord

@@ -135,6 +135,7 @@ extension MacAccountTests {
         editor.openRepeat()
         let cancelled = try XCTUnwrap(editor.repeatEditor)
         cancelled.frequency = .monthly
+        cancelled.mode = .workday
         cancelled.workday = .last
         try await key(sheetWindow(), 53, "\u{1b}")
         XCTAssertNil(editor.repeatEditor)
@@ -144,12 +145,17 @@ extension MacAccountTests {
         editor.openRepeat()
         let draft = try XCTUnwrap(editor.repeatEditor)
         draft.frequency = .monthly
+        draft.mode = .weekday
+        draft.ordinal = -1
+        draft.interval = "2"
+        XCTAssertEqual(draft.weekdays, [4])
+        draft.mode = .workday
         draft.workday = .last
         draft.counted = true
         draft.count = "3"
         func sheet(_ name: String, ru: Bool = false) async throws {
             try await render(AccountRepeatPanel(editor: draft, ru: ru, cancel: {}, accept: { _ in }),
-                             name: "workday-" + name, widths: [314], fittingHeight: 150...350, dark: ru)
+                             name: "workday-" + name, widths: [314], fittingHeight: 150...395, dark: ru)
         }
         draft.interval = "366"
         draft.apply { _ in XCTFail("Invalid interval") }

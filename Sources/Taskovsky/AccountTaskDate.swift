@@ -65,9 +65,9 @@ import TaskovskySync
     var returnToRepeat = false
 
     func chooseRepeat() {
-        guard canRepeat else { return }
+        guard canRepeat, let start = draft.start?.day else { return }
         error = nil
-        repeatEditor = AccountRepeatEditor(repetition, firstWeekday: firstWeekday)
+        repeatEditor = AccountRepeatEditor(repetition, start: start, firstWeekday: firstWeekday)
     }
 
     func closeRepeat(_ form: AccountRepeatEditor) {

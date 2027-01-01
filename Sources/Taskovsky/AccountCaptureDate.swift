@@ -24,7 +24,7 @@ import TaskovskySync
         let offset = (start.weekday + 8 - firstWeekday) % 7
         return (0..<42).map { start.adding(days: $0 - offset) }
     }
-    var invalid: Bool { rule?.until.map { $0 < day } ?? false }
+    var invalid: Bool { rule?.startIssue(day) != nil }
     var previews: Set<AccountDay> {
         guard let rule else { return [] }
         let visible = days.compactMap { $0 }
@@ -46,7 +46,7 @@ struct AccountCaptureDateView: View {
     @FocusState private var focused: Bool
     @FocusState private var repeatFocused: Bool
 
-    private func openRepeat() { draft.form = AccountRepeatEditor(draft.rule, firstWeekday: draft.firstWeekday) }
+    private func openRepeat() { draft.form = AccountRepeatEditor(draft.rule, start: draft.day, firstWeekday: draft.firstWeekday) }
 
     var body: some View {
         let start = draft.pivot.monthStart
@@ -116,7 +116,9 @@ struct AccountCaptureDateView: View {
                                           form: $draft.ending) { draft.rule = $0 }
             }
             if draft.invalid {
-                Text(ru ? "Окончание повтора раньше начала." : "The repeat end is before the start.")
+                Text(draft.rule?.startIssue(draft.day) == .selection
+                     ? (ru ? "Даты повтора должны быть после начала." : "Repeat dates must follow the start.")
+                     : (ru ? "Окончание повтора раньше начала." : "The repeat end is before the start."))
                     .foregroundStyle(.red).font(.callout)
             }
         }

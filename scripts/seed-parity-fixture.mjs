@@ -15,7 +15,8 @@ const matrixOrder = process.argv[3] === '--matrix-order';
 const matrixSwap = process.argv[3] === '--matrix-swap';
 const matrixEditor = matrixSwap || process.argv[3] === '--matrix-editor';
 const matrixTransfer = process.argv[3] === '--matrix-transfer';
-const repeatSkip = process.argv[3] === '--repeat-skip';
+const repeatPatterns = process.argv[3] === '--repeat-patterns';
+const repeatSkip = repeatPatterns || process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
 const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -214,6 +215,18 @@ if (repeatSkip) {
         schedule, content: '**Logs**\r\n==潮== [ship](./ship) e\u0301', priority: 3, progress: 20,
         reminders: [{id: 'R-alarm', anchor: 'start', offsetMinutes: -5}]
     });
+    if (repeatPatterns) {
+        item.payload.title = 'Harbor calendar';
+        item.payload.schedule = {...schedule, start: '2027-01-27'};
+        await submit([item, task('R-control', 'Weather radio', 4)]);
+        token = await login(randomUUID());
+        const fresh = await snapshot(3);
+        assert.equal(fresh.entities.length, 3);
+        assert.deepEqual(fresh.entities.find(e => e.entityId === item.entityId).payload, item.payload);
+        save('populated.json', fresh);
+        console.log('Verified the dated task, preserved Markdown and unrelated control.');
+        process.exit(0);
+    }
     const series = {projectId: account.inboxId, template: {...item.payload, title: 'A. Last workday harbor audit'},
         originStart: schedule.start, mode: 'allDay', timeZone: null, span: null, frequency: 'monthly', interval: 1,
         pattern, cursorStart: schedule.start, count: 3, nextIndex: 0, finished: false};
@@ -1100,6 +1113,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'repeat-patterns'), '--repeat-patterns'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-batch'), '--matrix-batch'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-swap'), '--matrix-swap'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-editor'), '--matrix-editor'], {stdio: 'inherit'});

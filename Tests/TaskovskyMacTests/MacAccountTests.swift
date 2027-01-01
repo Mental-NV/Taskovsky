@@ -2948,6 +2948,7 @@ final class MacAccountTests: XCTestCase {
         case matrixEditor = "matrix-editor"
         case matrixBatch = "matrix-batch"
         case repeatSkip = "repeat-skip"
+        case repeatPatterns = "repeat-patterns"
         case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"

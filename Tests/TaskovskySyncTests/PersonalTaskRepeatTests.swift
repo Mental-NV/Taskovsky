@@ -33,6 +33,115 @@ final class PersonalTaskRepeatTests: XCTestCase {
         return next
     }
 
+    func testMonthDatesClipOnceThenResumeAndEndOnTheNominalDay() throws {
+        let task = try XCTUnwrap(series("allDay", nil, "2027-01-31", nil)["template"])
+        let rule = try PersonalTaskRepeat(.monthly, interval: 1, count: nil, selection: .monthDays([-1, 30, 31]))
+        let limit = try XCTUnwrap(AccountDay("2027-03-31"))
+        let limited = try rule.changingEnding(count: nil, until: limit, firstWeekday: 2)
+        XCTAssertEqual(limited.selection, rule.selection)
+        let initial = try limited.create(task)
+        XCTAssertEqual(PersonalTaskRepeat(initial), limited)
+        let february = try check(initial, 1, "2027-02-28")
+        let march = try check(february, 2, "2027-03-30")
+        let last = try check(march, 3, "2027-03-31")
+        XCTAssertEqual(try check(last, 4)["cursorStart"], .null)
+        let first = try XCTUnwrap(AccountDay("2027-01-31"))
+        XCTAssertEqual(limited.previewDates(start: first, first: first, last: limit).sorted().map(\.value),
+                       ["2027-02-28", "2027-03-30", "2027-03-31"])
+        let negative = try PersonalTaskRepeat(.monthly, interval: 2, count: 3, selection: .monthDays([-31, -2]))
+        _ = try check(check(negative.create(task), 1, "2027-03-01"), 2, "2027-03-30")
+        let future = PersonalTaskRepeat.futureSchedules(initial, first: first, last: limit, clock: .init(zone: .gmt))
+        XCTAssertEqual(future.map(\.index), [1, 2, 3])
+    }
+
+    func testOrdinalWeekdaysKeepIntervalAndOmitMissingPositions() throws {
+        let task = try XCTUnwrap(series("allDay", nil, "2027-01-01", nil)["template"])
+        let last = try PersonalTaskRepeat(.monthly, interval: 2, count: 4, selection: .ordinal(-1, weekdays: [1, 5]))
+        XCTAssertEqual(try last.changingEnding(count: 5, until: nil, firstWeekday: 1).selection, last.selection)
+        let monday = try check(last.create(task), 1, "2027-01-25")
+        let friday = try check(monday, 2, "2027-01-29")
+        _ = try check(check(friday, 3, "2027-03-26"), 4)
+        let fifth = try PersonalTaskRepeat(.monthly, interval: 1, count: nil, selection: .ordinal(5, weekdays: [1]))
+        _ = try check(check(fifth.create(task), 1, "2027-03-29"), 2, "2027-05-31")
+        let reverse = try PersonalTaskRepeat(.yearly, interval: 1, count: 2,
+                                             selection: .ordinal(-5, weekdays: [1], month: 3))
+        _ = try check(reverse.create(task), 1, "2027-03-01")
+        let far = try XCTUnwrap(AccountDay("9999-12-31"))
+        let first = try XCTUnwrap(AccountDay("0001-01-01"))
+        XCTAssertEqual(fifth.previewDates(start: first, first: far.monthStart, last: far)
+            .sorted().map(\.value), [])
+        let everyMonday = try PersonalTaskRepeat(.monthly, interval: 1, count: nil,
+                                                  selection: .ordinal(1, weekdays: [1]))
+        XCTAssertEqual(everyMonday.previewDates(start: first, first: far.monthStart, last: far)
+            .map(\.value), ["9999-12-06"])
+    }
+
+    func testLeapYearDoesNotClipAndKeepsCivilTimeAndSpan() throws {
+        let rule = try PersonalTaskRepeat(.yearly, interval: 1, count: 3, selection: .monthDays([29], month: 2))
+        let task = try XCTUnwrap(series("floating", nil, "2096-02-29T08:15:00", "2096-03-01T08:15:00")["template"])
+        let first = try rule.create(task)
+        XCTAssertEqual(first["pattern"]?["months"], .array([.integer(2)]))
+        XCTAssertEqual(PersonalTaskRepeat(first), rule)
+        let second = try check(first, 1, "2104-02-29T08:15:00", "2104-03-01T08:15:00")
+        _ = try check(second, 2, "2108-02-29T08:15:00", "2108-03-01T08:15:00")
+        let never = try PersonalTaskRepeat(.yearly, interval: 1, count: nil, selection: .monthDays([31], month: 2))
+        _ = try check(never.create(task), 1)
+    }
+
+    func testExplicitDatesAreStrictOrderedAndBoundedAndExcludeTheOrigin() throws {
+        typealias Rule = PersonalTaskRepeat
+        let first = try XCTUnwrap(AccountDay("2027-01-28"))
+        let dates = try ["2027-01-29", "2027-02-26", "2027-03-01"].map { try XCTUnwrap(AccountDay($0)) }
+        let task = try XCTUnwrap(series("allDay", nil, first.value, nil)["template"])
+        let rule = try Rule(.custom, interval: 1, count: nil, until: dates[1], selection: .dates(dates))
+        let initial = try rule.create(task)
+        XCTAssertEqual(PersonalTaskRepeat(initial), rule)
+        XCTAssertEqual(rule.previewDates(start: first, first: first, last: dates[2]), Set(dates.prefix(2)))
+        var fields = try XCTUnwrap(initial.object)
+        fields["excludedIndexes"] = .array([.integer(1)])
+        let second = try check(.object(fields), 2, dates[1].value)
+        XCTAssertNil(second["excludedIndexes"])
+        _ = try check(second, 3)
+        let moved = try XCTUnwrap(series("allDay", nil, dates[0].value, nil)["template"])
+        XCTAssertThrowsError(try rule.create(moved))
+        XCTAssertTrue(rule.previewDates(start: dates[0], first: first, last: dates[2]).isEmpty)
+        for values in [[], [dates[0], dates[0]], Array(dates.reversed()), (1...1001).compactMap({ first.adding(days: $0) })] {
+            XCTAssertThrowsError(try Rule(.custom, interval: 1, count: nil, selection: .dates(values)))
+        }
+        XCTAssertThrowsError(try Rule(.custom, interval: 2, count: nil, selection: .dates(dates)))
+        let thousand = (1...1000).compactMap { first.adding(days: $0) }
+        let max = try Rule(.custom, interval: 1, count: nil, selection: .dates(thousand))
+        let many = try max.create(task)
+        XCTAssertEqual(PersonalTaskRepeat(many), max)
+        let projected = Rule.futureSchedules(many, first: first, last: try XCTUnwrap(thousand.last),
+                                             clock: .init(zone: .gmt))
+        XCTAssertEqual(projected.map(\.index), Array(1...1000))
+        XCTAssertEqual(projected.map { $0.schedule["start"]?.string }, thousand.map { $0.value })
+        var pattern = try XCTUnwrap(initial["pattern"]?.object)
+        pattern["dates"] = .array([.string(first.value)])
+        fields["pattern"] = .object(pattern)
+        XCTAssertNil(Rule(.object(fields)))
+    }
+
+    func testRejectMixedSelectorsAndBadPositionsBeforeSave() throws {
+        typealias Rule = PersonalTaskRepeat
+        let invalid: [Rule.Selection] = [.monthDays([]), .monthDays([0]), .monthDays([32]), .monthDays([1, 1]),
+            .monthDays([1], month: 3), .ordinal(0, weekdays: [1]), .ordinal(6, weekdays: [5]),
+            .ordinal(-6, weekdays: [5]), .ordinal(1, weekdays: []), .ordinal(-1, weekdays: [8])]
+        for choice in invalid { XCTAssertThrowsError(try Rule(.monthly, interval: 1, count: nil, selection: choice)) }
+        XCTAssertThrowsError(try Rule(.yearly, interval: 1, count: nil, selection: .monthDays([31], month: 13)))
+        XCTAssertThrowsError(try Rule(.monthly, interval: 1, count: nil, workday: .last, selection: .monthDays([1])))
+        XCTAssertThrowsError(try Rule(.weekly, interval: 1, count: nil, selection: .ordinal(1, weekdays: [1])))
+        let task = try XCTUnwrap(series("allDay", nil, "2027-01-28", nil)["template"])
+        let original = try Rule(.monthly, interval: 1, count: nil, selection: .monthDays([31])).create(task)
+        var fields = try XCTUnwrap(original.object)
+        var mixed = try XCTUnwrap(original["pattern"]?.object)
+        mixed["weekdays"] = .array([.integer(1)])
+        fields["pattern"] = .object(mixed)
+        XCTAssertNil(Rule(.object(fields)))
+        XCTAssertThrowsError(try Rule.advance(.object(fields)))
+    }
+
     func testMonthlyWorkdaysStayOnTheInitialCadenceAcrossBoundaries() throws {
         func rule(_ which: PersonalTaskRepeat.Workday = .last, every: Int = 1,
                   count: Int? = nil, until: String? = nil) throws -> PersonalTaskRepeat {

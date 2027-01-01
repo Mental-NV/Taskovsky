@@ -3,10 +3,10 @@
   "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
   "ticktick": "8.2.20 (922)",
   "owner": "Mac workflow implementer",
-  "fixture": "Two v3 personal setups with Last workday harbor audit, monthly interval one, last workday and count three. Keep a separate preloaded January 2027 series for future then current Skip, linked and generated controls, Markdown with combining characters, reminders, large order and unrelated fields. Exercise the quick and saved task routes separately. The connected reference uses a private marked Inbox title.",
-  "handler": "Shell.OnQuickRepeat and TaskDatePicker.EditRepeat → RepeatDialog.OnApply → RecurringSeries.Create. TaskDetail.OnSkipOccurrence → Replica.SkipOccurrence → RecurringSeries.Skip, Advance, LinkedAfterResolution → Sync.ResolveOccurrence. Only active personal series in writable lists. No operation for dismissal, stale input, invalid date or invalid pattern.",
-  "macRoute": "AccountPanel → AccountCaptureDate or AccountTaskDate → AccountRepeatPanel. Current detail date and AccountWeekView future detail → MacAccount.skipOccurrence → AccountClient → ProfileReplica → PersonalTaskRepeat. Reopen offline, replay an interrupted response and compare a second profile. Check both local validation and server changes.",
-  "expected": "Save interval one with workday last and ordinal null. Count includes origin. Current Skip advances to the next nominal workday. Future Skip excludes one index without changing the head. Skipping through the exclusion consumes it. No completion rows from Skip. Preserve linked ID until terminal abandonment. Preserve other payloads and test completion separately. Cancel returns to the invoking control with draft intact. Keep all supported commands without subscription cues. See mac-design.md#task-series-and-skip.",
+  "fixture": "Two v3 personal setups with Last workday harbor audit, monthly interval one, last workday and count three. Keep a separate preloaded January 2027 series for future then current Skip, linked and generated controls, Markdown with combining characters, reminders, large order and unrelated fields. Exercise the quick and saved task routes separately. The connected reference uses a private marked Inbox title. Use fresh v3 private Inbox profiles. Keep both monthly workday fixtures and their independent current and future Skip checks. Add separate series starting January 31, 2027 for days 30, 31 and Last, January 1 for fifth Monday and last Friday, February 29, 2028 for yearly February 29 and January 28, 2027 for explicit January 29, February 26 and March 1. Include a linked original with reminders, uneditable Markdown and an unrelated open task. Use fresh marked private titles in the connected reference.",
+  "handler": "Shell.OnQuickRepeat and TaskDatePicker.EditRepeat → RepeatDialog.OnApply → RecurringSeries.Create. TaskDetail.OnSkipOccurrence → Replica.SkipOccurrence → RecurringSeries.Skip, Advance, LinkedAfterResolution → Sync.ResolveOccurrence. Only active personal series in writable lists. No operation for dismissal, stale input, invalid date or invalid pattern. RepeatDialog.Update and OnApply → RecurringSeries.ValidPattern, PatternDates and CalendarRecurrence.IsScheduled. Keep each selection in its own editor until accepted.",
+  "macRoute": "AccountPanel → AccountCaptureDate or AccountTaskDate → AccountRepeatPanel. Current detail date and AccountWeekView future detail → MacAccount.skipOccurrence → AccountClient → ProfileReplica → PersonalTaskRepeat. Reopen offline, replay an interrupted response and compare a second profile. Check both local validation and server changes. Each of the three account editor routes supplies the origin and first weekday. Project dates through PersonalTaskRepeat for the editor, the current head and Calendar, then validate on save and on read.",
+  "expected": "Save interval one with workday last and ordinal null. Count includes origin. Current Skip advances to the next nominal workday. Future Skip excludes one index without changing the head. Skipping through the exclusion consumes it. No completion rows from Skip. Preserve linked ID until terminal abandonment. Preserve other payloads and test completion separately. Cancel returns to the invoking control with draft intact. Keep all supported commands without subscription cues. See mac-design.md#task-series-and-skip. Count the start once. Deduplicate colliding clipped month days, omit absent fifth weekdays and non-leap February 29, sort explicit dates and keep only dates after the origin. Reject empty selectors and invalid bounds before saving. Preserve the chosen selector through ending edits. Cancel with Escape and leave the prior draft intact. Verify the exact persisted pattern, preview identity, cursor, exclusions, replay bytes and completion history in two profiles.",
   "locales": [
     "en-US",
     "ru-RU"
@@ -471,6 +471,446 @@
       "reason": "Connected date row reached. The nested choices and corresponding Skip control remain unverified. The window adapter returns JPEG and full-window lossless capture is unavailable.",
       "nextObservation": "Review the nested repeat picker, current and future actions and keyboard return on equivalent private tasks with the project owner. Compare matched content and dates after the lossless pilot.",
       "retry": "Retry when the nested controls can be inspected on the pinned build and lossless frames are available. Review and freeze the configuration plan before measurement."
+    },
+    {
+      "key": "dates-start",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Open Monthly with the anchor day selected",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-choices",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Choose 30, 31 and Last, then inspect preview, ending and count",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-empty",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Reject an empty day selection, then restore one day by keyboard",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-clamped",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "February contains one clamped date and March resumes 30 and 31",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-start",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Switch from month dates to weekday position",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-week",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Inspect first through fifth and negative weekday positions in account order",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-empty",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Empty weekday error keeps the open draft",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-fifth",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Skip a month without a fifth Monday",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-last",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Last Friday in the origin month precedes the next selected month",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-start",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Select yearly and choose the calendar month",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-leap",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Choose February 29, apply a count and check its ending",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-done",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "After advance, the next date is February 29 of a leap year",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-ordinal",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Yearly month and selected ordinal weekdays",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-grid",
+      "case": "repeat-last-workday",
+      "phase": "start",
+      "state": "Open the additional date calendar with days through the origin disabled",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-multiple",
+      "case": "repeat-last-workday",
+      "phase": "midpoint",
+      "state": "Toggle dates across months and revisit the selection",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-error",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Reject zero additional dates, earlier dates and excess selection",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-changed",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Moved start invalidates prior dates without changing the saved rule",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-cancel",
+      "case": "repeat-last-workday",
+      "phase": "cancel",
+      "state": "Dismiss calendar edits and return to the original title and rule",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-saved",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Confirm sorted dates and inclusive upper limit through restart",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-linked",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Linked original after changing the task date and selecting a pattern",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-queued",
+      "case": "repeat-last-workday",
+      "phase": "static",
+      "state": "Offline head, pending status and unchanged original fields",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-replayed",
+      "case": "repeat-last-workday",
+      "phase": "final",
+      "state": "Restored profile after interrupted acknowledgement and a second reader",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "dates-start-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Open Monthly with the anchor day selected",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-choices-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Choose 30, 31 and Last, then inspect preview, ending and count",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-empty-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Reject an empty day selection, then restore one day by keyboard",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "month-clamped-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "February contains one clamped date and March resumes 30 and 31",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-start-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Switch from month dates to weekday position",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-week-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Inspect first through fifth and negative weekday positions in account order",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-empty-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Empty weekday error keeps the open draft",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-fifth-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Skip a month without a fifth Monday",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "ordinal-last-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Last Friday in the origin month precedes the next selected month",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-start-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Select yearly and choose the calendar month",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-leap-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Choose February 29, apply a count and check its ending",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-done-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "After advance, the next date is February 29 of a leap year",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "year-ordinal-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Yearly month and selected ordinal weekdays",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-grid-100",
+      "case": "repeat-last-workday-100",
+      "phase": "start",
+      "state": "Open the additional date calendar with days through the origin disabled",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-multiple-100",
+      "case": "repeat-last-workday-100",
+      "phase": "midpoint",
+      "state": "Toggle dates across months and revisit the selection",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-error-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Reject zero additional dates, earlier dates and excess selection",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-changed-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Moved start invalidates prior dates without changing the saved rule",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-cancel-100",
+      "case": "repeat-last-workday-100",
+      "phase": "cancel",
+      "state": "Dismiss calendar edits and return to the original title and rule",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "custom-saved-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Confirm sorted dates and inclusive upper limit through restart",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-linked-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Linked original after changing the task date and selecting a pattern",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-queued-100",
+      "case": "repeat-last-workday-100",
+      "phase": "static",
+      "state": "Offline head, pending status and unchanged original fields",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
+    },
+    {
+      "key": "pattern-replayed-100",
+      "case": "repeat-last-workday-100",
+      "phase": "final",
+      "state": "Restored profile after interrupted acknowledgement and a second reader",
+      "class": "blocked",
+      "reason": "The connected date row is accessible. The equivalent selector, account state and lossless capture still need verification.",
+      "nextObservation": "Check the nested pattern controls, English and Russian labels, cancellation, picker dates and focus against public UI on a comparable private task.",
+      "retry": "Return with interactive access to the selector and lossless full-window captures. Review and freeze the configuration plan independently before comparison."
     }
   ]
 }
