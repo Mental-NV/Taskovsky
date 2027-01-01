@@ -49,10 +49,10 @@ public struct AccountMiniCalendar: Sendable {
     public let scheduled: Set<AccountDay>
 
     public init(_ workspace: AccountWorkspace, at pivot: AccountDay, clock: AccountClock,
-                showFuture: Bool, hidden: Set<String>) {
+                showFuture: Bool, hidden: Set<String>, showCountdowns: Bool = true) {
         let grid = AccountCalendarPage(workspace, containing: pivot.monthStart, clock: clock,
                                        showFuture: showFuture, timeline: .init(.multiWeek, weeks: 6),
-                                       hidden: hidden, includeCourses: false)
+                                       hidden: hidden, includeCourses: false, showCountdowns: showCountdowns)
         days = grid.days
         var filled = Set<AccountDay>()
         if let first = days.first, let last = days.last {

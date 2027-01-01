@@ -21,6 +21,8 @@ struct AccountWeekView: View {
     var archiveEvent: ((AccountRecord) -> Void)?
     var showArchive: (() -> Void)?
     var selectedEvent: String?
+    var showCountdowns = true
+    var setCountdowns: ((Bool) -> Void)?
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
     var sidebarVisible = false
@@ -58,6 +60,8 @@ struct AccountWeekView: View {
         return { skipOccurrence(skip) }
     }
 
+    @State private var displayOptions = false
+    @FocusState private var filterFocused: Bool
     @State private var jumping = false
     @State private var choosing = false
     @FocusState private var modeFocused: Bool
@@ -72,7 +76,7 @@ struct AccountWeekView: View {
 
     var body: some View {
         let week = AccountWeek(workspace, containing: date, clock: clock, showFuture: showFuture, timeline: timeline,
-                               hidden: hiddenLists)
+                               hidden: hiddenLists, showCountdowns: showCountdowns)
         let today = clock.local(now).day
         VStack(spacing: 0) {
             controls(week, today: today)
@@ -107,7 +111,12 @@ struct AccountWeekView: View {
                 }
                 .coordinateSpace(name: "AccountArrange")
                 .onPreferenceChange(AccountArrangePointer.Frames.self) { pointer.frames = $0 }
-                .onChange(of: tracking) { _, value in if !value { pointer.reset() } }
+                .onChange(of: tracking) { _, active in
+                    // A drag can leave the window itself as first responder.
+                    // Keep Escape on the Calendar even when the bar moves off-screen.
+                    if active { modeFocused = true }
+                    else { pointer.reset() }
+                }
                 .onChange(of: date) { _, next in pointer.dateChanged(next) }
                 .onChange(of: timeline) { _, _ in if tracking { pointer.cancel() } }
                 .task(id: pointer.drag?.id) {
@@ -134,6 +143,7 @@ struct AccountWeekView: View {
                 .padding(.horizontal, 14).padding(.vertical, 7)
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("AccountCalendar")
         .onKeyPress(.escape) {
             guard arrange.visible || tracking, selected == nil, !jumping, !choosing else { return .ignored }
@@ -230,50 +240,25 @@ struct AccountWeekView: View {
             }
             modeButton
             if workspace.state.schema == 3 {
-                Menu {
-                    if let setSidebar {
-                        if compactCalendar {
-                            Button(ru ? "Показать боковую панель календаря" : "Show Calendar sidebar") { miniOpen = true }
-                                .accessibilityIdentifier("CalendarShowNavigation")
-                        } else {
-                            Toggle(ru ? "Показывать боковую панель календаря" : "Show Calendar sidebar",
-                                   isOn: Binding(get: { sidebarVisible }, set: setSidebar))
-                                .accessibilityIdentifier("CalendarShowNavigation")
+                AccountCalendarFilters(view: self, showMini: { miniOpen = true }, options: { displayOptions = true })
+                    .frame(width: 20, height: 24).focused($filterFocused)
+                    .sheet(isPresented: $displayOptions, onDismiss: { filterFocused = true }) {
+                        if let setCountdowns {
+                            AccountCalendarVisibility(showFuture: .init(get: { showFuture }, set: setFuture),
+                                                      showCountdowns: .init(get: { showCountdowns }, set: setCountdowns)) {
+                                displayOptions = false
+                            }
                         }
                     }
-                    Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences",
-                           isOn: Binding(get: { showFuture }, set: setFuture))
-                        .accessibilityIdentifier("CalendarShowFuture")
-                    if let showArchive {
-                        Button(ru ? "Архив календаря" : "Archived Calendar items", action: showArchive)
-                            .accessibilityIdentifier("CalendarArchive")
-                    }
-                    if let toggleList {
-                        Divider()
-                        ForEach(AccountCalendarLists(workspace, hidden: hiddenLists).rows) { list in
-                            let label = list.inbox ? (ru ? "Входящие" : "Inbox") : list.name
-                            Toggle(label, isOn: Binding(get: { !hiddenLists.contains(list.id) },
-                                                       set: { _ in toggleList(list.id) }))
-                                .accessibilityIdentifier("CalendarFilterList-" + list.id)
+                    .popover(isPresented: $miniOpen) {
+                        if let toggleList {
+                            AccountCalendarSidebar(workspace: workspace, selected: date, showFuture: showFuture,
+                                                   hidden: hiddenLists, select: { miniOpen = false; select($0) },
+                                                   toggle: toggleList, clock: clock, now: now, showCountdowns: showCountdowns)
+                                .padding(.top, 12).frame(width: 242, height: 378)
                         }
                     }
-                } label: {
-                    Image(systemName: showFuture || !hiddenLists.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                        .foregroundStyle(showFuture || !hiddenLists.isEmpty ? Color.accentColor : Color.primary)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityIdentifier("CalendarFilters")
-                .accessibilityLabel(ru ? "Фильтры" : "Calendar filters")
-                .help(ru ? "Фильтры" : "Calendar filters")
-                .popover(isPresented: $miniOpen) {
-                    if let toggleList {
-                        AccountCalendarSidebar(workspace: workspace, selected: date, showFuture: showFuture,
-                                               hidden: hiddenLists, select: { miniOpen = false; select($0) },
-                                               toggle: toggleList, clock: clock, now: now)
-                            .padding(.top, 12).frame(width: 242, height: 378)
-                    }
-                }
-                .onChange(of: compactCalendar) { _, value in if !value { miniOpen = false } }
+                    .onChange(of: compactCalendar) { _, value in if !value { miniOpen = false } }
             }
             step(timeline.previous(date), label: ru ? "Назад" : "Previous", icon: "chevron.left", id: "Previous")
             Button(ru ? "Сегодня" : "Today") { select(today) }.fixedSize().accessibilityIdentifier("CalendarToday")
@@ -418,7 +403,7 @@ struct AccountWeekView: View {
     @ViewBuilder
     func block(_ item: AccountWeek.Entry, width: Double, height: Double, showsTime: Bool = false,
                open: ((AccountRecord) -> Void)? = nil, instance: AccountDay? = nil, timed: Bool = false) -> some View {
-        let title = item.record.title ?? ""
+        let title = item.record.calendarTitle ?? ""
         let color = item.id.kind == "event" ? Color.teal : Color.accentColor
         let future = item.preview != nil
         let label = HStack(spacing: 3) {
@@ -446,7 +431,7 @@ struct AccountWeekView: View {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label,
                                skip: skipAction(for: item), edit: editAction(for: item))
         } else {
-            if item.id.kind == "task" || item.record.isEditableCalendarEvent {
+            if item.id.kind == "task" || item.record.isEditableCalendarEvent || item.record.activityDay != nil {
                 let control = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(title)
                     .focusable(true, interactions: .edit).focused($focusedTask, equals: item.record.calendarID)

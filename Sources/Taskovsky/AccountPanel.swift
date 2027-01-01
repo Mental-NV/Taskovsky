@@ -355,7 +355,7 @@ struct AccountPanel: View {
                     let width = min(max(214, nav.sidebarWidth), min(305, size.width - 403))
                     AccountCalendarSidebar(workspace: workspace, selected: day, showFuture: nav.showFuture,
                                            hidden: nav.hiddenCalendars, select: { model.showCalendar(on: $0) },
-                                           toggle: model.toggleCalendarList)
+                                           toggle: model.toggleCalendarList, showCountdowns: nav.showCountdowns)
                         .padding(.top, 24).frame(width: width)
                     CalendarDivider(width: width) { model.adjustPanels(sidebar: max(214, $0)) }
                         .frame(width: 9).frame(width: 3).zIndex(1)
@@ -375,7 +375,9 @@ struct AccountPanel: View {
                                 editOccurrence: { model.openOccurrence($0, date: $1) },
                                 newEvent: model.newCalendarEvent, archiveEvent: { model.archiveEvent($0) },
                                 showArchive: { model.eventArchive = true },
-                                selectedEvent: model.eventEditor?.value.original?.calendarID,
+                                selectedEvent: model.eventEditor?.value.original?.calendarID ?? model.countdownDetail?.id,
+                                showCountdowns: nav.showCountdowns,
+                                setCountdowns: { model.showCalendarCountdowns($0, session: workspace.session) },
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
                                 setSidebar: model.setCalendarSidebar, toggleList: model.toggleCalendarList,
@@ -388,6 +390,11 @@ struct AccountPanel: View {
                     if showing == nil, let editor = model.eventEditor { model.cancelCalendarEvent(editor) }
                 })) { editor in
                     AccountEventPanel(model: model, editor: editor, size: size)
+                }
+                .sheet(item: $model.countdownDetail) { detail in
+                    AccountCountdownPanel(item: detail.item, size: size, now: model.localNow) {
+                        model.countdownDetail = nil
+                    }
                 }
                 .sheet(isPresented: $model.eventArchive) {
                     AccountEventArchive(model: model)

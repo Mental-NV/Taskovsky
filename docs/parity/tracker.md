@@ -163,7 +163,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [CAL2-01](groups/CAL2.md#cal2-01) Show or hide a countdown and open its detail from Calendar | · | · | · | · | · | · | · | — |
+| [CAL2-01](groups/CAL2.md#cal2-01) Show or hide a countdown and open its detail from Calendar | ~ | ~ | · | · | · | · | · | [Countdown display and detail](phase-0.md#calendar-countdowns) · [Plan](evidence/CAL2-01.json) |
 | [CAL2-02](groups/CAL2.md#cal2-02) Apply Calendar visibility and item-display choices | · | · | · | · | · | · | · | — |
 | [CAL2-03](groups/CAL2.md#cal2-03) Display a second local time zone | · | · | · | · | · | · | · | — |
 | [CAL2-04](groups/CAL2.md#cal2-04) Open event details, overflow and archive from Calendar | · | · | · | · | · | · | · | — |

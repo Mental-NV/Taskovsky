@@ -36,7 +36,11 @@ extension ReplicaTests {
         let month = mini(owner, monday)
         XCTAssertEqual(month.days.count, 42)
         XCTAssertEqual(month.days.first?.value, "2026-02-23")
-        XCTAssertTrue(month.scheduled.isEmpty)
+        let birthday = try XCTUnwrap(AccountDay("2026-03-05"))
+        XCTAssertEqual(month.scheduled, [birthday])
+        let withoutCountdowns = AccountMiniCalendar(owner, at: monday, clock: clock, showFuture: true,
+                                                   hidden: hidden, showCountdowns: false)
+        XCTAssertTrue(withoutCountdowns.scheduled.isEmpty)
         XCTAssertEqual(mini(owner, try XCTUnwrap(AccountDay("0001-01-01"))).days.first?.value, "0001-01-01")
         XCTAssertEqual(mini(owner, try XCTUnwrap(AccountDay("9999-12-31"))).days.last?.value, "9999-12-31")
         var event = try PersonalCalendarEvent(in: owner, day: monday)
@@ -47,11 +51,14 @@ extension ReplicaTests {
         try event.date.setEventEndpoint(end: true, day: end, second: 0)
         try await replica.saveCalendarEvent(event)
         let latest = try await read()
-        XCTAssertEqual(mini(latest, monday).scheduled, [monday, next])
+        XCTAssertEqual(mini(latest, monday).scheduled, [monday, next, birthday])
         for mode in [AccountTimeline.Mode.month, .week, .agenda, .multiWeek] {
             let page = AccountCalendarPage(latest, containing: monday, clock: clock, showFuture: true,
                                            timeline: .init(mode), hidden: hidden)
-            XCTAssertEqual(page.entries.map(\.id), [event.key])
+            XCTAssertEqual(page.entries.map(\.record.calendarID), ["event:" + event.key.id, "countdown:A-count:2026-03-05"])
+            let without = AccountCalendarPage(latest, containing: monday, clock: clock, showFuture: true,
+                                              timeline: .init(mode), hidden: hidden, showCountdowns: false)
+            XCTAssertEqual(without.entries.map(\.id), [event.key])
         }
     }
 }

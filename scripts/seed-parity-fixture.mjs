@@ -18,6 +18,8 @@ const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
 const repeatScope = process.argv[3] === '--repeat-scope';
+const calendarActivity = process.argv[3] === '--calendar-activity';
+const calendarLayers = calendarActivity || process.argv[3] === '--calendar-layers';
 const ownedEvent = process.argv[3] === '--owned-event';
 const repeatSkip = ownedEvent || repeatScope || repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
@@ -54,7 +56,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -108,7 +110,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -209,6 +211,39 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (calendarLayers) {
+    const now = new Date(), earlier = new Date(now);
+    earlier.setDate(earlier.getDate() - 1);
+    const civil = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const target = calendarActivity ? civil(now) : '2026-11-29';
+    const light = {...named('Harbor light test', calendarActivity ? 0 : 1), mode: 'date', timeZone, target,
+        details: {type: 'countdown', icon: '', archived: false, direction: 'down', dayOne: false, ignoreYear: false,
+            showAge: false, frequency: 'none', interval: 1, showInSmartLists: false, smartWindow: 'day', reminders: [], remark: ''}};
+    const rows = [put('countdown', 'C-lamp', light)];
+    if (calendarActivity) {
+        const date = civil(earlier), name = 'Check the harbor lamp';
+        const stamp = seconds => new Date(now.getTime() - seconds * 1000).toISOString().slice(0, 19) + 'Z';
+        rows.push(put('habit', 'C-lamp', {...named(name), goal: 1, timeZone, weekdays: [1, 2, 3, 4, 5, 6, 7],
+            details: {icon: 'habit_daily_check_in', archived: false, sectionId: null, frequency: 'daily', timesPerWeek: 1,
+                startDate: date, endDate: null, targetDays: null, measure: 'boolean', unit: 'count', entry: 'full', step: 1,
+                logEnabled: false, encouragement: '', reminders: ['08:35']}}),
+            put('checkIn', digest('C-lamp/' + date), {habitId: 'C-lamp', date, goal: 1, value: 1}),
+            put('focusRecord', 'C-lamp', {origin: 'manual', timerId: null, focusType: 'pomo', title: name,
+                taskId: null, habitId: 'C-lamp', startedAt: stamp(120), endedAt: stamp(60), elapsedSeconds: 60, note: ''}));
+    } else {
+        rows.push(task('C-lamp', 'Check the desk', 0, {schedule: {...allDay, start: target}}),
+            put('countdown', 'C-archived', {...light, name: 'Old lamp', details: {...light.details, archived: true}}));
+    }
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows) assert.deepEqual(fresh.entities.find(e => e.kind === row.kind && e.entityId === row.entityId)?.payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified Calendar overlay fixture on ' + target + ' with scoped identities.');
+    process.exit(0);
 }
 if (ownedEvent) {
     const now = new Date();
@@ -1174,6 +1209,9 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    for (const name of ['calendar-layers', 'calendar-activity']) {
+        execFileSync(process.execPath, [script, join(directory, name), '--' + name], {stdio: 'inherit'});
+    }
     for (const name of ['owned-event', 'owned-event-drag']) {
         execFileSync(process.execPath, [script, join(directory, name), '--owned-event'], {stdio: 'inherit'});
     }

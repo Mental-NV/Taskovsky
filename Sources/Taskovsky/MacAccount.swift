@@ -88,6 +88,7 @@ final class MacAccount: ObservableObject {
                 occurrenceEditor = nil
                 eventEditor = nil
                 eventArchive = false
+                countdownDetail = nil
                 propertiesEditor = nil
                 completionDateEditor = nil
                 clearChecklistConversion()
@@ -122,6 +123,7 @@ final class MacAccount: ObservableObject {
                 visibleRows = []
                 return
             }
+            if let detail = countdownDetail, workspace.countdown(for: detail.row) == nil { countdownDetail = nil }
             let projection = PersonalLists(workspace, now: localNow())
             if let listEditor, !listEditor.belongs(to: workspace) { self.listEditor = nil }
             if let copyEditor, !copyEditor.belongs(to: workspace) { self.copyEditor = nil }
@@ -236,6 +238,10 @@ final class MacAccount: ObservableObject {
                 sectionCapture = nil
             }
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
+            if countdownDetail != nil && (navigation?.inCalendar != true || navigation?.showCountdowns != true ||
+                oldValue?.calendarDay != navigation?.calendarDay || oldValue?.timeline != navigation?.timeline) {
+                countdownDetail = nil
+            }
             if navigation?.inMatrix != true {
                 if matrixTask != nil { matrixTask = nil }
                 if matrixEditor != nil { matrixEditor = nil }
@@ -349,7 +355,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || occurrenceEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        matrixEditor != nil || filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || countdownDetail != nil || eventEditor != nil || taskDateEditor != nil || occurrenceEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -948,6 +954,13 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func showCalendarCountdowns(_ visible: Bool, session: UUID) {
+        guard workspace?.session == session, workspace?.state.schema == 3,
+              var nav = navigation, nav.inCalendar, nav.showCountdowns != visible else { return }
+        nav.showCountdowns = visible
+        updateNavigation(nav)
+    }
+
     func showCalendarFuture(_ visible: Bool) {
         guard workspace?.state.schema == 3, var next = navigation, next.inCalendar else { return }
         next.setFuture(visible)
@@ -1197,7 +1210,28 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    @Published var countdownDetail: AccountCountdownSelection?
+
+    private func openCountdown(_ row: AccountRecord) {
+        guard let session = workspace?.session, let nav = navigation, nav.inCalendar, nav.showCountdowns,
+              let day = nav.calendarDay, let target = row.activityDay,
+              !editingLists, !eventArchive, operation == nil, !adding else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let owner = self.workspace, owner.session == session,
+                  let current = self.navigation, current.inCalendar, current.showCountdowns,
+                  current.calendarDay == day, current.timeline == nav.timeline,
+                  current.timeline.dates(at: day, firstWeekday: owner.firstWeekday).contains(target),
+                  let item = owner.countdown(for: row) else { return }
+            self.calendarTask = nil
+            self.countdownDetail = .init(row: row, item: item)
+        }
+    }
+
     func openCalendarTask(_ task: AccountRecord) {
+        if task.key.kind == "countdown" {
+            openCountdown(task)
+            return
+        }
         if task.isEditableCalendarEvent {
             editCalendarEvent(task)
             return

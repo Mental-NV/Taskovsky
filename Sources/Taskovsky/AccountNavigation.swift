@@ -89,6 +89,11 @@ struct AccountNavigation: Equatable, Codable {
     private var timelineMode: String?
     private var timelineDays: Int?
     private var timelineWeeks: Int?
+    private var calendarCountdowns: Bool?
+    var showCountdowns: Bool {
+        get { calendarCountdowns ?? true }
+        set { calendarCountdowns = newValue }
+    }
     private var calendarNavigation: Bool?
     private var excludedCalendarLists: Set<String>?
     var calendarSidebar: Bool {

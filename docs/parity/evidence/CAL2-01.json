@@ -1,0 +1,2284 @@
+{
+  "id": "CAL2-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Both setups use private v3 records. November 29, 2026 Month with Harbor light test countdown and Check the desk task, plus Agenda in a second profile with a countdown today, Check the harbor lamp habit with 08:35 local reminder, yesterday’s check-in and a one-minute focus record for that habit. Include identical IDs across kinds, other dates, archived controls, alternate viewer and owner zones and an interrupted local settings save.",
+  "handler": "CalendarPane filters and CalendarDisplayOptions → SetDisplayToggle → ScheduledCalendarItems, CountdownDates.CalendarDates and AddActivityOverlays → CalendarTask with civil day and kind → OpenCountdownDetail or OpenCalendarActivity. Countdown and habit rows default to visible, completed and focus rows to hidden. Agenda completion reveals prior check-ins. A habit opens on its own civil day. Focus opens on its exact record ID.",
+  "macRoute": "Active account Calendar filters and display controls → account-local navigation state → Calendar page → Month and Agenda rows → scoped detail. Never edit through the local file workspace. Track phase 5 activity owners separately. Use the countdown or habit’s zone to compute its civil day. Show today’s reminders and focus intervals in the device zone. Restore focus after detail or dismissal.",
+  "expected": "Use the real Calendar owner and the localized row title. Hiding a layer removes its bars, detail targets and hit regions without changing the other layers. Restore the choices and verify relaunch on the same account and another untouched account. Closing options keeps the checked toggles. Opening and closing detail never queues a write. Check the readback and outbox, visible day labels, compact controls and focus with mouse and keyboard. Preserve all record bytes. Exclude paid visual cues. See mac-design.md#calendar-overlays for the observed controls, review dependencies and Mac adaptations.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "month",
+      "case": "calendar-local-overlay-controls",
+      "phase": "start",
+      "state": "Month with current countdown and task visible on the same date",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "filters",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Calendar filters with countdown, habit, completed and focus toggles",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "countdown-hide",
+      "case": "calendar-local-overlay-controls",
+      "phase": "midpoint",
+      "state": "Toggle countdowns off without disturbing the active Calendar date",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "hidden",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Countdown and its hit target disappear. The task and other layers remain",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "shown",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Restored countdown has a single distinct row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "options",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Display options reflects the filter choices and initial keyboard focus",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "close",
+      "case": "calendar-local-overlay-controls",
+      "phase": "cancel",
+      "state": "Escape closes options, saves the visibility choices and returns focus",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "month-open",
+      "case": "calendar-local-overlay-controls",
+      "phase": "midpoint",
+      "state": "Open the countdown from Month",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "countdown",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Check countdown title, remaining time, target, age where present, zone and remark",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "month-return",
+      "case": "calendar-local-overlay-controls",
+      "phase": "cancel",
+      "state": "Close the detail and return to the original row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "compact",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Open compact controls with no clipping",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "agenda",
+      "case": "calendar-local-overlay-controls",
+      "phase": "start",
+      "state": "Agenda shows a countdown and today’s habit, with yesterday’s check-in and focus hidden",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "completed",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Completed reveals the dated check-in without duplicating today’s habit",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "habit-hide",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Hide both habit rows while leaving the countdown",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "habit-show",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Restore the reminder and check-in with their own labels and civil dates",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Enable focus and verify the record time range",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus-hide",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Disable focus and verify there is no remaining focus hit target",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus-detail",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Open the correct record in Habits and time",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "focus-close",
+      "case": "calendar-local-overlay-controls",
+      "phase": "cancel",
+      "state": "Close and return to the correct Agenda item",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "check-in",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Open the completed habit on yesterday’s date with Undo check-in",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "due",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Open the pending habit on today’s date with Check in",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "relaunch",
+      "case": "calendar-local-overlay-controls",
+      "phase": "final",
+      "state": "Restore account choices, visible IDs and active date after restart",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Open the same local display preferences without a connection",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stale",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "A removed activity cannot be opened through a stale row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "reduced",
+      "case": "calendar-local-overlay-controls",
+      "phase": "midpoint",
+      "state": "Check a visibility change with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "recurrence",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Check monthly, yearly, moving holiday and zoned countdowns with different civil and device dates",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "negative",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Archived or hidden countdowns have no detail, drag or resize action",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "interrupted",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "An interrupted navigation save preserves the last saved choices on reopen",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "inert",
+      "case": "calendar-local-overlay-controls",
+      "phase": "cancel",
+      "state": "Close detail using Escape with no mutation to the selected record or another layer",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "narrow-ru",
+      "case": "calendar-local-overlay-controls",
+      "phase": "static",
+      "state": "Read a long Unicode title and remark and dismiss in compact Russian dark layout",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "ru-RU",
+          "appearance": "dark",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "dark",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "month-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "start",
+      "state": "Month with current countdown and task visible on the same date",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "filters-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Calendar filters with countdown, habit, completed and focus toggles",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "countdown-hide-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "midpoint",
+      "state": "Toggle countdowns off without disturbing the active Calendar date",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "hidden-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Countdown and its hit target disappear. The task and other layers remain",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "shown-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Restored countdown has a single distinct row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "options-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Display options reflects the filter choices and initial keyboard focus",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "close-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "cancel",
+      "state": "Escape closes options, saves the visibility choices and returns focus",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "month-open-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "midpoint",
+      "state": "Open the countdown from Month",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "countdown-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Check countdown title, remaining time, target, age where present, zone and remark",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "month-return-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "cancel",
+      "state": "Close the detail and return to the original row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "compact-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Open compact controls with no clipping",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "agenda-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "start",
+      "state": "Agenda shows a countdown and today’s habit, with yesterday’s check-in and focus hidden",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "completed-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Completed reveals the dated check-in without duplicating today’s habit",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "habit-hide-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Hide both habit rows while leaving the countdown",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "habit-show-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Restore the reminder and check-in with their own labels and civil dates",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Enable focus and verify the record time range",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus-hide-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Disable focus and verify there is no remaining focus hit target",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "focus-detail-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Open the correct record in Habits and time",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "focus-close-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "cancel",
+      "state": "Close and return to the correct Agenda item",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "check-in-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Open the completed habit on yesterday’s date with Undo check-in",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "due-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Open the pending habit on today’s date with Check in",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "relaunch-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "final",
+      "state": "Restore account choices, visible IDs and active date after restart",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "offline-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Open the same local display preferences without a connection",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "stale-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "A removed activity cannot be opened through a stale row",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "reduced-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "midpoint",
+      "state": "Check a visibility change with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "recurrence-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Check monthly, yearly, moving holiday and zoned countdowns with different civil and device dates",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "negative-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Archived or hidden countdowns have no detail, drag or resize action",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "interrupted-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "An interrupted navigation save preserves the last saved choices on reopen",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "inert-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "cancel",
+      "state": "Close detail using Escape with no mutation to the selected record or another layer",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring."
+    },
+    {
+      "key": "narrow-ru-100",
+      "case": "calendar-local-overlay-controls-100",
+      "phase": "static",
+      "state": "Read a long Unicode title and remark and dismiss in compact Russian dark layout",
+      "class": "blocked",
+      "reason": "Equivalent Calendar overlay controls and private detail states need verification. Matched lossless capture is also unavailable.",
+      "nextObservation": "Recheck Calendar filters, options, dismissal, layer visibility and detail on private records with the project owner.",
+      "retry": "Retry at interactive access to the equivalent private state and a repeatable lossless pilot. Review and freeze the plan before measuring.",
+      "extra": [
+        {
+          "locale": "ru-RU",
+          "appearance": "dark",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "dark",
+          "bounds": [
+            510,
+            600
+          ],
+          "scale": 2
+        }
+      ]
+    }
+  ]
+}

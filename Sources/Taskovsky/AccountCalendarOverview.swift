@@ -97,6 +97,7 @@ extension AccountWeekView {
             }
         }
         .frame(width: width * 7, height: height, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("CalendarWeek-" + row.id.value)
     }
 

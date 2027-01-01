@@ -132,6 +132,14 @@ public struct AccountSchedule: Sendable {
     public let dueOnly: Bool
     public let allDay: Bool
 
+    init(start: AccountClock.Position, due: AccountClock.Position? = nil, allDay: Bool) {
+        self.start = start
+        self.due = due
+        self.allDay = allDay
+        startSeconds = start.total
+        dueOnly = false
+    }
+
     init?(_ fields: WireValue, clock: AccountClock) {
         guard let mode = fields["mode"]?.string,
               let first = fields["start"]?.string ?? fields["due"]?.string else { return nil }
@@ -295,7 +303,7 @@ public struct AccountCalendarPage: Sendable {
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
                 showFuture: Bool = false, timeline: AccountTimeline = .init(),
-                hidden: Set<String> = [], includeCourses: Bool = true) {
+                hidden: Set<String> = [], includeCourses: Bool = true, showCountdowns: Bool = true) {
         let records = workspace.state.planningRecords.filter {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && !$0.deleted
         }
@@ -330,6 +338,13 @@ public struct AccountCalendarPage: Sendable {
                           let schedule = AccountSchedule(value, clock: clock), schedule.lastDay >= start else { continue }
                     entries.append(Entry(record: task, schedule: schedule, preview: Preview(
                         series: record.key, index: index, rule: rule, original: record.payload)))
+                }
+                continue
+            case "countdown":
+                guard workspace.state.schema == 3, showCountdowns, let countdown = AccountCountdown(record) else { continue }
+                for day in countdown.dates(from: start, through: end) {
+                    entries.append(Entry(record: record.onCalendarDay(day),
+                                         schedule: .init(start: .init(day: day, second: 0), allDay: true)))
                 }
                 continue
             case "event":
