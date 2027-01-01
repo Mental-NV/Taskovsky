@@ -3,7 +3,7 @@ import Foundation
 extension AccountCalendarPage.Entry {
     fileprivate var order: Int64 { record.payload["sortOrder"]?.string.flatMap(Int64.init) ?? 0 }
     fileprivate var priority: Int64 { record.payload["priority"]?.integer ?? 0 }
-    fileprivate var sortKey: String { id.kind == "event" ? "event:" + id.id : id.id }
+    fileprivate var sortKey: String { record.calendarID }
 
     // Month cards for short overnights remain on their start day.
     fileprivate var spansDays: Bool {

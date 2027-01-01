@@ -22,6 +22,125 @@ final class ReplicaTests: XCTestCase {
         return try WireValue.object(fields).encoded()
     }
 
+    private func ownedEventFixture() async throws -> (ProfileReplica, AccountWorkspace, AccountRecord, AccountDay) {
+        let replica = try open()
+        let data = try page { page in
+            var entities = try XCTUnwrap(page["entities"]?.array)
+            let rule: WireValue = .object(["frequency": .string("daily"), "interval": .integer(1), "count": .integer(6)])
+            let details: WireValue = .object(["archived": .bool(false), "rule": rule,
+                                             "segments": .array([]), "exceptions": .array([])])
+            let date: WireValue = .object(["start": .string("2026-03-06T14:30:00Z"), "due": .string("2026-03-06T15:00:00Z"),
+                                          "mode": .string("instant"), "timeZone": .string("America/New_York")])
+            let reminder: WireValue = .object(["anchor": .string("start"), "offsetMinutes": .integer(-30), "id": .string("bell")])
+            let payload: WireValue = .object(["title": .string("Harbor"), "schedule": date, "reminders": .array([reminder]),
+                                             "sortOrder": .string("-9007199254740993"), "details": details])
+            entities.append(.object(["kind": .string("event"), "entityId": .string("E-harbor"), "payload": payload,
+                                     "deleted": .bool(false), "schemaVersion": .integer(3), "version": .string("1")]))
+            page["entities"] = .array(entities)
+        }
+        try await replica.stage(data, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        let root = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "E-harbor" })
+        return (replica, owner, root, try XCTUnwrap(AccountDay("2026-03-06")))
+    }
+
+    func testOwnedEventMovedOverrideNullDeletionAndStaleRejection() async throws {
+        let (replica, owner, root, day) = try await ownedEventFixture()
+        func rows(_ owner: AccountWorkspace, _ day: AccountDay) -> [AccountRecord] {
+            AccountWeek(owner, containing: day, clock: .init(zone: .gmt), timeline: .init(.day))
+                .entries.map(\.record).filter { $0.key == root.key }
+        }
+        let sunday = try XCTUnwrap(day.adding(days: 2))
+        let item = try XCTUnwrap(rows(owner, sunday).first)
+        XCTAssertEqual(item.eventIndex, 2)
+        XCTAssertEqual(item.payload["schedule"]?["start"], .string("2026-03-08T13:30:00Z"))
+        XCTAssertEqual(item.payload["schedule"]?["due"], .string("2026-03-08T14:00:00Z"))
+        XCTAssertThrowsError(try PersonalCalendarEvent(in: owner, day: day, existing: root))
+        var edit = try PersonalCalendarEvent(in: owner, day: day, existing: item)
+        XCTAssertNil(try edit.proposal())
+        XCTAssertEqual(try edit.payload().encoded(), try root.payload.encoded())
+        try await replica.saveCalendarEvent(edit)
+        let clean = try await replica.snapshot()
+        XCTAssertTrue(clean.pending.isEmpty)
+        let monday = try XCTUnwrap(day.adding(days: 3))
+        try edit.date.setEventEndpoint(end: false, day: monday, second: 9 * 3600)
+        XCTAssertThrowsError(try edit.proposal())
+        try edit.date.setEventEndpoint(end: true, day: monday, second: 10 * 3600)
+        XCTAssertEqual(try edit.proposal()?.scopes, [.this, .future])
+        XCTAssertThrowsError(try edit.choosing(.all).payload())
+        XCTAssertThrowsError(try edit.payload())
+        try await replica.saveCalendarEvent(edit.choosing(.this))
+        let changed = try await defaultsWorkspace(replica)
+        XCTAssertTrue(rows(changed, sunday).isEmpty)
+        XCTAssertEqual(rows(changed, monday).compactMap(\.eventIndex), [2, 3])
+        XCTAssertEqual(Set(rows(changed, monday).map(\.calendarID)).count, 2)
+        let value = try XCTUnwrap(changed.state.records[root.key]?.payload)
+        XCTAssertEqual(value["details"]?["exceptions"]?.array?.first?["fields"]?["reminders"], root.payload["reminders"])
+        XCTAssertEqual(value["sortOrder"], root.payload["sortOrder"])
+        do {
+            try await replica.saveCalendarEvent(edit.archiving())
+            XCTFail("Stale archive replaced an edited occurrence")
+        } catch ReplicaError.staleRecord {}
+        let newRow = try XCTUnwrap(rows(changed, monday).first)
+        let remove = try PersonalCalendarEvent(in: changed, day: monday, existing: newRow)
+        try await replica.saveCalendarEvent(remove.removingOccurrence())
+        let restored = try await defaultsWorkspace(open())
+        XCTAssertEqual(rows(restored, monday).compactMap(\.eventIndex), [3])
+        XCTAssertTrue(rows(restored, sunday).isEmpty)
+        let exceptions = restored.state.records[root.key]?.payload["details"]?["exceptions"]
+        XCTAssertEqual(exceptions, .array([.object(["index": .integer(2), "fields": .null])]))
+        XCTAssertTrue(PersonalCalendarEvent.archived(in: restored).isEmpty)
+    }
+
+    func testOwnedEventRuleChangeSplitStopAndPreserveAdjacentParts() async throws {
+        let (replica, owner, root, day) = try await ownedEventFixture()
+        func draft(_ index: Int, _ workspace: AccountWorkspace) throws -> PersonalCalendarEvent {
+            let page = AccountWeek(workspace, containing: day, clock: .init(zone: .gmt), timeline: .init(.agenda))
+            let record = try XCTUnwrap(page.entries.first { $0.id == root.key && $0.record.eventIndex == index })
+            return try PersonalCalendarEvent(in: workspace, day: day, existing: record.record)
+        }
+        var tail = try draft(4, owner)
+        tail.title = "Night watch"
+        try await replica.saveCalendarEvent(tail.choosing(.future))
+        let split = try await defaultsWorkspace(replica)
+        var replacement = try draft(2, split)
+        replacement.repetition = try PersonalTaskRepeat(.weekly, interval: 1, count: 3)
+        XCTAssertEqual(try replacement.proposal()?.scopes, [.future, .all])
+        XCTAssertThrowsError(try replacement.choosing(.this).payload())
+        let week = try replacement.choosing(.future).payload()
+        XCTAssertEqual(week["details"]?["segments"]?.array?.first?["rule"]?["count"], .integer(3))
+        replacement.repetition = nil
+        let stop = replacement.choosing(.future)
+        try await replica.saveCalendarEvent(stop)
+        let stopped = try await defaultsWorkspace(open())
+        let data = try XCTUnwrap(stopped.state.records[root.key]?.payload)
+        let series = try PersonalEventSeries(data)
+        XCTAssertEqual(series.parts.map(\.start), [0, 2, 4])
+        XCTAssertEqual(series.parts.last?.rule?.count, 2)
+        XCTAssertEqual(series.parts[1].raw, .null)
+        XCTAssertNil(series.at(3))
+        XCTAssertEqual(series.at(2)?["schedule"], replacement.original?.payload["schedule"])
+        XCTAssertEqual(series.at(0), try PersonalEventSeries.fields(root.payload))
+        XCTAssertEqual(series.at(5)?["title"], .string("Night watch"))
+        XCTAssertNil(series.at(6))
+        var last = try draft(5, stopped)
+        try last.date.setEventEndpoint(end: false, day: day.adding(days: 5), second: 9 * 3600)
+        let shifted = try last.choosing(.all).payload()
+        let shiftedPart = try PersonalEventSeries(shifted)
+        XCTAssertEqual(shiftedPart.at(4)?["schedule"]?["start"], .string("2026-03-10T13:00:00Z"))
+        XCTAssertEqual(shiftedPart.at(5)?["schedule"]?["start"], .string("2026-03-11T13:00:00Z"))
+        XCTAssertEqual(shiftedPart.at(1), series.at(1))
+        let batch = try await replica.prepare()
+        let retry = try await open().prepare()
+        XCTAssertEqual(batch.body, retry.body)
+        let conflict: WireValue = .object(["mutationId": .string(retry.ids[0]), "status": .string("conflict"), "current": .null])
+        _ = try await replica.apply(response(retry, results: [conflict], groups: [], through: owner.state.sequence, more: false), to: retry)
+        let after = try await open().snapshot()
+        XCTAssertTrue(after.pending.isEmpty)
+        XCTAssertEqual(after.drafts, 2)
+        XCTAssertEqual(after.records[root.key]?.payload, root.payload)
+    }
+
     private func occurrenceFixture() async throws -> (ProfileReplica, AccountWorkspace, PersonalOccurrenceSkip, PersonalOccurrenceSkip, AccountDay) {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

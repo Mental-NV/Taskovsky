@@ -207,12 +207,10 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
         day.value + String(format: "T%02d:%02d:%02d", second / 3600, second / 60 % 60, second % 60)
     }
 
-    func create(_ input: WireValue) throws -> WireValue {
-        let contract = try Contract.load(3)
-        guard contract.acceptsPayload("task", input), var task = input.object,
-              input["itemType"] == .string("task"), input["lifecycle"] == .string("active"),
-              input["status"] == .string("open"), let project = task["projectId"] else { throw Issue.unsupported }
-        guard let original = task["schedule"], let start = original["start"]?.string,
+    /// The civil clock is shared by event parts and tasks. It carries no
+    /// task template, project, completion state or persistence identity.
+    static func recurrenceClock(_ original: WireValue) throws -> [String: WireValue] {
+        guard let start = original["start"]?.string,
               let mode = original["mode"]?.string, let zone = original["timeZone"] else { throw Issue.missingStart }
         let clock = AccountClock(zone: zone.string.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         let anchor = clock.position(start, mode: mode)
@@ -222,20 +220,40 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
             let end = clock.position($0, mode: mode)
             return .integer(Int64((end.total - anchor.total) / (allDay ? 86400 : 1)))
         } ?? .null
+        return ["mode": .string(mode), "timeZone": zone, "originStart": .string(origin), "span": span,
+                "nextIndex": .integer(0), "finished": .bool(false)]
+    }
+
+    var ruleFields: [String: WireValue] {
+        var rule: [String: WireValue] = [
+            "frequency": .string(frequency.rawValue), "interval": .integer(Int64(interval)),
+            "count": count.map { .integer(Int64($0)) } ?? .null
+        ]
+        rule["pattern"] = pattern
+        return rule
+    }
+
+    func create(_ input: WireValue) throws -> WireValue {
+        let contract = try Contract.load(3)
+        guard contract.acceptsPayload("task", input), var task = input.object,
+              input["itemType"] == .string("task"), input["lifecycle"] == .string("active"),
+              input["status"] == .string("open"), let project = task["projectId"] else { throw Issue.unsupported }
+        guard let original = task["schedule"] else { throw Issue.missingStart }
+        var fields = try Self.recurrenceClock(original)
+        fields.merge(ruleFields) { _, new in new }
         task["reminders"] = .array((task["reminders"]?.array ?? []).map { rule in
             var fields = rule.object ?? [:]
             fields.removeValue(forKey: "snooze")
             return .object(fields)
         })
-        var fields: [String: WireValue] = [
-            "projectId": project, "template": .object(task), "mode": .string(mode), "timeZone": zone,
-            "originStart": .string(origin), "span": span, "frequency": .string(frequency.rawValue),
-            "interval": .integer(Int64(interval)), "count": count.map { .integer(Int64($0)) } ?? .null,
-            "nextIndex": .integer(0), "finished": .bool(false)
-        ]
+        fields["projectId"] = project
+        fields["template"] = .object(task)
         if var options = pattern?.object {
-            if let issue = startIssue(anchor.day) { throw issue }
-            if mode == "instant" { options["anchorZone"] = zone }
+            guard let origin = fields["originStart"]?.string, let day = AccountDay(String(origin.prefix(10))) else {
+                throw Issue.missingStart
+            }
+            if let issue = startIssue(day) { throw issue }
+            if fields["mode"] == .string("instant") { options["anchorZone"] = fields["timeZone"] }
             fields["pattern"] = .object(options)
             fields["cursorStart"] = .string(origin)
         }
@@ -305,8 +323,13 @@ public struct PersonalTaskRepeat: Sendable, Equatable {
     /// dates. A civil rule contributes at most one nominal date per day.
     func project(_ series: WireValue, first: AccountDay, last: AccountDay,
                  clock: AccountClock) -> [(index: Int, schedule: WireValue)] {
+        guard series["template"]?["lifecycle"] == .string("active") else { return [] }
+        return futureDates(series, first: first, last: last, clock: clock)
+    }
+
+    func futureDates(_ series: WireValue, first: AccountDay, last: AccountDay,
+                     clock: AccountClock) -> [(index: Int, schedule: WireValue)] {
         guard anchor == .scheduled, first <= last, series["finished"] == .bool(false),
-              series["template"]?["lifecycle"] == .string("active"),
               let current = series["nextIndex"]?.integer else { return [] }
         let excluded = Set(series["excludedIndexes"]?.array?.compactMap(\.integer) ?? [])
         var stop = Self.limit(series)

@@ -11,6 +11,7 @@ actor SearchReplayTransport: ServerTransport {
     private let http: DirectTransport
     private var offline = true
     private var loseReply = false
+    private var dropTitle: String?
     private var loseUpgrade = false
     private(set) var droppedUpgrade = false
     private(set) var changes: [Data] = []
@@ -20,6 +21,7 @@ actor SearchReplayTransport: ServerTransport {
     init(origin: ServerOrigin) { http = DirectTransport(origin: origin) }
 
     func connect(dropping: Bool) { offline = false; loseReply = dropping }
+    func dropWhenSaving(title: String) { offline = false; dropTitle = title }
     func interruptUpgrade() { offline = false; loseUpgrade = true }
     func disconnect() { offline = true }
 
@@ -39,6 +41,10 @@ actor SearchReplayTransport: ServerTransport {
             offline = true
             throw URLError(.networkConnectionLost)
         }
+        if writing, let dropTitle, let body,
+           try WireValue.parse(body)["mutations"]?.array?.contains(where: {
+               $0["kind"] == .string("event") && $0["payload"]?["title"] == .string(dropTitle)
+           }) == true { loseReply = true }
         if writing && loseReply {
             offline = true
             throw URLError(.networkConnectionLost)
@@ -2951,6 +2957,8 @@ final class MacAccountTests: XCTestCase {
         case repeatPatterns = "repeat-patterns"
         case repeatAnchors = "repeat-anchors"
         case repeatScope = "repeat-scope"
+        case ownedEvent = "owned-event"
+        case ownedEventDrag = "owned-event-drag"
         case matrixSwap = "matrix-swap"
         case matrixTransfer = "matrix-transfer"
         case matrixOrder = "matrix-order"
@@ -4054,7 +4062,21 @@ final class MacAccountTests: XCTestCase {
             let panel = AccountEventPanel(model: model, editor: editor, size: size)
                 .environment(\.locale, Locale(identifier: ru ? "ru_RU" : "en_US"))
             try await render(panel, name: "event-" + name, widths: [compact ? 370 : 430],
-                             fittingHeight: 140...600, dark: ru)
+                             fittingHeight: 140...600, dark: ru) { view, width in
+                guard name == "timed" else { return }
+                @MainActor func endpoints(_ node: NSView) -> [NSDatePicker] {
+                    if let picker = node as? NSDatePicker { return [picker] }
+                    return node.subviews.flatMap { endpoints($0) }
+                }
+                let controls = endpoints(view)
+                XCTAssertEqual(controls.count, 2)
+                for control in controls {
+                    let frame = control.convert(control.bounds, to: view)
+                    XCTAssertGreaterThanOrEqual(frame.minX, 14)
+                    XCTAssertLessThanOrEqual(frame.maxX, CGFloat(width - 14))
+                    XCTAssertTrue(view.bounds.contains(frame))
+                }
+            }
         }
         func save(_ editor: AccountEventEditor, success: Bool = true) async throws {
             model.saveCalendarEvent(editor)

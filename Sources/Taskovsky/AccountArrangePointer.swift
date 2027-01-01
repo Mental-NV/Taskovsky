@@ -9,7 +9,7 @@ final class AccountArrangePointer: ObservableObject {
     enum Surface: Hashable {
         case tray, grid, hours, band
         case timed(AccountDay), allDay(AccountDay)
-        case source(RecordKey, AccountDay?, Bool)
+        case source(RecordKey, AccountDay?, Bool, Int?)
     }
     struct Frames: PreferenceKey {
         static var defaultValue: [Surface: CGRect] { [:] }
@@ -66,8 +66,14 @@ final class AccountArrangePointer: ObservableObject {
     private func source(at start: CGPoint, view: AccountWeekView) -> Drag? {
         guard viewport(gutter: view.gutter).contains(start) else { return nil }
         for (surface, rect) in frames where rect.contains(start) {
-            guard case let .source(key, _, timed) = surface,
-                  let task = view.workspace.state.records[key], let old = task.schedule(clock: view.clock) else { continue }
+            guard case let .source(key, _, timed, index) = surface,
+                  let root = view.workspace.state.records[key] else { continue }
+            let task: AccountRecord
+            if let index {
+                guard let occurrence = root.eventOccurrence(index) else { continue }
+                task = occurrence
+            } else { task = root }
+            guard let old = task.schedule(clock: view.clock) else { continue }
             if timed && frames[.hours]?.contains(start) != true { continue }
             if !timed, let band = frames[.band], !band.contains(start) { continue }
             let resize = timed ? start.y >= rect.maxY - 5 : start.x >= rect.maxX - 5

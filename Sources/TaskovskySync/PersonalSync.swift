@@ -1083,8 +1083,9 @@ extension ProfileReplica {
                 guard let image = pending?.first ?? confirmed?.first else { throw ReplicaError.staleRecord }
                 let current = try record(image, Contract.load(p.schema))
                 let visible = try current.payload.encoded()
-                guard current.key == original.key, current.isSingleCalendarEvent,
-                      try visible == original.payload.encoded() else { throw ReplicaError.staleRecord }
+                guard current.key == original.key, current.schema == 3, !current.deleted,
+                      current.payload["details"]?["course"]?.object == nil,
+                      try visible == (original.eventSource ?? original.payload).encoded() else { throw ReplicaError.staleRecord }
                 if try visible == proposed.encoded() { return }
             } else if pending != nil || confirmed != nil {
                 throw ReplicaError.staleRecord

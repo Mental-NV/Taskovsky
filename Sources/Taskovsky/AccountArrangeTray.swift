@@ -150,7 +150,7 @@ extension AccountWeekView {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(title)
-                .focusable(true, interactions: .edit).focused($focusedTask, equals: task.key)
+                .focusable(true, interactions: .edit).focused($focusedTask, equals: task.calendarID)
                 .onKeyPress(keys: [.space, .return]) { _ in
                     Task { @MainActor in openTask(task) }
                     return .handled

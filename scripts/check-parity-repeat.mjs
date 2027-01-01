@@ -5,16 +5,17 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
+const event = ['--event-drag', '--event', '--event-one', '--event-archive', '--event-restore'].includes(variant);
 const scope = variant === '--scope' || variant === '--detach';
 const anchors = variant === '--anchors' || variant === '--until';
 const patterns = variant === '--patterns' || variant === '--leap';
-assert.ok(folder && (!variant || scope || anchors || patterns || ['--current', '--future', '--both'].includes(variant)));
+assert.ok(folder && (!variant || event || scope || anchors || patterns || ['--current', '--future', '--both'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, scope ? 6 : anchors ? 4 : patterns ? 3 : 5);
+assert.equal(before.entities.length, event ? 4 : scope ? 6 : anchors ? 4 : patterns ? 3 : 5);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -34,7 +35,8 @@ try {
         body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
     assert.equal(response.status, 200);
     const {changes} = await response.json();
-    const groups = {'--scope': 4, '--anchors': 6, '--until': 2, '--patterns': 13, '--both': 2, '--leap': 2};
+    const groups = {'--event-drag': 3, '--event': 5, '--event-one': 3, '--event-archive': 1, '--event-restore': 2,
+        '--scope': 4, '--anchors': 6, '--until': 2, '--patterns': 13, '--both': 2, '--leap': 2};
     assert.equal(changes.length, groups[variant] ?? (variant ? 1 : 7));
     assert.equal(changes.at(-1).sequence, current.asOfSequence);
     const rows = changes.flatMap(group => group.entities);
@@ -218,7 +220,29 @@ try {
         }
         assert.deepEqual(changes.at(-1).entities.map(e => e.entityId).sort(), [id, month.entityId].sort());
     }
-    if (scope) checkScope();
+    if (event) {
+        const base = expected.get('E-harbor').payload;
+        const date = offset => {
+            const start = new Date(base.schedule.start + 'T00:00:00Z');
+            start.setUTCDate(start.getUTCDate() + offset);
+            return start.toISOString().slice(0, 10);
+        };
+        const fields = (title, index) => ({title, schedule: {...base.schedule, start: date(index)}, reminders: []});
+        const archived = {...base, details: {...base.details, archivedIndexes: [1]}};
+        const exception = {...base, details: {...base.details, exceptions: [
+            {index: 1, fields: fields('Special harbor briefing', 1)}
+        ]}};
+        const split = {...exception, details: {...exception.details, segments: [
+            {index: 2, fields: fields('Late harbor briefing', 2), rule: {...base.details.rule, count: 2}}
+        ]}};
+        const root = {...split, title: 'Opening harbor briefing'};
+        const moved = {...base, details: {...base.details, exceptions: [{index: 1, fields: fields(base.title, 4)}]}};
+        const stopped = {...moved, details: {...moved.details, segments: [{index: 2, fields: fields(base.title, 2), rule: null}]}};
+        const removed = {...stopped, details: {...stopped.details, exceptions: [{index: 1, fields: null}]}};
+        const updates = variant === '--event-drag' ? [moved, stopped, removed] : [archived, base, exception, split, root];
+        assert.ok(changes.every(c => c.entities.length === 1 && c.entities[0].entityId === 'E-harbor'));
+        revisions('E-harbor', updates.slice(0, groups[variant]));
+    } else if (scope) checkScope();
     else if (anchors) checkAnchors();
     else if (patterns) checkPatterns();
     else {
@@ -266,7 +290,7 @@ try {
     }
     assert.equal(current.entities.length, expected.size);
     for (const entity of current.entities) assert.deepEqual(entity, expected.get(entity.entityId));
-    console.log('Verified %d change groups and %d full records. No history for skipped occurrences.', changes.length, expected.size);
+    console.log('Verified %d change groups and %d full records.', changes.length, expected.size);
 } finally {
     const closed = await fetch(origin + '/v1/sessions/current', {method: 'DELETE', headers, redirect: 'error'});
     assert.equal(closed.status, 204);

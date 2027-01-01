@@ -40,19 +40,24 @@ public struct PersonalOccurrenceEdit: Sendable {
         let old = task.payload["schedule"], new = replacement["schedule"]
         before = Self.day(old)
         after = Self.day(new)
+        scopes = try Self.choices(old: old, new: new, keep: keep, future: target.future, calendar: calendar)
+    }
+
+    static func choices(old: WireValue?, new: WireValue?, keep: Bool, future: Bool, calendar: Bool) throws -> [Scope] {
+        let before = day(old), after = day(new)
         let sameDay = before != nil && before == after && old?["timeZone"] == new?["timeZone"] &&
             old?["mode"] == new?["mode"] && (calendar || new?["mode"] != .string("allDay"))
         var choices: [Scope] = []
         if keep { choices.append(.this) }
         if !keep || after != nil {
-            if target.future { choices.append(.future) }
-            if !target.future || old == new || sameDay { choices.append(.all) }
+            if future { choices.append(.future) }
+            if !future || old == new || sameDay { choices.append(.all) }
         }
         guard !choices.isEmpty else { throw Issue.scope }
-        scopes = choices
+        return choices
     }
 
-    private static func day(_ timing: WireValue?) -> AccountDay? {
+    static func day(_ timing: WireValue?) -> AccountDay? {
         guard let start = timing?["start"]?.string, let mode = timing?["mode"]?.string else { return nil }
         let clock = AccountClock(zone: timing?["timeZone"]?.string.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         return clock.position(start, mode: mode).day
@@ -91,11 +96,7 @@ public struct PersonalOccurrenceEdit: Sendable {
         case .replace(let value):
             stop = false
             chosen = value
-            var options: [String: WireValue] = [
-                "frequency": .string(value.frequency.rawValue), "interval": .integer(Int64(value.interval)),
-                "count": value.count.map { .integer(Int64($0)) } ?? .null
-            ]
-            options["pattern"] = value.pattern
+            var options = value.ruleFields
             if var pattern = value.pattern?.object, replacement["schedule"]?["mode"] == .string("instant") {
                 pattern["anchorZone"] = replacement["schedule"]?["timeZone"]
                 options["pattern"] = .object(pattern)
@@ -205,19 +206,23 @@ public struct PersonalOccurrenceEdit: Sendable {
 
     private static func rebase(_ fields: inout [String: WireValue], source: WireValue,
                                selected: AccountRecord, current: Int) throws {
-        guard var revised = fields["schedule"]?.object else { return }
+        guard let revised = fields["schedule"], revised.object != nil else { return }
         guard let head = PersonalTaskRepeat.schedule(source, index: current),
-              let first = day(head), let chosen = day(selected.payload["schedule"]),
-              let mode = revised["mode"]?.string else { throw Issue.invalidRule }
+              let first = day(head), let chosen = day(selected.payload["schedule"]) else { throw Issue.invalidRule }
         if fields["schedule"] == selected.payload["schedule"] {
             fields["schedule"] = head
             return
         }
+        fields["schedule"] = try shift(revised, days: chosen.days(until: first))
+    }
+
+    static func shift(_ schedule: WireValue, days: Int) throws -> WireValue {
+        guard var revised = schedule.object, let mode = revised["mode"]?.string else { throw Issue.invalidRule }
         let clock = AccountClock(zone: revised["timeZone"]?.string.flatMap(TimeZone.init(identifier:)) ?? .gmt)
         for key in ["start", "due"] {
             guard let old = revised[key]?.string else { continue }
             let point = clock.position(old, mode: mode)
-            guard let shifted = point.day.adding(days: chosen.days(until: first)) else { throw Issue.invalidRule }
+            guard let shifted = point.day.adding(days: days) else { throw Issue.invalidRule }
             let text: String
             if mode == "instant" {
                 guard let value = clock.resolve(shifted, second: point.second) else { throw Issue.invalidRule }
@@ -230,6 +235,6 @@ public struct PersonalOccurrenceEdit: Sendable {
         if let start = revised["start"]?.string, let due = revised["due"]?.string, start > due {
             revised["due"] = .string(start)
         }
-        fields["schedule"] = .object(revised)
+        return .object(revised)
     }
 }

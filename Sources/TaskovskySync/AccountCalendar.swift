@@ -291,6 +291,7 @@ public struct AccountCalendarPage: Sendable {
     public let spans: [Span]
     public let timed: [AccountDay: [Entry]]
     public let hasRecurringEvents: Bool
+    public let hasHiddenEvents: Bool
 
     public init(_ workspace: AccountWorkspace, containing date: AccountDay, clock: AccountClock,
                 showFuture: Bool = false, timeline: AccountTimeline = .init(),
@@ -311,7 +312,7 @@ public struct AccountCalendarPage: Sendable {
         })
         let courses = includeCourses && preference("timetableDisplay")?["calendar"] != .bool(false)
         var entries = [Entry]()
-        var recurring = false
+        var recurring = false, hiddenEvents = false
         for record in records {
             let payload = record.payload
             switch record.key.kind {
@@ -338,6 +339,9 @@ public struct AccountCalendarPage: Sendable {
                 if details?["rule"]?.object != nil || details?["segments"]?.array?.isEmpty == false ||
                     details?["exceptions"]?.array?.isEmpty == false {
                     recurring = true
+                    if workspace.state.schema == 3, let series = try? PersonalEventSeries(payload) {
+                        entries += series.entries(record, first: start, last: end, clock: clock)
+                    } else { hiddenEvents = true }
                     continue
                 }
             default: continue
@@ -347,11 +351,12 @@ public struct AccountCalendarPage: Sendable {
             entries.append(Entry(record: record, schedule: schedule))
         }
         hasRecurringEvents = recurring
+        hasHiddenEvents = hiddenEvents
         entries.sort { a, b in
             if a.schedule.start != b.schedule.start { return a.schedule.start < b.schedule.start }
             if a.schedule.lastDay != b.schedule.lastDay { return a.schedule.lastDay > b.schedule.lastDay }
             if a.id.kind != b.id.kind { return a.id.kind < b.id.kind }
-            return a.id.id.utf8.lexicographicallyPrecedes(b.id.id.utf8)
+            return a.record.calendarID.utf8.lexicographicallyPrecedes(b.record.calendarID.utf8)
         }
         self.entries = entries
         switch timeline.mode {

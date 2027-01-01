@@ -373,7 +373,9 @@ struct AccountPanel: View {
                                 openTask: model.openCalendarTask, showFuture: nav.showFuture,
                                 setFuture: model.showCalendarFuture, skipOccurrence: model.skipOccurrence,
                                 editOccurrence: { model.openOccurrence($0, date: $1) },
-                                newEvent: model.newCalendarEvent,
+                                newEvent: model.newCalendarEvent, archiveEvent: { model.archiveEvent($0) },
+                                showArchive: { model.eventArchive = true },
+                                selectedEvent: model.eventEditor?.value.original?.calendarID,
                                 showWeekNumbers: nav.showWeekNumbers, hiddenLists: nav.hiddenCalendars,
                                 sidebarVisible: nav.calendarSidebar, compactCalendar: compact,
                                 setSidebar: model.setCalendarSidebar, toggleList: model.toggleCalendarList,
@@ -387,7 +389,10 @@ struct AccountPanel: View {
                 })) { editor in
                     AccountEventPanel(model: model, editor: editor, size: size)
                 }
-                .alert("Taskovsky", isPresented: Binding(get: { model.arrangeError != nil },
+                .sheet(isPresented: $model.eventArchive) {
+                    AccountEventArchive(model: model)
+                }
+                .alert("Taskovsky", isPresented: Binding(get: { !model.eventArchive && model.arrangeError != nil },
                     set: { if !$0 { model.arrangeError = nil } })) {
                     Button("OK") { model.arrangeError = nil }
                 } message: { Text(verbatim: model.arrangeError ?? "") }

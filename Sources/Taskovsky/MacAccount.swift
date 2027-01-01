@@ -87,6 +87,7 @@ final class MacAccount: ObservableObject {
                 taskDateEditor = nil
                 occurrenceEditor = nil
                 eventEditor = nil
+                eventArchive = false
                 propertiesEditor = nil
                 completionDateEditor = nil
                 clearChecklistConversion()
@@ -1094,6 +1095,32 @@ final class MacAccount: ObservableObject {
     }
 
     @Published private(set) var eventEditor: AccountEventEditor?
+    @Published var eventArchive = false
+
+    func archiveEvent(_ row: AccountRecord) {
+        guard operation == nil, canChangeLists, let owner = workspace,
+              navigation?.inCalendar == true, let day = navigation?.calendarDay else { return }
+        do {
+            let event = try PersonalCalendarEvent(in: owner, day: day, existing: row)
+            writeCalendarEvent(event.archiving(), arranging: true)
+        } catch { arrangeError = AccountEventEditor.message(error) }
+    }
+
+    func restoreEvent(_ draft: PersonalCalendarEvent) {
+        guard eventArchive, canChangeLists, navigation?.inCalendar == true else { return }
+        writeCalendarEvent(draft, arranging: true)
+    }
+
+    func archiveEvent(_ editor: AccountEventEditor) {
+        guard eventEditor === editor, editor.value.original != nil else { return }
+        writeCalendarEvent(editor.value.archiving(), editor: editor)
+    }
+
+    func removeEventOccurrence(_ editor: AccountEventEditor) {
+        guard eventEditor === editor, editor.value.original?.eventIndex != nil else { return }
+        editor.confirmRemoval = false
+        writeCalendarEvent(editor.value.removingOccurrence(), editor: editor)
+    }
 
     func newCalendarEvent() {
         editCalendarEvent(nil)
@@ -1119,7 +1146,29 @@ final class MacAccount: ObservableObject {
 
     func saveCalendarEvent(_ editor: AccountEventEditor) {
         guard eventEditor === editor, operation == nil else { return }
-        writeCalendarEvent(editor.value, editor: editor)
+        do {
+            if let proposal = try editor.value.proposal(), let first = proposal.scopes.first {
+                editor.error = nil
+                editor.selected = first
+                if proposal.scopes.count > 1 {
+                    editor.proposal = proposal
+                } else {
+                    writeCalendarEvent(editor.value.choosing(first), editor: editor)
+                }
+            } else { writeCalendarEvent(editor.value, editor: editor) }
+        } catch { editor.error = AccountEventEditor.message(error) }
+    }
+
+    func cancelEventScope(_ editor: AccountEventEditor) {
+        guard eventEditor === editor, operation == nil else { return }
+        if editor.fromGesture { cancelCalendarEvent(editor) }
+        else { editor.cancelScope() }
+    }
+
+    func applyEventScope(_ editor: AccountEventEditor) {
+        guard eventEditor === editor, operation == nil,
+              editor.proposal?.scopes.contains(editor.selected) == true else { return }
+        writeCalendarEvent(editor.value.choosing(editor.selected), editor: editor)
     }
 
     private func writeCalendarEvent(_ event: PersonalCalendarEvent, editor: AccountEventEditor? = nil,
@@ -1141,7 +1190,7 @@ final class MacAccount: ObservableObject {
             } catch {
                 guard workspace?.session == event.session else { return }
                 let message = AccountEventEditor.message(error)
-                if let editor { editor.error = message }
+                if let editor { editor.proposal = nil; editor.error = message }
                 else if arranging { arrangeError = message }
                 else { status = message }
             }
@@ -1149,7 +1198,7 @@ final class MacAccount: ObservableObject {
     }
 
     func openCalendarTask(_ task: AccountRecord) {
-        if task.isSingleCalendarEvent {
+        if task.isEditableCalendarEvent {
             editCalendarEvent(task)
             return
         }
@@ -1193,7 +1242,7 @@ final class MacAccount: ObservableObject {
 
     func arrange(_ move: AccountArrange.Move, on target: AccountArrange.Target, device: TimeZone = .current) {
         guard let owner = workspace, let nav = navigation, nav.inCalendar,
-              move.session == owner.session, calendarTask == nil else { return }
+              move.session == owner.session, calendarTask == nil, eventEditor == nil else { return }
         do {
             guard canChangeLists, !savingDetail, let selected = nav.calendarDay else { throw ReplicaError.staleRecord }
             if let list = move.task.projectID, nav.hiddenCalendars.contains(list) { throw ReplicaError.staleRecord }
@@ -1216,15 +1265,25 @@ final class MacAccount: ObservableObject {
                 }
             }
             let change = try move.dropping(on: target, in: owner, device: device)
-            if move.task.isSingleCalendarEvent, case .date(let date) = change {
+            if move.task.isEditableCalendarEvent, case .date(let date) = change {
                 var event = try PersonalCalendarEvent(in: owner, day: selected, existing: move.task)
                 event.date = date
-                writeCalendarEvent(event, arranging: true)
+                if let proposal = try event.proposal(), let first = proposal.scopes.first {
+                    if proposal.scopes.count == 1 {
+                        writeCalendarEvent(event.choosing(first), arranging: true)
+                    } else {
+                        let editor = AccountEventEditor(event)
+                        editor.fromGesture = true
+                        editor.selected = first
+                        editor.proposal = proposal
+                        eventEditor = editor
+                    }
+                } else { writeCalendarEvent(event, arranging: true) }
             } else {
                 writeTask(move.task, in: owner, change: change, arranging: true)
             }
         } catch {
-            if move.task.isSingleCalendarEvent { arrangeError = AccountEventEditor.message(error); return }
+            if move.task.isEditableCalendarEvent { arrangeError = AccountEventEditor.message(error); return }
             arrangeError = error as? ReplicaError == .staleRecord
                 ? "The task changed. Start the drag again." : Self.describe(error)
         }

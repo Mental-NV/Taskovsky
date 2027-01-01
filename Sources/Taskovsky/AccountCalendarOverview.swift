@@ -70,7 +70,7 @@ extension AccountWeekView {
                         Spacer(minLength: 0)
                         if let more = row.overflow[i], let items = row.items[i] {
                             AccountCalendarOverflow(day: day, count: more, ru: ru, openTask: openTask) { open in
-                                ForEach(items) { entry in
+                                ForEach(items, id: \.record.calendarID) { entry in
                                     block(entry, width: 246, height: 23, showsTime: true, open: open)
                                 }
                             }.frame(height: 22)
@@ -91,7 +91,7 @@ extension AccountWeekView {
                     }
                 }
             }
-            ForEach(row.visible) { span in
+            ForEach(row.visible, id: \.entry.record.calendarID) { span in
                 block(span.entry, width: CGFloat(span.columns.count) * width - 4, height: 20, showsTime: true, instance: row.id)
                     .offset(x: CGFloat(span.columns.lowerBound) * width + 2, y: CGFloat(span.row) * 22 + 28)
             }
@@ -174,7 +174,7 @@ extension AccountWeekView {
                                     .foregroundStyle(.secondary).padding(10)
                                     .accessibilityIdentifier("CalendarAgendaEmpty")
                             } else {
-                                ForEach(day.entries) { entry in
+                                ForEach(day.entries, id: \.record.calendarID) { entry in
                                     GeometryReader { proxy in
                                         HStack(spacing: 6) {
                                             Text(entry.schedule.allDay ? (ru ? "Весь день" : "All day") :

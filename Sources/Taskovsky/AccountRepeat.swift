@@ -221,6 +221,7 @@ struct AccountRepeatPanel: View {
     let ru: Bool
     let cancel: () -> Void
     let accept: (PersonalTaskRepeat?) -> Void
+    var event = false
     @FocusState private var focus: AccountRepeatEditor.Field?
     @State private var calendarOpen = false
 
@@ -254,7 +255,7 @@ struct AccountRepeatPanel: View {
                         Text(ru ? short : unit + (editor.interval == "1" ? "" : "s"))
                     }
                 }
-                if frequency != .custom {
+                if frequency != .custom && !event {
                     Picker(ru ? "Отсчёт повтора" : "Repeat from", selection: $editor.anchor) {
                         Text(ru ? "По сроку выполнения" : "Scheduled date").tag(PersonalTaskRepeat.Anchor.scheduled)
                         Text(ru ? "По дате завершения" : "Completion date").tag(PersonalTaskRepeat.Anchor.completion)

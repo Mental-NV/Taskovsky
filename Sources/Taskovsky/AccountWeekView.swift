@@ -18,6 +18,9 @@ struct AccountWeekView: View {
     var skipOccurrence: ((PersonalOccurrenceSkip) -> Void)?
     var editOccurrence: ((PersonalOccurrenceSkip, Bool) -> Void)?
     var newEvent: (() -> Void)?
+    var archiveEvent: ((AccountRecord) -> Void)?
+    var showArchive: (() -> Void)?
+    var selectedEvent: String?
     var showWeekNumbers = false
     var hiddenLists = Set<String>()
     var sidebarVisible = false
@@ -58,7 +61,7 @@ struct AccountWeekView: View {
     @State private var jumping = false
     @State private var choosing = false
     @FocusState private var modeFocused: Bool
-    @FocusState var focusedTask: RecordKey?
+    @FocusState var focusedTask: String?
     let gutter = 56.0
     let hour = 44.0
     var gregorian: Calendar {
@@ -121,10 +124,10 @@ struct AccountWeekView: View {
                 }
             }
             Divider()
-            Text(week.hasRecurringEvents
-                 ? (ru ? "Личные задачи и разовые события. Повторяющиеся события скрыты." :
-                    "Personal tasks and single events only. Recurring events aren’t shown.")
-                 : (ru ? "Личные задачи и разовые события." : "Personal tasks and single events only."))
+            Text(week.hasHiddenEvents
+                 ? (ru ? "Личные задачи и события. Некоторые повторы скрыты." :
+                    "Personal tasks and events. Some repeats are hidden.")
+                 : (ru ? "Личные задачи и события." : "Personal tasks and events."))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -153,7 +156,7 @@ struct AccountWeekView: View {
             Task { @MainActor in setTimeline(timeline.selecting(mode)) }
             return .handled
         }
-        .onChange(of: selected) { old, value in
+        .onChange(of: selectedEvent ?? selected?.id) { old, value in
             if value == nil { focusedTask = old }
         }
         .task {
@@ -241,6 +244,10 @@ struct AccountWeekView: View {
                     Toggle(ru ? "Показывать будущие повторения" : "Show future occurrences",
                            isOn: Binding(get: { showFuture }, set: setFuture))
                         .accessibilityIdentifier("CalendarShowFuture")
+                    if let showArchive {
+                        Button(ru ? "Архив календаря" : "Archived Calendar items", action: showArchive)
+                            .accessibilityIdentifier("CalendarArchive")
+                    }
                     if let toggleList {
                         Divider()
                         ForEach(AccountCalendarLists(workspace, hidden: hiddenLists).rows) { list in
@@ -349,7 +356,7 @@ struct AccountWeekView: View {
             ScrollView(.vertical) {
                 ZStack(alignment: .topLeading) {
                     columns(week, width: width)
-                    ForEach(week.spans) { span in
+                    ForEach(week.spans, id: \.entry.record.calendarID) { span in
                         block(span.entry, width: Double(span.columns.count) * width - 4, height: 20)
                             .offset(x: width * Double(span.columns.lowerBound) + 2, y: 3 + 22 * Double(span.row))
                     }
@@ -384,7 +391,7 @@ struct AccountWeekView: View {
                 columns(week, width: width, timed: true).padding(.leading, gutter)
                 ForEach(week.days, id: \.self) { day in
                     let x = gutter + width * Double(week.days.firstIndex(of: day) ?? 0)
-                    ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour)) { cell in
+                    ForEach(WeekCell.layout(week.timed[day] ?? [], day: day, hour: hour), id: \.item.record.calendarID) { cell in
                         let unit = (width - 4) / Double(cell.count)
                         block(cell.item, width: max(1, unit - 1), height: cell.height, instance: day, timed: true)
                             .offset(x: x + 2 + unit * Double(cell.column), y: cell.top)
@@ -421,7 +428,7 @@ struct AccountWeekView: View {
             if showsTime && !item.schedule.allDay {
                 Text(TaskDateText.time(item.schedule.start.second, ru: ru))
                     .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize()
-                    .accessibilityIdentifier("CalendarMonthTime-" + item.id.id)
+                    .accessibilityIdentifier("CalendarMonthTime-" + item.record.calendarID)
             }
             Text(verbatim: title).font(.system(size: 12, weight: .medium))
                 .lineLimit(height < 32 ? 1 : 2)
@@ -439,23 +446,32 @@ struct AccountWeekView: View {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label,
                                skip: skipAction(for: item), edit: editAction(for: item))
         } else {
-            if item.id.kind == "task" || item.record.isSingleCalendarEvent {
-                let button = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
+            if item.id.kind == "task" || item.record.isEditableCalendarEvent {
+                let control = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(title)
-                    .focusable(true, interactions: .edit).focused($focusedTask, equals: item.id)
+                    .focusable(true, interactions: .edit).focused($focusedTask, equals: item.record.calendarID)
                     .onKeyPress(keys: [.space, .return]) { _ in
                         Task { @MainActor in (open ?? openTask)(item.record) }
                         return .handled
                     }
-                    .accessibilityIdentifier("CalendarTask-" + (item.id.kind == "event" ? "event:" : "") + item.id.id)
-                    .accessibilityAddTraits(selected == item.id ? .isSelected : [])
-                if gesturesEnabled, open == nil, item.record.isSingleCalendarEvent || workspace.canEditTitle(item.record) {
-                    button.arrangeSurface(.source(item.id, instance, timed), active: true)
+                    .accessibilityIdentifier("CalendarTask-" + item.record.calendarID)
+                    .accessibilityAddTraits((selectedEvent ?? selected?.id) == item.record.calendarID ? .isSelected : [])
+                let button = Group {
+                    if item.record.eventIndex != nil, let archiveEvent {
+                        control.contextMenu {
+                            Button(ru ? "Изменить событие" : "Edit event") { (open ?? openTask)(item.record) }
+                            Button(ru ? "Архивировать повтор" : "Archive occurrence") { archiveEvent(item.record) }
+                                .accessibilityIdentifier("ArchiveCalendarItem").disabled(workspace.state.paused)
+                        }
+                    } else { control }
+                }
+                if gesturesEnabled, open == nil, item.record.isEditableCalendarEvent || workspace.canEditTitle(item.record) {
+                    button.arrangeSurface(.source(item.id, instance, timed, item.record.eventIndex), active: true)
                         .overlay(alignment: timed ? .bottom : .trailing) {
                             AccountResizeCursor(timed: timed)
                                 .frame(width: timed ? nil : 5, height: timed ? 5 : nil)
                                 .allowsHitTesting(false)
-                                .accessibilityIdentifier("CalendarResize-" + item.id.id)
+                                .accessibilityIdentifier("CalendarResize-" + item.record.calendarID)
                         }
                 } else { button }
             } else { label.help(title) }

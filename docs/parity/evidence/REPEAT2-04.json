@@ -1,0 +1,2636 @@
+{
+  "id": "REPEAT2-04",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Each setup uses a v3 private Calendar event Local harbor briefing. Start on the Agenda date, all day, daily for four dates, no reminders. Include Inspection log and unrelated controls. Match the records, visible dates, selection and scroll in both apps. Use separate copies with timed reminders, an adjacent segment and exceptions for the stop, delete and invalid cases. Use no shared or external calendars.",
+  "handler": "CalendarPane → OwnedEvents.Occurrences and Shell.Tasks → OccurrenceScopeDialog.Save → OwnedEvents.Revise. CalendarCourses archive and restore use SetArchive. Check the original event and index before a full v3 event put. Keep the base event ID. A rule change excludes This. Offer Future after the current part start. Offer All at that start, for an unchanged schedule or the same local day, mode and zone. A cleared start without a rule change allows This only.",
+  "macRoute": "Account Calendar → Agenda → select an owned event occurrence → event editor → Save → scope → Apply. Archive from the item, restore in Calendar filters. Use the active account through MacAccount, AccountClient and ProfileReplica. Keep the event snapshot, index, draft and keyboard focus across scope cancellation. Revalidate before enqueuing. CalendarGestures.SaveGesture → AccountArrangePointer and AccountArrange.Move → the same scope editor for a changed bar or endpoint. Escape discards the drag.",
+  "expected": "Archive only index 1, observe indexes 0, 2 and 3 on both widths, restart offline and restore. Cancel and retry Special harbor briefing at 1 with This. Make Late harbor briefing the new part at 2 with Future, count two. Change the root to Opening harbor briefing with All on 0. Keep the exception, segment and sort order. Lose an accepted reply, replay identical bytes, inspect versions and full payloads on a fresh account. Stop and remove only the eligible occurrences on separate copies. Verify earlier indices and unrelated records. No writes on invalid, stale or cancelled edits. Omit every Premium cue. See mac-design.md#owned-calendar-event-scope for observed controls and provisional adaptations.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "states": [
+    {
+      "key": "agenda-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "start",
+      "state": "Agenda has four ordered event rows for the same event ID and distinct indices",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "menu-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Focus the second occurrence and open its actions",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "archive-motion-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "midpoint",
+      "state": "Archive only index 1",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "The adjacent dates remain visible and index 1 is absent",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "restart-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Reopen offline on the same date and check all three retained rows",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "filters-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Open Calendar filters with the archive action",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-list-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Inspect the archived occurrence title and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "restore-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Restore the second occurrence and check its date and neighbors",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "editor-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Open the restored occurrence and change its title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "title-error-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Reject a blank title without leaving the editor",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-enter-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "midpoint",
+      "state": "Open the scope sheet from Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "one-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Only this occurrence is selected and all three scopes are visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "scope-cancel-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "cancel",
+      "state": "Escape restores the staged title and focus at Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "outer-cancel-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "cancel",
+      "state": "Cancel the full edit and restore the original row and focus",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "exception-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Apply only the second occurrence title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Select this and future occurrences at index 2",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "segment-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Two later rows inherit the new part title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "all-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "At the root select all occurrences in this part, with Future hidden",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "root-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Root title changed. The override and later part keep their titles",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "rule-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Open Repeat for this part and inspect the ending",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-cancel-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "cancel",
+      "state": "Cancel a rule change and keep the old rule",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stop-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Stop an existing repeat with the eligible scopes only",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stopped-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Check the retained anchor and absence of later dates in this part",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Confirm deletion of one occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-cancel-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "cancel",
+      "state": "Cancel deletion and verify the editor and original occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "removed-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "A single null override hides the selected occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "date-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Stage a different start and verify the old and proposed days",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stale-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "An obsolete target cannot be saved over newer data",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reply-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "Lose the accepted reply with pending state visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "replay-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Retry and inspect the reconciled Agenda",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reopen-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Verify all four displayed titles on a fresh account",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "reduced-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "midpoint",
+      "state": "Repeat the scope transition with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-lift-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "start",
+      "state": "Select a later occurrence in the grid and grab its own bar",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-drag-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "midpoint",
+      "state": "Drag its start or resize the end in the original event time zone",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-cancel-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "cancel",
+      "state": "Escape from the gesture scope returns to the unchanged bar and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-scope-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "static",
+      "state": "A different day offers only this and future, a same-day resize also offers all",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-save-100",
+      "case": "owned-event-after-archive-100",
+      "phase": "final",
+      "state": "Apply a one-occurrence move, check the preserved span and unaffected earlier dates",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "agenda-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "start",
+      "state": "Agenda has four ordered event rows for the same event ID and distinct indices",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "menu-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Focus the second occurrence and open its actions",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-motion-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "midpoint",
+      "state": "Archive only index 1",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "The adjacent dates remain visible and index 1 is absent",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restart-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Reopen offline on the same date and check all three retained rows",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "filters-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Open Calendar filters with the archive action",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-list-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Inspect the archived occurrence title and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Restore the second occurrence and check its date and neighbors",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "editor-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Open the restored occurrence and change its title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "title-error-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Reject a blank title without leaving the editor",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-enter-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "midpoint",
+      "state": "Open the scope sheet from Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "one-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Only this occurrence is selected and all three scopes are visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-cancel-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "cancel",
+      "state": "Escape restores the staged title and focus at Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "outer-cancel-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "cancel",
+      "state": "Cancel the full edit and restore the original row and focus",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "exception-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Apply only the second occurrence title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "future-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Select this and future occurrences at index 2",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "segment-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Two later rows inherit the new part title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "all-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "At the root select all occurrences in this part, with Future hidden",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "root-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Root title changed. The override and later part keep their titles",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Open Repeat for this part and inspect the ending",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-cancel-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "cancel",
+      "state": "Cancel a rule change and keep the old rule",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stop-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Stop an existing repeat with the eligible scopes only",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stopped-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Check the retained anchor and absence of later dates in this part",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Confirm deletion of one occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-cancel-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "cancel",
+      "state": "Cancel deletion and verify the editor and original occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "removed-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "A single null override hides the selected occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "date-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Stage a different start and verify the old and proposed days",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stale-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "An obsolete target cannot be saved over newer data",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reply-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "Lose the accepted reply with pending state visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "replay-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Retry and inspect the reconciled Agenda",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reopen-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Verify all four displayed titles on a fresh account",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reduced-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "midpoint",
+      "state": "Repeat the scope transition with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-lift-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "start",
+      "state": "Select a later occurrence in the grid and grab its own bar",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-drag-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "midpoint",
+      "state": "Drag its start or resize the end in the original event time zone",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-cancel-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "cancel",
+      "state": "Escape from the gesture scope returns to the unchanged bar and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-scope-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "static",
+      "state": "A different day offers only this and future, a same-day resize also offers all",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-save-compact-100",
+      "case": "owned-event-after-archive-compact-100",
+      "phase": "final",
+      "state": "Apply a one-occurrence move, check the preserved span and unaffected earlier dates",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "agenda-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "start",
+      "state": "Agenda has four ordered event rows for the same event ID and distinct indices",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "menu-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Focus the second occurrence and open its actions",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "archive-motion-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "midpoint",
+      "state": "Archive only index 1",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "The adjacent dates remain visible and index 1 is absent",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "restart-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Reopen offline on the same date and check all three retained rows",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "filters-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Open Calendar filters with the archive action",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-list-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Inspect the archived occurrence title and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "restore-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Restore the second occurrence and check its date and neighbors",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "editor-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Open the restored occurrence and change its title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "title-error-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Reject a blank title without leaving the editor",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-enter-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "midpoint",
+      "state": "Open the scope sheet from Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "one-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Only this occurrence is selected and all three scopes are visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "scope-cancel-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "cancel",
+      "state": "Escape restores the staged title and focus at Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "outer-cancel-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "cancel",
+      "state": "Cancel the full edit and restore the original row and focus",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "exception-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Apply only the second occurrence title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "future-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Select this and future occurrences at index 2",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "segment-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Two later rows inherit the new part title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "all-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "At the root select all occurrences in this part, with Future hidden",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "root-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Root title changed. The override and later part keep their titles",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "rule-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Open Repeat for this part and inspect the ending",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-cancel-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "cancel",
+      "state": "Cancel a rule change and keep the old rule",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stop-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Stop an existing repeat with the eligible scopes only",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stopped-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Check the retained anchor and absence of later dates in this part",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Confirm deletion of one occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-cancel-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "cancel",
+      "state": "Cancel deletion and verify the editor and original occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "removed-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "A single null override hides the selected occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "date-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Stage a different start and verify the old and proposed days",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stale-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "An obsolete target cannot be saved over newer data",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reply-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "Lose the accepted reply with pending state visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "replay-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Retry and inspect the reconciled Agenda",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reopen-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Verify all four displayed titles on a fresh account",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture.",
+      "extra": [
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "en-US",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 1
+        },
+        {
+          "locale": "ru-RU",
+          "appearance": "light",
+          "bounds": [
+            1440,
+            1000
+          ],
+          "scale": 2
+        }
+      ]
+    },
+    {
+      "key": "reduced-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "midpoint",
+      "state": "Repeat the scope transition with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-lift-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "start",
+      "state": "Select a later occurrence in the grid and grab its own bar",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-drag-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "midpoint",
+      "state": "Drag its start or resize the end in the original event time zone",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-cancel-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "cancel",
+      "state": "Escape from the gesture scope returns to the unchanged bar and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-scope-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "static",
+      "state": "A different day offers only this and future, a same-day resize also offers all",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-save-125",
+      "case": "owned-event-after-archive-125",
+      "phase": "final",
+      "state": "Apply a one-occurrence move, check the preserved span and unaffected earlier dates",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "agenda-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "start",
+      "state": "Agenda has four ordered event rows for the same event ID and distinct indices",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "menu-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Focus the second occurrence and open its actions",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-motion-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "midpoint",
+      "state": "Archive only index 1",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "archive-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "The adjacent dates remain visible and index 1 is absent",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restart-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Reopen offline on the same date and check all three retained rows",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "filters-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Open Calendar filters with the archive action",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-list-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Inspect the archived occurrence title and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "restore-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Restore the second occurrence and check its date and neighbors",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "editor-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Open the restored occurrence and change its title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "title-error-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Reject a blank title without leaving the editor",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-enter-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "midpoint",
+      "state": "Open the scope sheet from Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "one-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Only this occurrence is selected and all three scopes are visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "scope-cancel-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "cancel",
+      "state": "Escape restores the staged title and focus at Save",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "outer-cancel-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "cancel",
+      "state": "Cancel the full edit and restore the original row and focus",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "exception-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Apply only the second occurrence title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "future-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Select this and future occurrences at index 2",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "segment-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Two later rows inherit the new part title",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "all-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "At the root select all occurrences in this part, with Future hidden",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "root-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Root title changed. The override and later part keep their titles",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Open Repeat for this part and inspect the ending",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "rule-cancel-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "cancel",
+      "state": "Cancel a rule change and keep the old rule",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stop-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Stop an existing repeat with the eligible scopes only",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stopped-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Check the retained anchor and absence of later dates in this part",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Confirm deletion of one occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "remove-cancel-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "cancel",
+      "state": "Cancel deletion and verify the editor and original occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "removed-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "A single null override hides the selected occurrence",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "date-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Stage a different start and verify the old and proposed days",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "stale-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "An obsolete target cannot be saved over newer data",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reply-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "Lose the accepted reply with pending state visible",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "replay-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Retry and inspect the reconciled Agenda",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reopen-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Verify all four displayed titles on a fresh account",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "reduced-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "midpoint",
+      "state": "Repeat the scope transition with Reduce Motion enabled",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-lift-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "start",
+      "state": "Select a later occurrence in the grid and grab its own bar",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-drag-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "midpoint",
+      "state": "Drag its start or resize the end in the original event time zone",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-cancel-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "cancel",
+      "state": "Escape from the gesture scope returns to the unchanged bar and date",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-scope-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "static",
+      "state": "A different day offers only this and future, a same-day resize also offers all",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    },
+    {
+      "key": "grid-save-compact-125",
+      "case": "owned-event-after-archive-compact-125",
+      "phase": "final",
+      "state": "Apply a one-occurrence move, check the preserved span and unaffected earlier dates",
+      "class": "blocked",
+      "reason": "Calendar is available for inspection. An equivalent private owned event, scope actions and lossless paired frames still need verification.",
+      "nextObservation": "With the project owner check Agenda, event actions, archive, restore, scope labels and focus return for a private local event without an external calendar.",
+      "retry": "Retry once an equivalent private event is reachable and the lossless pilot is repeatable. Review and freeze the plan before capture."
+    }
+  ]
+}

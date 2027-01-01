@@ -4,6 +4,17 @@ import TaskovskySync
 @MainActor @Observable final class AccountEventEditor: Identifiable, AccountReminderEditing {
     var value: PersonalCalendarEvent
     var expanded: Bool
+    var proposal: PersonalCalendarEvent.Proposal?
+    var selected = PersonalCalendarEvent.Scope.this
+    var repeatEditor: AccountRepeatEditor?
+    var returnToSave = false
+    var fromGesture = false
+    var confirmRemoval = false
+
+    func cancelScope() {
+        proposal = nil
+        returnToSave = true
+    }
     var error: String?
     var reminderEditor: AccountReminderEditor?
     var zoneChoice: AccountTaskZoneChoice?
@@ -24,6 +35,8 @@ import TaskovskySync
             return ru ? "Введите название до 1024 символов." : "Enter an event title of up to 1,024 characters."
         case PersonalCalendarEvent.Issue.missingDate:
             return ru ? "Выберите дату события." : "Choose a date for this event."
+        case PersonalCalendarEvent.Issue.invalidRule, PersonalCalendarEvent.Issue.scope, is PersonalTaskRepeat.Issue:
+            return ru ? "Проверьте правило повтора и дату начала." : "Check the repeat rule and start date."
         case PersonalCalendarEvent.Issue.invalidEvent:
             return ru ? "Проверьте даты и напоминания." : "Check the event dates and reminder anchors."
         case PersonalTaskDate.Issue.invalidRange, PersonalTaskDate.Issue.outsideRange:
@@ -78,9 +91,11 @@ struct AccountEventPanel: View {
     @Bindable var editor: AccountEventEditor
     let size: CGSize
     @Environment(\.locale) private var locale
-    @FocusState private var titleFocused: Bool
+    private enum Field { case title, save }
+    @FocusState private var focus: Field?
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var draft: PersonalTaskDate { editor.draft }
+    private var panelWidth: CGFloat { min(430, max(360, size.width - 30)) }
     private var title: String {
         if editor.value.original == nil { return ru ? "Новое событие" : "New Calendar event" }
         return ru ? "Изменить событие" : "Edit Calendar event"
@@ -88,7 +103,18 @@ struct AccountEventPanel: View {
 
     var body: some View {
         Group {
-            if let form = editor.reminderEditor {
+            if let proposal = editor.proposal {
+                AccountScopePanel(title: editor.value.original?.title ?? "", before: proposal.before, after: proposal.after,
+                                  scopes: proposal.scopes, selected: $editor.selected, ru: ru, event: true,
+                                  cancel: { model.cancelEventScope(editor) },
+                                  apply: { model.applyEventScope(editor) })
+            } else if let form = editor.repeatEditor {
+                AccountRepeatPanel(editor: form, ru: ru, cancel: { editor.repeatEditor = nil }, accept: {
+                    editor.value.repetition = $0
+                    editor.repeatEditor = nil
+                    editor.error = nil
+                }, event: true)
+            } else if let form = editor.reminderEditor {
                 AccountReminderPanel(editor: editor, form: form, ru: ru)
             } else if let choice = editor.zoneChoice {
                 AccountTaskZonePanel(choice: choice, cancel: { editor.zoneChoice = nil },
@@ -97,8 +123,8 @@ struct AccountEventPanel: View {
                 eventForm
             }
         }
-        .padding(18)
-        .frame(width: min(430, max(360, size.width - 30)))
+        .padding(editor.proposal == nil ? 18 : 0)
+        .frame(width: editor.proposal == nil ? panelWidth : 354)
         .disabled(model.operation != nil)
         .interactiveDismissDisabled()
         .accessibilityIdentifier("CalendarEventEditor")
@@ -109,16 +135,29 @@ struct AccountEventPanel: View {
             Text(title).font(.headline)
             TextField(ru ? "Название" : "Event title", text: $editor.value.title, axis: .vertical)
                 .font(.system(size: 17, weight: .medium)).lineLimit(1...3)
-                .textFieldStyle(.plain).focused($titleFocused)
+                .textFieldStyle(.plain).focused($focus, equals: .title)
                 .accessibilityIdentifier("CalendarEventTitle")
             Divider()
             summary
+            Button {
+                guard let day = draft.start?.day else { return }
+                editor.repeatEditor = AccountRepeatEditor(editor.value.repetition, start: day,
+                                                          firstWeekday: model.workspace?.firstWeekday ?? 1)
+            } label: {
+                HStack {
+                    Label(ru ? "Повтор" : "Repeat", systemImage: "repeat")
+                    Spacer()
+                    Text(editor.value.repetition?.label(ru: ru) ?? (ru ? "Нет" : "None")).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(draft.start == nil).accessibilityIdentifier("CalendarEventRepeat")
             DisclosureGroup(ru ? "Расписание" : "Scheduling", isExpanded: $editor.expanded) {
                 let available = min(320, max(103, size.height - 330))
                 ViewThatFits(in: .vertical) {
                     fields.padding(.vertical, 8).fixedSize(horizontal: false, vertical: true)
                     ScrollView { fields.padding(.vertical, 8) }.frame(height: available)
                 }
+                .frame(width: panelWidth - 36)
                 .frame(maxHeight: available, alignment: .top)
             }
             if let error = editor.error {
@@ -127,15 +166,43 @@ struct AccountEventPanel: View {
             }
             Divider()
             HStack {
+                if let original = editor.value.original {
+                    Menu {
+                        Button(original.eventIndex == nil ? (ru ? "Архивировать событие" : "Archive event") :
+                               (ru ? "Архивировать повтор" : "Archive occurrence")) { model.archiveEvent(editor) }
+                            .accessibilityIdentifier("ArchiveEvent")
+                        if original.eventIndex != nil {
+                            Button(ru ? "Удалить повтор" : "Delete occurrence", role: .destructive) {
+                                editor.confirmRemoval = true
+                            }.accessibilityIdentifier("DeleteEventOccurrence")
+                        }
+                    } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(ru ? "Действия с событием" : "Event actions")
+                    .accessibilityIdentifier("EventActions")
+                }
                 Spacer()
                 Button(ru ? "Отмена" : "Cancel") { model.cancelCalendarEvent(editor) }
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("CloseCalendarEvent")
                 Button(ru ? "Сохранить" : "Save") { model.saveCalendarEvent(editor) }
-                    .keyboardShortcut(.defaultAction).accessibilityIdentifier("SaveCalendarEvent")
+                    .keyboardShortcut(.defaultAction).focusable(true, interactions: .edit)
+                    .focused($focus, equals: .save)
+                    .onKeyPress(.space) { model.saveCalendarEvent(editor); return .handled }
+                    .accessibilityIdentifier("SaveCalendarEvent")
             }
         }
         .onExitCommand { model.cancelCalendarEvent(editor) }
-        .task { await Task.yield(); titleFocused = editor.value.original == nil }
+        .task {
+            await Task.yield()
+            focus = editor.returnToSave ? .save : .title
+            editor.returnToSave = false
+        }
+        .alert(ru ? "Удалить повтор?" : "Delete occurrence?", isPresented: $editor.confirmRemoval) {
+            Button(ru ? "Отмена" : "Cancel", role: .cancel) {}
+            Button(ru ? "Удалить" : "Delete", role: .destructive) { model.removeEventOccurrence(editor) }
+        } message: {
+            Text(ru ? "Удалить только это событие и его напоминания?" : "Delete only this event and its reminders?")
+        }
     }
 
     private var summary: some View {
@@ -164,7 +231,9 @@ struct AccountEventPanel: View {
                 Text(ru ? "Весь день" : "All day").tag(PersonalTaskDate.Mode.allDay)
                 Text(ru ? "Местное время" : "Floating").tag(PersonalTaskDate.Mode.floating)
                 Text(ru ? "Часовой пояс" : "Time zone").tag(PersonalTaskDate.Mode.instant)
-            }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("CalendarEventMode")
+            }.pickerStyle(.segmented).labelsHidden()
+                .controlSize(ru && panelWidth < 410 ? .small : .regular)
+                .accessibilityIdentifier("CalendarEventMode")
             endpoint(false)
             endpoint(true)
             if draft.mode != .floating {
@@ -256,5 +325,53 @@ private struct EventDateField: NSViewRepresentable {
         if picker.datePickerElements != elements { picker.datePickerElements = elements }
         if picker.dateValue != value { picker.dateValue = value }
         picker.isEnabled = context.environment.isEnabled
+    }
+}
+
+struct AccountEventArchive: View {
+    @ObservedObject var model: MacAccount
+    @Environment(\.locale) private var locale
+    @State private var selection: String?
+    private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
+
+    var body: some View {
+        let rows = model.workspace.map { PersonalCalendarEvent.archived(in: $0) } ?? []
+        let current = rows.first { $0.original?.calendarID == selection } ?? rows.first
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ru ? "Архив календаря" : "Archived Calendar items").font(.headline)
+            if rows.isEmpty {
+                Text(ru ? "В архиве календаря пока нет элементов" : "No archived Calendar items")
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 100)
+            } else {
+                List(selection: Binding(get: { current?.original?.calendarID }, set: { selection = $0 })) {
+                    ForEach(rows, id: \.original?.calendarID) { row in
+                        if let item = row.original {
+                            HStack {
+                                Text(verbatim: row.title).lineLimit(2)
+                                Spacer()
+                                if let day = (row.date.start ?? row.date.due)?.day {
+                                    Text(TaskDateText.day(day, ru: ru, year: true)).foregroundStyle(.secondary)
+                                }
+                            }.tag(item.calendarID)
+                        }
+                    }
+                }.frame(height: 195).listStyle(.bordered)
+            }
+            if let error = model.arrangeError {
+                Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(ru ? "Восстановить" : "Restore") {
+                    if let current { model.restoreEvent(current) }
+                }.disabled(current == nil).keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("RestoreCalendarItem")
+                Spacer()
+                Button(ru ? "Закрыть" : "Close") {
+                    model.arrangeError = nil
+                    model.eventArchive = false
+                }.keyboardShortcut(.cancelAction).accessibilityIdentifier("CloseCalendarArchive")
+            }
+        }
+        .padding(18).frame(width: 360).disabled(model.operation != nil).interactiveDismissDisabled()
     }
 }

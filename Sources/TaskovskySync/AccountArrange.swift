@@ -172,11 +172,11 @@ extension AccountArrange {
         public let resize: Bool
 
         public init(_ task: AccountRecord, in owner: AccountWorkspace, fromTray: Bool, resize: Bool = false) throws {
-            let editable = task.isSingleCalendarEvent ? !fromTray && !owner.state.paused :
+            let editable = task.isEditableCalendarEvent ? !fromTray && !owner.state.paused :
                 task.payload["status"] == .string("open") && owner.canEditTitle(task)
             guard !(fromTray && resize), task.schema == 3, owner.state.schema == 3, editable,
                   (task.payload["schedule"] == .null) == fromTray,
-                  owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
+                  owner.state.records[task.key]?.payload == (task.eventSource ?? task.payload) else { throw ReplicaError.staleRecord }
             self.task = task
             self.session = owner.session
             self.generation = owner.state.generation
@@ -186,8 +186,8 @@ extension AccountArrange {
 
         public func dropping(on target: Target, in owner: AccountWorkspace, device: TimeZone) throws -> PersonalTaskChange {
             guard owner.session == session, owner.state.generation == generation, !owner.state.paused,
-                  task.isSingleCalendarEvent || owner.canEditTitle(task),
-                  owner.state.records[task.key]?.payload == task.payload else { throw ReplicaError.staleRecord }
+                  task.isEditableCalendarEvent || owner.canEditTitle(task),
+                  owner.state.records[task.key]?.payload == (task.eventSource ?? task.payload) else { throw ReplicaError.staleRecord }
             if !fromTray {
                 if target == .tray {
                     guard !resize, task.key.kind == "task" else { throw PersonalTaskDate.Issue.invalidRange }
@@ -196,7 +196,7 @@ extension AccountArrange {
                 guard let day = task.schedule(clock: AccountClock(zone: device))?.start.day else {
                     throw PersonalTaskDate.Issue.invalidRange
                 }
-                var date = try task.isSingleCalendarEvent
+                var date = try task.isEditableCalendarEvent
                     ? PersonalTaskDate(event: task.key, source: task.payload, day: day)
                     : PersonalTaskDate(task, in: owner, today: day)
                 try date.place(task, at: target, resize: resize, device: device)

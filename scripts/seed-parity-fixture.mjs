@@ -18,7 +18,8 @@ const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
 const repeatScope = process.argv[3] === '--repeat-scope';
-const repeatSkip = repeatScope || repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
+const ownedEvent = process.argv[3] === '--owned-event';
+const repeatSkip = ownedEvent || repeatScope || repeatAnchors || repeatPatterns || process.argv[3] === '--repeat-skip';
 const matrixBatch = process.argv[3] === '--matrix-batch';
 const matrix = matrixBatch || matrixTransfer || matrixEditor || matrixOrder || matrixCapture || process.argv[3] === '--matrix';
 const duplicate = process.argv[3] === '--duplicate';
@@ -208,6 +209,21 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (ownedEvent) {
+    const now = new Date();
+    const start = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const meeting = {title: 'Local harbor briefing', sortOrder: '0', reminders: [], schedule: {...allDay, start},
+        details: {archived: false, rule: {frequency: 'daily', interval: 1, count: 4}, segments: [], exceptions: []}};
+    await submit([put('event', 'E-harbor', meeting), list('E-log', 'Inspection log', 1, {listType: 'task'}),
+        put('preference', 'desktopFeatures', {key: 'desktopFeatures', value: {rail: ['focus', 'countdown']}})]);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, 4);
+    assert.deepEqual(fresh.entities.find(e => e.entityId === 'E-harbor').payload, meeting);
+    save('populated.json', fresh);
+    console.log('Verified owned event with four dates starting on ' + start + ' and unrelated list and preference.');
+    process.exit(0);
 }
 if (repeatSkip) {
     const schedule = {...allDay, start: '2027-01-28'};
@@ -1158,6 +1174,9 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'legacy-matrix'), '--legacy-matrix'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'matrix-transfer'), '--matrix-transfer'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-skip'), '--repeat-skip'], {stdio: 'inherit'});
+    for (const name of ['owned-event', 'owned-event-drag']) {
+        execFileSync(process.execPath, [script, join(directory, name), '--owned-event'], {stdio: 'inherit'});
+    }
     execFileSync(process.execPath, [script, join(directory, 'repeat-scope'), '--repeat-scope'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-anchors'), '--repeat-anchors'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'repeat-patterns'), '--repeat-patterns'], {stdio: 'inherit'});

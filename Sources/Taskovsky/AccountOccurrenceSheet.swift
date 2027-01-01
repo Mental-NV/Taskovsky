@@ -54,13 +54,15 @@ struct AccountOccurrenceSheet: View {
     @Bindable var editor: AccountOccurrenceEditor
     @Environment(\.locale) private var locale
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
-    private enum Field { case title, save, choice, apply, cancel }
+    private enum Field { case title, save }
     @FocusState private var focus: Field?
 
     var body: some View {
         Group {
             if let proposal = editor.proposal {
-                scopePanel(proposal)
+                AccountScopePanel(title: editor.target.task.title ?? "", before: proposal.before, after: proposal.after,
+                                  scopes: proposal.scopes, selected: $editor.selected, ru: ru, event: false,
+                                  cancel: editor.cancelScope, apply: { model.applyOccurrence(editor) })
             } else if let date = editor.date {
                 AccountTaskDatePanel(model: model, editor: date)
             } else {
@@ -116,28 +118,43 @@ struct AccountOccurrenceSheet: View {
         }
         .onChange(of: editor.problem) { _, value in if value != nil { focus = .title } }
     }
+}
+
+struct AccountScopePanel: View {
+    let title: String
+    let before: AccountDay?
+    let after: AccountDay?
+    let scopes: [PersonalOccurrenceEdit.Scope]
+    @Binding var selected: PersonalOccurrenceEdit.Scope
+    let ru: Bool
+    let event: Bool
+    let cancel: () -> Void
+    let apply: () -> Void
+    private enum Field { case choice, apply, cancel }
+    @FocusState private var focus: Field?
 
     private func label(_ scope: PersonalOccurrenceEdit.Scope) -> String {
         switch scope {
-        case .this: ru ? "Текущий повтор" : "This occurrence"
+        case .this: event ? (ru ? "Только этот повтор" : "Only this occurrence") : ru ? "Текущий повтор" : "This occurrence"
         case .future: ru ? "Все повторы с этого момента" : "This and future occurrences"
-        case .all: ru ? "Все незавершённые повторения" : "All unfinished occurrences"
+        case .all: event ? (ru ? "Все повторы в этой части серии" : "All occurrences in this part of the series") : ru ? "Все незавершённые повторения" : "All unfinished occurrences"
         }
     }
 
-    private func scopePanel(_ proposal: PersonalOccurrenceEdit) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(ru ? "Изменить повторяющуюся задачу" : "Edit Recurring Task").font(.headline)
-            Text(verbatim: editor.target.task.title ?? "").lineLimit(3).truncationMode(.middle)
-            if let before = proposal.before, let after = proposal.after, before != after {
+            Text(event ? (ru ? "Изменить повторяющееся событие" : "Edit Recurring Event") :
+                 (ru ? "Изменить повторяющуюся задачу" : "Edit Recurring Task")).font(.headline)
+            Text(verbatim: title).lineLimit(3).truncationMode(.middle)
+            if let before = before, let after = after, before != after {
                 let old = TaskDateText.day(before, ru: ru, year: true)
                 let new = TaskDateText.day(after, ru: ru, year: true)
                 Text(ru ? "Дата начала изменится с \(old) на \(new)" : "Start date changes from \(old) to \(new)")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("ScopeDateChange")
             }
-            Picker(ru ? "Применить к" : "Apply to", selection: $editor.selected) {
-                ForEach(proposal.scopes, id: \.self) { choice in
+            Picker(ru ? "Применить к" : "Apply to", selection: $selected) {
+                ForEach(scopes, id: \.self) { choice in
                     Text(label(choice)).tag(choice)
                 }
             }
@@ -147,14 +164,14 @@ struct AccountOccurrenceSheet: View {
             Divider()
             HStack {
                 Spacer()
-                Button(ru ? "Отмена" : "Cancel") { editor.cancelScope() }
+                Button(ru ? "Отмена" : "Cancel") { cancel() }
                     .keyboardShortcut(.cancelAction).focusable(true, interactions: .edit)
                     .focused($focus, equals: .cancel)
-                    .onKeyPress(keys: [.space, .return]) { _ in editor.cancelScope(); return .handled }
+                    .onKeyPress(keys: [.space, .return]) { _ in cancel(); return .handled }
                     .accessibilityIdentifier("CancelScope")
-                Button(ru ? "Применить" : "Apply") { model.applyOccurrence(editor) }
+                Button(ru ? "Применить" : "Apply") { apply() }
                     .focusable(true, interactions: .edit).focused($focus, equals: .apply)
-                    .onKeyPress(.space) { model.applyOccurrence(editor); return .handled }
+                    .onKeyPress(.space) { apply(); return .handled }
                     .keyboardShortcut(.defaultAction).accessibilityIdentifier("ApplyScope")
             }
         }
@@ -162,10 +179,10 @@ struct AccountOccurrenceSheet: View {
         .task { await Task.yield(); focus = .choice }
         .onKeyPress(keys: [.tab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { key in
             if key.key != .tab {
-                guard focus == .choice, let index = proposal.scopes.firstIndex(of: editor.selected) else { return .ignored }
-                let count = proposal.scopes.count
+                guard focus == .choice, let index = scopes.firstIndex(of: selected) else { return .ignored }
+                let count = scopes.count
                 let backwards = key.key == .upArrow || key.key == .leftArrow
-                editor.selected = proposal.scopes[(index + (backwards ? count - 1 : 1)) % count]
+                selected = scopes[(index + (backwards ? count - 1 : 1)) % count]
                 return .handled
             }
             let order: [Field] = [.choice, .apply, .cancel]

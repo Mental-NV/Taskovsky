@@ -83,6 +83,25 @@ public struct AccountRecord: Sendable {
     let payload: WireValue
 
     public internal(set) var occurrence: PersonalTaskOccurrence?
+    public private(set) var eventIndex: Int?
+    private(set) var eventSource: WireValue?
+
+    /// Calendar rows share their owner's durable key. Only the view identity
+    /// includes the occurrence index. Projections never enter the record map.
+    public var calendarID: String {
+        (key.kind == "event" ? "event:" : "") + key.id + (eventIndex.map { ":\($0)" } ?? "")
+    }
+
+    init(event root: AccountRecord, index: Int, fields: WireValue) {
+        key = root.key
+        version = root.version
+        schema = root.schema
+        eventIndex = index
+        eventSource = root.payload
+        var value = fields.object ?? [:]
+        value["sortOrder"] = root.payload["sortOrder"]
+        payload = .object(value)
+    }
     public var deleted: Bool { payload == .null }
     public var title: String? { payload["title"]?.string }
     public var priority: CapturePriority? { payload["priority"]?.integer.flatMap(CapturePriority.init(rawValue:)) }
