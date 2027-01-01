@@ -59,3 +59,15 @@ Use the Mac text menu and Control-Return. Offer the same menu on Shift-F10 for t
 ### Writing view adaptations
 
 Keep the centered page, focus, selection, shadowed strip and corner controls. Add the pinned Escape behavior before draft cancellation. Use the observed detail layout in a separate Mac window with ⌘W, keeping TaskovskyNet validation, placement and per-record ownership. Omit unrelated tools and all paid cues.
+
+## Inline styles
+
+2027-01-02 · [NOTE2-06](../groups/NOTE2.md#note2-06) · TickTick 8.2.20 (922), English light, 1440 × 702 pt at 2×. Private marked Inbox task converted to a note, navigation folded and normal sync enabled.
+
+- Opening A kept the first line selected in blue. Bold and a pen with a yellow stroke followed H. Check Item, bullets and numbering came next, then italic, underline and strike, grouped by dividers. Code used an angle-bracket slash icon after Link. Icons were about 28 pt apart in the rounded 32 pt strip.
+- Italic, underline, strike and yellow highlight appeared together. Active controls gained gray rounded backgrounds. Repeating the controls left the same words selected. Code displayed monospaced on a shaded background. Accessibility exposed underline tags, stars and double tildes in some states. It did not establish storage. Bold, Undo, Redo and ⌘B removal kept the selection. Escape dismissed the text context menu. Typing x replaced only the first line. Undo restored it and the bicycle on the second line was untouched.
+- Tags and Calendar Subscription expanded again during sync behind the folded pane. Rechecked both before visual inspection. Verified the unique note in recoverable Trash, then the empty Inbox and original disclosures after relaunch. No saved TickTick frames or paired score.
+
+### Inline adaptations
+
+Keep one yellow highlight, literal TaskovskyNet syntax, the Mac keyboard equivalents and More for overflow. Omit the color menu, unrelated controls and paid cues. The observed context menu did not establish Format. Keep its TaskovskyNet commands and recheck the equivalent route, compact controls and exact stored-range selection before measurement.

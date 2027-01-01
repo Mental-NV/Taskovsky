@@ -41,6 +41,7 @@ public struct MarkdownListItem: Equatable, Sendable {
         guard PersonalTaskText.needsSpanEditor(text, allowHeadings: true) else { return false }
         let range = NSRange(location: 0, length: text.utf16.count)
         let remainder = prefix.stringByReplacingMatches(in: text, range: range, withTemplate: "$3")
-        return PersonalTaskText.needsSpanEditor(MarkdownLink.guardedRemainder(remainder), allowHeadings: true)
+        let literal = MarkdownLink.guardedRemainder(remainder)
+        return PersonalTaskText.needsSpanEditor(MarkdownInline.guardedRemainder(literal), allowHeadings: true)
     }
 }

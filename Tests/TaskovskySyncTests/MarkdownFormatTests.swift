@@ -58,4 +58,52 @@ final class MarkdownFormatTests: XCTestCase {
         }
         XCTAssertTrue(PersonalTaskText.needsSpanEditor("## Readings"))
     }
+
+    func testInlineStylesUseWholeSelectionsAndSingleMarkerRule() throws {
+        let styles: [(MarkdownFormat, String)] = [
+            (.bold, "**"), (.italic, "*"), (.underline, "~"), (.strike, "~~"), (.highlight, "::"), (.code, "`")
+        ]
+        for (format, mark) in styles {
+            let original = "э\u{301} 🚲"
+            let styled = mark + original + mark
+            let count = styled.utf16.count
+            try check(format, "x \(original)\r\ny", 2, 5, "x \(styled)\r\ny", 2, count)
+            try check(format, styled, 0, count, original, 0, 5)
+            try check(format, "/a_Б2!", 1, 0, mark + "a_Б2" + mark + "!", 0, 4 + mark.count * 2, slash: true)
+            try check(format, "a.", 1, 0, "a" + mark + mark + ".", 1 + mark.count, 0)
+            XCTAssertNil(format.edit(original, selection: .init(location: 0, length: 1)))
+            XCTAssertNil(format.edit(original, selection: .init(location: 4, length: 0)))
+            XCTAssertNil(format.edit(original, selection: .init(location: 0, length: .max)))
+        }
+        try check(.italic, "**bold**", 3, 0, "***bold***", 0, 10)
+        try check(.italic, "***bold***", 3, 0, "**bold**", 0, 8)
+        try check(.underline, "~~s~~", 0, 5, "~~~s~~~", 0, 7)
+        try check(.underline, "~~~s~~~", 0, 7, "~~s~~", 0, 5)
+        try check(.underline, "~abc~", 2, 0, "~~abc~~", 1, 5)
+        try check(.highlight, "a\r\nb", 0, 4, "::a\r\nb::", 0, 8)
+        try check(.code, "/", 1, 0, "``", 1, 0, slash: true)
+    }
+
+    func testInlineSpansAndUnsupportedRemainders() {
+        let source = "🚲 ***signal*** ~depth~ ~~done~~ ::mark:: `::literal::`"
+        let spans = MarkdownInline.spans(in: source)
+        XCTAssertEqual(spans.map(\.format), [.italic, .bold, .underline, .strike, .highlight, .code])
+        XCTAssertEqual(spans.map { (source as NSString).substring(with: $0.range) },
+                       ["***signal***", "**signal**", "~depth~", "~~done~~", "::mark::", "`::literal::`"])
+        for span in spans {
+            XCTAssertEqual((source as NSString).substring(with: span.opening), span.format.delimiter)
+            XCTAssertEqual((source as NSString).substring(with: span.closing), span.format.delimiter)
+        }
+        for invalid in [":: a::", "~x ~", "::x\nz::", "\\~literal\\~", ":::a:::", "```x```", "~~~", "* item"] {
+            XCTAssertTrue(MarkdownInline.spans(in: invalid).isEmpty, invalid)
+        }
+        for valid in [source, "***text***", "~~~text~~~", "``", "- [ ] `x`", "# `x`", "`::literal::`"] {
+            XCTAssertFalse(MarkdownListItem.needsSpanEditor(valid), valid)
+        }
+        for invalid in ["`broken", "```x```", "``a``", "~~~\ntext\n~~~", "***", "`one\ntwo`",
+                        "`attachment:file`", "`<b>`", "`[nested]`", "***<i>***", "~~~attachment:file~~~"] {
+            XCTAssertTrue(MarkdownListItem.needsSpanEditor(invalid), invalid)
+        }
+        XCTAssertTrue(PersonalTaskText.needsSpanEditor("`x`", allowHeadings: true))
+    }
 }

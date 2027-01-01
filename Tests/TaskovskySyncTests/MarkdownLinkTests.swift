@@ -6,6 +6,17 @@ final class MarkdownLinkTests: XCTestCase {
     let url = "https://example.invalid/webapp/#p/inbox/tasks/alpha"
     let linkName = "Тихий [🚲] e\u{301}\\"
 
+    func testInlinePreviewAndInertCode() throws {
+        let source = "~depth~ and `::literal::` and ***word***"
+        let all = NSRange(location: 0, length: source.utf16.count)
+        XCTAssertEqual(MarkdownLink.Draft(source, selection: all)?.label, "depth and ::literal:: and word")
+        let code = "`[label](\(url))`"
+        XCTAssertTrue(MarkdownLink.spans(in: code).isEmpty)
+        XCTAssertNil(MarkdownLink.address(in: code, at: 14))
+        XCTAssertNil(MarkdownLink.address(in: "`" + url + "`", at: 4))
+        XCTAssertEqual(MarkdownLink.address(in: url + " `sample`", at: 4), url)
+    }
+
     func testInlineLabelEscapesAndSpanBoundaries() throws {
         let before = "F🌲\r\n"
         let named = MarkdownLink.formatted(label: linkName, address: url + "(2)")
@@ -55,9 +66,10 @@ final class MarkdownLinkTests: XCTestCase {
         let ok = "- [x] [alpha](" + url + ")\r\n" + text
         XCTAssertFalse(MarkdownListItem.needsSpanEditor(ok))
         for unsupported in [" [file](attachment:id)", " ![map](" + url + ")", " [rel](../x)", " [a](broken", " <b>",
-                            " [[a](../x)", " [x][ref]", " [code`](" + url + ")", "\n    code", " `x`"] {
+                            " [[a](../x)", " [x][ref]", " [code`](" + url + ")", "\n    code", " `x", " ```x```"] {
             XCTAssertTrue(MarkdownListItem.needsSpanEditor(ok + unsupported), unsupported)
         }
+        XCTAssertFalse(MarkdownListItem.needsSpanEditor(ok + " `x`"))
         let draft = try XCTUnwrap(MarkdownLink.Draft("**Beacon**", selection: NSRange(location: 0, length: 10)))
         XCTAssertEqual(draft.label, "Beacon")
         for invalid in ["", "https:", "mailto:", "file:///tmp", "task://x", "x", url + " a", url + "<", url + "\\"] {

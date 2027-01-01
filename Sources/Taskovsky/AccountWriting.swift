@@ -7,6 +7,7 @@ import TaskovskySync
 final class AccountWriting {
     private(set) var visible: RecordKey?
     private(set) var immersive: RecordKey?
+    var activeStyles: Set<MarkdownFormat> = []
     @ObservationIgnored weak var input: AccountWritingTextView?
 
     func toggle(_ key: RecordKey) {
@@ -47,63 +48,140 @@ struct AccountFormatButton: View {
     }
 }
 
+private struct WritingStyle {
+    let format: MarkdownFormat
+    let id: String
+    let image: String
+    let name: String
+    let translation: String
+    let shortcut: String
+
+    var identifier: String { "Format-" + id }
+    func label(_ russian: Bool) -> String { russian ? translation : name }
+
+    static let all = [
+        WritingStyle(format: .bold, id: "Bold", image: "bold", name: "Bold", translation: "Полужирный", shortcut: "⌘B"),
+        WritingStyle(format: .italic, id: "Italic", image: "italic", name: "Italic", translation: "Курсив", shortcut: "⌘I"),
+        WritingStyle(format: .underline, id: "Underline", image: "underline", name: "Underline", translation: "Подчёркнутый", shortcut: "⌘U"),
+        WritingStyle(format: .strike, id: "Strikethrough", image: "strikethrough", name: "Strikethrough", translation: "Зачёркнутый", shortcut: "⇧⌘X"),
+        WritingStyle(format: .highlight, id: "Highlight", image: "highlighter", name: "Highlight", translation: "Выделение", shortcut: "⇧⌘Y"),
+        WritingStyle(format: .code, id: "Code", image: "chevron.left.forwardslash.chevron.right", name: "Code", translation: "Код", shortcut: "⌥⌘`")
+    ]
+}
+
 struct AccountFormatBar: View {
     let writing: AccountWriting
     let key: RecordKey
     let ru: Bool
 
     private func listButton(_ action: MarkdownFormat, _ image: String, _ id: String,
-                            _ title: String, _ shortcut: String) -> some View {
+                            _ title: String, _ shortcut: String, width: CGFloat) -> some View {
         Button {
             if writing.input?.owner == key { writing.input?.apply(action) }
         } label: {
-            Image(systemName: image).font(.system(size: 14)).frame(width: 28, height: 28).contentShape(Rectangle())
+            Image(systemName: image).font(.system(size: 14)).frame(width: width, height: 28).contentShape(Rectangle())
+                .accessibilityHidden(true)
         }
         .accessibilityIdentifier("Format-" + id)
         .accessibilityLabel(title)
+        // The checkmark symbol describes the command, not the current paragraph.
+        .accessibilityRemoveTraits(.isSelected)
         .help(title + " (" + shortcut + ")")
     }
 
-    var body: some View {
+    @ViewBuilder private func style(_ action: MarkdownFormat, width: CGFloat) -> some View {
+        if let tool = WritingStyle.all.first(where: { $0.format == action }) {
+            let selected = writing.activeStyles.contains(action)
+            Button {
+                if writing.input?.owner == key { writing.input?.apply(action) }
+            } label: {
+                Image(systemName: tool.image)
+                    .font(.system(size: 14))
+                    .overlay(alignment: .bottom) {
+                        if action == .highlight {
+                            Capsule().fill(Color.yellow).frame(width: 11, height: 2).offset(y: 2)
+                        }
+                    }
+                    .frame(width: 22, height: 22)
+                    .background(selected ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    .frame(width: width, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(tool.label(ru))
+            .accessibilityIdentifier(tool.identifier)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(tool.label(ru) + " (" + tool.shortcut + ")")
+        }
+    }
+
+    private var separator: some View { Divider().frame(height: 16).padding(.horizontal, 4) }
+
+    private func strip(available: CGFloat) -> some View {
         let active = writing.immersive == key
         let name = active ? (ru ? "Выйти из режима погружения" : "Exit immersive writing")
                           : (ru ? "Режим погружения" : "Immersive writing")
-        HStack(spacing: 0) {
+        let expanded = available >= 382
+        let middle = available >= 318
+        let count: CGFloat = expanded ? 12 : middle ? 10 : 9
+        let width = min(28, max(22, floor((available - (expanded ? 46 : 37)) / count)))
+        return HStack(spacing: 0) {
             Button { writing.switchPage(key) } label: {
                 Image(systemName: active ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+                    .frame(width: width, height: 28).contentShape(Rectangle())
             }
             .accessibilityIdentifier("ImmersiveWriting")
             .accessibilityLabel(name).help(name)
-            Divider().frame(height: 18).padding(.horizontal, 5)
+            separator
             Button { if writing.input?.owner == key { writing.input?.showChoices(slash: false) } } label: {
-                Text(verbatim: "H").font(.system(size: 16)).frame(width: 28, height: 28).contentShape(Rectangle())
+                Text(verbatim: "H").font(.system(size: 16)).frame(width: width, height: 28).contentShape(Rectangle())
             }
             .accessibilityLabel(ru ? "Заголовок" : "Heading")
             .accessibilityIdentifier("Format-Heading")
             .help(ru ? "Заголовок" : "Heading")
-            Button { if writing.input?.owner == key { writing.input?.apply(.bold) } } label: {
-                Image(systemName: "bold").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(Rectangle())
+            style(.bold, width: width)
+            style(.highlight, width: width)
+            separator
+            listButton(.checklist, "checkmark.square", "Checklist", ru ? "Список дел" : "Check Item", "⇧⌘S", width: width)
+            listButton(.bullet, "list.bullet", "Bullet", ru ? "Маркированный список" : "Bulleted List", "⇧⌘8", width: width)
+            listButton(.numbered, "list.number", "Number", ru ? "Нумерованный список" : "Numbered List", "⇧⌘7", width: width)
+            separator
+            if middle { style(.italic, width: width) }
+            if expanded {
+                style(.underline, width: width)
+                style(.strike, width: width)
+                separator
             }
-            .accessibilityLabel(ru ? "Полужирный" : "Bold")
-            .accessibilityIdentifier("Format-Bold")
-            .help(ru ? "Полужирный (⌘B)" : "Bold (⌘B)")
-            Divider().frame(height: 18).padding(.horizontal, 5)
-            listButton(.checklist, "checkmark.square", "Checklist", ru ? "Список дел" : "Check Item", "⇧⌘S")
-            listButton(.bullet, "list.bullet", "Bullet", ru ? "Маркированный список" : "Bulleted List", "⇧⌘8")
-            listButton(.numbered, "list.number", "Number", ru ? "Нумерованный список" : "Numbered List", "⇧⌘7")
-            Divider().frame(height: 18).padding(.horizontal, 5)
             Button { if writing.input?.owner == key { writing.input?.links.edit() } } label: {
-                Image(systemName: "link").frame(width: 28, height: 28).contentShape(Rectangle())
+                Image(systemName: "link").frame(width: width, height: 28).contentShape(Rectangle())
             }
             .accessibilityIdentifier("Format-Link")
             .accessibilityLabel(ru ? "Ссылка" : "Link")
             .help(ru ? "Ссылка (⌘K)" : "Link (⌘K)")
+            if expanded {
+                style(.code, width: width)
+            } else {
+                Button {
+                    if writing.input?.owner == key {
+                        writing.input?.showChoices(slash: false, overflow: middle
+                            ? [.underline, .strike, .code] : [.italic, .underline, .strike, .code])
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: width, height: 28).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("MoreWritingStyles")
+                .accessibilityLabel(ru ? "Ещё" : "More")
+                .help(ru ? "Другие стили" : "More styles")
+            }
         }
         .buttonStyle(.plain).padding(.horizontal, 5).padding(.vertical, active ? 6 : 2)
         .background(.background, in: RoundedRectangle(cornerRadius: 9))
         .shadow(color: .black.opacity(0.16), radius: 7, y: 2)
-        .frame(maxWidth: .infinity)
+    }
+
+    var body: some View {
+        GeometryReader { bounds in
+            strip(available: bounds.size.width).frame(maxWidth: .infinity)
+        }
+        .frame(height: writing.immersive == key ? 40 : 32)
         .onAppear {
             // The first keystroke also swaps the date controls for Save and
             // Cancel. Reassert body focus once the new button strip is mounted.
@@ -127,6 +205,8 @@ final class AccountWritingScrollView: NSScrollView {
 /// Keep the native source input, composition session and UndoManager. Only
 /// keyboard entry can trigger slash commands. Paste, sync and replay cannot.
 final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
+    weak var writing: AccountWriting?
+    private var inline: [MarkdownInline] = []
     var owner: RecordKey?
     var russian = false
     var writingPage = false {
@@ -229,8 +309,16 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if flags == .command && (key == "k" || key == "л") { links.edit(); return true }
             if flags == .command && (key == "b" || key == "и") { apply(.bold); return true }
+            if flags == .command && (key == "i" || key == "ш") { apply(.italic); return true }
+            if flags == .command && (key == "u" || key == "г") { apply(.underline); return true }
+            if flags == [.command, .option] && (key == "`" || key == "ё" || event.keyCode == 50) {
+                apply(.code)
+                return true
+            }
             if flags == [.command, .shift] {
                 switch key {
+                case "x", "ч": apply(.strike)
+                case "y", "н": apply(.highlight)
                 case "7", "&": apply(.numbered)
                 case "8", "*": apply(.bullet)
                 case "s", "ы": apply(.checklist)
@@ -257,7 +345,24 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     func perform(_ change: MarkdownFormat.Edit) {
+        // AppKit replays an insertion with a collapsed caret. Record the two
+        // selections on either side of its edit so the last callback in each
+        // direction runs after the original string has been restored.
+        let history = undoManager
+        history?.beginUndoGrouping()
+        defer { history?.endUndoGrouping() }
+        rememberSelection(selectedRange(), onRedo: false)
         replaceSource(change.range, with: change.replacement, selecting: change.selection)
+        rememberSelection(change.selection, onRedo: true)
+    }
+
+    private func rememberSelection(_ range: NSRange, onRedo: Bool) {
+        undoManager?.registerUndo(withTarget: self) { editor in
+            editor.rememberSelection(range, onRedo: onRedo)
+            guard editor.undoManager?.isRedoing == onRedo, NSMaxRange(range) <= editor.string.utf16.count else { return }
+            editor.setSelectedRange(range)
+            editor.scrollRangeToVisible(range)
+        }
     }
 
     func replaceSource(_ range: NSRange, with text: String, selecting selection: NSRange? = nil) {
@@ -315,12 +420,12 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         return menu
     }
 
-    func showChoices(slash: Bool) {
+    func showChoices(slash: Bool, overflow: Set<MarkdownFormat>? = nil) {
         guard canFormat, let window, window.makeFirstResponder(self) else { return }
         let range = selectedRange()
         let anchor = firstRect(forCharacterRange: NSRange(location: range.location, length: 0), actualRange: nil)
         let point = convert(window.convertFromScreen(anchor).origin, from: nil)
-        let menu = choices(slash: slash, includeBold: slash)
+        let menu = choices(slash: slash, includeBold: slash, overflow: overflow)
         menu.popUp(positioning: nil, at: point, in: self)
     }
 
@@ -331,7 +436,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         let slash: Bool
     }
 
-    func choices(slash: Bool, includeBold: Bool) -> NSMenu {
+    func choices(slash: Bool, includeBold: Bool, overflow: Set<MarkdownFormat>? = nil) -> NSMenu {
         let menu = NSMenu()
         let selection = selectedRange(), source = string
         func add(_ command: MarkdownFormat, label: String, id: String) {
@@ -341,6 +446,12 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
             item.representedObject = Choice(command: command, source: source, selection: selection, slash: slash)
             menu.addItem(item)
         }
+        if let overflow {
+            for style in WritingStyle.all where overflow.contains(style.format) {
+                add(style.format, label: style.label(russian), id: style.identifier)
+            }
+            return menu
+        }
         for level in 1...6 {
             add(.heading(level), label: (russian ? "Заголовок " : "Heading ") + String(level), id: "Format-Heading\(level)")
         }
@@ -349,7 +460,9 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
             add(.numbered, label: russian ? "Нумерованный список" : "Numbered List", id: "Format-Number")
             add(.checklist, label: russian ? "Список дел" : "Check Item", id: "Format-Checklist")
             add(.toggleCheck, label: russian ? "Отметить пункт" : "Toggle Check", id: "Format-ToggleCheck")
-            add(.bold, label: russian ? "Полужирный" : "Bold", id: "Format-Bold")
+            for style in WritingStyle.all {
+                add(style.format, label: style.label(russian), id: style.identifier)
+            }
         }
         return menu
     }
@@ -381,6 +494,21 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     func reveal(selection: NSRange?) {
         var next = markers
         let source = string as NSString
+        if writing?.input === self, let writing {
+            let active = Set(inline.compactMap { span -> MarkdownFormat? in
+                guard let selection, selection.location >= span.range.location,
+                      NSMaxRange(selection) <= NSMaxRange(span.range),
+                      selection.length > 0 || selection.location < NSMaxRange(span.range) else { return nil }
+                return span.format
+            })
+            if active != writing.activeStyles {
+                writing.activeStyles = active
+                // A solid selection otherwise completely covers the highlight.
+                let selectionColor = NSColor.selectedTextBackgroundColor
+                selectedTextAttributes[.backgroundColor] = active.contains(.highlight)
+                    ? selectionColor.blended(withFraction: 0.35, of: .systemYellow) ?? selectionColor : selectionColor
+            }
+        }
         if let selection, NSMaxRange(selection) <= source.length {
             let line = source.lineRange(for: selection)
             next.remove(integersIn: line.location..<NSMaxRange(line))
@@ -388,8 +516,10 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         let difference = next.symmetricDifference(suppressedMarkers)
         suppressedMarkers = next
         guard let start = difference.first, let last = difference.last, start < source.length else { return }
-        layoutManager?.invalidateGlyphs(forCharacterRange: NSRange(location: start, length: min(last + 1, source.length) - start),
-                                       changeInLength: 0, actualCharacterRange: nil)
+        let range = NSRange(location: start, length: min(last + 1, source.length) - start)
+        layoutManager?.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+        layoutManager?.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+        layoutManager?.invalidateDisplay(forCharacterRange: range)
     }
 
     func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
@@ -488,7 +618,36 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     // Styling never changes source length or creates a formatting payload.
     // Use UTF-16 in both the backing store and the layout so that selecting a
     // styled word, copying it and undoing still refer to the same characters.
-    private static let styles = try! NSRegularExpression(pattern: #"(?m)^(#{1,6} )[^\r\n]*|\*\*[^*\r\n]+\*\*"#)
+    private static let headings = try! NSRegularExpression(pattern: #"(?m)^(#{1,6} )[^\r\n]*"#)
+
+    private func render(_ span: MarkdownInline, in storage: NSTextStorage) {
+        let characters = NSRange(location: NSMaxRange(span.opening),
+                                 length: span.closing.location - NSMaxRange(span.opening))
+        switch span.format {
+        case .italic, .bold:
+            let trait: NSFontTraitMask = span.format == .italic ? .italicFontMask : .boldFontMask
+            storage.enumerateAttribute(.font, in: span.range) { value, range, _ in
+                guard let font = value as? NSFont else { return }
+                let styled = NSFontManager.shared.convert(font, toHaveTrait: trait)
+                storage.addAttribute(.font, value: styled, range: range)
+            }
+        case .underline:
+            storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: span.range)
+        case .strike:
+            storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                                   .foregroundColor: NSColor.secondaryLabelColor], range: span.range)
+        case .highlight:
+            storage.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.38), range: characters)
+        case .code:
+            storage.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
+                                   .backgroundColor: NSColor.labelColor.withAlphaComponent(0.08)], range: characters)
+        default: return
+        }
+        for mark in [span.opening, span.closing] {
+            markers.insert(integersIn: mark.location..<NSMaxRange(mark))
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: mark)
+        }
+    }
 
     func refreshStyle() {
         guard !hasMarkedText(), let storage = textStorage else { return }
@@ -504,21 +663,15 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         bullets = IndexSet()
         storage.beginEditing()
         storage.setAttributes(base, range: range)
-        for match in Self.styles.matches(in: body, range: range) {
+        for match in Self.headings.matches(in: body, range: range) {
             let heading = match.range(at: 1)
-            let size: CGFloat = heading.location == NSNotFound ? 14 : max(14, 20 - CGFloat(heading.length))
+            let size = max(14, 20 - CGFloat(heading.length))
             storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: size), range: match.range)
-            if heading.location != NSNotFound {
-                markers.insert(integersIn: heading.location..<NSMaxRange(heading))
-                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: heading)
-            } else {
-                for offset in [match.range.location, NSMaxRange(match.range) - 2] {
-                    markers.insert(integersIn: offset..<(offset + 2))
-                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
-                                         range: NSRange(location: offset, length: 2))
-                }
-            }
+            markers.insert(integersIn: heading.location..<NSMaxRange(heading))
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: heading)
         }
+        inline = MarkdownInline.spans(in: body)
+        for span in inline { render(span, in: storage) }
         for link in MarkdownLink.spans(in: body) {
             storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: link.range)
             markers.insert(link.range.location)

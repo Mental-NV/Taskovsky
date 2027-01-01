@@ -44,6 +44,7 @@ struct AccountDescriptionField: NSViewRepresentable {
         view.string = text
         view.layoutManager?.delegate = view
         view.owner = item.key
+        view.writing = writing
         view.links.bind(model)
         view.actions.bind(model)
         view.isEditable = enabled && !readOnly

@@ -2,8 +2,8 @@ import Foundation
 
 /// One source edit, including the selection after replacing a typed slash.
 /// NSTextView and the pinned document editor both count UTF-16 code units.
-public enum MarkdownFormat: Equatable, Sendable {
-    case bold
+public enum MarkdownFormat: Hashable, Sendable {
+    case bold, italic, underline, strike, highlight, code
     case heading(Int)
     case numbered, bullet, checklist, toggleCheck, indent
 
@@ -52,7 +52,7 @@ public enum MarkdownFormat: Equatable, Sendable {
                         selection: inner.selection)
         }
         switch self {
-        case .bold:
+        case .bold, .italic, .underline, .strike, .highlight, .code:
             var start = selection.location, end = NSMaxRange(selection)
             func word(_ offset: Int) -> Bool {
                 guard let c = UnicodeScalar(source.character(at: offset)) else { return false }
@@ -69,9 +69,15 @@ public enum MarkdownFormat: Equatable, Sendable {
             let range = NSRange(location: start, length: end - start)
             guard Self.aligned(range, in: text), let span = Range(range, in: text) else { return nil }
             let old = text[span]
-            let remove = range.length >= 4 && old.hasPrefix("**") && old.hasSuffix("**")
-            let replacement = remove ? String(old.dropFirst(2).dropLast(2)) : "**" + old + "**"
-            let selected = range.length == 0 ? NSRange(location: start + 2, length: 0)
+            guard let mark = delimiter else { return nil }
+            let width = mark.utf16.count
+            // A single marker wraps an existing double style. On the next
+            // toggle the triple prefix loses just its outer delimiter.
+            let double = (mark == "*" || mark == "~") && old.hasPrefix(mark + mark)
+                && !old.hasPrefix(mark + mark + mark)
+            let remove = !double && range.length >= 2 * width && old.hasPrefix(mark) && old.hasSuffix(mark)
+            let replacement = remove ? String(old.dropFirst(width).dropLast(width)) : mark + old + mark
+            let selected = range.length == 0 ? NSRange(location: start + width, length: 0)
                 : NSRange(location: start, length: replacement.utf16.count)
             return Edit(range: range, replacement: replacement, selection: selected)
         case .heading(let level):

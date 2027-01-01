@@ -15,6 +15,10 @@ const linked = twoLinks + ' [[alpha';
 const editedLog = 'Retain the opening\nMeasured in immersive view after resize';
 const detachedLog = editedLog + '\nConfirmed in separate detail';
 const formats = new Map([
+    ['--inline-initial', []],
+    ['--inline-replay', ['::Salinity signal::']],
+    ['--inline-steps', ['**', '', '**', '', '*', '', '~', '', '~~', '', '`', '', '::']
+        .map(mark => mark + 'Salinity signal' + mark)],
     ['--views-initial', []],
     ['--views-replay', [editedLog, detachedLog]],
     ['--actions-initial', []],
@@ -88,7 +92,17 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--views-')) {
+        if (variant.startsWith('--inline-')) {
+            assert.equal(expected.size, 8);
+            assert.equal(expected.get('task/W-log').payload.content, 'Salinity signal');
+            assert.equal(expected.get('task/W-log').payload.itemType, 'note');
+            assert.equal(expected.get('task/W-range').payload.content, '::Salinity signal::');
+            assert.equal(expected.get('task/W-control').payload.content, 'Gauge 🚲\r\nTide э\u0301');
+            assert.equal(expected.get('task/W-control').payload.progress, 40);
+            assert.equal(expected.get('task/W-locked').payload.content, '<pre>e\u0301</pre>\r\n~~~');
+            assert.equal(expected.get('task/W-trash').payload.lifecycle, 'trash');
+            assert.equal(expected.get('project/W-archive').payload.archived, true);
+        } else if (variant.startsWith('--views-')) {
             assert.equal(expected.size, 10);
             assert.equal(expected.get('task/W-log').payload.content, 'Retain the opening\nReplace this line');
             assert.equal(expected.get('task/W-log').payload.itemType, 'note');

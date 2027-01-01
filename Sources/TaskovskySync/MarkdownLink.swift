@@ -33,7 +33,9 @@ public struct MarkdownLink: Sendable, Equatable {
 
     public static func spans(in text: String) -> [Self] {
         let source = text as NSString
+        let code = text.contains("`") ? MarkdownInline.spans(in: text).filter { $0.format == .code } : []
         return named.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
+            guard !code.contains(where: { NSLocationInRange(match.range.location, $0.range) }) else { return nil }
             let name = match.range(at: 1)
             let url = source.substring(with: match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2))
             guard validAddress(url), Range(match.range, in: text) != nil else { return nil }
@@ -55,6 +57,9 @@ public struct MarkdownLink: Sendable, Equatable {
 
     public static func address(in text: String, at offset: Int) -> String? {
         guard offset >= 0, offset <= text.utf16.count else { return nil }
+        if text.contains("`"), MarkdownInline.spans(in: text).contains(where: {
+            $0.format == .code && NSLocationInRange(offset, $0.range)
+        }) { return nil }
         if let link = spans(in: text).first(where: { NSLocationInRange(offset, $0.range) }) { return link.address }
         let line = (text as NSString).lineRange(for: NSRange(location: offset, length: 0))
         let match = plain.matches(in: text, range: line).first { offset >= $0.range.location && offset <= NSMaxRange($0.range) }
@@ -64,9 +69,14 @@ public struct MarkdownLink: Sendable, Equatable {
     private static func preview(_ value: String) -> String {
         let text = NSMutableString(string: value)
         for span in spans(in: value).reversed() { text.replaceCharacters(in: span.range, with: span.label) }
-        return (text as String)
-            .replacingOccurrences(of: #"(?m)^#{1,6} "#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"\*\*([^*\r\n]+)\*\*"#, with: "$1", options: .regularExpression)
+        var markers = IndexSet()
+        for style in MarkdownInline.spans(in: text as String) {
+            for marker in [style.opening, style.closing] {
+                markers.insert(integersIn: marker.location..<NSMaxRange(marker))
+            }
+        }
+        for range in markers.rangeView.reversed() { text.deleteCharacters(in: NSRange(range)) }
+        return (text as String).replacingOccurrences(of: #"(?m)^#{1,6} "#, with: "", options: .regularExpression)
     }
 
     /// Capture the original bytes as well as the selection. A pull may
