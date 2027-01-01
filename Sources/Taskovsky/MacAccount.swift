@@ -73,6 +73,8 @@ final class MacAccount: ObservableObject {
             if workspace?.session != oldValue?.session || workspace?.state.generation != oldValue?.state.generation {
                 closeCaptures()
                 calendarTask = nil
+                matrixTask = nil
+                matrixError = nil
                 arrangeError = nil
                 filterEditor = nil
                 filterRemoval = nil
@@ -131,6 +133,13 @@ final class MacAccount: ObservableObject {
                 next = navigation
             } else {
                 next = AccountNavigation.restore(workspace)
+            }
+            if next.inMatrix && !workspace.matrixVisible {
+                next.open(next.smartPreferences.hidesInbox(workspace.inbox, in: projection)
+                          ? projection.defaultProjectID ?? workspace.inbox : workspace.inbox)
+            }
+            if let task = matrixTask {
+                matrixTask = matrixItem(task.key) ?? (detailDraft?.original.key == task.key ? task : nil)
             }
             next.reconcileFilter(in: workspace, lists: projection)
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
@@ -224,6 +233,10 @@ final class MacAccount: ObservableObject {
                 sectionCapture = nil
             }
             if calendarTask != nil && navigation?.inCalendar != true { calendarTask = nil }
+            if navigation?.inMatrix != true {
+                if matrixTask != nil { matrixTask = nil }
+                if matrixError != nil { matrixError = nil }
+            }
             if oldValue?.selected != navigation?.selected || oldValue?.inCalendar != navigation?.inCalendar {
                 clearChecklistConversion()
             }
@@ -241,6 +254,7 @@ final class MacAccount: ObservableObject {
     @Published private(set) var navigationError = false
     var selection: RecordKey? {
         get {
+            if navigation?.inMatrix == true { return matrixTask?.key }
             if navigation?.inCalendar == true { return calendarTask?.key }
             return visibleRows.first { $0.id == navigation?.selected }?.record.key
         }
@@ -252,6 +266,11 @@ final class MacAccount: ObservableObject {
                 return
             }
             guard var next = navigation else { return }
+            if next.inMatrix {
+                matrixTask = newValue.flatMap(matrixItem)
+                clearChecklistConversion()
+                return
+            }
             if next.inCalendar {
                 calendarTask = newValue.flatMap(calendarItem)
                 clearChecklistConversion()
@@ -927,6 +946,64 @@ final class MacAccount: ObservableObject {
     func showCalendarFuture(_ visible: Bool) {
         guard workspace?.state.schema == 3, var next = navigation, next.inCalendar else { return }
         next.setFuture(visible)
+        updateNavigation(next)
+    }
+
+    @Published private(set) var matrixTask: AccountRecord?
+    @Published private(set) var matrixError: String?
+
+    var matrix: PersonalMatrix? {
+        guard let workspace, let navigation, navigation.inMatrix else { return nil }
+        let clock = AccountClock(zone: lists?.smart?.zone ?? .current)
+        return PersonalMatrix(workspace, clock: clock, now: localNow(), folded: navigation.folded)
+    }
+
+    private func matrixItem(_ key: RecordKey) -> AccountRecord? {
+        matrix?.quadrants.lazy.compactMap { $0.rows.first { $0.id == key }?.record }.first
+    }
+
+    func showMatrix(preset: PersonalMatrixRules.Action? = nil) {
+        guard let owner = workspace, owner.matrixVisible, operation == nil, !adding, !editingLists else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == owner.session,
+                  current.state.generation == owner.state.generation, let rules = PersonalMatrixRules(current),
+                  var next = self.navigation else { return }
+            self.matrixTask = nil
+            self.matrixError = nil
+            next.showMatrix()
+            self.visibleRows = []
+            self.updateNavigation(next)
+            if let preset { self.changeMatrix(preset, rules: rules) }
+        }
+    }
+
+    func changeMatrix(_ action: PersonalMatrixRules.Action, rules: PersonalMatrixRules) {
+        guard canChangeLists, navigation?.inMatrix == true, let owner = workspace, matrixTask == nil,
+              rules.canEdit(in: owner) else { return }
+        operation = .changingLists
+        matrixError = nil
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.applyMatrix(action, to: rules)
+                guard fresh.session == workspace?.session else { return }
+                workspace = fresh
+                if !fresh.state.pending.isEmpty {
+                    status = "Waiting to sync"
+                    scheduleSync(after: .milliseconds(350))
+                }
+            } catch ReplicaError.staleRecord {
+                matrixError = "The quadrant rules changed. Check the Matrix and try again."
+            } catch { matrixError = Self.describe(error) }
+        }
+    }
+
+    func foldMatrixTask(_ key: RecordKey, in level: Int, folded: Bool) {
+        guard var next = navigation, next.inMatrix, matrixTask == nil, canChangeLists,
+              let quadrant = matrix?.quadrants.first(where: { $0.id == level }),
+              quadrant.rows.contains(where: { $0.id == key && $0.hasChildren }) else { return }
+        next.foldMatrixTask(key.id, folded: folded)
         updateNavigation(next)
     }
 
@@ -1664,7 +1741,7 @@ final class MacAccount: ObservableObject {
 
     func refreshHistoryClock(_ zone: TimeZone = .current) {
         guard let workspace, var next = navigation, workspace.state.schema == 3 else { return }
-        if next.smartView != nil && hasTaskDraft {
+        if (next.smartView != nil || next.inMatrix) && hasTaskDraft {
             // A day change can remove the selected item. Keep invalid text
             // and its editor together until the user corrects or cancels it.
             return
@@ -1672,6 +1749,7 @@ final class MacAccount: ObservableObject {
         let projection = PersonalLists(workspace, clock: AccountClock(zone: zone), now: localNow())
         objectWillChange.send()
         lists = projection
+        if next.inMatrix, let task = matrixTask { matrixTask = matrixItem(task.key) }
         visibleRows = next.reconcile(projection, inbox: workspace.inbox)
         if next.searchQuery != nil {
             let index = AccountSearch(workspace)

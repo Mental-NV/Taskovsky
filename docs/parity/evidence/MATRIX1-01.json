@@ -1,0 +1,167 @@
+{
+  "id": "MATRIX1-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "New private v3 matrix account. Use the six relative-date records in the pinned desktop preset case. Inspect tide gate is overdue and high, Commission pump is undated and medium, Replace mooring line is due tomorrow and low, Order quay signs is later without priority, Book crane survey is later and high, Return dock key is due today without priority. Include hidden, archived, completed, abandoned, trashed, recurring, nested and note controls.",
+  "expected": "Open from the active account rail. Use the Simple, Complex and completed actions. Preserve all tasks. Verify the six IDs in order, positive and negative membership, grouping, folding, clock changes, stored settings, cancellation, offline reopen and lost-response replay. On a fresh reader verify the same four levels and saved arrangement.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Guide.ApplyFeatureRail → Shell.OnMatrix and InstallIndependentMenus → MatrixPane.Refresh, SetPreset and OnMenu → MatrixRules, MatrixWorkspace, MatrixSection, TreeRows → Replica.CommitMatrixChange → Payloads.Domain",
+  "macRoute": "AccountPanel and MacAccount → Matrix view and rule presets → shared projection and AccountClient → ProfileReplica",
+  "states": [
+    {
+      "key": "initial",
+      "case": "planning-matrix",
+      "phase": "start",
+      "state": "Four default quadrants in the signed-in workspace",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "russian",
+      "case": "ru-planning-matrix",
+      "phase": "start",
+      "state": "Localized compact quadrants",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "simple",
+      "case": "matrix-rule-wide-simple-100",
+      "phase": "midpoint",
+      "state": "Simple membership, keyboard selection and section order",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "presets",
+      "case": "matrix-rule-wide-simple-100",
+      "phase": "midpoint",
+      "state": "Rail presets menu",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "cancel",
+      "case": "matrix-rule-wide-simple-100",
+      "phase": "cancel",
+      "state": "Dismiss presets without a write",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "complex",
+      "case": "matrix-rule-wide-complex-100",
+      "phase": "midpoint",
+      "state": "Complex membership and date order",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "completed",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "Visibility of completed tasks",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "folded",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "A nested branch collapsed",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "blocked",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "Unavailable editing during an update",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "offline",
+      "case": "matrix-rule-wide-complex-100",
+      "phase": "final",
+      "state": "Offline relaunch retains settings",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "fresh",
+      "case": "matrix-rule-wide-complex-100",
+      "phase": "final",
+      "state": "Fresh device after replay",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "today",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "Civil-day rollover refreshes membership",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "stale",
+      "case": "planning-matrix",
+      "phase": "cancel",
+      "state": "Newer settings prevent stale preset overwrite",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "hidden",
+      "case": "planning-matrix",
+      "phase": "start",
+      "state": "Rail preference hides Matrix",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    },
+    {
+      "key": "scoped",
+      "case": "planning-matrix",
+      "phase": "midpoint",
+      "state": "Scope and presentation settings survive visibility toggle",
+      "class": "blocked",
+      "reason": "Unrelated records in the reference Matrix prevent a matched setup. Preset controls and exact focus behavior are unverified.",
+      "nextObservation": "Check the active Matrix and rail menus with an equivalent private set and no unrelated rows in any quadrant.",
+      "retry": "Verify an empty or isolated Matrix across all quadrants with authorized reversible data, then review the geometry and freeze the matched plan."
+    }
+  ],
+  "readiness": "TickTick 8.2.20 (922) connected session 2027-01-01. Four-part rail control after Calendar opened Eisenhower Matrix with four named scroll areas and No tasks in empty quadrants. Unrelated records in one quadrant preclude matched frames. No preset entries verified. No paid imagery or native exception."
+}

@@ -87,7 +87,7 @@ struct AccountPanel: View {
             sidebarOpen = false
             // ListViewport restores keyboard focus after applying the saved
             // scroll offset. Keep that row visible even if we started narrow.
-            if let nav = model.navigation, model.selection != nil, !nav.inCalendar, nav.searchQuery == nil,
+            if let nav = model.navigation, model.selection != nil, !nav.inCalendar, !nav.inMatrix, nav.searchQuery == nil,
                !nav.isProject || model.lists?.boards[nav.project] == nil {
                 presentation.hideOverlay()
             } else {
@@ -335,7 +335,18 @@ struct AccountPanel: View {
         let item = model.visibleRows.first { $0.id == nav.selected }?.record
         return HStack(spacing: 0) {
             rail(workspace)
-            if nav.inCalendar, let day = nav.calendarDay {
+            if nav.inMatrix, let matrix = model.matrix {
+                AccountMatrixView(model: model, matrix: matrix, navigation: nav, workspace: workspace)
+                    .overlay(alignment: .trailing) {
+                        if let task = model.matrixTask {
+                            detail(task)
+                                .frame(width: min(384, max(1, size.width - AccountLayout.rail)))
+                                .background(.background)
+                                .overlay(alignment: .leading) { Divider() }
+                                .shadow(color: .black.opacity(0.08), radius: 8, x: -3)
+                        }
+                    }
+            } else if nav.inCalendar, let day = nav.calendarDay {
                 let ru = locale.language.languageCode?.identifier == "ru"
                 let compact = size.width < 620
                 if nav.calendarSidebar && !compact && workspace.state.schema == 3 {
@@ -424,6 +435,7 @@ struct AccountPanel: View {
                              availableHeight: max(280, size.height - 65))
         }
         .onChange(of: nav.smartView) { _, _ in sidebarOpen = false }
+        .onChange(of: nav.inMatrix) { _, _ in sidebarOpen = false }
         .onChange(of: nav.filterID) { _, _ in sidebarOpen = false }
         .onChange(of: nav.tag) { _, _ in sidebarOpen = false }
         .onChange(of: nav.closedView) { _, _ in sidebarOpen = false }
@@ -542,12 +554,34 @@ struct AccountPanel: View {
             .accessibilityValue(workspace?.email ?? "")
             .help(workspace?.email ?? "Account")
             .disabled(model.operation != nil || model.adding)
+            let matrix = model.navigation?.inMatrix == true
             let calendar = model.navigation?.inCalendar == true
             let search = model.navigation?.searchQuery != nil && model.navigation?.filterID == nil
-            railButton("Tasks", icon: "checkmark.square", selected: workspace != nil && !calendar && !search) {
+            railButton("Tasks", icon: "checkmark.square", selected: workspace != nil && !calendar && !matrix && !search) {
                 if let project = model.inboxNavigationTarget { model.navigate(to: project) }
             }
             railButton("Calendar", icon: "calendar", selected: calendar) { model.showCalendar() }
+            if let workspace, let rules = PersonalMatrixRules(workspace) {
+                let ru = locale.language.languageCode?.identifier == "ru"
+                railButton(ru ? "Матрица Эйзенхауэра" : "Eisenhower Matrix", icon: "square.grid.2x2.fill", selected: matrix) {
+                    model.showMatrix()
+                }
+                .focusable(true, interactions: .edit)
+                .onKeyPress(keys: [.space, .return]) { _ in
+                    Task { @MainActor in
+                        if model.workspace?.session == workspace.session { model.showMatrix() }
+                    }
+                    return .handled
+                }
+                .contextMenu {
+                    Menu(ru ? "Наборы правил" : "Rule presets") {
+                        Button(ru ? "Простые правила" : "Simple rules") { model.showMatrix(preset: .simple) }
+                            .accessibilityIdentifier("MatrixSimple")
+                        Button(ru ? "Сложные правила" : "Complex rules") { model.showMatrix(preset: .complex) }
+                            .accessibilityIdentifier("MatrixComplex")
+                    }.disabled(!rules.canEdit(in: workspace) || !model.canChangeLists)
+                }
+            }
             if workspace == nil || workspace?.state.schema == 3 {
                 railButton("Search", icon: "magnifyingglass", selected: search) { model.present(.search) }
             }

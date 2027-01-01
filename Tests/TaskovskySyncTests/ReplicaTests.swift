@@ -4844,6 +4844,135 @@ final class ReplicaTests: XCTestCase {
         XCTAssertTrue(midnight(.period("today")))
     }
 
+    func testMatrixScopePresentationTreeClockAndPresetPreservation() async throws {
+        let replica = try open()
+        let contract = try Contract.load(3)
+        let empty: [String: WireValue] = [
+            "projectIds": .array([]), "folderIds": .array([]), "tagIds": .array([]), "types": .array([]),
+            "tagged": .bool(false), "untagged": .bool(false)
+        ]
+        let order: WireValue = .object(["groupBy": .string("none"), "orderBy": .string("manual"),
+                                        "taskIds": .array([.string("A-note"), .string("A-root")])])
+        let presentation: WireValue = .object(["groupBy": .string("none"), "orderBy": .string("manual"),
+                                               "orders": .array([order])])
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            func change(_ id: String, _ edit: (inout [String: WireValue]) throws -> Void) throws {
+                let index = try XCTUnwrap(images.firstIndex { $0["entityId"] == .string(id) })
+                var image = try XCTUnwrap(images[index].object)
+                var fields = try XCTUnwrap(image["payload"]?.object)
+                try edit(&fields)
+                image["payload"] = .object(fields)
+                images[index] = .object(image)
+            }
+            try change("A-Inbox") { $0["projectId"] = .string("A-hidden") }
+            try change("A-slot1") { $0["projectId"] = .string("A-archive") }
+            try change("matrix") { fields in
+                var quadrants = try XCTUnwrap(fields["quadrants"]?.array)
+                var rule = try XCTUnwrap(quadrants[0].object)
+                rule["name"] = .string("Survey")
+                rule["emoji"] = .string("⚓")
+                rule["priority"] = .array([])
+                rule["presentation"] = presentation
+                var scope = empty
+                scope["projectIds"] = .array([.string("A-board")])
+                rule["scope"] = .object(scope)
+                quadrants[0] = .object(rule)
+                var recurrence = try XCTUnwrap(quadrants[1].object)
+                recurrence["priority"] = .array([])
+                scope = empty
+                scope["datePresets"] = .array([.string("recurring")])
+                recurrence["scope"] = .object(scope)
+                quadrants[1] = .object(recurrence)
+                var span = try XCTUnwrap(quadrants[2].object)
+                span["priority"] = .array([])
+                scope = empty
+                scope["dateSpan"] = .object(["from": .integer(0), "to": .integer(0)])
+                scope["untagged"] = .bool(true)
+                span["scope"] = .object(scope)
+                quadrants[2] = .object(span)
+                fields["quadrants"] = .array(quadrants)
+                XCTAssertTrue(contract.acceptsPayload("matrixSettings", .object(fields)))
+                var bad = fields
+                var invalid = quadrants
+                invalid[2] = invalid[1]
+                bad["quadrants"] = .array(invalid)
+                XCTAssertFalse(contract.acceptsPayload("matrixSettings", .object(bad)))
+                var duplicate = try XCTUnwrap(presentation.object)
+                duplicate["orders"] = .array([order, order])
+                rule["presentation"] = .object(duplicate)
+                quadrants[0] = .object(rule)
+                bad["quadrants"] = .array(quadrants)
+                XCTAssertFalse(contract.acceptsPayload("matrixSettings", .object(bad)))
+            }
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        let march = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-02T23:59:59Z"))
+        func projection(_ time: Date, folded: Set<String> = []) throws -> PersonalMatrix {
+            try XCTUnwrap(PersonalMatrix(owner, clock: AccountClock(zone: .gmt), now: time, folded: folded))
+        }
+        let grid = try projection(march)
+        let first = grid.quadrants[0]
+        XCTAssertEqual(first.rows.map(\.id.id), ["A-note", "A-root", "A-level1", "A-level2", "A-level3", "A-level4"])
+        XCTAssertEqual(first.rows.map(\.depth), [0, 0, 1, 2, 3, 4])
+        XCTAssertTrue(first.rows[1].hasChildren)
+        let midnight = try projection(march.addingTimeInterval(1), folded: ["A-root"])
+        XCTAssertEqual(midnight.quadrants[0].rows.map(\.id.id), ["A-note", "A-root"])
+        let repeats = grid.quadrants[1].rows
+        XCTAssertTrue(repeats.allSatisfy { $0.record.occurrence != nil })
+        XCTAssertTrue(repeats.contains { $0.id.id == "A-journal" })
+        let today = grid.quadrants[2].rows.map(\.id.id)
+        XCTAssertTrue(today.contains("A-slot0"))
+        XCTAssertTrue(today.contains("A-range"))
+        XCTAssertFalse(midnight.quadrants[2].rows.contains { $0.id.id == "A-slot0" })
+        XCTAssertTrue(midnight.quadrants[2].rows.contains { $0.id.id == "A-range" })
+        let all = Set(grid.quadrants.flatMap { $0.rows.map(\.id.id) })
+        XCTAssertTrue(all.isDisjoint(with: ["A-Inbox", "A-completed", "A-abandoned", "A-slot1", "A-trash"]))
+        XCTAssertFalse(grid.rules.canEdit(in: owner))
+        owner.supportsMatrixFilters = true
+        XCTAssertFalse(grid.rules.canEdit(in: owner))
+        owner.supportsMatrixPresentation = true
+        XCTAssertTrue(grid.rules.canEdit(in: owner))
+        try await replica.applyMatrix(.toggleCompleted, to: grid.rules)
+        do {
+            try await replica.applyMatrix(.complex, to: grid.rules)
+            XCTFail("Outdated settings replaced a newer toggle")
+        } catch ReplicaError.staleRecord {}
+        owner = try await defaultsWorkspace(open())
+        let toggled = try projection(march)
+        XCTAssertEqual(toggled.rules.quadrants, grid.rules.quadrants)
+        XCTAssertTrue(toggled.quadrants[3].rows.contains { $0.id.id == "A-completed" && $0.section == .closed })
+        XCTAssertFalse(toggled.quadrants[3].rows.contains { $0.id.id == "A-abandoned" })
+        try await replica.applyMatrix(.complex, to: toggled.rules)
+        owner = try await defaultsWorkspace(open())
+        let changed = try projection(march)
+        XCTAssertEqual(changed.quadrants[0].name, "Survey")
+        XCTAssertEqual(changed.quadrants[0].emoji, "⚓")
+        XCTAssertEqual(changed.rules.quadrants[0]["presentation"], presentation)
+        XCTAssertEqual(changed.rules.quadrants[0]["scope"], .object(empty))
+        XCTAssertNil(changed.rules.quadrants[3]["scope"])
+        XCTAssertTrue(changed.rules.showCompleted)
+        XCTAssertFalse(changed.quadrants.flatMap(\.rows).contains { $0.id.id == "A-note" })
+    }
+
+    func testMatrixRailPreferenceExcludesWorkspaceWithoutMatrix() async throws {
+        let replica = try open()
+        let input = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            images.append(.object(["entityId": .string("desktopFeatures"), "kind": .string("preference"),
+                "schemaVersion": .integer(3), "version": .string("1"), "deleted": .bool(false),
+                "payload": .object(["key": .string("desktopFeatures"), "value": .object(["rail": .array([.string("focus")])])])]))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(input, schema: 3)
+        let owner = try await defaultsWorkspace(replica)
+        XCTAssertFalse(owner.matrixVisible)
+        XCTAssertNil(PersonalMatrix(owner))
+        XCTAssertNil(PersonalMatrixRules(owner))
+    }
+
     func testNormalSavedFilterValidationReferencesAndAtomicCreate() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

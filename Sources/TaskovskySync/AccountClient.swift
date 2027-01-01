@@ -9,6 +9,8 @@ public struct AccountWorkspace: Sendable {
     public let profileDirectory: URL
     public internal(set) var supportsTeamFilters = false
     public internal(set) var supportsSmartRanks = false
+    public internal(set) var supportsMatrixFilters = false
+    public internal(set) var supportsMatrixPresentation = false
     public internal(set) var supportsFilterEditor = false
     public internal(set) var supportsListPresentation = false
     public internal(set) var supportsSectionActions = false
@@ -85,6 +87,8 @@ public actor AccountClient {
         var access: String?
         var supportsTeamFilters = false
         var supportsSmartRanks = false
+        var supportsMatrixFilters = false
+        var supportsMatrixPresentation = false
         var supportsFilterEditor = false
         var supportsListPresentation = false
         var supportsSectionActions = false
@@ -110,6 +114,7 @@ public actor AccountClient {
             try await AccountWorkspace(session: id, profile: replica.profile, email: email,
                                        inbox: replica.inbox, state: replica.snapshot(), profileDirectory: replica.directory,
                                        supportsTeamFilters: supportsTeamFilters, supportsSmartRanks: supportsSmartRanks,
+                                       supportsMatrixFilters: supportsMatrixFilters, supportsMatrixPresentation: supportsMatrixPresentation,
                                        supportsFilterEditor: supportsFilterEditor, supportsListPresentation: supportsListPresentation,
                                        supportsSectionActions: supportsSectionActions,
                                        supportsSectionTransfers: supportsSectionTransfers,
@@ -146,6 +151,8 @@ public actor AccountClient {
         session.supportsSmartRanks = marker["smartListRanks"] == .bool(true)
         session.supportsSectionActions = marker["sectionActions"] == .bool(true)
         session.supportsSectionTransfers = marker["moveSections"] == .bool(true)
+        session.supportsMatrixFilters = marker["matrixFilters"] == .bool(true)
+        session.supportsMatrixPresentation = marker["matrixPresentation"] == .bool(true)
         session.supportsFilterEditor = marker["filterEditor"] == .bool(true)
         session.supportsListPresentation = marker["listPresentation"] == .bool(true)
         session.supportsPlacement = marker["capturePlacement"] == .bool(true)
@@ -233,6 +240,8 @@ public actor AccountClient {
                               "checklistBranchMoves": .bool(session.supportsChecklistTransfers),
                               "teamFilters": .bool(session.supportsTeamFilters),
                               "smartListRanks": .bool(session.supportsSmartRanks),
+                              "matrixFilters": .bool(session.supportsMatrixFilters),
+                              "matrixPresentation": .bool(session.supportsMatrixPresentation),
                               "filterEditor": .bool(session.supportsFilterEditor),
                               "listPresentation": .bool(session.supportsListPresentation),
                               "sectionActions": .bool(session.supportsSectionActions),
@@ -257,6 +266,8 @@ public actor AccountClient {
         session.supportsSmartRanks = values.contains(.string("smartListRanks"))
         session.supportsSectionActions = values.contains(.string("sectionActions"))
         session.supportsSectionTransfers = values.contains(.string("moveSections"))
+        session.supportsMatrixFilters = values.contains(.string("matrixFilters"))
+        session.supportsMatrixPresentation = values.contains(.string("matrixPresentation"))
         session.supportsFilterEditor = values.contains(.string("filterEditor"))
         session.supportsListPresentation = values.contains(.string("listPresentation"))
         session.supportsPlacement = values.contains(.string("capturePlacement"))
@@ -524,6 +535,17 @@ public actor AccountClient {
         guard !upgrading else { throw ServerError.inProgress }
         try await session.replica.mergeTag(draft)
         guard active?.id == draft.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
+    public func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) async throws -> AccountWorkspace {
+        let session = try current(rules.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard rules.supported(filters: session.supportsMatrixFilters, presentation: session.supportsMatrixPresentation) else {
+            throw ReplicaError.staleRecord
+        }
+        try await session.replica.applyMatrix(action, to: rules)
+        guard active?.id == rules.session else { throw ReplicaError.staleRequest }
         return try await session.view()
     }
 

@@ -122,6 +122,15 @@ struct Contract: Sendable {
             if let span = value["span"], let from = span["from"]?.string, let to = span["to"]?.string { return from <= to }
             if let word = value["keyword"]?.string { return !word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             return true
+        case "matrixSettings" where version == 3:
+            let quadrants = value["quadrants"]?.array ?? []
+            guard Set(quadrants.compactMap { $0["level"]?.integer }).count == 4 else { return false }
+            for quadrant in quadrants {
+                let orders = quadrant["presentation"]?["orders"]?.array ?? []
+                let pairs = orders.map { [$0["groupBy"]?.string, $0["orderBy"]?.string] }
+                if Set(pairs).count != orders.count { return false }
+            }
+            return true
         case "savedFilter" where version == 3:
             let normal = value["editorMode"] == .string("normal")
             guard let clauses = value["conditions"]?.array, !normal || value["match"] == .string("all") else { return false }

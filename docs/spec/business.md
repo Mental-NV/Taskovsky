@@ -184,6 +184,12 @@ Editing keeps the filter ID and sort order. Recheck new references against curre
 
 Custom date ranges require two valid dates, with the end on or after the start. A schedule matches if it overlaps either endpoint or falls inside the range. A single start or due date represents one day. Instant timestamps use the device zone. Floating and all-day dates retain their civil day. Relative week ranges honor the account’s first weekday.
 
+## Account Matrix
+
+The v3 [Matrix](../../Sources/TaskovskySync/PersonalMatrix.swift) uses the current personal planning records, including the current occurrence of each active series. Exclude archived projects, items in Trash, abandoned tasks and completed tasks when hidden. With no explicit project or folder, honor the list’s smart-list visibility. A priority rule excludes notes. Evaluate date alternatives against the full civil-day span. A parent and child appear together only when both match a quadrant. Matching children inherit the root’s section.
+
+Simple uses priorities 5, 3, 1 and 0 in level order. Complex puts high and medium together and low and unprioritized together. In each pair the first quadrant includes overdue, today and tomorrow. The other includes later and undated tasks. Changing presets clears any existing scope and preserves the quadrant order, custom labels, sorting and saved arrangements. The completed switch changes only visibility. [Local saves](../../Sources/TaskovskySync/PersonalSync.swift) reject stale settings and serialize changes to the same versioned record. Opening a view or dismissing a menu does not edit task data.
+
 ## Local records and capture
 
 A [workspace](../../Sources/TaskovskyDomain/Models.swift) contains tasks and notes, lists, folders, tags, saved filters, templates and records of changes to child tasks. Each task or note has a stable ID. An item without a list belongs to Inbox.

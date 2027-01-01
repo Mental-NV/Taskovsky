@@ -284,6 +284,25 @@ extension ProfileReplica {
         }
     }
 
+    func applyMatrix(_ action: PersonalMatrixRules.Action, to rules: PersonalMatrixRules) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard rules.key.profile == profile, position.schema == 3, position.generation == rules.generation else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            let current = try readSnapshot().records[rules.key]
+            let before = current?.payload
+            guard try before?.encoded() == rules.original?.encoded(), before != .null else {
+                throw ReplicaError.staleRecord
+            }
+            let payload = try rules.applying(action)
+            if payload == before { return }
+            let mutation = try Mutation(key: rules.key, schema: 3, base: current?.version, operation: .put, payload: payload)
+            try enqueue(mutation, base: current?.version, position: position, predecessor: predecessor(of: rules.key))
+        }
+    }
+
     func deleteFilter(_ removal: PersonalFilterRemoval) throws {
         try db.transaction {
             let position = try writablePosition()

@@ -31,7 +31,9 @@ struct AccountNavigation: Equatable, Codable {
     var route: PersonalSmartRoute? {
         smartView.map(PersonalSmartRoute.tasks) ?? closedView.map(PersonalSmartRoute.closed)
     }
-    var isProject: Bool { tag == nil && smartView == nil && closedView == nil && !inCalendar && searchQuery == nil }
+    private var matrixVisible: Bool?
+    var inMatrix: Bool { matrixVisible == true }
+    var isProject: Bool { tag == nil && smartView == nil && closedView == nil && !inCalendar && !inMatrix && searchQuery == nil }
 
     private var foldedDates: Set<String>?
     private var foldedSections: [String: Set<String>]?
@@ -216,6 +218,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func search(_ query: String?, task: String? = nil, filters: AccountSearch.Filters = .init()) {
+        matrixVisible = nil
         filterID = nil
         savedFilters = query == nil || filters.isEmpty ? nil : filters.applied
         searchQuery = query
@@ -228,6 +231,22 @@ struct AccountNavigation: Equatable, Codable {
             select(nil, in: [])
         }
     }
+
+    mutating func showMatrix() {
+        search(nil)
+        calendarVisible = false
+        closedView = nil
+        smartView = nil
+        tag = nil
+        matrixVisible = true
+        select(nil, in: [])
+        scroll(nil, by: 0)
+    }
+
+    mutating func foldMatrixTask(_ id: String, folded value: Bool) {
+        if value { folded.insert(id) } else { folded.remove(id) }
+    }
+
     var inCalendar: Bool { calendarVisible == true && calendarDay != nil }
     var calendarDay: AccountDay? { calendarDate.flatMap(AccountDay.init) }
 
@@ -418,6 +437,7 @@ struct AccountNavigation: Equatable, Codable {
     }
 
     mutating func reconcile(_ projection: PersonalLists, inbox: String) -> [PersonalLists.Row] {
+        if inMatrix { return [] }
         if !projection.entries.contains(where: { $0.id == project }) {
             let retainedDay = inCalendar ? calendarDay : nil
             let query = searchQuery, task = searchSelection, criteria = filters

@@ -184,6 +184,12 @@ The full results list keeps the selected row when the window narrows. Select a r
 
 Enter a server address and open [Connection settings](../../Sources/Taskovsky/ConnectionSheet.swift) before signing in, or use Account in Settings after signing in. Choose No proxy, HTTP proxy or Use system settings. The HTTP proxy needs an address and port. Test checks readiness with the entered settings without saving them. Save applies the selection even if you skipped Test. Escape cancels the check and discards unsaved changes.
 
+## Mac account Matrix
+
+When enabled in the v3 rail, choose [Eisenhower Matrix](../../Sources/Taskovsky/AccountMatrixView.swift) after Calendar. Scroll each quadrant separately. Select a task, move with Up or Down, fold or expand with Left or Right, and open detail with Return or a double-click. Close the inspector to return to the grid.
+
+Secondary-click the rail icon and choose **Rule presets** to apply Simple or Complex. The top-right menu shows or hides completed tasks. Escape dismisses the menu without changing the rules.
+
 ## Mac local workspace
 
 - [Tasks](../../Sources/Taskovsky/App.swift) combines sidebar navigation, a list, board or timeline, and task detail. The detail pane can move into a drawer or open in its own window. [Quick Entry](../../Sources/Taskovsky/QuickEntry.swift) captures tasks and notes. When URL parsing is enabled, a URL used as a title can trigger a [web request](../../Sources/TaskovskyCore/URLTitle.swift) to fetch the page title.
