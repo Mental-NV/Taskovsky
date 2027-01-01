@@ -527,6 +527,15 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func deleteFilter(_ removal: PersonalFilterRemoval) async throws -> AccountWorkspace {
+        let session = try current(removal.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        guard session.supportsFilterEditor else { throw ReplicaError.staleRecord }
+        try await session.replica.deleteFilter(removal)
+        guard active?.id == removal.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveFilter(_ draft: PersonalFilterDraft) async throws -> (AccountWorkspace, Bool) {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

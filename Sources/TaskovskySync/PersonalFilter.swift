@@ -233,6 +233,7 @@ public struct PersonalSavedFilter: Identifiable, Sendable {
     public let key: RecordKey
     public let name: String
     public let rule: PersonalFilterRule?
+    fileprivate let source: AccountRecord
 
     public static func all(in workspace: AccountWorkspace) -> [Self] {
         guard workspace.state.schema == 3 else { return [] }
@@ -240,8 +241,36 @@ public struct PersonalSavedFilter: Identifiable, Sendable {
             $0.key.profile == workspace.profile && $0.key.scope == .personal && $0.key.kind == "savedFilter" && !$0.deleted
         }.sorted(by: PersonalTag.precedes).compactMap { record in
             guard let name = record.payload["name"]?.string else { return nil }
-            return Self(key: record.key, name: name, rule: PersonalFilterRule(record.payload))
+            return Self(key: record.key, name: name, rule: PersonalFilterRule(record.payload), source: record)
         }
+    }
+}
+
+/// Delete the definition that was presented for confirmation. A changed
+/// rule needs a new confirmation even when the display name is unchanged.
+public struct PersonalFilterRemoval: Sendable {
+    public let item: PersonalSavedFilter
+    public let session: UUID
+    let generation: String
+
+    public init?(_ item: PersonalSavedFilter, in owner: AccountWorkspace) {
+        self.item = item
+        session = owner.session
+        generation = owner.state.generation
+        guard isCurrent(in: owner) else { return nil }
+    }
+
+    public func isCurrent(in owner: AccountWorkspace) -> Bool {
+        session == owner.session && item.key.profile == owner.profile && owner.supportsFilterEditor
+            && current(in: owner.state) != nil
+    }
+
+    func current(in state: ReplicaSnapshot) -> AccountRecord? {
+        guard state.schema == 3, !state.paused, generation == state.generation,
+              item.key.scope == .personal, item.key.kind == "savedFilter",
+              let row = state.records[item.key], !row.deleted,
+              (try? row.payload.encoded() == item.source.payload.encoded()) == true else { return nil }
+        return row
     }
 }
 

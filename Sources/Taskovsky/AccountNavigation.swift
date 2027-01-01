@@ -188,10 +188,11 @@ struct AccountNavigation: Equatable, Codable {
         filtersFolded = false
     }
 
-    mutating func reconcileFilter(in owner: AccountWorkspace) {
+    mutating func reconcileFilter(in owner: AccountWorkspace, lists: PersonalLists) {
         guard let filterID else { return }
         guard let item = PersonalSavedFilter.all(in: owner).first(where: { $0.id == filterID }), item.rule != nil else {
-            open(owner.inbox)
+            let hidden = smartPreferences.hidesInbox(owner.inbox, in: lists)
+            open(hidden ? lists.defaultProjectID ?? owner.inbox : owner.inbox)
             return
         }
         let folded = filtersFolded

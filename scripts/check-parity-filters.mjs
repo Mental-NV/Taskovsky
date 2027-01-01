@@ -1,4 +1,4 @@
-// Independent device readback on disposable --search and --scoped-filter accounts.
+// Independent device readback on disposable --search, --scoped-filter and --delete-filter accounts.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -7,14 +7,15 @@ import {join} from 'node:path';
 const [folder, option] = process.argv.slice(2);
 const advanced = option === '--advanced';
 const preview = option === '--preview';
-const scoped = option === '--scoped' || advanced || preview;
+const deletion = option === '--delete';
+const scoped = option === '--scoped' || advanced || preview || deletion;
 assert.ok(folder && (!option || scoped || option === '--rejections') && process.argv.length <= 4);
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-assert.equal(before.entities.length, scoped ? 51 : 48);
+assert.equal(before.entities.length, deletion ? 56 : scoped ? 51 : 48);
 assert.equal(before.nextPageToken, null);
 const deviceId = randomUUID();
 const session = await fetch(origin + '/v1/sessions', {method: 'POST', redirect: 'error',
@@ -31,6 +32,24 @@ try {
     if (option === '--rejections') {
         assert.deepEqual(current.entities, before.entities);
         await rejectInvalidFilters(current);
+    } else if (deletion) {
+        const removed = before.entities.filter(e => e.kind === 'savedFilter' && e.entityId === 'R-review' ||
+            e.kind === 'viewSort' && e.payload.view === 'filter' && e.payload.targetId === 'R-review');
+        assert.equal(removed.length, 2);
+        assert.deepEqual(current.entities, before.entities.filter(e => !removed.includes(e)));
+        const response = await fetch(origin + '/v3/me/sync', {method: 'POST', redirect: 'error',
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: JSON.stringify({cursor: before.cursor, deviceId, mutations: []})});
+        assert.equal(response.status, 200);
+        const page = await response.json();
+        assert.equal(page.changes.length, 1);
+        const [change] = page.changes;
+        assert.equal(change.sequence, current.asOfSequence);
+        const byId = (a, b) => a.entityId.localeCompare(b.entityId);
+        assert.deepEqual(change.entities.sort(byId), removed.map(e => ({
+            ...e, version: String(BigInt(e.version) + 1n), payload: null, deleted: true
+        })).sort(byId));
+        console.log('Verified one delete group, both tombstones and 54 unchanged v3 entities.');
     } else {
         verifyCreations(current);
     }

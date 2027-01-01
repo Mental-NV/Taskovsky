@@ -11,7 +11,8 @@ const directory = process.argv[2];
 const duplicate = process.argv[3] === '--duplicate';
 const board = process.argv[3] === '--board';
 const transfer = process.argv[3] === '--transfer';
-const scopedFilter = process.argv[3] === '--scoped-filter';
+const deleteFilter = process.argv[3] === '--delete-filter';
+const scopedFilter = deleteFilter || process.argv[3] === '--scoped-filter';
 const search = process.argv[3] === '--search';
 const boardOptions = process.argv[3] === '--board-options';
 const cardRanks = process.argv[3] === '--board-ranks';
@@ -820,6 +821,19 @@ if (scopedFilter) {
     ]);
 }
 
+if (deleteFilter) {
+    const filter = (id, name, order, conditions) => put('savedFilter', id,
+        {...named(name, order), match: 'all', editorMode: 'normal', conditions});
+    const sort = id => put('viewSort', digest('filter/' + id), {view: 'filter', targetId: id,
+        orderBy: 'title', direction: 'ascending', groupBy: 'none', manualOrder: []});
+    await submit([
+        filter('R-notes', 'Harbor notes', -3, [{projectId: 'A-board'}, {itemType: 'note'}]),
+        filter('R-review', 'Station review', -2, [{folderId: 'R-folder'}, {keyword: 'tide gauge'}]),
+        filter('R-all', 'All stations', -1, []),
+        sort('R-review'), sort('R-all')
+    ]);
+}
+
 if (search) {
     const projectId = 'F-log';
     const common = {projectId, priority: 3, tagIds: ['A-childTag']};
@@ -898,6 +912,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'ending')], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'dates'), '--dates'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'range'), '--dates'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'delete-filter'), '--delete-filter'], {stdio: 'inherit'});
     for (const name of ['scoped-filter', 'advanced-filter', 'preview-filter']) {
         execFileSync(process.execPath, [script, join(directory, name), '--scoped-filter'], {stdio: 'inherit'});
     }

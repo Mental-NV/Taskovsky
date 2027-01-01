@@ -177,6 +177,12 @@ struct AccountSidebar: View {
                     if compact { focused = id }
                 }
             }
+            .onChange(of: model.filterRemoval?.draft.item.key) { previous, current in
+                if current != nil { focused = nil }
+                else if let previous, keys.contains(.record(previous)) {
+                    focused = .record(previous)
+                }
+            }
             .onChange(of: focused) { _, id in if let id { reader.scrollTo(id) } }
             .background {
                 if compact {
@@ -302,6 +308,7 @@ struct AccountSidebar: View {
             let selected = model.navigation?.filterID == item.id
             let target = Target.record(item.key)
             let open = { model.showFilter(item.id); close() }
+            let remove = { model.requestFilterRemoval(item) }
             Button(action: open) {
                 HStack(spacing: 8) {
                     Image(systemName: "line.3.horizontal.decrease").frame(width: 18)
@@ -312,9 +319,17 @@ struct AccountSidebar: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).focusable(true, interactions: .edit).focused($focused, equals: target)
                 .onKeyPress(keys: [.return, .space], phases: .down) { activate(open, press: $0) }
+                .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7f}")], phases: .down) { press in
+                    guard model.canAddFilter else { return .ignored }
+                    return activate(remove, press: press)
+                }
                 .contextMenu {
                     Button(ru ? "Изменить фильтр" : "Edit filter") { model.editFilter(item) }
                         .disabled(!model.canAddFilter || item.rule == nil)
+                    if model.workspace?.supportsFilterEditor == true {
+                        Button(ru ? "Удалить…" : "Delete…", role: .destructive, action: remove)
+                            .accessibilityIdentifier("SidebarDeleteFilter").disabled(!model.canAddFilter)
+                    }
                 }
                 .disabled(item.rule == nil).accessibilityIdentifier(item.id).id(target)
                 .accessibilityAddTraits(selected ? .isSelected : [])

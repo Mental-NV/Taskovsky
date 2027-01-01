@@ -5,7 +5,7 @@ import XCTest
 @testable import Taskovsky
 
 extension MacAccountTests {
-    private func filterLauncher(_ root: URL, _ owner: AccountWorkspace) throws -> @MainActor (SearchReplayTransport) async throws -> MacAccount {
+    func filterLauncher(_ root: URL, _ owner: AccountWorkspace) throws -> @MainActor (SearchReplayTransport) async throws -> MacAccount {
         let origin = owner.profile.origin
         let vault = DeviceKeychain(root: root)
         let device = try Installation(root: root).device(for: origin, create: false)

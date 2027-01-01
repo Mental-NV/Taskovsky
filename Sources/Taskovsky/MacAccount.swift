@@ -75,6 +75,7 @@ final class MacAccount: ObservableObject {
                 calendarTask = nil
                 arrangeError = nil
                 filterEditor = nil
+                filterRemoval = nil
                 searchEditor = nil
                 cancelTaskDrag()
                 relativeDraft = nil
@@ -131,7 +132,7 @@ final class MacAccount: ObservableObject {
             } else {
                 next = AccountNavigation.restore(workspace)
             }
-            next.reconcileFilter(in: workspace)
+            next.reconcileFilter(in: workspace, lists: projection)
             visibleRows = next.reconcile(projection, inbox: workspace.inbox)
             if let editor = sectionEditor, editor.draft.isTimeline {
                 // A sync can replace the Timeline while its editor has focus.
@@ -324,7 +325,7 @@ final class MacAccount: ObservableObject {
     }
 
     var editingLists: Bool {
-        filterEditor != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
+        filterEditor != nil || filterRemoval != nil || sectionRemoval != nil || sectionTransfer != nil || sectionEditor != nil || tagRemoval != nil || tagMerge != nil || taskTags != nil || tagEditor != nil || inboxReplacement != nil || smartManager != nil || boardOptions != nil || viewOrderEditor != nil || eventEditor != nil || taskDateEditor != nil || searchEditor != nil || defaultsEditor != nil || listEditor != nil || copyEditor != nil || archiveEditor != nil ||
             propertiesEditor != nil || parentPicker != nil || taskMoveEditor != nil || taskCopyPrompt != nil || completionDateEditor != nil ||
             relativeDraft != nil || checklistDate != nil || taskRemovalPrompt != nil || checklistWarning != nil || checklistTransferPrompt != nil
     }
@@ -728,6 +729,41 @@ final class MacAccount: ObservableObject {
 
     var savedFilters: [PersonalSavedFilter] { workspace.map(PersonalSavedFilter.all(in:)) ?? [] }
     var canAddFilter: Bool { canChangeLists && workspace?.supportsFilterEditor == true }
+
+    @Published private(set) var filterRemoval: AccountFilterRemoval?
+
+    func requestFilterRemoval(_ item: PersonalSavedFilter) {
+        guard canAddFilter, let owner = workspace, let draft = PersonalFilterRemoval(item, in: owner) else { return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, self.canAddFilter, let current = self.workspace,
+                  draft.isCurrent(in: current) else { return }
+            self.filterRemoval = AccountFilterRemoval(draft)
+        }
+    }
+
+    func cancelFilterRemoval(_ prompt: AccountFilterRemoval) {
+        if filterRemoval === prompt && operation == nil { filterRemoval = nil }
+    }
+
+    func confirmFilterRemoval(_ prompt: AccountFilterRemoval) {
+        guard filterRemoval === prompt, operation == nil, !adding, !prompt.stale,
+              let current = workspace, prompt.draft.isCurrent(in: current) else { return }
+        operation = .changingLists
+        revision += 1
+        job = Task {
+            defer { operation = nil }
+            do {
+                let fresh = try await client.deleteFilter(prompt.draft)
+                guard fresh.session == workspace?.session, filterRemoval === prompt else { return }
+                workspace = fresh
+                filterRemoval = nil
+                status = "Waiting to sync"
+                scheduleSync(after: .milliseconds(350))
+            } catch ReplicaError.staleRecord {
+                prompt.stale = true
+            } catch { prompt.error = Self.describe(error) }
+        }
+    }
 
     func toggleFilters() {
         guard var next = navigation else { return }

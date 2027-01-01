@@ -176,7 +176,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | [FIND2-02](groups/FIND2.md#find2-02) Save a Normal filter scoped by folder, tag presence and rolling date | ~ | ~ | · | · | · | · | · | [Direct save and midnight rollover](phase-0.md#normal-filter-conditions). Verify Preview, seeded edits, live team changes, Windows and [picker visuals](evidence/FIND2-02.json). |
 | [FIND2-03](groups/FIND2.md#find2-03) Save a nested Advanced rule including negation | ~ | ~ | · | · | · | · | · | [Nested edits, shared membership and replay](phase-0.md#advanced-filter-cards). Verify open-picker refresh, Windows readback and [reference cards](evidence/FIND2-03.json). |
 | [FIND2-04](groups/FIND2.md#find2-04) Preview results by list and return to the unsaved draft | ~ | ~ | · | · | · | · | · | [Preview, editing and revocation](phase-0.md#saved-filter-preview). Verify matched [preview states](evidence/FIND2-04.json), focus timings and Windows readback. |
-| [FIND2-05](groups/FIND2.md#find2-05) Delete a saved filter and preserve it on Escape | · | · | · | · | · | · | · | — |
+| [FIND2-05](groups/FIND2.md#find2-05) Delete a saved filter and preserve it on Escape | ~ | ~ | · | · | · | · | · | [Confirmation, conflict and replay](phase-0.md#saved-filter-deletion). Verify [reference controls](evidence/FIND2-05.json), assistive focus and Windows round trips. |
 
 ## LINE1
 

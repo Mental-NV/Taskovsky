@@ -128,6 +128,7 @@ struct AccountPanel: View {
         .modifier(AccountPrompts(prompt: $prompt, model: model))
         .onExitCommand {
             if model.boardDrop.drag != nil || model.timelineDrop.source != nil { model.cancelTaskDrag() }
+            else if let prompt = model.filterRemoval { model.cancelFilterRemoval(prompt) }
             else if let editor = model.filterEditor { model.cancelFilter(editor) }
             else if let prompt = model.sectionRemoval { model.cancelSectionRemoval(prompt) }
             else if let picker = model.sectionTransfer { model.closeSectionTransfer(picker) }

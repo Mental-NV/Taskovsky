@@ -176,6 +176,8 @@ Switch to [Advanced](../../Sources/Taskovsky/AdvancedFilterFields.swift) to comb
 
 Choose [Preview](../../Sources/Taskovsky/AccountFilterPreview.swift) to inspect matches before saving. Use Up and Down to move between rows. Click a list heading or parent, or press Space or Return on it, to collapse or expand its branch. The rows are read-only. Cancel or Escape returns to the same filter with the name field focused. Save returns to the editor if the name needs correction.
 
+Open a saved filter’s sidebar menu and choose Delete, or press Delete on its focused row. The [warning](../../Sources/Taskovsky/AccountFilterRemoval.swift) names the filter. Cancel or Escape keeps it. Return confirms. Removing the active filter returns to Inbox or the configured replacement when Inbox is hidden.
+
 On servers with team filters, the assignee menu includes Assigned to me, Assigned to others, Assigned, Unassigned and each joined member’s email. Choose Everyone to remove that condition. When a list is revoked, its results disappear. An open filter can show Unavailable list or Former member until you change the selection.
 
 The full results list keeps the selected row when the window narrows. Select a row to show compact detail. Eligible personal titles use the same local save and validation as list detail. The description stays read-only here. Returning to Inbox saves a valid title first.

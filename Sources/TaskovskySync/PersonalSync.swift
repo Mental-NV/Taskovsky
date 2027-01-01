@@ -284,6 +284,28 @@ extension ProfileReplica {
         }
     }
 
+    func deleteFilter(_ removal: PersonalFilterRemoval) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            let key = removal.item.key
+            guard key.profile == profile, position.schema == 3, position.generation == removal.generation else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            let state = try readSnapshot()
+            guard let current = removal.current(in: state) else { throw ReplicaError.staleRecord }
+            let mutation = try Mutation(key: key, schema: 3, base: current.version, operation: .delete, payload: .null)
+            try enqueue(mutation, base: current.version, position: position, predecessor: predecessor(of: key))
+            // Sync.AffectedImages retires the matching viewSort in this same
+            // change group. It must never travel as a second client write.
+            let order = try RecordKey(profile: profile, scope: .personal, kind: "viewSort", id: digest("filter/" + key.id))
+            if let sort = state.records[order], !sort.deleted, sort.payload["view"] == .string("filter"),
+               sort.payload["targetId"] == .string(key.id) {
+                try predict([(sort, .null)], for: mutation, position: position)
+            }
+        }
+    }
+
     @discardableResult
     func saveFilter(_ draft: PersonalFilterDraft) throws -> Bool {
         try db.transaction {

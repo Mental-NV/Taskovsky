@@ -1,0 +1,137 @@
+{
+  "id": "FIND2-05",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "fixture": "New disposable v3 delete-filter account. Harbor notes targets notes in the mixed list. Station review matches Check tide gauge. Preserve All stations, On site, another sort order, tasks, notes and rich content. Include a viewSort for Station review and an offline pending definition. Never remove unrelated TickTick records.",
+  "expected": "Name the selected filter and explain that tasks remain. Escape or Cancel keeps the filter, focus, results and sort order. Confirm once to remove only that savedFilter and its filter viewSort. Return from an active filter to the project. Keep another active route unchanged. Check stale definitions, missing capability, offline restart, replay after a lost reply and fresh device readback.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Shell.Sidebar.OnSidebarFilterPointer and SidebarDeleteFilter → SaveOpenEditor → ConfirmationDialog → Replica.Delete and Edit → Sync.Apply and AffectedImages → ChangeView, Refresh and ActivityEdited",
+  "macRoute": "AccountListViews → MacAccount → filter removal confirmation → AccountClient → ProfileReplica. AccountNavigation reconciles the route and AccountSearch refreshes the live records.",
+  "readiness": "Connected Filters heading visible. The installed editor and private saved filter row remain unverified. Project owner review required if interactive hover remains unavailable. No paid cue or native exception.",
+  "states": [
+    {
+      "key": "notes",
+      "case": "delete-saved-filter-confirmation",
+      "phase": "midpoint",
+      "state": "Delete Filter confirmation names Harbor notes",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "stations",
+      "case": "filter-delete-100",
+      "phase": "midpoint",
+      "state": "Compact confirmation names Station review",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "selected",
+      "case": "filter-delete-100",
+      "phase": "start",
+      "state": "Station review selected with Check tide gauge",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "menu",
+      "case": "filter-delete-100",
+      "phase": "start",
+      "state": "Sidebar menu on the intended row",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "incapable",
+      "case": "filter-delete-100",
+      "phase": "start",
+      "state": "No delete command without editor capability",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "escape",
+      "case": "filter-delete-100",
+      "phase": "cancel",
+      "state": "Escape restores selected filter and keyboard focus",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "cancel",
+      "case": "filter-delete-100",
+      "phase": "cancel",
+      "state": "Click Cancel, restore focus and preserve the view order",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "changed",
+      "case": "filter-delete-100",
+      "phase": "cancel",
+      "state": "Definition changed since the prompt opened",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "confirmed",
+      "case": "filter-delete-100",
+      "phase": "final",
+      "state": "Active filter and its sort order gone, project restored",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "other",
+      "case": "filter-delete-100",
+      "phase": "final",
+      "state": "Unrelated current route and its records remain",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "restart",
+      "case": "filter-delete-100",
+      "phase": "final",
+      "state": "Reopen offline with pending delete",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    },
+    {
+      "key": "fresh",
+      "case": "filter-delete-100",
+      "phase": "final",
+      "state": "All stations still opens on a fresh account reader",
+      "class": "blocked",
+      "reason": "No private saved filter row accessible for a verified removal in installed TickTick.",
+      "nextObservation": "Inspect Filters with interactive hover. Verify a new uniquely named QA record, its menu, warning and focus return.",
+      "retry": "Confirm a reversible private setup under the QA procedure, then review matched geometry and plan before capture."
+    }
+  ]
+}

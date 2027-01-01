@@ -82,6 +82,10 @@ struct AccountFilterPresentation: ViewModifier {
                 AccountSavedFilterSheet(model: model, editor: editor, owner: owner,
                     width: min(510, max(332, size.width - 32)), height: min(408, max(300, size.height - 70)))
             }
+        }.sheet(item: Binding(get: { model.filterRemoval }, set: { value in
+            if value == nil, let prompt = model.filterRemoval { model.cancelFilterRemoval(prompt) }
+        })) { prompt in
+            AccountFilterRemovalSheet(model: model, prompt: prompt, width: min(404, max(300, size.width - 32)))
         }
     }
 }

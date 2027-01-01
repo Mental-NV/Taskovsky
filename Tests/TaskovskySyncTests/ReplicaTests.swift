@@ -4460,6 +4460,77 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(fresh.state.records[task.key]?.payload, task.payload)
     }
 
+    func testFilterRemovalConflictRestoresOnlyFilterAndMatchingSort() async throws {
+        let replica = try open()
+        let data = try page { page in
+            var images = try XCTUnwrap(page["entities"]?.array)
+            var order = try XCTUnwrap(images.first { $0["kind"] == .string("viewSort") }?.object)
+            var fields = try XCTUnwrap(order["payload"]?.object)
+            fields["view"] = .string("filter")
+            fields["targetId"] = .string("A-filter")
+            order["entityId"] = .string(digest("filter/A-filter"))
+            order["payload"] = .object(fields)
+            images.append(.object(order))
+            page["entities"] = .array(images)
+        }
+        try await replica.stage(data, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        let item = try XCTUnwrap(PersonalSavedFilter.all(in: owner).first)
+        XCTAssertNil(PersonalFilterRemoval(item, in: owner))
+        owner.supportsFilterEditor = true
+        let removal = try XCTUnwrap(PersonalFilterRemoval(item, in: owner))
+        owner.supportsFilterEditor = false
+        XCTAssertFalse(removal.isCurrent(in: owner))
+        try await replica.deleteFilter(removal)
+        do { try await replica.deleteFilter(removal); XCTFail() } catch ReplicaError.staleRecord {}
+        let state = try await open().snapshot()
+        XCTAssertEqual(state.pending, [item.key])
+        for (key, original) in owner.state.records {
+            let row = try XCTUnwrap(state.records[key])
+            if key == item.key || key.id == digest("filter/A-filter") { XCTAssertTrue(row.deleted) }
+            else { XCTAssertEqual(row.payload, original.payload) }
+        }
+        let batch = try await replica.prepare()
+        let mutations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(mutations.count, 1)
+        XCTAssertEqual(mutations.first?["kind"], .string("savedFilter"))
+        XCTAssertEqual(mutations.first?["operation"], .string("delete"))
+        XCTAssertEqual(mutations.first?["payload"], .null)
+        let receipt = WireValue.object(["status": .string("conflict"), "mutationId": .string(batch.ids[0]), "current": .null])
+        let response = try response(batch, results: [receipt], groups: [], through: state.sequence, more: false)
+        _ = try await replica.apply(response, to: batch)
+        let restored = try await open().snapshot()
+        XCTAssertTrue(restored.pending.isEmpty)
+        XCTAssertEqual(restored.drafts, 1)
+        for (key, row) in owner.state.records { XCTAssertEqual(restored.records[key]?.payload, row.payload) }
+    }
+
+    func testFilterRemovalRechecksDefinitionAndWaitsForPendingPut() async throws {
+        let replica = try open()
+        try await replica.stage(page { _ in }, schema: 3)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsFilterEditor = true
+        let original = try XCTUnwrap(PersonalSavedFilter.all(in: owner).first)
+        let removal = try XCTUnwrap(PersonalFilterRemoval(original, in: owner))
+        var draft = try XCTUnwrap(PersonalFilterDraft(owner, editing: original))
+        draft.rule = PersonalFilterRule(words: "Replacement")
+        let applied = try await replica.saveFilter(draft)
+        XCTAssertTrue(applied)
+        do { try await replica.deleteFilter(removal); XCTFail() } catch ReplicaError.staleRecord {}
+        var refreshed = try await defaultsWorkspace(replica)
+        refreshed.supportsFilterEditor = true
+        XCTAssertNil(PersonalFilterRemoval(original, in: refreshed))
+        let current = try XCTUnwrap(PersonalSavedFilter.all(in: refreshed).first)
+        XCTAssertEqual(current.name, original.name)
+        try await replica.deleteFilter(XCTUnwrap(PersonalFilterRemoval(current, in: refreshed)))
+        let batch = try await open().prepare()
+        let mutations = try XCTUnwrap(WireValue.parse(batch.body)["mutations"]?.array)
+        XCTAssertEqual(mutations.map { $0["operation"] }, [.string("put")])
+        let state = try await open().snapshot()
+        XCTAssertTrue(try XCTUnwrap(state.records[original.key]).deleted)
+        XCTAssertEqual(state.pending, [original.key])
+    }
+
     func testFilterPreviewOrdersGroupsAndBranchesWithoutBroadeningMatches() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

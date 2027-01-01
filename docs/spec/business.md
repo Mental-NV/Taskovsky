@@ -180,6 +180,8 @@ Editing keeps the filter ID and sort order. Recheck new references against curre
 
 [Preview](../../Sources/TaskovskySync/AccountSearch.swift) applies the draft to the current eligible records with the same completed visibility as saved results. Group matching rows by list rank and then list ID. Apply Search order with equal text rank inside each group. Nest a child only when the parent is also a match in that list. Folded rows still count. Preview and disclosure changes make no account writes. Validate the name on Save, including when Preview started without a name.
 
+[Deleting a filter](../../Sources/TaskovskySync/PersonalFilter.swift) retires the personal definition and its matching filter viewSort. Use a single v3 delete based on the effective record, ordered behind any pending put. Recheck the generation and definition at commit. Preserve tasks, tags, other rules and all other view orders. A conflict removes the local prediction and parks the failed action.
+
 Custom date ranges require two valid dates, with the end on or after the start. A schedule matches if it overlaps either endpoint or falls inside the range. A single start or due date represents one day. Instant timestamps use the device zone. Floating and all-day dates retain their civil day. Relative week ranges honor the account’s first weekday.
 
 ## Local records and capture
