@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [iPhone duration popup placement](history/phone-duration.md)**
+**2027-01-02 · [Quote, fenced code and horizontal line](history/blocks.md)**
 
-The [Mac inline styles](history/inline-styles.md) milestone is unchanged. The iPhone duration popup and reminder cases passed focused local checks. Full phone compatibility, matched results and gate credit remain open.
+Mac block editing passed focused local checks with six verified revisions. See the [iPhone duration popup](history/phone-duration.md) for the last phone correction. Full phone compatibility, matched results and gate credit remain open.
 
 ## Phase 0 readiness
 
@@ -20,11 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [NOTE2-07](groups/NOTE2.md#note2-07). Trace quote prefixes, fence length, line ending selection, block spacing, caret and horizontal rule insertion. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE2-08](groups/NOTE2.md#note2-08). Trace URL validation, link labels, caret and selection, cancelled edits, removal and focus. Check existing task-link controls before changing the shared route. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [earlier iOS 27 run](history/writing-views.md#iphone-diagnostics) had archive, parent tag and highlight failures. Repeat those cases, the drawer and Board note refusal separately. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. Finish the [26.5 scheme](history/spelling.md) and repeat mobile qualification on the final candidate.
+- **iPhone** · Five [iOS 27 diagnostics](history/blocks.md#iphone-diagnostics) reproduced drawer, archive, parent tag, highlight and Board refusal failures. Check each separately after observing transitions and hit targets. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. The [26.5 scheme](history/blocks.md#checks) passed on the spelling tree. Repeat mobile qualification on the final candidate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

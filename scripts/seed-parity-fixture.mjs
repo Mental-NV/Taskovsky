@@ -56,8 +56,9 @@ const listWriting = process.argv[3] === '--list-writing';
 const taskLinks = process.argv[3] === '--task-links';
 const writingActions = process.argv[3] === '--writing-actions';
 const writingViews = process.argv[3] === '--writing-views';
+const blockWriting = process.argv[3] === '--block-writing';
 const inlineWriting = process.argv[3] === '--inline-writing';
-const writing = inlineWriting || writingViews || writingActions || taskLinks || listWriting || process.argv[3] === '--writing';
+const writing = blockWriting || inlineWriting || writingViews || writingActions || taskLinks || listWriting || process.argv[3] === '--writing';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
@@ -228,9 +229,11 @@ async function submit(mutations, invalid = false) {
 }
 if (datePilot || writing) {
     const marker = 'TXQ' + randomUUID().slice(0, 8).toUpperCase();
-    const rows = inlineWriting ? [
-        task('W-log', 'Salinity log', 0, {itemType: 'note', content: 'Salinity signal'}),
-        task('W-range', 'Range highlight', 1, {itemType: 'note', content: '::Salinity signal::'}),
+    const rows = blockWriting || inlineWriting ? [
+        task('W-log', blockWriting ? 'Harbor observations' : 'Salinity log', 0,
+            {itemType: 'note', content: blockWriting ? 'Watch the gauge' : 'Salinity signal'}),
+        task('W-range', blockWriting ? 'Harbor observations' : 'Range highlight', 1,
+            {itemType: 'note', content: blockWriting ? 'Before the test\n\n```\npressure = 42\n```\n\nAfter the test' : '::Salinity signal::'}),
         task('W-control', 'Sample bottles', 2, {priority: 5, progress: 40, content: 'Gauge 🚲\r\nTide э\u0301'}),
         task('W-locked', 'Source markers', 3, {itemType: 'note', content: '<pre>e\u0301</pre>\r\n~~~'}),
         task('W-trash', 'Mooring trash', 4),
@@ -273,7 +276,7 @@ if (datePilot || writing) {
     ] : writing ? [task('W-log', 'Taskovsky QA Juniper ' + marker, 0)] : [task('harbor-birch', 'QA Harbor Birch ' + marker, 0),
         task('harbor-cedar', 'QA Harbor Cedar ' + marker, 1)];
     await submit(rows);
-    if (inlineWriting || taskLinks || writingViews) {
+    if (blockWriting || inlineWriting || taskLinks || writingViews) {
         const update = (id, fields) => {
             const row = rows.find(r => r.entityId === id);
             Object.assign(row.payload, fields);
@@ -288,7 +291,8 @@ if (datePilot || writing) {
     for (const row of rows)
         assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId)?.payload, row.payload);
     save('populated.json', fresh);
-    if (inlineWriting) console.log('Verified inline sources, highlighted range and protected controls');
+    if (blockWriting) console.log('Verified quote input, fenced example and protected controls');
+    else if (inlineWriting) console.log('Verified inline sources, highlighted range and protected controls');
     else if (writingViews) console.log('Verified Logbook, long note, protected source and window controls');
     else if (writingActions) console.log('Verified note, spelling task and styled Unicode source');
     else if (taskLinks) console.log('Verified link source, current and hidden destinations');
@@ -1377,6 +1381,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'list-writing'), '--list-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'task-links'), '--task-links'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing-actions'), '--writing-actions'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'block-writing'), '--block-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inline-writing'), '--inline-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing-views'), '--writing-views'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});

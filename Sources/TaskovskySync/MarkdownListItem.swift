@@ -15,7 +15,9 @@ public struct MarkdownListItem: Equatable, Sendable {
 
     public static func items(in text: String) -> [Self] {
         let source = text as NSString
-        return prefix.matches(in: text, range: NSRange(location: 0, length: source.length)).map { match in
+        let literal = MarkdownBlock.literalRanges(in: text)
+        return prefix.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
+            guard !literal.contains(match.range.location) else { return nil }
             let marker = match.range(at: 1)
             let state = match.range(at: 2)
             let kind: Kind = state.location != NSNotFound
@@ -39,8 +41,10 @@ public struct MarkdownListItem: Equatable, Sendable {
     /// guard to the remainder, including the text inside each list item.
     static func needsSpanEditor(_ text: String) -> Bool {
         guard PersonalTaskText.needsSpanEditor(text, allowHeadings: true) else { return false }
-        let range = NSRange(location: 0, length: text.utf16.count)
-        let remainder = prefix.stringByReplacingMatches(in: text, range: range, withTemplate: "$3")
+        guard !text.contains("attachment:") else { return true }
+        let plain = MarkdownBlock.guardedRemainder(text)
+        let range = NSRange(location: 0, length: plain.utf16.count)
+        let remainder = prefix.stringByReplacingMatches(in: plain, range: range, withTemplate: "$3")
         let literal = MarkdownLink.guardedRemainder(remainder)
         return PersonalTaskText.needsSpanEditor(MarkdownInline.guardedRemainder(literal), allowHeadings: true)
     }

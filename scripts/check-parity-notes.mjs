@@ -14,7 +14,14 @@ const twoLinks = firstLink + ' and [Mooring completed](' + address('complete') +
 const linked = twoLinks + ' [[alpha';
 const editedLog = 'Retain the opening\nMeasured in immersive view after resize';
 const detachedLog = editedLog + '\nConfirmed in separate detail';
+const quote = '> Watch the gauge';
+const fence = quote + '\r\n\r\n```\r\n';
+const closing = '\r\n```\r\n\r\n';
+const filled = fence + 'pressure = 42' + closing;
+const divided = filled + '---\r\n\r\n';
 const formats = new Map([
+    ['--block-initial', []],
+    ['--block-replay', [quote, fence + closing, filled, divided, filled, divided]],
     ['--inline-initial', []],
     ['--inline-replay', ['::Salinity signal::']],
     ['--inline-steps', ['**', '', '**', '', '*', '', '~', '', '~~', '', '`', '', '::']
@@ -92,11 +99,13 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--inline-')) {
+        if (variant.startsWith('--inline-') || variant.startsWith('--block-')) {
+            const block = variant.startsWith('--block-');
             assert.equal(expected.size, 8);
-            assert.equal(expected.get('task/W-log').payload.content, 'Salinity signal');
+            assert.equal(expected.get('task/W-log').payload.content, block ? 'Watch the gauge' : 'Salinity signal');
             assert.equal(expected.get('task/W-log').payload.itemType, 'note');
-            assert.equal(expected.get('task/W-range').payload.content, '::Salinity signal::');
+            assert.equal(expected.get('task/W-range').payload.content,
+                block ? 'Before the test\n\n```\npressure = 42\n```\n\nAfter the test' : '::Salinity signal::');
             assert.equal(expected.get('task/W-control').payload.content, 'Gauge 🚲\r\nTide э\u0301');
             assert.equal(expected.get('task/W-control').payload.progress, 40);
             assert.equal(expected.get('task/W-locked').payload.content, '<pre>e\u0301</pre>\r\n~~~');

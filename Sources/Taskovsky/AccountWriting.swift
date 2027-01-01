@@ -65,7 +65,10 @@ private struct WritingStyle {
         WritingStyle(format: .underline, id: "Underline", image: "underline", name: "Underline", translation: "Подчёркнутый", shortcut: "⌘U"),
         WritingStyle(format: .strike, id: "Strikethrough", image: "strikethrough", name: "Strikethrough", translation: "Зачёркнутый", shortcut: "⇧⌘X"),
         WritingStyle(format: .highlight, id: "Highlight", image: "highlighter", name: "Highlight", translation: "Выделение", shortcut: "⇧⌘Y"),
-        WritingStyle(format: .code, id: "Code", image: "chevron.left.forwardslash.chevron.right", name: "Code", translation: "Код", shortcut: "⌥⌘`")
+        WritingStyle(format: .code, id: "Code", image: "chevron.left.forwardslash.chevron.right", name: "Code", translation: "Код", shortcut: "⌥⌘`"),
+        WritingStyle(format: .quote, id: "Quote", image: "quote.opening", name: "Quote", translation: "Цитата", shortcut: "⇧⌘U"),
+        WritingStyle(format: .codeBlock, id: "Codeblock", image: "curlybraces.square", name: "Code Block", translation: "Блок кода", shortcut: ""),
+        WritingStyle(format: .horizontalLine, id: "Horizontalline", image: "rectangle.split.1x2", name: "Horizontal Line", translation: "Горизонтальная линия", shortcut: "")
     ]
 }
 
@@ -95,8 +98,21 @@ struct AccountFormatBar: View {
             Button {
                 if writing.input?.owner == key { writing.input?.apply(action) }
             } label: {
-                Image(systemName: tool.image)
-                    .font(.system(size: 14))
+                Group {
+                    if action == .horizontalLine {
+                        Canvas { context, size in
+                            for y: CGFloat in [2, 7, 12] {
+                                var path = Path()
+                                path.move(to: CGPoint(x: 0, y: y))
+                                path.addLine(to: CGPoint(x: size.width, y: y))
+                                context.stroke(path, with: .foreground,
+                                               style: StrokeStyle(lineWidth: 1.25, dash: y == 7 ? [] : [2, 2]))
+                            }
+                        }.frame(width: 14, height: 14)
+                    } else {
+                        Image(systemName: tool.image).font(.system(size: 14))
+                    }
+                }
                     .overlay(alignment: .bottom) {
                         if action == .highlight {
                             Capsule().fill(Color.yellow).frame(width: 11, height: 2).offset(y: 2)
@@ -109,7 +125,7 @@ struct AccountFormatBar: View {
             .accessibilityLabel(tool.label(ru))
             .accessibilityIdentifier(tool.identifier)
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .help(tool.label(ru) + " (" + tool.shortcut + ")")
+            .help(tool.label(ru) + (tool.shortcut.isEmpty ? "" : " (" + tool.shortcut + ")"))
         }
     }
 
@@ -119,9 +135,10 @@ struct AccountFormatBar: View {
         let active = writing.immersive == key
         let name = active ? (ru ? "Выйти из режима погружения" : "Exit immersive writing")
                           : (ru ? "Режим погружения" : "Immersive writing")
+        let wide = available >= 466
         let expanded = available >= 382
         let middle = available >= 318
-        let count: CGFloat = expanded ? 12 : middle ? 10 : 9
+        let count: CGFloat = wide ? 15 : expanded ? 13 : middle ? 10 : 9
         let width = min(28, max(22, floor((available - (expanded ? 46 : 37)) / count)))
         return HStack(spacing: 0) {
             Button { writing.switchPage(key) } label: {
@@ -148,6 +165,7 @@ struct AccountFormatBar: View {
             if expanded {
                 style(.underline, width: width)
                 style(.strike, width: width)
+                if wide { style(.horizontalLine, width: width) }
                 separator
             }
             Button { if writing.input?.owner == key { writing.input?.links.edit() } } label: {
@@ -156,13 +174,17 @@ struct AccountFormatBar: View {
             .accessibilityIdentifier("Format-Link")
             .accessibilityLabel(ru ? "Ссылка" : "Link")
             .help(ru ? "Ссылка (⌘K)" : "Link (⌘K)")
-            if expanded {
-                style(.code, width: width)
+            if expanded { style(.code, width: width) }
+            if wide {
+                style(.quote, width: width)
+                style(.codeBlock, width: width)
             } else {
                 Button {
                     if writing.input?.owner == key {
-                        writing.input?.showChoices(slash: false, overflow: middle
-                            ? [.underline, .strike, .code] : [.italic, .underline, .strike, .code])
+                        var overflow: Set<MarkdownFormat> = [.quote, .codeBlock, .horizontalLine]
+                        if !expanded { overflow.formUnion([.underline, .strike, .code]) }
+                        if !middle { overflow.insert(.italic) }
+                        writing.input?.showChoices(slash: false, overflow: overflow)
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: width, height: 28).contentShape(Rectangle())
@@ -322,6 +344,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
                 case "7", "&": apply(.numbered)
                 case "8", "*": apply(.bullet)
                 case "s", "ы": apply(.checklist)
+                case "u", "г": apply(.quote)
                 default: return super.performKeyEquivalent(with: event)
                 }
                 return true
@@ -475,6 +498,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
 
     // When the caret leaves a line, suppress just its syntax glyphs.
     // Retain the original character indexes for copy, accessibility and Undo.
+    private var blocks = [MarkdownBlock]()
     private var markers = IndexSet()
     private var bullets = IndexSet()
     private var suppressedMarkers = IndexSet()
@@ -495,12 +519,15 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         var next = markers
         let source = string as NSString
         if writing?.input === self, let writing {
-            let active = Set(inline.compactMap { span -> MarkdownFormat? in
+            var active = Set(inline.compactMap { span -> MarkdownFormat? in
                 guard let selection, selection.location >= span.range.location,
                       NSMaxRange(selection) <= NSMaxRange(span.range),
                       selection.length > 0 || selection.location < NSMaxRange(span.range) else { return nil }
                 return span.format
             })
+            if let selection, blocks.contains(where: {
+                $0.kind == .quote && selection.location >= $0.range.location && NSMaxRange(selection) <= NSMaxRange($0.range)
+            }) { active.insert(.quote) }
             if active != writing.activeStyles {
                 writing.activeStyles = active
                 // A solid selection otherwise completely covers the highlight.
@@ -649,6 +676,14 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         }
     }
 
+    override func draw(_ dirtyRect: NSRect) {
+        let length = textStorage?.length ?? 0
+        for block in blocks where NSMaxRange(block.range) <= length {
+            drawBlock(block, dirty: dirtyRect, hidden: suppressedMarkers.contains(block.opening.location))
+        }
+        super.draw(dirtyRect)
+    }
+
     func refreshStyle() {
         guard !hasMarkedText(), let storage = textStorage else { return }
         let body = string
@@ -663,7 +698,16 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         bullets = IndexSet()
         storage.beginEditing()
         storage.setAttributes(base, range: range)
-        for match in Self.headings.matches(in: body, range: range) {
+        blocks = MarkdownBlock.blocks(in: body)
+        var literal = IndexSet()
+        for block in blocks {
+            if block.kind == .code { literal.insert(integersIn: block.range.location..<NSMaxRange(block.range)) }
+            for mark in [block.opening, block.closing].compactMap({ $0 }) {
+                markers.insert(integersIn: mark.location..<NSMaxRange(mark))
+            }
+            styleBlock(block, in: storage)
+        }
+        for match in Self.headings.matches(in: body, range: range) where !literal.contains(match.range.location) {
             let heading = match.range(at: 1)
             let size = max(14, 20 - CGFloat(heading.length))
             storage.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: size), range: match.range)
@@ -699,6 +743,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
             }
         }
         needsLayout = true
+        needsDisplay = true
         storage.endEditing()
         typingAttributes = base
         reveal(selection: window?.firstResponder === self ? selectedRange() : nil)

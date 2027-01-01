@@ -38,6 +38,7 @@ public struct MarkdownInline: Equatable, Sendable {
     public static func spans(in text: String) -> [Self] {
         let source = text as NSString
         let full = NSRange(location: 0, length: source.length)
+        let literal = MarkdownBlock.literalRanges(in: text)
         var result: [Self] = []
         var pending: [String: Int] = [:]
         var code: Int?
@@ -47,6 +48,7 @@ public struct MarkdownInline: Equatable, Sendable {
         }
         for match in tokens.matches(in: text, range: full) {
             let range = match.range, start = range.location, end = NSMaxRange(range)
+            if literal.contains(start) { continue }
             let token = source.substring(with: range)
             if token == "\r" || token == "\n" {
                 pending.removeAll(keepingCapacity: true)

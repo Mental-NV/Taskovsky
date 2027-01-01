@@ -5,6 +5,7 @@ import Foundation
 public enum MarkdownFormat: Hashable, Sendable {
     case bold, italic, underline, strike, highlight, code
     case heading(Int)
+    case quote, codeBlock, horizontalLine
     case numbered, bullet, checklist, toggleCheck, indent
 
     public struct Edit: Equatable, Sendable {
@@ -80,6 +81,9 @@ public enum MarkdownFormat: Hashable, Sendable {
             let selected = range.length == 0 ? NSRange(location: start + width, length: 0)
                 : NSRange(location: start, length: replacement.utf16.count)
             return Edit(range: range, replacement: replacement, selection: selected)
+        case .quote: return lines(source, selection) { _, _ in "> " }
+        case .codeBlock, .horizontalLine:
+            return MarkdownBlock.insert(in: source, selection: selection, code: self == .codeBlock)
         case .heading(let level):
             guard (1...6).contains(level) else { return nil }
             return lines(source, selection) { _, _ in String(repeating: "#", count: level) + " " }

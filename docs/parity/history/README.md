@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Quote, fenced code and horizontal line](blocks.md) · NOTE2-07.
 - [iPhone duration popup placement](phone-duration.md) · I09.
 - [Inline styles in task and note descriptions](inline-styles.md) · NOTE2-06.
 - [Writing in immersive and separate views](writing-views.md) · NOTE2-05.

@@ -71,3 +71,15 @@ Keep the centered page, focus, selection, shadowed strip and corner controls. Ad
 ### Inline adaptations
 
 Keep one yellow highlight, literal TaskovskyNet syntax, the Mac keyboard equivalents and More for overflow. Omit the color menu, unrelated controls and paid cues. The observed context menu did not establish Format. Keep its TaskovskyNet commands and recheck the equivalent route, compact controls and exact stored-range selection before measurement.
+
+## Quotes, code blocks and dividers
+
+2027-01-02 · [NOTE2-07](../groups/NOTE2.md#note2-07) · TickTick 8.2.20 (922), English light, 1440 × 702 pt at 2×. Unique private Inbox note, folded navigation and normal sync.
+
+- With Watch the gauge selected, A exposed a double quotation mark after inline Code. The selection remained. The 22 pt line had a thin gray bar and muted text about 14 pt from the edge. A line between two dashed guides followed Strikethrough. At the start of After the test it inserted a thin full-width divider. Undo and Redo affected only the divider.
+- Code shaded the selected phrase in monospace and the same control removed it. Pasting fenced source gave a full-width rounded light panel about 68 pt high. Code appeared 12 pt inside the top row. The next line used 14 pt monospace, a 16 pt inset and pink numerals. The exact Before/After fixture reopened with the panel intact. No separate insertion command was established in the strip or Edit menu. A pasted slash remained literal. Recheck keyboard layout, typed slash, compact menu and 1×.
+- Verified only the marked note in recoverable Trash. Reopened the empty Inbox with Lists and Filters collapsed and Tags and Calendar Subscription expanded. Closed the app as found. No saved reference images or paired measurements.
+
+### Block adaptations
+
+Keep inline Code and Code Block distinct. Provide the pinned block commands in the strip, compact More and text menus with ⇧⌘U for Quote. Preserve selectable TaskovskyNet source and expose active syntax for editing. Use the observed quote, panel and line treatment. Omit the language selector, dedicated Copy control and paid cues.

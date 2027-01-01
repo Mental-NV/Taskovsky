@@ -33,9 +33,11 @@ public struct MarkdownLink: Sendable, Equatable {
 
     public static func spans(in text: String) -> [Self] {
         let source = text as NSString
+        let literal = MarkdownBlock.literalRanges(in: text)
         let code = text.contains("`") ? MarkdownInline.spans(in: text).filter { $0.format == .code } : []
         return named.matches(in: text, range: NSRange(location: 0, length: source.length)).compactMap { match in
-            guard !code.contains(where: { NSLocationInRange(match.range.location, $0.range) }) else { return nil }
+            guard !literal.contains(match.range.location),
+                  !code.contains(where: { NSLocationInRange(match.range.location, $0.range) }) else { return nil }
             let name = match.range(at: 1)
             let url = source.substring(with: match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2))
             guard validAddress(url), Range(match.range, in: text) != nil else { return nil }
@@ -57,6 +59,7 @@ public struct MarkdownLink: Sendable, Equatable {
 
     public static func address(in text: String, at offset: Int) -> String? {
         guard offset >= 0, offset <= text.utf16.count else { return nil }
+        guard !MarkdownBlock.literalRanges(in: text).contains(offset) else { return nil }
         if text.contains("`"), MarkdownInline.spans(in: text).contains(where: {
             $0.format == .code && NSLocationInRange(offset, $0.range)
         }) { return nil }
@@ -133,7 +136,8 @@ public struct MarkdownLink: Sendable, Equatable {
                   MarkdownFormat.aligned(selection, in: text), let end = Range(selection, in: text)?.lowerBound else { return nil }
             let start = text[..<end].lastIndex(where: \.isWhitespace).map { text.index(after: $0) } ?? text.startIndex
             let token = text[start..<end]
-            guard token.hasPrefix("[[") || token.hasPrefix("【【") else { return nil }
+            guard !MarkdownBlock.literalRanges(in: text).contains(selection.location),
+                  token.hasPrefix("[[") || token.hasPrefix("【【") else { return nil }
             range = NSRange(start..<end, in: text)
             literal = String(token)
         }
