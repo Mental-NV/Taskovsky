@@ -3761,12 +3761,47 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    private func revealTask(_ task: AccountRecord, showDetail: Bool = false) {
+    func rememberLinkSearch(_ query: String) {
+        guard workspace?.state.paused == false, var next = navigation else { return }
+        next.remember(query)
+        updateNavigation(next)
+    }
+
+    func followTaskLink(_ address: String, from source: RecordKey, session: UUID, russian: Bool) {
+        func selected() -> Bool {
+            if navigation?.searchQuery != nil { return navigation?.searchSelection == source.searchID }
+            return selection == source
+        }
+        guard let owner = workspace, owner.session == session, source.profile == owner.profile, selected(),
+              operation == nil, !adding, relativeDraft == nil, detailDraft == nil || detailDraft?.original.key == source,
+              owner.taskLinkID(address) != nil else { return }
+        let missing = russian ? "Задача недоступна в этой учётной записи." : "This task is unavailable in this account."
+        guard let destination = owner.taskLinkTarget(address) else { status = missing; return }
+        saveDetail { [weak self] saved in
+            guard saved, let self, let current = self.workspace, current.session == session,
+                  current.state.generation == owner.state.generation, selected() else { return }
+            guard let task = current.taskLinkTarget(address), task.key == destination.key else {
+                self.status = missing
+                return
+            }
+            if case .shared(let list) = task.key.scope {
+                // Joined lists use the scoped, read-only review projection.
+                var filters = AccountSearch.Filters()
+                filters.project = "shared/" + list.uuidString.lowercased()
+                self.showResults("", selected: task.key.searchID, filters: filters)
+            } else {
+                self.revealTask(task, showDetail: true, closedInHistory: true)
+            }
+        }
+    }
+
+    private func revealTask(_ task: AccountRecord, showDetail: Bool = false, closedInHistory: Bool = false) {
         guard let owner = workspace, let lists, var next = navigation else { return }
         if task.isAbandoned { next.openHistory(.abandoned) }
+        else if closedInHistory && task.isCompleted { next.openHistory(.completed) }
         else { next.reveal(task, in: owner) }
         var rows = next.reconcile(lists, inbox: owner.inbox)
-        if task.isAbandoned, let history = lists.history {
+        if task.isAbandoned || (closedInHistory && task.isCompleted), let history = lists.history {
             next.revealDate(of: task.key, in: history)
             rows = next.reconcile(lists, inbox: owner.inbox)
         }

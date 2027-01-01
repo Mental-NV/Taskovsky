@@ -2,7 +2,7 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · [Lists in the writing editor](history/list-writing.md)**
+**2027-01-01 · [Task links in the writing editor](history/task-links.md)**
 
 The Mac action passed local tests, signed interaction checks and independent service readback. Full iPhone compatibility remains open. No new matched result or gate credit.
 
@@ -20,7 +20,7 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [NOTE2-03](groups/NOTE2.md#note2-03). Check task address validation, the suggestion list, selection, cancellation, offline replay and navigation. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE2-04](groups/NOTE2.md#note2-04). Exercise the writing menu, emoji recents, spelling suggestions, Ignore, Undo and local settings on restart. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 

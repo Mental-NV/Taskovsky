@@ -15,7 +15,7 @@ public enum MarkdownFormat: Equatable, Sendable {
 
     // A UTF-16 coordinate may point at a trailing surrogate or combining
     // mark. Never replace part of a composed character.
-    private static func aligned(_ range: NSRange, in text: String) -> Bool {
+    static func aligned(_ range: NSRange, in text: String) -> Bool {
         let source = text as NSString
         func boundary(_ offset: Int) -> Bool {
             offset == source.length || source.rangeOfComposedCharacterSequence(at: offset).location == offset

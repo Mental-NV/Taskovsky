@@ -9,6 +9,7 @@ struct AccountDescriptionField: NSViewRepresentable {
     let item: AccountRecord
     let text: String
     let writing: AccountWriting
+    var readOnly = false
     @Environment(\.locale) private var locale
     @Environment(\.isEnabled) private var enabled
 
@@ -42,6 +43,8 @@ struct AccountDescriptionField: NSViewRepresentable {
         view.string = text
         view.layoutManager?.delegate = view
         view.owner = item.key
+        view.links.bind(model)
+        view.isEditable = enabled && !readOnly
         view.permitted = { [weak coordinator = context.coordinator] in coordinator?.canFormat == true }
         view.refreshStyle()
         context.coordinator.input = view
@@ -56,10 +59,12 @@ struct AccountDescriptionField: NSViewRepresentable {
         view.russian = locale.language.languageCode?.identifier == "ru"
         writing.input = view
         context.coordinator.field = self
-        view.isEditable = enabled
+        view.isEditable = enabled && !readOnly
+        view.links.validate()
         view.setAccessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
         guard !view.hasMarkedText(), !view.string.utf8.elementsEqual(text.utf8) else { return }
         // Cancel or an incoming image must invalidate Undo from the old text.
+        view.links.close()
         view.string = text
         context.coordinator.history.removeAllActions()
         view.refreshStyle()
@@ -100,6 +105,7 @@ struct AccountDescriptionField: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let input, input.window?.firstResponder === input, !input.hasMarkedText() else { return }
+            if input.selectedRange().length > 0 { input.links.dismissSuggestions() }
             input.reveal(selection: input.selectedRange())
         }
 

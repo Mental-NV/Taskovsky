@@ -20,6 +20,7 @@ struct AccountResultsView: View {
     private enum Focus: Hashable { case query, filter, result(RecordKey), title }
     @FocusState private var focus: Focus?
     @State private var compactDetail = false
+    @State private var writing = AccountWriting()
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var query: String { navigation.searchQuery ?? "" }
 
@@ -213,7 +214,14 @@ struct AccountResultsView: View {
                         } else {
                             Text(verbatim: item.title ?? "").font(.title2.bold()).textSelection(.enabled)
                         }
-                        Text(verbatim: item.content ?? "").textSelection(.enabled)
+                        if item.supportsWriting {
+                            AccountDescriptionField(model: model, item: item, text: model.detailDraft?.text.content ?? item.content ?? "",
+                                                    writing: writing, readOnly: !workspace.canEditTitle(item))
+                                .frame(minHeight: 160, idealHeight: 260).id(item.key)
+                                .disabled(model.operation != nil || model.adding)
+                        } else {
+                            Text(verbatim: item.content ?? "").textSelection(.enabled)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)

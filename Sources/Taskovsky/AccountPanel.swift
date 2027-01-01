@@ -1006,6 +1006,9 @@ struct AccountPanel: View {
                                     }
                                 }
                                 .disabled(model.operation != nil || model.adding)
+                        } else if item.supportsWriting && item.content?.contains("/webapp/#p/") == true {
+                            AccountDescriptionField(model: model, item: item, text: item.content ?? "", writing: writing, readOnly: true)
+                                .frame(minHeight: 140, idealHeight: 260).id(item.key)
                         } else {
                             if item.schema == 3 && !item.supportsWriting {
                                 Label("Read-only Markdown", systemImage: "lock")

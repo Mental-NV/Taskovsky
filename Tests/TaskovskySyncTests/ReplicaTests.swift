@@ -6933,6 +6933,29 @@ final class ReplicaTests: XCTestCase {
         XCTAssertEqual(try restored.records.mapValues { try $0.payload.encoded() },
                        try owner.state.records.mapValues { try $0.payload.encoded() })
     }
+    func testSharedLinkCannotFallBackToPersonalOnRevocation() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let before = try await defaultsWorkspace(replica)
+        let personal = try XCTUnwrap(before.inboxTasks.first { $0.key.id == "A-Inbox" })
+        let id = UUID().uuidString.lowercased()
+        try await replica.receiveReview(sharedDetail(personal, list: id), id: id)
+        var owner = try await defaultsWorkspace(replica)
+        owner.supportsTeamFilters = true
+        let shared = try XCTUnwrap(AccountSearch(owner).taskLinkSuggestions("Survey route").first { $0.id.scope != .personal })
+        let url = try XCTUnwrap(owner.taskAddress(shared.record))
+        XCTAssertEqual(url, owner.profile.origin.value + "/webapp/#p/" + id + "/tasks/shared%2F" + id + "%2FA-Inbox")
+        XCTAssertEqual(owner.taskLinkTarget(url)?.key, shared.id)
+        XCTAssertEqual(owner.pastedCaptureLink(url, russian: false), "[Survey route](" + url + ")")
+        try await replica.retainReviews([:])
+        var revoked = try await defaultsWorkspace(replica)
+        revoked.supportsTeamFilters = true
+        XCTAssertNil(revoked.taskLinkTarget(url))
+        XCTAssertNil(revoked.taskLink(for: shared.id))
+        XCTAssertEqual(revoked.taskLinkTarget(try XCTUnwrap(before.taskAddress(personal)))?.key, personal.key)
+        XCTAssertTrue(revoked.state.pending.isEmpty)
+    }
+
     func testSharedReviewIsScopedAcrossSearchRestartAndRemoval() async throws {
         let replica = try open()
         try await replica.stage(fixture("populated"), schema: 3)

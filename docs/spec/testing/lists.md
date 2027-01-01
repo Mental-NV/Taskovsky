@@ -26,6 +26,12 @@ For [NOTE2-02](../../parity/groups/NOTE2.md#note2-02), seed a new `list-writing`
 
 On another account verify `--list-initial`. Select both check states in Survey checklist. Toggle the first and press Escape before save. Copy both lines of Observations. Select Salinity signal in Salinity log. Paste, Undo and Redo. After each action wait for sync. Select both lines before each command. Number them, apply bullets, then use Check Item. Click the first checkbox. Go to the end and use Toggle Check. Select both, press Tab and Undo. Verify the two checked lines on relaunch. Check `--list-steps` for exactly ten revisions and unchanged Survey, Observations and Sample bottles. Inspect keyboard focus, dark compact layout and the localized strip. Keep paired reference results separate.
 
+## Insert and follow task links
+
+For [NOTE2-03](../../parity/groups/NOTE2.md#note2-03), seed a fresh `task-links` child with `--task-links` or use `--duplicate`. Verify `node scripts/check-parity-notes.mjs "$D/task-links" --links-initial`. With the parent as `TASKOVSKY_DISPOSABLE_FIXTURE`, run [testWritingTaskLinksCancelResolveAndReplay](../../../Tests/TaskovskyMacTests/AccountTaskLinkTests.swift). Verify `--links-replay` for one revision, two links, a literal suffix and all eleven records. Check revoked access, invalid selections and protected syntax in the [shared tests](../../../Tests/TaskovskySyncTests/MarkdownLinkTests.swift).
+
+In a separate account, copy Mooring beta using More. Paste in Harbor link notes. Open the raw link. Select the URL, press ⌘K, reject an invalid URL and save a labeled link. Reopen, edit and cancel. Rename, follow and remove, keeping the name. Check the full search picker with Survey and Radio, then the typed picker with `See [[moor`. Exclude archived and trashed targets. Down and Return choose beta. Undo restores the query. Redo and choose completed by pointer. Escape on ` [[alpha` preserves the literal query. Reopen, follow and verify the stored source independently. Keep TickTick addresses out of these profiles.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.

@@ -44,12 +44,20 @@ struct AccountSearchSheet: View {
     @Bindable var editor: AccountSearchEditor
     let width: CGFloat
     let height: CGFloat
+    var linkChoice: ((AccountSearch.Hit?) -> Void)? = nil
     @Environment(\.locale) private var locale
     @State private var dateField: AccountSearchFacets.Bound?
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var narrow: Bool { width < 500 }
-    private func cancel() { model.closeSearchFilters(editor) }
-    private func apply() { model.closeSearchFilters(editor, apply: true) }
+    private func cancel() {
+        if let linkChoice { linkChoice(nil) }
+        else { model.closeSearchFilters(editor) }
+    }
+    private func apply() {
+        if let linkChoice {
+            if let hit = editor.matches.first(where: { $0.id == editor.selected }) { linkChoice(hit) }
+        } else { model.closeSearchFilters(editor, apply: true) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,8 +89,9 @@ struct AccountSearchSheet: View {
                 Spacer()
                 Button(ru ? "Отмена" : "Cancel", action: cancel)
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("CancelSearch")
-                Button(ru ? "Найти" : "Search", action: apply)
-                    .keyboardShortcut(.defaultAction).disabled(editor.filters.issue != nil)
+                Button(linkChoice != nil ? (ru ? "Вставить" : "Insert") : (ru ? "Найти" : "Search"), action: apply)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(editor.filters.issue != nil || (linkChoice != nil && editor.selected == nil))
                     .accessibilityIdentifier("ApplySearch")
             }.padding(.vertical, 10)
         }
@@ -102,7 +111,15 @@ struct AccountSearchSheet: View {
     }
 
     @ViewBuilder private var preview: some View {
-        if editor.matches.isEmpty {
+        if linkChoice != nil, !editor.searching, let history = model.navigation?.history, !history.isEmpty {
+            ScrollView {
+                ForEach(history, id: \.self) { word in
+                    Button { editor.query = word } label: {
+                        Label(word, systemImage: "clock").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain).padding(6)
+                }
+            }
+        } else if editor.matches.isEmpty {
             Text(emptyLabel).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("SearchEmpty")
         } else {
@@ -112,7 +129,8 @@ struct AccountSearchSheet: View {
                         ForEach(editor.matches) { hit in
                             Button {
                                 // OnResultClick closes the dialog without ApplySearch.
-                                model.openFilterResult(hit, from: editor)
+                                if let linkChoice { linkChoice(hit) }
+                                else { model.openFilterResult(hit, from: editor) }
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(verbatim: hit.record.title ?? "").lineLimit(1)

@@ -3,7 +3,7 @@ import XCTest
 @testable import TaskovskySync
 
 final class CaptureReferenceTests: XCTestCase {
-    private func workspace() throws -> AccountWorkspace {
+    func workspace() throws -> AccountWorkspace {
         let owner = try ProfileID(origin: ServerOrigin("https://capture.example.invalid"), account: UUID())
         let contract = try Contract.load(3)
         let images = try XCTUnwrap(WireValue.parse(fixture("populated"))["entities"]?.array)

@@ -2970,6 +2970,7 @@ final class MacAccountTests: XCTestCase {
         case noteFilter = "note-filter"
         case writing
         case listWriting = "list-writing"
+        case taskLinks = "task-links"
         case layouts
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"

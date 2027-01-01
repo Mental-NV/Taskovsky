@@ -198,6 +198,7 @@ struct AccountTaskMenu: NSViewRepresentable {
     final class Control: NSButton {
         var pin: (() -> Void)?
         var parentLink: (() -> Void)?
+        var copyAddress: (() -> Void)?
         var child: (() -> Void)?
         var duplicate: (() -> Void)?
         var convert: (() -> Void)?
@@ -218,6 +219,7 @@ struct AccountTaskMenu: NSViewRepresentable {
         @objc func trashTask() { trash?() }
         @objc func abandonTask() { abandon?() }
         @objc func linkParent() { parentLink?() }
+        @objc func copyLink() { copyAddress?() }
         @objc func addChild() { child?() }
         @objc func copyTask() { duplicate?() }
         @objc func convertType() { convert?() }
@@ -277,6 +279,10 @@ struct AccountTaskMenu: NSViewRepresentable {
         }
         control.setAccessibilityLabel(ru ? "Ещё" : "More")
         control.pin = { model.changeTask(task, .pin(!task.taskPinned)) }
+        control.copyAddress = {
+            guard let address = model.workspace?.taskAddress(task) else { return }
+            AccountTaskList.copyLink(address, to: .general)
+        }
         control.duplicate = { model.duplicateTask(task, russian: ru) }
         control.convert = { model.convertTask(task) }
         control.trash = { model.trashTask(task) }
@@ -284,6 +290,12 @@ struct AccountTaskMenu: NSViewRepresentable {
         let menu = NSMenu()
         let pin = task.taskPinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить" : "Pin")
         menu.addItem(withTitle: pin, action: #selector(Control.togglePin), keyEquivalent: "").target = control
+        if model.workspace?.taskAddress(task) != nil {
+            let copy = menu.addItem(withTitle: ru ? "Скопировать ссылку" : "Copy link",
+                                    action: #selector(Control.copyLink), keyEquivalent: "")
+            copy.setAccessibilityIdentifier("CopyTaskLink")
+            copy.target = control
+        }
         if !task.isClosed, model.workspace?.canToggleCompletion(task) == true {
             control.abandon = { model.toggleCompletion(task, action: .abandon) }
             let abandon = menu.addItem(withTitle: ru ? "Не буду делать" : "Won’t Do",

@@ -73,6 +73,13 @@ struct AccountFormatBar: View {
             listButton(.checklist, "checkmark.square", "Checklist", ru ? "Список дел" : "Check Item", "⇧⌘S")
             listButton(.bullet, "list.bullet", "Bullet", ru ? "Маркированный список" : "Bulleted List", "⇧⌘8")
             listButton(.numbered, "list.number", "Number", ru ? "Нумерованный список" : "Numbered List", "⇧⌘7")
+            Divider().frame(height: 18).padding(.horizontal, 5)
+            Button { if writing.input?.owner == key { writing.input?.links.edit() } } label: {
+                Image(systemName: "link").frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("Format-Link")
+            .accessibilityLabel(ru ? "Ссылка" : "Link")
+            .help(ru ? "Ссылка (⌘K)" : "Link (⌘K)")
         }
         .buttonStyle(.plain).padding(.horizontal, 5).padding(.vertical, 2)
         .background(.background, in: RoundedRectangle(cornerRadius: 9))
@@ -105,7 +112,9 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     var russian = false
     var permitted: () -> Bool = { false }
 
-    private var canFormat: Bool {
+    lazy var links = AccountLinkControls(self)
+
+    var canFormat: Bool {
         isEditable && !hasMarkedText() && selectedRanges.count == 1 && permitted()
     }
 
@@ -125,13 +134,33 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
+        if links.handle(event) { return }
+        let old = string
         let slash = event.characters == "/" && canFormat
         let start = selectedRange().location
         super.keyDown(with: event)
         if slash, selectedRange() == NSRange(location: start + 1, length: 0),
            MarkdownFormat.acceptsSlash(in: string, at: start) {
             showChoices(slash: true)
+        } else if !old.utf8.elementsEqual(string.utf8) {
+            links.refreshSuggestions()
+        } else if selectedRange().location != start {
+            links.dismissSuggestions()
         }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        links.dismissSuggestions()
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+            let point = convert(event.locationInWindow, from: nil)
+            if links.follow(at: characterIndexForInsertion(at: point)) { return }
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { links.close() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func doCommand(by selector: Selector) {
@@ -152,6 +181,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self, canFormat, let key = event.charactersIgnoringModifiers?.lowercased() {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if flags == .command && (key == "k" || key == "л") { links.edit(); return true }
             if flags == .command && (key == "b" || key == "и") { apply(.bold); return true }
             if flags == [.command, .shift] {
                 switch key {
@@ -180,7 +210,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
         perform(change)
     }
 
-    private func perform(_ change: MarkdownFormat.Edit) {
+    func perform(_ change: MarkdownFormat.Edit) {
         breakUndoCoalescing()
         insertText(change.replacement, replacementRange: change.range)
         breakUndoCoalescing()
@@ -190,7 +220,9 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
-        guard let menu, canFormat else { return menu }
+        guard let menu else { return nil }
+        links.addItems(to: menu)
+        guard canFormat else { return menu }
         let title = russian ? "Формат" : "Format"
         let format = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         format.submenu = choices(slash: false, includeBold: true)
@@ -258,7 +290,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
-        if accepted { reveal(selection: nil) }
+        if accepted { links.dismissSuggestions(); reveal(selection: nil) }
         return accepted
     }
 
@@ -316,6 +348,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     override func layout() {
         super.layout()
         layoutMarkers()
+        links.positionSuggestions()
     }
 
     // The string is always plain Markdown. Only the currently visible markers
@@ -396,6 +429,11 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
                                          range: NSRange(location: offset, length: 2))
                 }
             }
+        }
+        for link in MarkdownLink.spans(in: body) {
+            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: link.range)
+            markers.insert(link.range.location)
+            markers.insert(integersIn: NSMaxRange(link.labelRange)..<NSMaxRange(link.range))
         }
         let items = MarkdownListItem.items(in: body)
         listItems = items.filter {

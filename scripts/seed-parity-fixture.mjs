@@ -53,7 +53,8 @@ const sectionTransfer = process.argv[3] === '--section-transfer';
 const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3] === '--section-restore';
 const smart = process.argv[3] === '--smart';
 const listWriting = process.argv[3] === '--list-writing';
-const writing = listWriting || process.argv[3] === '--writing';
+const taskLinks = process.argv[3] === '--task-links';
+const writing = taskLinks || listWriting || process.argv[3] === '--writing';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
@@ -224,7 +225,18 @@ async function submit(mutations, invalid = false) {
 }
 if (datePilot || writing) {
     const marker = 'TXQ' + randomUUID().slice(0, 8).toUpperCase();
-    const rows = listWriting ? [
+    const rows = taskLinks ? [
+        task('W-links', 'Harbor link notes', 0, {itemType: 'note'}),
+        task('W-lead', 'Mooring alpha', 1),
+        task('W-beacon', 'Mooring beta', 2, {priority: 5, progress: 40}),
+        task('W-complete', 'Mooring completed', 3),
+        task('W-trash', 'Mooring trash', 4),
+        list('W-archive', 'Old buoys', 1),
+        task('W-hidden', 'Mooring archived', 5, {projectId: 'W-archive'}),
+        list('W-bay', 'Bay', 2),
+        task('W-survey', 'Survey', 6, {projectId: 'W-bay'}),
+        task('W-radio', 'Radio', 7, {projectId: 'W-bay', parentId: 'W-survey'})
+    ] : listWriting ? [
         task('W-survey', 'Survey checklist', 0, {itemType: 'note',
             content: 'Check both posts\n- [x] Inspect the mooring\n- [ ] Check the tide'}),
         task('W-log', 'Salinity log', 1, {itemType: 'note', content: 'Salinity signal'}),
@@ -234,13 +246,23 @@ if (datePilot || writing) {
     ] : writing ? [task('W-log', 'Taskovsky QA Juniper ' + marker, 0)] : [task('harbor-birch', 'QA Harbor Birch ' + marker, 0),
         task('harbor-cedar', 'QA Harbor Cedar ' + marker, 1)];
     await submit(rows);
+    if (taskLinks) {
+        const update = (id, fields) => {
+            const row = rows.find(r => r.entityId === id);
+            Object.assign(row.payload, fields);
+            return put(row.kind, id, row.payload, '1');
+        };
+        await submit([update('W-complete', {status: 'completed', completedAt: stamp}),
+            update('W-trash', {lifecycle: 'trash'}), update('W-archive', {archived: true})]);
+    }
     token = await login(randomUUID());
     const fresh = await snapshot(3);
     assert.equal(fresh.entities.length, rows.length + 1);
     for (const row of rows)
         assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId)?.payload, row.payload);
     save('populated.json', fresh);
-    if (listWriting) console.log('Verified writing selection and Unicode fixture');
+    if (taskLinks) console.log('Verified link source, current and hidden destinations');
+    else if (listWriting) console.log('Verified writing selection and Unicode fixture');
     else console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
     process.exit(0);
 }
@@ -1323,6 +1345,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'note-filter'), '--note-filter'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing'), '--writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'list-writing'), '--list-writing'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'task-links'), '--task-links'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});

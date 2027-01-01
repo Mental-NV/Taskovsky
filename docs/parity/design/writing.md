@@ -21,3 +21,16 @@ Use the underlined A, a compact floating strip above the footer and a keyboard-a
 Paste preserved two lines, the bicycle emoji and a combining accent. Undo cleared the description. Redo restored both lines. Select All included the line break. The underlined A opened a strip with Check Item, Bulleted List and Numbered List grouped in that order between dividers. Applying numbering and then bullets exposed an attachment and space before each line to accessibility. It did not distinguish the two kinds. Check Item put small gray rounded squares next to both lines and kept the selection. Clicking the first square filled it gray with a white tick and struck through the dimmed line. The next line stayed in place, the task stayed open and the subtask count stayed zero. Both checked lines kept their text after Tab and Undo. The accessibility readback did not establish indentation or storage semantics. Verified recoverable removal and the original empty Inbox and sidebar expansion after relaunch.
 
 Keep the group and line spacing. Use a native accessible control anchored at the literal marker and derive the dimmed appearance from that marker. Store only the change required by the [pinned handler](../groups/NOTE2.md#note2-02). Use ⇧⌘7, ⇧⌘8 and ⇧⌘S for the three formats. Use ⇧⌥⌘D for Toggle Check to avoid the Dock shortcut ⌥⌘D. Offer the same action in Format. Use Tab for the selected block. Keep unobserved keyboard, layout and note-specific states open.
+
+## Task links
+
+[NOTE2-03](../groups/NOTE2.md#note2-03) · 2027-01-01, TickTick 8.2.20 (922), English, light. Two unique private Inbox tasks. Navigation folded for inspection.
+
+- ⌘K on selected description text opened a rounded white Add Link panel below the selection. The heading was centered. Link Name contained the selection. Link URL had blue focus. OK was blue at bottom right. Escape returned to the selected source.
+- Typing `[[` after a space and entering a unique token showed two truncated titles under the caret. White rounded list around 200 pt wide, roughly 34 pt per row, inset gray highlight on the first row. Down then Escape left the literal query in the editor. A space in the query dismissed the reference list.
+- Rechecked the destination, then gave it a unique leading token. Return on the single filtered choice replaced the query with a named link. Accessibility showed Markdown. Undo and Redo did not establish a visible change. Did not copy or follow a live address. No claim about the More command, history or link editing.
+- Verified both exact titles in recoverable Trash after relaunch. Restored the empty Inbox, navigation and original section expansion. No saved reference frames or matched scores.
+
+### Task link adaptations
+
+Use the observed two-field form, keyboard shortcut and caret list. Keep explicit Cancel, validation, removal, full task search, Undo and local navigation from the [pinned handlers](../groups/NOTE2.md#note2-03). Use the TaskovskyNet query rules, which end a query on whitespace, and resolve against the active account. Keep unobserved controls blocked for comparison. Exclude subscription cues and reference-only actions.

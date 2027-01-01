@@ -7,7 +7,17 @@ import {join} from 'node:path';
 const [folder, variant = '--replay'] = process.argv.slice(2);
 const pasted = 'Gauge 🚲\nTide э\u0301';
 const both = '- [x] Gauge 🚲\n- [x] Tide э\u0301';
+const address = id => 'http://127.0.0.1:55433/webapp/#p/inbox/tasks/W-' + id;
+const named = '[Mooring beta](' + address('beacon') + ')';
+const firstLink = 'See ' + named;
+const twoLinks = firstLink + ' and [Mooring completed](' + address('complete') + ')';
+const linked = twoLinks + ' [[alpha';
 const formats = new Map([
+    ['--links-initial', []],
+    ['--links-replay', [linked]],
+    ['--links-steps', [address('beacon'), named, '[Beacon instructions](' + address('beacon') + ')',
+        'Beacon instructions', '[Radio](http://127.0.0.1:55433/webapp/#p/W-bay/tasks/W-radio)', 'See [[moor',
+        firstLink, 'See [[moor', firstLink, firstLink + ' and [[completed', twoLinks, linked]],
     ['--list-initial', []],
     ['--list-replay', [both]],
     ['--list-steps', [pasted, 'Salinity signal', pasted, '1. Gauge 🚲\n2. Tide э\u0301',
@@ -70,7 +80,14 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--list-')) {
+        if (variant.startsWith('--links-')) {
+            assert.equal(expected.size, 11);
+            assert.equal(expected.get('task/W-links').payload.content, '');
+            assert.equal(expected.get('task/W-beacon').payload.progress, 40);
+            assert.equal(expected.get('task/W-complete').payload.status, 'completed');
+            assert.equal(expected.get('task/W-trash').payload.lifecycle, 'trash');
+            assert.equal(expected.get('project/W-archive').payload.archived, true);
+        } else if (variant.startsWith('--list-')) {
             assert.equal(expected.size, 5);
             assert.equal(expected.get('task/W-source').payload.content, pasted);
             assert.equal(expected.get('task/W-log').payload.content, 'Salinity signal');
@@ -80,7 +97,7 @@ try {
             assert.equal(expected.size, 2);
             assert.equal(expected.get('task/W-log').payload.content, '');
         }
-        for (const content of formats.get(variant)) revise('task/W-log', {content});
+        for (const content of formats.get(variant)) revise(variant.startsWith('--links-') ? 'task/W-links' : 'task/W-log', {content});
     } else if (filtering) {
         const note = expected.get('task/N-station').payload;
         const task = expected.get('task/N-radio').payload;
