@@ -4,7 +4,7 @@
 
 **2027-01-01 · [TIME1-01 pilot](history/date-pilot.md) at `f27bada`**
 
-Two English 1× runs verified Escape, restart and zero writes. Both initial and cancelled pairs failed geometry and the 98% threshold. The reference picker failed opaque capture. No gate credit. Last Mac implementation was [Month overflow](history/overflow.md).
+Two English 1× runs verified Escape, restart and zero writes. The [real-control shift](history/date-pilot.md#displacement-check) failed geometry as expected on the next test build. Both initial and cancelled pairs failed geometry and the 98% threshold. The reference picker failed opaque capture. No gate credit. Last Mac implementation was [Month overflow](history/overflow.md).
 
 ## Phase 0 readiness
 
@@ -16,7 +16,7 @@ Two English 1× runs verified Escape, restart and zero writes. Both initial and 
 
 ## Next verification
 
-Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Check the installed helper and reproduce the [transparency failure](history/date-pilot.md#diagnostics) with a synthetic child. Verify deliberate displacement of a real control in a disposable test view. Correct the 38 pt field and 43 pt row shifts. Repeat [fresh pairs](ticktick-qa.md#comparison-pilot) under the [frozen plan](history/visual-qa.md#date-pilot-scope) once the full picker captures intact. Check actual bounds, display scale, clock, locale, focus, fonts and timing in each run. Avoid dragging the lists pane. Restore window size only from safe edges.
+Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. The synthetic child passed on both displays. Check the installed helper and isolate the [transparency failure](history/date-pilot.md#diagnostics) with the exact panel and companion set. Require an opaque raw capture without postprocessing. Correct the 38 pt field and 43 pt row shifts. Repeat [fresh pairs](ticktick-qa.md#comparison-pilot) under the [frozen plan](history/visual-qa.md#date-pilot-scope) once the full picker captures intact. Check actual bounds, display scale, clock, locale, focus, fonts and timing in each run. Avoid dragging the lists pane. Restore window size only from safe edges.
 
 ## Next independent Mac action
 
@@ -25,6 +25,6 @@ Begin phase 4 with [NOTE1-01](groups/NOTE1.md#note1-01). Trace capture in a note
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · An earlier iOS 27 run missed [two drags, custom color and Year preview](history/clocks.md#findings). Focused reruns passed. The [older 26.5 run](history/agenda.md) finished. The iOS 27 run passed the timed drop after Undo. Check the full result after the simulator idle waits.
+- **iPhone** · The [iOS 27 run](history/date-pilot.md#displacement-check) failed drawer hit-testing and four duration cases. Reproduce on the disposable simulators and check the full result. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md) and [filters](design/filters.md) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
