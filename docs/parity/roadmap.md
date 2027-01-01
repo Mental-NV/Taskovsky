@@ -4,9 +4,13 @@
 
 ## Current checkpoint
 
-**Latest focused check** · [a14bdc3](https://github.com/Mental-NV/Taskovsky/commit/a14bdc3f01521ff78184b40e4a620fbe6d3c4853) with TaskovskyNet `b4c6ce05`. The [connected TickTick pilot](phase-0.md#connected-ticktick-pilot) exercised date cancellation and hosted Mac controls. [Previous app build and suite](phase-0.md#mac-and-service-pilot) at `5bd5093`. No final candidate has qualified.
+**Latest preflight** · [a8ef210 application baseline and capture readiness](phase-0.md#capture-and-evidence-preflight). The harness detects the wrong view and shifted control. No live comparison score or final qualification.
 
-**Next independent action** · [LINE1-01](groups/LINE1.md#line1-01) in the signed-in project Timeline. Filtering and opening exist. Add drag placement and cancellation, preserve identity and unrelated fields, reopen offline and verify single replay. Complete the [provisional comparison plan](evidence/LINE1-01.json) before capture. Earlier partial rows still need reference proof or later dependencies such as shared writes. Revisit them first when their prerequisites become available.
+**Previous focused check** · [a14bdc3](https://github.com/Mental-NV/Taskovsky/commit/a14bdc3f01521ff78184b40e4a620fbe6d3c4853) with TaskovskyNet `b4c6ce05`. The [connected TickTick pilot](phase-0.md#connected-ticktick-pilot) exercised date cancellation and hosted Mac controls. [Previous app build and suite](phase-0.md#mac-and-service-pilot) at `5bd5093`. No final candidate has qualified.
+
+**Next verification** · [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md). The [preflight](phase-0.md#capture-and-evidence-preflight) found unrelated content in the live Inbox. Retry when the complete Inbox route can show just the synthetic fixture at verified content bounds. Run English 1440 × 900 and Russian 1024 × 768 twice with fresh records, keyboard return and the shifted-control test. Keep matched capture readiness separate from connected access.
+
+**Next independent implementation** · [LINE1-01](groups/LINE1.md#line1-01) in the signed-in project Timeline. Filtering and opening exist. Add drag placement and cancellation, preserve identity and unrelated fields, reopen offline and verify single replay. Complete the [provisional comparison plan](evidence/LINE1-01.json) before capture. Earlier partial rows still need reference proof or later dependencies such as shared writes. Revisit them first when their prerequisites become available.
 
 | Phase 0 prerequisite | Current evidence and retry condition |
 | --- | --- |
@@ -50,14 +54,17 @@ Run this prompt from the Taskovsky repository root.
 
 Read docs/README.md and the relevant business, UI and test guides in docs/spec/.
 Under docs/parity/ read README.md, roadmap.md, tracker.md, verification.md,
-ticktick-qa.md, evidence.md, the selected group and applicable technical chapters.
+ticktick-qa.md, mac-design.md, evidence.md, the selected group and applicable technical chapters.
 
 Before each milestone check the working tree and remote main. Verify the
 TaskovskyNet pin in the parity README. Resume from the last verified checkpoint.
 Recheck the three phase 0 prerequisites and the current checkpoint. Choose the
 earliest ready action in roadmap dependency order.
 For blocked work record the exact prerequisite and retry condition, then continue
-independent work. Historical runs do not qualify the current candidate.
+independent work. At each checkpoint name the next verification task and
+next independent Mac implementation separately. Try the earliest ready
+verification first. Track connected TickTick access, matched capture readiness
+and Windows interoperability independently. Historical runs earn no current credit.
 
 Implement every TaskovskyNet action from the actual Windows and Core handlers
 and server rules. Trace the active Mac account route. Preserve validation,
@@ -66,7 +73,10 @@ Keep shared rules separate from platform UI. Keep Windows and the server unchang
 
 Use installed TickTick for Mac for UI and UX. Omit crowns, Premium badges, paywalls
 and upgrade prompts. Keep every TaskovskyNet feature regardless of TickTick pricing.
-Exclude TickTick-only features. Document Mac adaptations and missing comparisons.
+Exclude TickTick-only features. Link each handler and expected effect to its
+active Mac route or documented local owner. Record observed controls and Mac
+adaptations in the design guide. Preserve TaskovskyNet effects when gestures
+differ. Escalate persistently inaccessible states under the QA procedure.
 
 Use synthetic Taskovsky and Windows profiles and disposable TaskovskyNet services.
 For TickTick UI QA, use the authorized current Mac account with normal sync.
@@ -81,6 +91,9 @@ cannot justify a native exception. Deliver a complete action with negative paths
 cancellation, persistence, tests and visual checks. Follow the roadmap verification
 and checkpoint steps. Record evidence against the tested candidate. Separate
 implementation progress, defects, measured failures and unproven checks.
+Freeze the reviewed configuration plan independently of results before capture.
+Check the actual screen, action, focus, geometry and data effects alongside each
+pair. Keep milestone history and count only qualifying final-candidate evidence.
 Never waive a gate, transfer a score or inflate a mask.
 
 Work directly on main. Preserve unrelated work. Recheck remote main before publishing.
@@ -97,5 +110,5 @@ for sign-off. Report remaining failures and unproven behavior separately.
 
 1. **Choose a milestone.** Fetch `origin/main` and fast-forward local `main` when safe. Check the current checkpoint and run `python3 -B scripts/check_parity.py`. Reconcile the tracker with the current code and reopen stale gates. Choose the earliest incomplete prerequisite or ready workflow by phase, priority and ID. Trace the TaskovskyNet action. Declare TickTick states, omitted Premium cues, the fixture mapping, expected writes and checks before coding.
 2. **Verify the change.** Follow the [test guide](../spec/ci-cd.md) and [acceptance checks](verification.md). For Mac code run `swift test --disable-sandbox` and `./scripts/build-app.sh`. For shared changes also build and test iPhone. Exercise changed UI with disposable data, including keyboard, resize, interruption, Cancel, Escape, reload, Undo, appearance and reduced motion where applicable. For visual checks use the [connected reference procedure](ticktick-qa.md#connected-reference-session) and [measurement rules](verification.md#measurement-rules). For documentation alone check paths, links, anchors, labels and the file list.
-3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Update the owning [tracker row](tracker.md) and [review record](evidence.md). Refresh the short checkpoint above with the tested revision, remaining implementation, blockers, retry events and next ready action. Append detailed history to [the evidence log](phase-0.md). Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
+3. **Record the result.** Update the affected baseline only for behavior that now works. Keep plans and progress in the parity documents and raw evidence outside the baseline. Update the owning [tracker row](tracker.md) and [review record](evidence.md). Refresh the short checkpoint above with the tested revision, remaining implementation, blockers, retry events, next verification and next independent implementation. Append detailed history to [the evidence log](phase-0.md). Leave unverified gates open. If a required check fails, fix and rerun it before publishing the affected change. If blocked, record the retry condition and continue independent work.
 4. **Publish the verified milestone.** Review the diff, stage only the intended files and check the staged diff. If `origin/main` advanced, reconcile the changes and rerun affected checks before pushing. Push a normal fast-forward update to `main` and verify the remote contains the commit. Report the SHA, environment, builds, automated tests, native observations and skipped checks separately. A later tracker update may reference that verified SHA.

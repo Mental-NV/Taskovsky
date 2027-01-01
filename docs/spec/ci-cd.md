@@ -10,7 +10,7 @@ Run `python3 -B -m unittest discover -s scripts/tests -p 'test_ticktick_host.py'
 
 Use the [pinned TaskovskyNet deployment](../parity/verification.md#wire-and-reliability-suite) separately for expected writes, permissions, replay and cross-client readback. Compare the candidate UI with TickTick under the [visual rules](../parity/verification.md#measurement-rules). Record exclusions and missing evidence separately. A successful Swift test or two matching candidate captures cannot establish a paired result.
 
-Run the [comparison pilot](../parity/ticktick-qa.md#comparison-pilot) before broad paired capture. Declare direct, approved native and blocked states in [the evidence record](../parity/evidence.md). Native checks use independent Mac runs without a percentage. Test the checker using `python3 -B -m unittest discover -s scripts/tests -p 'test_parity.py'`. Validate IDs, evidence and counts with `python3 -B scripts/check_parity.py`. Add `--release` for final qualification.
+Run the [comparison pilot](../parity/ticktick-qa.md#comparison-pilot) before broad paired capture. Declare direct, approved native and blocked states in [the evidence record](../parity/evidence.md). Native checks use independent Mac runs without a percentage. Test the checker using `python3 -B -m unittest discover -s scripts/tests -p 'test_parity*.py'`. Validate IDs, evidence and counts with `python3 -B scripts/check_parity.py`. Add `--release` for final qualification.
 
 ## Mac
 
@@ -75,4 +75,4 @@ To compile the app and test bundles on an Apple silicon Mac without running them
 
 ## Continuous integration
 
-The [workflow](../../.github/workflows/macos-ci.yml) tests and packages the Mac app and compiles the iPhone simulator targets. It does not run iPhone tests or exercise the UI. Pull requests and pushes to `main` that only touch `docs/` or the root README skip automatic runs. A skipped workflow supplies no test result.
+The [workflow](../../.github/workflows/macos-ci.yml) runs offline parity, host-inventory and comparator tests with synthetic inputs, including a deliberately shifted AppKit control. It tests and packages the Mac app and compiles the iPhone simulator targets. It does not run iPhone tests or exercise the UI. Pull requests and pushes to `main` that only touch `docs/` or the root README skip automatic runs. A skipped workflow supplies no test result.

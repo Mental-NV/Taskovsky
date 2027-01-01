@@ -12,7 +12,7 @@ Start with [the roadmap](roadmap.md) and [tracker](tracker.md). Select a workflo
 | Which client code to reuse or replace | [Shared Swift architecture](architecture.md) |
 | How to authenticate, replicate, transfer files and share | [Sync protocol](sync-protocol.md) |
 | What a write may change | [Payloads, commands and projections](data.md) |
-| What users see and how they interact | [Desktop layout and input](desktop.md) and [media and window inventory](resources.md) |
+| What users see and how they interact | [Observed Mac controls](mac-design.md), [desktop layout and input](desktop.md) and [media and window inventory](resources.md) |
 | Which iPhone surfaces to connect | [Existing-screen compatibility](iphone.md) |
 | How to plan and audit a case | [Evidence and candidate checks](evidence.md) |
 | What counts as complete | [Verification and counting](verification.md) and [six release checks](groups/EXIT.md) |
@@ -39,4 +39,4 @@ Follow the TickTick interaction for equivalent states, including empty and error
 - Maintain the iPhone shell and editing flows. Account entry and recoverable sync status are the minimum new controls. Do not extend desktop modules to new mobile destinations.
 - Existing local Apple files remain intact and separate. No implicit upload, account merge, conversion of personal data or new import wizard. The service remains the owner of account state.
 
-**Reading order for a new session** · [Roadmap](roadmap.md) → [tracker](tracker.md) → selected group → [TickTick QA](ticktick-qa.md) → applicable protocol or UI chapter → [verification](verification.md). The baseline and the plan stay separate until each change is actually implemented.
+**Reading order for a new session** · [Roadmap](roadmap.md) → [tracker](tracker.md) → selected group → [TickTick QA](ticktick-qa.md) → [Mac design](mac-design.md) → applicable protocol or UI chapter → [verification](verification.md). The baseline and the plan stay separate until each change is actually implemented.

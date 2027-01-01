@@ -1454,6 +1454,18 @@ On 2027-01-01 at Apple `99636bae5f709fe32bc256d35a3fe8cfc61c32fa` with the pendi
 
 **Scope.** The reference is accessible. This was a live interaction review against a hosted candidate panel. No matching full-window bounds, independent paired PNGs, exact TickTick focus return, Russian reference run or negative geometry control on real frames was established. No masks or pixel scores were used. Candidate captures remain local under `build/qa/live-a14bdc3/matched/`. No TickTick account images or credentials were added to the repository. Complete the [pilot matrix](ticktick-qa.md#comparison-pilot) before crediting [EXIT-01 or EXIT-02](groups/EXIT.md).
 
+## Capture and evidence preflight
+
+2027-01-01 · Taskovsky [a8ef210](https://github.com/Mental-NV/Taskovsky/commit/a8ef210fc403655fcef949d622470e8a9fc80f9e) application sources · TaskovskyNet `b4c6ce0533d97a83ac60b3f542e4bbab5270cf59` · TickTick for Mac 8.2.20 (922) · macOS arm64.
+
+**Connected reference** · The read-only inventory passed. Opened TickTick with normal sync and inspected the initial view and Inbox using accessibility. The Inbox had unrelated task rows and account-specific sidebar content. Stopped before adding test records or saving reference images. Restored the initial selection, checked the unchanged Inbox count and verified that TickTick quit. No database, network or language settings changed.
+
+**Retry condition** · The Mac workflow owner should first verify a clean full Inbox containing only the matching synthetic fixture. Preserve unrelated records. Recheck the actual window content area. The 2× display had 1512 × 862 usable points and the 1× display had 1920 × 1080. The normal 2× window did not have 900 usable vertical points. Verify a suitable display arrangement without rescaling images. Then run both independent pairs in [English and Russian](ticktick-qa.md#comparison-pilot). No Russian run, matched reference frames, exact TickTick focus result or new service readback was established in this preflight. Connected access remains available. No change to EXIT-01 or EXIT-02 credit.
+
+**Harness checks** · With the revised checker, 30 offline Python tests and the Swift comparator self-test passed locally. A first offscreen draw ignored the control origin. A second drew inverted text. Correcting the drawing transform produced two upright [AppKit buttons](../../scripts/tests/shifted-control.swift) positioned three points apart. The local images differed at 394 of 115,200 pixels. The geometry check rejected the displacement. Replaying the earlier Taskovsky-only List and Timeline images reproduced 80,114 differences in 5,184,000 pixels. The wrong-view regression rejected that high-similarity case. Neither control is a TickTick measurement. A disposable Git fixture joined a committed plan, digest-bound report and two runs to the retained PNGs. It accepted only the requested F gate, rejected a changed difference count on replay and removed that credit after a tooling change. No fixture review was added to the register. The expanded provisional plans cover four setup keys. The inventory passed and the incomplete release check correctly failed.
+
+**Mac baseline** · A clean archive of the unchanged application sources passed 1,179 XCTest cases and 49 Swift Testing cases. Another 86 XCTest cases skipped without opt-in disposable service, proxy or Keychain conditions. The release package built and passed strict deep signature verification. Local diagnostics are in `build/qa/verification-a8ef210/`. No iPhone, Windows, server or packaged-app interaction run was performed for this tooling change.
+
 ## Historical milestone index
 
 These links preserve the prior roadmap history. Apply the current reference rules when revisiting old open items.

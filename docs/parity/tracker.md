@@ -10,7 +10,7 @@ Use pinned TaskovskyNet for the full feature set and behavior. For Mac UI and UX
 
 **Reading a row** · Code tracks implementation. B tracks the complete user action and its negative paths. Wire records interoperability separately. F, V90 and V95 cover direct visual pairs. Q requires complete behavior, every applicable direct comparison and every approved native check. Code and Wire describe progress and add no points to the five gates. A partial implementation can have external checks pending.
 
-Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured failure and `x` for reviewed success. Use `na` only for reviewed local-only Wire or all three pixel gates of a fully native workflow. Give the exact blocker and retry event for `!`, the observed discrepancy for `f` and a next action for partial work. Keep the [common environment blockers](roadmap.md#current-checkpoint) separate from per-action defects. Earlier phase 0 links are implementation history. At the 2027-01-01 review the 66 partially exercised rows were recorded with partial Code and B. Wire and pixel checks remain uncredited.
+Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured failure and `x` for reviewed success. Use `na` only for reviewed local-only Wire or all three pixel gates of a fully native workflow. Give the exact blocker and retry event for `!`, the observed discrepancy for `f` and a next action for partial work. Keep the [common environment blockers](roadmap.md#current-checkpoint) separate from per-action defects. Rows show the latest review at its tested SHA. Read the [audit totals](verification.md#count-and-resume) for the current candidate. Older reviews remain in history without current credit. Earlier phase 0 links are implementation history. At the 2027-01-01 review the 66 partially exercised rows were recorded with partial Code and B. Wire and pixel checks remain uncredited.
 
 | Priority | Phase | Feature and acceptance tests | Workflows | Windows cases | Status rows |
 | --- | --- | --- | ---: | ---: | --- |
@@ -145,7 +145,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates) and [connected TickTick trial](phase-0.md#connected-ticktick-pilot). Check standalone pointer input and measure matched frames. |
+| [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [Staging and display edge](phase-0.md#personal-task-dates) and [connected TickTick trial](phase-0.md#connected-ticktick-pilot). Check standalone pointer input. [Retry clean Inbox capture](phase-0.md#capture-and-evidence-preflight) before the paired pilot. |
 | [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | ~ | · | · | · | · | · | [Default duration](phase-0.md#personal-task-dates) and [direct range times](phase-0.md#direct-range-times). Test all picker routes and compare with TickTick. |
 | [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | [Zoned shifts and offsets](phase-0.md#personal-schedule-adjustments) · [Zone list](phase-0.md#zone-list-selection). Verify zone and duration round trips across a civil-day boundary. |
 | [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | ~ | · | · | · | · | · | [Rules](phase-0.md#personal-reminder-rules) · [Local receipts and actions](phase-0.md#personal-task-alerts) · system check open |
@@ -182,7 +182,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | · | · | · | · | · | · | · | [Next action](roadmap.md#current-checkpoint) · Add tray placement and cancellation on the account path. [Pilot state](evidence/LINE1-01.json). |
+| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | · | · | · | · | · | · | · | [Independent implementation](roadmap.md#current-checkpoint) · Add tray placement and cancellation on the account path. [Placement and cancellation plan](evidence/LINE1-01.json). |
 | [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | ~ | · | · | · | · | · | [Inbox layouts](phase-0.md#inbox-layouts). Verify Today, a month boundary and all four scales at both sizes. |
 | [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | · | · | · | · | · | · | · | — |
 | [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | · | · | · | · | · | · | · | — |

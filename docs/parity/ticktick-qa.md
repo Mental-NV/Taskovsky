@@ -27,6 +27,14 @@ Use synthetic records in the authorized TickTick account and separate disposable
 
 If a gesture in TickTick would produce a different write, preserve TaskovskyNet’s command, validation and result. Record how the Mac control makes that result clear. Keep defects separate from intended behavior. For example, map the visible Timeline tray controls and their drag feedback. Verify task ID, project, date and the absence of a write on cancellation using [LINE1-01](groups/LINE1.md#line1-01) and its TaskovskyNet handlers.
 
+## Resolve an unavailable state
+
+The workflow owner records the handler, last observation, exact obstacle, next observation and retry event in the [plan](evidence.md). Distinguish an untried route, an access restriction and a verified absence. Check reachable menus, keyboard routes and alternate entry points on the pinned build. Preserve the action and document the best observed [Mac pattern](mac-design.md) while the comparison is open.
+
+- If normal authorized access reveals an equivalent, review the new direct plan and capture twice. For a paid cue on an available control, retain the command and omit every subscription reference. Preserve the raw pixel difference.
+- If the function is demonstrably unique to TaskovskyNet or the OS owns the surface, the designated Mac design reviewer must approve written criteria and identify themselves before measurement. Preserve dated evidence of the decision and review comparable surroundings directly.
+- If access remains impossible, flag the release dependency in the checkpoint for the project owner. Only an explicit recorded change to the reference or evidence policy can change the requirement. Keep the state blocked, V95 and Q open and EXIT-03 incomplete until resolved. Never purchase access, bypass an entitlement, mask differences or infer a native exception.
+
 ## Identify the installed build
 
 The reference inspected on 2026-12-31 was `/Applications/TickTick.app`, bundle `com.TickTick.task.mac`, version **8.2.20**, build **922**, on macOS 27.0.1 arm64. Check the local installation before each session. This command reads bundle metadata without starting TickTick.
@@ -77,10 +85,12 @@ A live observation can guide implementation. It earns no pixel score. For qualif
 
 ## Comparison pilot
 
+Use the [date-picker plan](evidence/TIME1-01.json) and [recorded preflight](phase-0.md#capture-and-evidence-preflight). Before creating any records, verify that a full Inbox window can show the fixture without unrelated titles, sidebar data or account identifiers. If necessary collapse unrelated sections in both apps and check the entire frame again. Restore the original layout. Do not remove or move existing items to prepare a capture. A private project can demonstrate the picker independently. It cannot qualify this Inbox route.
+
 Complete this pilot before expanding to the full [configuration matrix](verification.md#acquire-comparable-states).
 
 1. Follow the [connected procedure](#connected-reference-session). Create the same two synthetic undated Inbox tasks in both apps, in the same order. Record the available IDs and unique marker mapping. Verify [capture readiness](#when-capture-can-start) separately for English light at 1440 × 900 and Russian light at 1024 × 768 content points with matching backing scale.
-2. Use a fresh profile or reset the synthetic selection for each run. Open the date picker on the first task, navigate to March 3, 2026 and cancel. Capture the initial, open and canceled states. Confirm the same focus target, no saved date, no new Taskovsky mutation and identical content after reopening. Check Taskovsky’s offline persistence separately. If the reference picker commits immediately, record that difference and use a verified cancellable interaction for the pilot.
+2. Use a fresh profile or reset the synthetic selection for each run. Open the date picker on the first task, navigate to March 3, 2026 and cancel. Capture the initial, open and canceled states. Record the reported focus target and exercise the next Space or Tab in each app. Verify keyboard return to the Taskovsky date anchor, no saved date, no new Taskovsky mutation and identical content after reopening. If the reference reports only a window, keep its exact focus unproven until the next key identifies it. Use the [focus decision](mac-design.md#date-cancellation) for any confirmed difference. Check Taskovsky’s offline persistence separately. If the reference picker commits immediately, record that difference and use a verified cancellable interaction for the pilot.
 3. Repeat independently with fresh test records after verified cleanup. Record actual dates, locale, time zone, bounds, scale and focus. Use absolute dates first. If relative labels or Today cannot align, block the affected state until both clocks display the same civil date. Keep authentication time unchanged.
 4. Run the [pixel comparator](../../scripts/compare-parity.swift) self-test. Compare each real pair separately. For a negative control, shift an actual control in a disposable test view and verify the geometry check detects it. A synthetic self-test alone cannot qualify a session. Attach the pilot evidence to [EXIT-01 and EXIT-02](groups/EXIT.md), then finish their remaining configurations.
 
@@ -89,7 +99,7 @@ swift scripts/compare-parity.swift --self-test
 swift scripts/compare-parity.swift "$REFERENCE_PNG" "$CANDIDATE_PNG"
 ```
 
-The comparator takes two opaque PNGs at identical pixel bounds and converts them to sRGB. Use matching logical bounds and backing scale, with no masks. It emits raw counts for one run. Keep the originals. For any other approved comparison method follow the [measurement rules](verification.md#measurement-rules) and report its configuration. Counters cannot establish that the same screen, action, semantic roles or geometry matched.
+The two-file comparator takes two opaque PNGs at identical pixel bounds and converts them to sRGB. Use matching logical bounds and backing scale, with no masks. It emits raw counts for one run. Keep the originals. For any other approved comparison method follow the [measurement rules](verification.md#measurement-rules) and report its configuration. The [review audit](evidence.md#record-a-reviewed-result) replays retained frames in batch mode. Counters cannot establish that the same screen, action, semantic roles or geometry matched.
 
 ## Capture and report
 

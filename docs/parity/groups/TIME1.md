@@ -20,7 +20,7 @@ Use pinned TaskovskyNet for all features and outcomes. Windows case keys describ
 
 Open the anchored date popup near a display edge. Navigate across New Year, Tab both ways, Escape and verify focus and original value. Apply Tomorrow and Clear separately.
 
-The [connected trial](../phase-0.md#connected-ticktick-pilot) found differences in shortcut labels, selected-day shape and the action row. Use the [initial English measurement plan](../evidence/TIME1-01.json) for the next capture. Verify the actual Mac focus target and preserve Escape even if the reference has no visible Cancel button. Complete the year-end case and remaining configurations separately.
+The [connected trial](../phase-0.md#connected-ticktick-pilot) found differences in shortcut labels, selected-day shape and the action row. Use the [English and Russian measurement plan](../evidence/TIME1-01.json) and [design notes](../mac-design.md#date-cancellation) for the next capture. Verify the actual Mac focus target and preserve Escape even if the reference has no visible Cancel button. Complete the year-end case and remaining configurations separately.
 
 Windows · `task-date` · `task-date-year-end-100`
 

@@ -6,8 +6,8 @@ The six IDs keep the Windows register’s shared-check structure. Check the Appl
 
 | ID | E | Evidence or next action |
 | --- | :-: | --- |
-| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
-| EXIT-02 | · | Access available. Run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
+| EXIT-01 | ~ | [Connected English interaction verified](../phase-0.md#connected-ticktick-pilot). [Clean Inbox preflight pending](../phase-0.md#capture-and-evidence-preflight). Capture independent matched English pairs including 1440 × 900 and compact. Verify the shifted-control failure with real frames. |
+| EXIT-02 | · | Connected access available. Resolve the same clean Inbox prerequisite and run the [ru-RU pilot](../ticktick-qa.md#comparison-pilot) at 1024 × 768 in light appearance and finish the localized matrix. |
 | EXIT-03 | · | Reconcile all routes, commands, resources and platform differences. |
 | EXIT-04 | · | Run the native Mac regressions on the release candidate. |
 | EXIT-05 | · | Verify replay and cross-client round trips. |
@@ -23,11 +23,11 @@ Repeat the [comparison pilot](../ticktick-qa.md#comparison-pilot) in compact Rus
 
 ### EXIT-03 · Reconcile reached forms and documented exceptions
 
-Walk the pinned WPF entry points, code-created panels, shortcuts, context menus, widgets, tray and OS-owned outputs. Map every reachable supported surface to a group and state. Resolve all 835 case entries and the nine workflows with no stored cases. Reconcile every state to a direct pair or an approved native review. List blocked states and keep this check open until all are resolved. Check the profile, menus and actions for stray crowns, Premium labels, subscription checks or upgrade flows. Verify access follows TaskovskyNet permissions. Check for TickTick-only additions. Verify actual package assets. Record substitutions by control bounds, role and reason. A reachable missing action fails even when the image score passes.
+Build a [route inventory](../evidence.md#plan-a-workflow) with each milestone. Reconcile any reachable command without an owner before sign-off. Walk the pinned WPF entry points, code-created panels, shortcuts, context menus, widgets, tray and OS-owned outputs. Map every reachable supported surface to a group and state. Resolve all 835 case entries and the nine workflows with no stored cases. Reconcile every state to a direct pair or an approved native review. List blocked states and keep this check open until all are resolved. Check the profile, menus and actions for stray crowns, Premium labels, subscription checks or upgrade flows. Verify access follows TaskovskyNet permissions. Check for TickTick-only additions. Verify actual package assets. Record substitutions by control bounds, role and reason. A reachable missing action fails even when the image score passes.
 
 ### EXIT-04 · Run the complete one-PC desktop regressions
 
-On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat all direct comparisons, approved native checks and the large-workspace performance fixture. No personal profile access.
+On the final Mac build, run unit and UI suites, packaged app smoke, ordinary launch, offline restart, cold and warm transitions, scale changes, reduced motion, keyboard, focus return, drag cancellation, sleep/wake, locked surfaces, alarms, multi-window restore, export and print. Repeat all direct comparisons, approved native checks and the large-workspace performance fixture. Use only synthetic Taskovsky and Windows profiles against disposable services. For TickTick references follow the [authorized connected procedure](../ticktick-qa.md#connected-reference-session) with dedicated test records. Exclude unrelated account content from all evidence.
 
 ### EXIT-05 · Verify compatibility and replay for changed durable families
 

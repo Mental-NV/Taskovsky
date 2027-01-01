@@ -12,30 +12,42 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_parity as check
+import parity_visual as visual
 
 
-def direct(different=2, representative=True):
-    return dict(case="sample", state="open", locale="en-US", bounds=[1440, 900], scale=2,
+def run(area, different):
+    return dict(compared=area, different=area * different // 100,
+                checks=dict.fromkeys(visual.CHECKS, True), staticReason="Still frame",
+                controls=[dict(name="Date button", reference=[0, 0, 30, 30], candidate=[2, 0, 32, 30])])
+
+
+def direct(different=2, representative=True, bounds=(1440, 900), scale=2):
+    area = bounds[0] * bounds[1] * scale * scale
+    return dict(key="open", case="sample", state="open", locale="en-US", bounds=list(bounds), scale=scale,
+                appearance="light", phase="static",
                 **{"class": "direct"}, representative=representative,
-                runs=[{"compared": 100, "different": n} for n in (0, different)])
+                runs=[run(area, n) for n in (0, different)])
 
 
 def native():
-    return dict(case="sample", state="dialog", locale="en-US", bounds=[1440, 900], scale=2,
-                **{"class": "native"}, basis="macOS", reason="system picker", pattern="owner",
+    return dict(key="dialog", case="sample", state="dialog", locale="en-US", bounds=[1440, 900], scale=2,
+                appearance="light", phase="static", **{"class": "native"}, basis="macOS", reason="system picker", pattern="owner",
                 criteria="Cancel returns focus", approvedBy="reviewer", runs=["pass", "pass"])
 
 
 def validate(states, **overrides):
     credit = dict.fromkeys(check.COLUMNS, "x")
     credit.update(overrides)
+    if any(s["class"] == "direct" for s in states):
+        states = states + [direct(bounds=b, scale=k, representative=False)
+                           for b in visual.BOUNDS for k in (1, 2) if (b, k) != ((1440, 900), 2)]
     return check.check_states("TEST-01", credit, {"sample"}, states)
 
 
 class GateTests(unittest.TestCase):
     def test_direct_and_mixed(self):
-        self.assertEqual(validate([direct(), native()]), {"direct": 1, "native": 1})
-        self.assertEqual(validate([direct()])["direct"], 1)
+        self.assertEqual(validate([direct(), native()]), {"direct": 6, "native": 1})
+        self.assertEqual(validate([direct()])["direct"], 6)
 
     def test_minimum_over_both_runs_and_all_cases(self):
         with self.assertRaisesRegex(ValueError, "98"):
@@ -68,7 +80,8 @@ class GateTests(unittest.TestCase):
 
     def test_missing_access_blocks_final_credit(self):
         blocked = dict(case="sample", state="loading", locale="en-US", bounds=[1440, 900],
-                       scale=2, **{"class": "blocked"}, reason="offline", retry="reach the state")
+                       scale=2, appearance="light", phase="static", nextObservation="Observe",
+                       **{"class": "blocked"}, reason="offline", retry="reach the state")
         check.check_states("TEST-01", {"F": "x"}, {"sample"}, [direct(), blocked])
         with self.assertRaisesRegex(ValueError, "V95"):
             validate([direct(), blocked])
@@ -133,25 +146,45 @@ class InventoryTests(unittest.TestCase):
     def test_release_totals_exclude_only_approved_native_pixel_gates(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            evidence = root / "docs/parity/evidence"
-            evidence.mkdir(parents=True)
+            reviews = root / "docs/parity/reviews"
+            reviews.mkdir(parents=True)
             registered = {k: {"E": "x"} for k in check.EXITS}
             registered.update({k: {"I": "x"} for k in check.PHONES})
             flags = dict.fromkeys(check.COLUMNS, "x")
             registered["TEST-01"] = dict(flags, F="na", V90="na", V95="na")
             registered["TEST-02"] = flags
             for key in registered:
-                states = {"TEST-01": [native()], "TEST-02": [direct(), native()]}.get(key, [])
-                (evidence / f"{key}.json").write_text(json.dumps({"id": key, "states": states}))
+                (reviews / f"{key}.json").write_text(json.dumps({"candidate": "a" * 40}))
             cases = {key: {"sample"} for key in ("TEST-01", "TEST-02")}
+
+            def load(_, key):
+                states = [native()] if key in ("TEST-01", "TEST-02") else []
+                if key == "TEST-02":
+                    states.extend(direct(bounds=b, scale=k) for b in visual.BOUNDS for k in (1, 2))
+                return {}, states, None
+
             output = StringIO()
-            with patch.object(check, "inventory", return_value=(cases, cases)), \
+            titles = dict.fromkeys(cases)
+            cases["TIME1-01"] = {"sample"}
+            with patch.object(check, "inventory", return_value=(titles, cases)), \
                  patch.object(check, "rows", return_value=registered), \
-                 patch.object(check, "verify_report"), redirect_stdout(output):
+                 patch.object(check, "load_plan", side_effect=load), \
+                 patch.object(check, "check_pilot"), patch.object(check, "frozen_plan"), \
+                 patch.object(check, "verify_report", return_value={}) as verify, redirect_stdout(output):
                 check.audit(root, root, root, release=True)
                 self.assertIn("13/13 (3 pixel gates inapplicable)", output.getvalue())
+                phone = reviews / "I12.json"
+                phone.write_text(json.dumps({"candidate": "b" * 40}))
+                with self.assertRaisesRegex(ValueError, "one current candidate"):
+                    check.audit(root, root, root, release=True)
+                verify.side_effect = check.Historical("superseded")
+                check.audit(root, root, root)
+                self.assertIn("0/2 | applicable gates 0/16", output.getvalue())
+                with self.assertRaisesRegex(ValueError, "stale reviews"):
+                    check.audit(root, root, root, release=True)
+                verify.side_effect = None
                 registered["I12"]["I"] = "!"
-                (evidence / "I12.json").unlink()
+                phone.unlink()
                 with self.assertRaisesRegex(ValueError, "not fully qualified"):
                     check.audit(root, root, root, release=True)
 
@@ -165,25 +198,44 @@ class EvidenceTests(unittest.TestCase):
                 return subprocess.check_output(["git", "-C", folder, *args], text=True).strip()
 
             git("init", "-q")
+            git("config", "user.name", "Synthetic QA")
+            git("config", "user.email", "qa@example.invalid")
             code = root / "source"
             code.write_text("tested")
-            git("add", "source")
+            plan = dict(id="TEST-01", applicability="Approved for this fixture", reviewedBy="QA")
+            path = root / "docs/parity/evidence/TEST-01.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(plan))
+            git("add", "source", "docs")
             git("commit", "-qm", "Synthetic test source")
-            digest = hashlib.sha256(b"review").hexdigest()
+            report = hashlib.sha256(b"review").hexdigest()
+            (root / report).write_bytes(b"review")
             record = dict(id="EXIT-01", gates={"E": "x"}, reviewer="QA", taskovskyNet=check.PIN,
-                          candidate=git("rev-parse", "HEAD"), ticktick=check.TICKTICK, artifactSHA256=digest)
+                          candidate=git("rev-parse", "HEAD"), ticktick=check.TICKTICK, protocol=check.PROTOCOL)
+            frozen = hashlib.sha256(path.read_bytes()).hexdigest()
+            review = dict(record, planSHA256=frozen)
+            check.frozen_plan(root, "TEST-01", review, plan, frozen)
+            with self.assertRaisesRegex(check.Historical, "Plan changed"):
+                check.frozen_plan(root, "TEST-01", review, plan, "0" * 64)
+            with self.assertRaisesRegex(ValueError, "not frozen"):
+                check.frozen_plan(root, "TEST-01", dict(review, planSHA256="0" * 64), plan, "0" * 64)
+            content = json.dumps(dict(record, report=report)).encode()
+            digest = hashlib.sha256(content).hexdigest()
+            record["artifactSHA256"] = digest
 
             def verify(**changes):
                 check.check_candidate.cache_clear()
                 check.verify_report(root, root, "EXIT-01", dict(record, **changes), {"E": "x"})
 
-            with self.assertRaisesRegex(ValueError, "missing evidence"):
+            with self.assertRaisesRegex(ValueError, "Missing evidence"):
                 verify()
             (root / digest).write_text("incorrect")
-            with self.assertRaisesRegex(ValueError, "changed evidence"):
+            with self.assertRaisesRegex(ValueError, "Changed evidence"):
                 verify()
-            (root / digest).write_text("review")
+            (root / digest).write_bytes(content)
             verify()
+            with self.assertRaisesRegex(check.Historical, "protocol"):
+                verify(protocol=1)
             with self.assertRaisesRegex(ValueError, "TickTick"):
                 verify(ticktick="old")
             with self.assertRaisesRegex(ValueError, "review"):

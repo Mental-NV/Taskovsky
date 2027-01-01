@@ -1,4 +1,4 @@
-// Compare opaque, unmasked Mac content captures at the same scale and bounds.
+// Compare opaque Mac content captures at the same scale and bounds.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -39,6 +39,27 @@ struct Frame {
         }
         self.init(width: w, height: h, rgba: pixels)
     }
+
+    // Only paired captures at different backing scales use the logical grid.
+    func grid(width w: Int, height h: Int, factor: Int) throws -> Frame {
+        guard (1...2).contains(factor), w == width / factor, h == height / factor,
+              width == w * factor, height == h * factor else {
+            throw Failure("Image bounds do not match the planned grid")
+        }
+        if factor == 1 { return self }
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h {
+            for x in 0..<w {
+                let offset = 4 * (2 * y * width + 2 * x)
+                for c in 0..<3 {
+                    let i = offset + c, j = i + 4 * width
+                    let total = Int(rgba[i]) + Int(rgba[i + 4]) + Int(rgba[j]) + Int(rgba[j + 4])
+                    pixels[(y * w + x) * 4 + c] = UInt8((total + 2) / 4)
+                }
+            }
+        }
+        return Frame(width: w, height: h, rgba: pixels)
+    }
 }
 
 struct Failure: Error, CustomStringConvertible {
@@ -51,18 +72,47 @@ struct Counts: Encodable {
     var different: Int
 }
 
-func compare(_ a: Frame, _ b: Frame) throws -> Counts {
+func compare(_ a: Frame, _ b: Frame, masks: [[Int]] = []) throws -> Counts {
     guard a.width == b.width, a.height == b.height else {
         throw Failure("Different pixel bounds. Repeat the capture at matching size and scale.")
     }
-    var result = Counts(compared: a.width * a.height, different: 0)
+    var excluded = IndexSet()
+    for rect in masks {
+        guard rect.count == 4, rect[0] >= 0, rect[1] >= 0, rect[2] > 0, rect[3] > 0,
+              rect[0] <= a.width - rect[2], rect[1] <= a.height - rect[3] else {
+            throw Failure("Invalid pixel mask")
+        }
+        for y in rect[1]..<(rect[1] + rect[3]) {
+            let first = y * a.width + rect[0]
+            excluded.insert(integersIn: first..<(first + rect[2]))
+        }
+    }
+    var result = Counts(compared: a.width * a.height - excluded.count, different: 0)
+    guard result.compared > 0 else { throw Failure("Empty comparison") }
     for i in stride(from: 0, to: a.rgba.count, by: 4) {
+        if !excluded.isEmpty && excluded.contains(i / 4) { continue }
         for channel in i..<(i + 3) where abs(Int(a.rgba[channel]) - Int(b.rgba[channel])) > 16 {
             result.different += 1
             break
         }
     }
     return result
+}
+
+struct Pair: Decodable {
+    let reference, candidate, label: String
+    let width, height, compared, different: Int
+    let masks: [[Int]]
+    let referenceFactor, candidateFactor: Int?
+
+    func verify() throws {
+        let a = try Frame(png: reference).grid(width: width, height: height, factor: referenceFactor ?? 1)
+        let b = try Frame(png: candidate).grid(width: width, height: height, factor: candidateFactor ?? 1)
+        let result = try compare(a, b, masks: masks)
+        guard result.compared == compared, result.different == different else {
+            throw Failure("Observed \(result.different) differences in \(result.compared) pixels")
+        }
+    }
 }
 
 func selfTest() throws {
@@ -72,6 +122,10 @@ func selfTest() throws {
             for x in left..<(left + 40) { bytes[4 * (y * 100 + x)] = 0 }
         }
         return Frame(width: 100, height: 60, rgba: bytes)
+    }
+    let two = Frame(width: 2, height: 2, rgba: [0,0,0,255, 0,0,0,255, 0,0,0,255, 255,0,0,255])
+    guard try two.grid(width: 1, height: 1, factor: 2).rgba == [64,0,0,255] else {
+        throw Failure("Logical grid area sampling failed")
     }
     let reference = control(10)
     let same = try compare(reference, control(10))
@@ -87,11 +141,18 @@ do {
     let arguments = CommandLine.arguments
     if arguments.count == 2, arguments[1] == "--self-test" {
         try selfTest()
+    } else if arguments.count == 2, arguments[1] == "--batch" {
+        let pairs = try JSONDecoder().decode([Pair].self, from: FileHandle.standardInput.readDataToEndOfFile())
+        for pair in pairs {
+            do { try autoreleasepool { try pair.verify() } }
+            catch { throw Failure("\(pair.label): \(error)") }
+        }
+        print(pairs.count)
     } else if arguments.count == 3 {
         let result = try compare(Frame(png: arguments[1]), Frame(png: arguments[2]))
         print(String(decoding: try JSONEncoder().encode(result), as: UTF8.self))
     } else {
-        throw Failure("Usage: swift scripts/compare-parity.swift --self-test | reference.png candidate.png")
+        throw Failure("Usage: swift scripts/compare-parity.swift --self-test | --batch | reference.png candidate.png")
     }
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8))

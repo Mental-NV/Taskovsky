@@ -2,35 +2,51 @@
   "id": "TIME1-01",
   "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
   "ticktick": "8.2.20 (922)",
-  "fixture": "Planned English light pairs. Two unique undated Inbox tasks in the same order on both clients. Verify all visible content is suitable for capture. Use fresh records for each repeat.",
+  "fixture": "Two unique undated private Inbox tasks in the same order. Require a clean full window before capture. Repeat with fresh records. Separately navigate December to January near the display edge.",
   "expected": "Stage March 3, 2026 in task detail. Escape dismisses the picker and preserves the task and queue. Verify keyboard return to the Mac date anchor and reopen.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "owner": "Mac workflow implementer",
+  "handler": "Windows TaskDatePicker.Cancel and OnKey. Escape closes the popup and focuses PlacementTarget.",
+  "macRoute": "AccountPanel → AccountTaskDatePanel → MacAccount.cancelTaskDate",
+  "adaptation": "Preserve Escape and keyboard return to the date anchor. Verify the next Space or Tab independently. Review icon shortcuts, selected day and the visible Cancel action.",
+  "readiness": "Connected UI available. Unrelated rows and account details prevented clean Inbox capture. Retry both locales when the full route shows only the matching fixture and content bounds are verified.",
   "states": [
     {
+      "key": "before",
       "case": "task-date",
       "state": "undated detail before opening",
-      "locale": "en-US",
-      "bounds": [1440, 900],
-      "scale": 2,
+      "phase": "start",
       "class": "direct",
       "representative": false
     },
     {
+      "key": "staged",
       "case": "task-date",
       "state": "March 3 staged in the date picker",
-      "locale": "en-US",
-      "bounds": [1440, 900],
-      "scale": 2,
+      "phase": "final",
       "class": "direct",
       "representative": true
     },
     {
+      "key": "cancelled",
       "case": "task-date",
       "state": "undated detail after Escape",
-      "locale": "en-US",
-      "bounds": [1440, 900],
-      "scale": 2,
+      "phase": "cancel",
       "class": "direct",
       "representative": false
+    },
+    {
+      "key": "year-end",
+      "case": "task-date-year-end-100",
+      "state": "December to January at the screen edge",
+      "phase": "final",
+      "class": "blocked",
+      "reason": "Year-end focus and navigation equivalence not observed.",
+      "nextObservation": "Navigate across New Year and check both Tab directions.",
+      "retry": "Match clocks and bounds on a clean Inbox, observe the anchored picker in both languages."
     }
   ]
 }
