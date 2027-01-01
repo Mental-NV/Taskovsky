@@ -53,6 +53,7 @@ const sectionTransfer = process.argv[3] === '--section-transfer';
 const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3] === '--section-restore';
 const smart = process.argv[3] === '--smart';
 const dates = process.argv[3] === '--dates';
+const notes = process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
 const calendarPreferences = process.argv[3] === '--calendar-preferences';
@@ -60,7 +61,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || calendarOverflow || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || notes || calendarOverflow || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -114,7 +115,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!calendarOverflow && !calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!notes && !calendarOverflow && !calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -215,6 +216,32 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (notes) {
+    const archive = list('N-archive', 'Old log', 4);
+    const rows = [
+        list('N-source', 'Dock notebook', 1, {listType: 'note'}),
+        list('N-mixed', 'Harbor reference', 2),
+        list('N-other', 'Stores', 3, {listType: 'task'}), archive,
+        put('column', 'N-berth', {...named('Berth'), projectId: 'N-mixed'}),
+        put('column', 'N-foreign', {...named('Berth'), projectId: 'N-other'}),
+        task('N-protected', 'Depth log', 1, {projectId: 'N-source', itemType: 'note',
+            content: '> **Keep** [tides](./tides) 🌊 e\u0301\r\n', schedule: allDay,
+            reminders: [{id: 'N-alarm', anchor: 'start', offsetMinutes: -30}]}),
+        task('N-station', 'Station names', 2, {projectId: 'N-mixed', itemType: 'note', columnId: 'N-berth'}),
+        task('N-radio', 'Radio checks', 3, {projectId: 'N-mixed', columnId: 'N-berth', priority: 5, progress: 25})
+    ];
+    await submit(rows);
+    archive.payload.archived = true;
+    await submit([put('project', archive.entityId, archive.payload, '1')]);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows)
+        assert.deepEqual(fresh.entities.find(e => e.kind === row.kind && e.entityId === row.entityId)?.payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified note, mixed and task lists with a protected note and distinct section owners.');
+    process.exit(0);
 }
 if (calendarOverflow) {
     const now = new Date();
@@ -1240,6 +1267,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'notes'), '--notes'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-clocks'), '--timeline'], {stdio: 'inherit'});

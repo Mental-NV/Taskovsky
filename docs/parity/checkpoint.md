@@ -2,15 +2,15 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · [TIME1-01 pilot](history/date-pilot.md) at `f27bada`**
+**2027-01-01 · [NOTE1-01 capture and move](history/notes.md)**
 
-Two English 1× runs verified Escape, restart and zero writes. The [real-control shift](history/date-pilot.md#displacement-check) failed geometry as expected on the next test build. Both initial and cancelled pairs failed geometry and the 98% threshold. The reference picker failed opaque capture. No gate credit. Last Mac implementation was [Month overflow](history/overflow.md).
+The signed Mac captured a note, moved the same ID and reopened a mixed Board. Independent reads verified the direct and section paths. [Private note-list comparison](design/shared.md#notes-in-a-personal-list) needs safe creation and recoverable cleanup. Both [date pilot](history/date-pilot.md) states measured at 1× failed geometry and 98% similarity. The [deliberate displacement](history/date-pilot.md#displacement-check) was detected. No gate credit.
 
 ## Phase 0 readiness
 
 | Prerequisite | Last observation and retry |
 | --- | --- |
-| Mac and service | The pinned disposable listener returned HTTP 200. Calendar reads and replay use separate synthetic accounts. Rebuild at the candidate and verify a fresh [service and fixture](../spec/testing/fixtures.md) before live tests. |
+| Mac and service | The pinned disposable listener returned HTTP 200. Note reads and replay used separate synthetic accounts. Rebuild at the candidate and verify a fresh [service and fixture](../spec/testing/fixtures.md) before live tests. |
 | Windows interoperability | Blocked on a Windows x64 desktop with .NET Framework 4.6.2 targeting pack, Windows SDK 10.0.26100.0 and VS 2022 C++ x64 tools for SmartDate. Run the pinned executable against a disposable service in both authorship directions for [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). |
 | Isolated TickTick visual comparison | Connected access verified on 8.2.20 (922). Recheck build, account, Inbox, expanded sidebar and private destination [each session](ticktick-qa.md#connected-reference-session). The installed helper passed [1× and 2× self-tests](history/visual-qa.md#two-display-check). [Folding navigation](history/visual-qa.md#folded-inbox) cleared unrelated counters. The reference [open picker](history/date-pilot.md#diagnostics) remains blocked on lossless opaque acquisition. |
 
@@ -20,11 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Begin phase 4 with [NOTE1-01](groups/NOTE1.md#note1-01). Trace capture in a note list, move to a mixed list, verify detail and board commands, and reject incompatible destinations without coercion. Check rich text, identity, reload and lost-reply recovery. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [NOTE1-02](groups/NOTE1.md#note1-02). Trace detail, row and batch conversion and Undo. Check ordered step titles, original Markdown, start and reminder anchors, same identity, restart and replay. Reuse the shared Matrix conversion rule where it matches Core. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [iOS 27 run](history/date-pilot.md#displacement-check) failed drawer hit-testing and four duration cases. Reproduce on the disposable simulators and check the full result. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
+- **iPhone** · The [iOS 27 run](history/notes.md#findings) reproduced drawer hit-testing and duration failures and missed Work and the parent-tag control. Check the full result, drawer hit regions and popover placement on both simulators. Keep the [earlier misses](history/clocks.md#findings) and [26.5 run](history/agenda.md) separate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
-- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md) and [filters](design/filters.md) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
+- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md) and [notes](design/shared.md#notes-in-a-personal-list) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

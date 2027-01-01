@@ -12,8 +12,13 @@ import TaskovskySync
     let source: Source
     let initialProject: String
     let editor = AccountCaptureEditor()
-    @Published var draft = CaptureDraft() { didSet { if error != nil { error = nil } } }
-    @Published private(set) var destination: CaptureReference
+    @Published var draft = CaptureDraft() {
+        didSet {
+            if error != nil { error = nil }
+            if draft.destinations != oldValue.destinations { window?.title = captureTitle }
+        }
+    }
+    @Published private(set) var destination: CaptureReference { didSet { window?.title = captureTitle } }
     @Published private(set) var priority: CapturePriority?
     @Published private(set) var expanded = false
     @Published var descriptionText = "" { didSet { if error != nil { error = nil } } }
@@ -35,6 +40,10 @@ import TaskovskySync
     func belongs(to workspace: AccountWorkspace) -> Bool {
         session == workspace.session && workspace.state.generation == destination.generation
             && workspace.profile == destination.key.profile && workspace.state.schema == 3
+    }
+
+    private var captureTitle: String {
+        AccountCaptureField.addLabel(note: selectedList.isNoteList, russian: Self.russian)
     }
 
     var selectedList: CaptureReference { draft.references.first { !$0.isTag } ?? destination }
@@ -78,7 +87,7 @@ import TaskovskySync
             panel.delegate = self
             panel.hidesOnDeactivate = false
             panel.isFloatingPanel = source == .global
-            panel.title = Self.russian ? "Добавить задачу" : "Add task"
+            panel.title = captureTitle
             panel.identifier = NSUserInterfaceItemIdentifier(source == .list ? "WorkspaceCapture" : "GlobalCapture")
             let host = NSHostingView(rootView: AccountCaptureForm(model: model, composer: self, editor: editor))
             host.sizingOptions = []

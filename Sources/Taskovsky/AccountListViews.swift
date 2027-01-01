@@ -645,7 +645,9 @@ struct AccountTaskList: View {
                                         Image(systemName: "plus").frame(width: 28, height: 28).contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain).disabled(!model.canChangeLists)
-                                    .accessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Добавить задачу" : "Add task")
+                                    .accessibilityLabel(AccountCaptureField.addLabel(
+                                        note: model.inlineCaptureDestination?.isNoteList == true,
+                                        russian: locale.language.languageCode?.identifier == "ru"))
                                     .accessibilityIdentifier("add-in-section-" + (target.column?.id ?? ""))
                                 }
                                 if case .column(let id) = group.heading.id, let order = model.lists?.orders[navigation.project],

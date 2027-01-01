@@ -2558,7 +2558,8 @@ final class MacAccount: ObservableObject {
         guard navigation.isProject, lists?.boards[navigation.project] == nil,
               lists?.timelines[navigation.project] == nil else { return false }
         if navigation.project == owner.inbox { return true }
-        return owner.state.schema == 3 && lists?.defaultCandidates.contains { $0.id == navigation.project } == true
+        // A note list accepts explicit capture even though it cannot be the task default.
+        return owner.state.schema == 3 && lists?.entries.contains { $0.id == navigation.project && !$0.archived } == true
     }
 
     var inlineDefaultList: CaptureReference? {
@@ -2566,6 +2567,10 @@ final class MacAccount: ObservableObject {
         let target = navigation.isProject ? navigation.project : lists?.defaultProjectID
         guard let id = target, id != workspace?.inbox || !navigation.isProject else { return nil }
         return workspace?.captureLists(russian: AccountComposer.russian).first { $0.key.id == id }
+    }
+
+    var inlineCaptureDestination: CaptureReference? {
+        capture.destinations.first { !$0.isTag } ?? inlineDefaultList
     }
 
     var smartCaptureDay: AccountDay? {

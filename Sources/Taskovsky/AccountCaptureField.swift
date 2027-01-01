@@ -111,6 +111,11 @@ struct AccountCaptureField: NSViewRepresentable {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.locale) private var locale
 
+    static func addLabel(note: Bool, russian: Bool) -> String {
+        if note { return russian ? "Добавить заметку" : "Add note" }
+        return russian ? "Добавить задачу" : "Add task"
+    }
+
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField()
         let cell = CaptureCell(textCell: "")
@@ -135,7 +140,8 @@ struct AccountCaptureField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         editor.russian = locale.language.languageCode?.identifier == "ru"
-        let label = composer == nil ? (editor.russian ? "Добавить задачу" : "Add task")
+        let label = composer == nil || editor.isNoteDestination
+            ? Self.addLabel(note: editor.isNoteDestination, russian: editor.russian)
             : (editor.russian ? "Что бы вы хотели сделать?" : "What would you like to do?")
         field.placeholderString = label
         field.setAccessibilityLabel(label)
@@ -154,10 +160,16 @@ struct AccountCaptureField: NSViewRepresentable {
     private(set) var stagedDate: AccountCaptureDate?
     @Published var repeatEditor: AccountRepeatEditor?
     var repetition: PersonalTaskRepeat? { draft.repetition }
+    var isNoteDestination: Bool {
+        if let board {
+            return (board.draft.destinations.first { !$0.isTag } ?? board.current?.project)?.isNoteList == true
+        }
+        return (composer?.selectedList ?? model?.inlineCaptureDestination)?.isNoteList == true
+    }
+
     var allowsRepeat: Bool {
         guard board == nil, model?.workspace?.state.schema == 3 else { return false }
-        let target = composer?.selectedList ?? draft.destinations.first { !$0.isTag } ?? (composer == nil ? model?.inlineDefaultList : nil)
-        return target?.isNoteList != true || repetition != nil
+        return !isNoteDestination || repetition != nil
     }
 
     func openRepeat() {
@@ -332,7 +344,7 @@ struct AccountCaptureField: NSViewRepresentable {
               field?.currentEditor() === input, field?.isEnabled == true,
               let next = draft.menu(selection: selection, schema: workspace.state.schema, russian: russian,
                                             today: today(), workspace: workspace, allowNewTag: composer == nil && board == nil,
-                                            noteDestination: (board?.current?.project ?? composer?.destination)?.isNoteList == true)
+                                            noteDestination: isNoteDestination)
         else { menu = nil; return }
         if let field, let window = field.window {
             let rect = input.firstRect(forCharacterRange: selection, actualRange: nil)

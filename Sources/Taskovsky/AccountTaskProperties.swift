@@ -264,6 +264,7 @@ struct AccountTaskMenu: NSViewRepresentable {
                 let entry = menu.addItem(withTitle: list.name, action: #selector(Control.chooseDestination(_:)), keyEquivalent: "")
                 entry.target = control
                 entry.representedObject = list.id
+                entry.setAccessibilityIdentifier("DetailMove-" + list.id)
                 entry.state = task.projectID == list.id ? .on : .off
             }
             menu.addItem(.separator())

@@ -137,7 +137,8 @@ struct AccountBoard: View {
 
     private func heading(_ lane: PersonalBoard.Lane) -> some View {
         let name = lane.name ?? (russian ? "Без раздела" : "Unassigned")
-        let add = russian ? "Добавить задачу" : "Add Task"
+        let add = lane.target.project.isNoteList ? (russian ? "Добавить заметку" : "Add Note")
+            : (russian ? "Добавить задачу" : "Add Task")
         return HStack(spacing: 8) {
             Text(name).font(.headline).lineLimit(1).help(name)
                 .accessibilityIdentifier("lane-heading-" + lane.id)

@@ -736,7 +736,9 @@ struct AccountPanel: View {
             } else if model.allowsInlineCapture {
                 HStack(spacing: 8) {
                     Button { model.add() } label: { Image(systemName: "plus").frame(width: 22) }
-                        .buttonStyle(.plain).disabled(model.capture.title.isEmpty).accessibilityLabel("Add task")
+                        .buttonStyle(.plain).disabled(model.capture.title.isEmpty)
+                        .accessibilityLabel(AccountCaptureField.addLabel(
+                            note: model.inlineCaptureDestination?.isNoteList == true, russian: ru))
                     AccountCaptureField(model: model, editor: captureEditor)
                         .focused($focus, equals: .title)
                         .onChange(of: model.sectionCapture?.id) { _, id in if id != nil { captureEditor.focusTitle() } }
@@ -935,13 +937,15 @@ struct AccountPanel: View {
                         }
                         let showsChecklist = PersonalChecklist(item)?.isVisible == true
                         if model.workspace?.canEditTitle(item) == true {
-                            TextField("Task title", text: Binding(get: {
+                            let titleLabel = item.isNote ? (ru ? "Название заметки" : "Note title")
+                                : (ru ? "Название задачи" : "Task title")
+                            TextField(titleLabel, text: Binding(get: {
                                 model.detailDraft?.text.title ?? item.title ?? ""
                             }, set: { model.changeTitle($0, of: item) }), axis: .vertical)
                                 .textFieldStyle(.plain).font(.system(size: 19, weight: .semibold))
                                 .frame(minHeight: 32, alignment: .topLeading)
                                 .focused($focus, equals: .taskTitle)
-                                .accessibilityLabel("Task title").accessibilityIdentifier("AccountTaskTitle")
+                                .accessibilityLabel(titleLabel).accessibilityIdentifier("AccountTaskTitle")
                                 .disabled(model.operation != nil || model.adding)
                                 .onSubmit { model.saveDetail() }
                                 .id(item.key)

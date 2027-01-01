@@ -2962,6 +2962,7 @@ final class MacAccountTests: XCTestCase {
     }
 
     enum LayoutFixture: String {
+        case notes
         case layouts
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"

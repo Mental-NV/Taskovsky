@@ -2,6 +2,12 @@
 
 [Fixture setup](fixtures.md) · [Recipes](README.md) · [VIEW1](../../parity/groups/VIEW1.md) · [BOARD1](../../parity/groups/BOARD1.md) · [TASK2](../../parity/groups/TASK2.md) · [CAP1](../../parity/groups/CAP1.md)
 
+## Capture and move a note
+
+For [NOTE1-01](../../parity/groups/NOTE1.md#note1-01), use the `notes` child of `--duplicate` or seed it with `--notes`. Point `TASKOVSKY_DISPOSABLE_FIXTURE` at the parent and `TASKOVSKY_ACCOUNT_CAPTURES` at a private empty directory. Run `swift test --disable-sandbox --filter testNoteListCaptureMoveBoardAndReplay` once per seed. Check an inherited and redirected list, Escape, a blank title, rejected destinations and an offline restart. Move Dock bearings into Berth, move Depth log directly, switch to Board, lose a reply and replay. Run `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/notes"`. Expect four revisions and eleven full records including the original Markdown bytes and reminder.
+
+For a separate signed-app run, seed another directory with `--notes`. Use the same reader against it with `--initial` before editing, `--captured` after adding Dock bearings in Dock notebook, `--moved` after a direct move to Harbor reference and `--direct` after switching that list to Board. Verify three writes, a null column, the saved board after relaunch and the distinct controls of Dock bearings and Radio checks.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.
