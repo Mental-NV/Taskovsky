@@ -80,6 +80,15 @@ Insert a composed emoji beside styled text. Use a spelling suggestion on a fixtu
 
 Windows · `writing-spelling-menu` · `writing-spelling-menu-100`
 
+[State plan](../evidence/NOTE2-04.json) · [Reference controls](../design/writing.md#emoji-and-spelling)
+
+**Pinned handler map**
+
+- [TaskDetail](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.xaml.cs#L195-L204) → [personal account description](../../../Sources/Taskovsky/AccountDescriptionField.swift). Only offer writing commands in a writable v3 task or note. Hide them for archived, trashed, update-required or protected source.
+- [Editor context menu](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.WritingActions.cs#L16-L79) → [AppKit editor](../../../Sources/Taskovsky/AccountWriting.swift). Use the pointer or keyboard offset on its line. Check only that word in the input language. Offer up to eight distinct suggestions and Ignore. Ignore is per editor and case insensitive. Recheck the word at its original offset. Replace once, leave the caret at the end and return focus. Keep the [spelling switch](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Core/ReminderSchedule.cs#L176-L191) on by default and persist changes in [account navigation](../../../Sources/Taskovsky/AccountNavigation.swift), never the task payload.
+- [Insert emoji](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.WritingActions.cs#L81-L96) → [same catalog picker](../../../Sources/Taskovsky/AccountListIconPicker.swift) as list icons. [Search, skin tone and recents](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/ProjectIconPicker.xaml.cs#L192-L240) share the 12 latest distinct choices with lists. Random previews an option without closing. A confirmed glyph [replaces the selection](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Editor/MarkdownEditor.xaml.cs#L75-L80). Return focus on dismissal. Escape retains the previous source.
+- [Spelling case and joined glyph exercise](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L7762-L7806) → [same content save, limits and replay](#note2-01). Preserve exact unrelated bytes and the selected record through cancellation, Undo, correction and restart.
+
 <a id="note2-05"></a>
 
 ### NOTE2-05 · Edit in immersive and separate detail views

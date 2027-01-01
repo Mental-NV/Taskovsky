@@ -2971,6 +2971,7 @@ final class MacAccountTests: XCTestCase {
         case writing
         case listWriting = "list-writing"
         case taskLinks = "task-links"
+        case writingActions = "writing-actions"
         case layouts
         case tray = "timeline-tray"
         case navigation = "timeline-navigation"

@@ -44,6 +44,7 @@ struct AccountDescriptionField: NSViewRepresentable {
         view.layoutManager?.delegate = view
         view.owner = item.key
         view.links.bind(model)
+        view.actions.bind(model)
         view.isEditable = enabled && !readOnly
         view.permitted = { [weak coordinator = context.coordinator] in coordinator?.canFormat == true }
         view.refreshStyle()
@@ -61,10 +62,12 @@ struct AccountDescriptionField: NSViewRepresentable {
         context.coordinator.field = self
         view.isEditable = enabled && !readOnly
         view.links.validate()
+        if !view.canFormat { view.actions.close() }
         view.setAccessibilityLabel(locale.language.languageCode?.identifier == "ru" ? "Описание" : "Description")
         guard !view.hasMarkedText(), !view.string.utf8.elementsEqual(text.utf8) else { return }
         // Cancel or an incoming image must invalidate Undo from the old text.
         view.links.close()
+        view.actions.close()
         view.string = text
         context.coordinator.history.removeAllActions()
         view.refreshStyle()

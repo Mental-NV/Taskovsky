@@ -54,7 +54,8 @@ const sectionRemoval = process.argv[3] === '--section-removal' || process.argv[3
 const smart = process.argv[3] === '--smart';
 const listWriting = process.argv[3] === '--list-writing';
 const taskLinks = process.argv[3] === '--task-links';
-const writing = taskLinks || listWriting || process.argv[3] === '--writing';
+const writingActions = process.argv[3] === '--writing-actions';
+const writing = writingActions || taskLinks || listWriting || process.argv[3] === '--writing';
 const datePilot = process.argv[3] === '--date-pilot';
 const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
@@ -225,7 +226,11 @@ async function submit(mutations, invalid = false) {
 }
 if (datePilot || writing) {
     const marker = 'TXQ' + randomUUID().slice(0, 8).toUpperCase();
-    const rows = taskLinks ? [
+    const rows = writingActions ? [
+        task('W-log', 'Inspect the tide chart', 0, {itemType: 'note', content: 'An incorect reading'}),
+        task('W-spell', 'Reading spellings', 1, {content: 'An incorect reading', progress: 40, priority: 5}),
+        task('W-styled', 'Tide notes', 2, {itemType: 'note', content: '**wind** e\u0301\r\nAn incorect reading'})
+    ] : taskLinks ? [
         task('W-links', 'Harbor link notes', 0, {itemType: 'note'}),
         task('W-lead', 'Mooring alpha', 1),
         task('W-beacon', 'Mooring beta', 2, {priority: 5, progress: 40}),
@@ -261,7 +266,8 @@ if (datePilot || writing) {
     for (const row of rows)
         assert.deepEqual(fresh.entities.find(e => e.entityId === row.entityId)?.payload, row.payload);
     save('populated.json', fresh);
-    if (taskLinks) console.log('Verified link source, current and hidden destinations');
+    if (writingActions) console.log('Verified note, spelling task and styled Unicode source');
+    else if (taskLinks) console.log('Verified link source, current and hidden destinations');
     else if (listWriting) console.log('Verified writing selection and Unicode fixture');
     else console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
     process.exit(0);
@@ -1346,6 +1352,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'writing'), '--writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'list-writing'), '--list-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'task-links'), '--task-links'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'writing-actions'), '--writing-actions'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});

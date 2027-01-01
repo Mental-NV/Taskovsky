@@ -261,7 +261,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | [NOTE2-01](groups/NOTE2.md#note2-01) Apply bold to selected text and insert a slash-command heading | ~ | ~ | · | · | · | · | · | [Writing](history/writing.md) with exact selection and Undo. Compare focus and menu geometry. |
 | [NOTE2-02](groups/NOTE2.md#note2-02) Edit lists, checkboxes and pasted text in the writing area | ~ | ~ | · | · | · | · | · | [Lists and inline checkboxes](history/list-writing.md), paste and replay. Compare controls and spoken status. |
 | [NOTE2-03](groups/NOTE2.md#note2-03) Insert and follow a task link | ~ | ~ | · | · | · | · | · | [Task links](history/task-links.md), search, Undo, scoped navigation and replay. Recheck suggestion accessibility and focus. |
-| [NOTE2-04](groups/NOTE2.md#note2-04) Use emoji and spelling actions from the editor | · | · | · | · | · | · | · | — |
+| [NOTE2-04](groups/NOTE2.md#note2-04) Use emoji and spelling actions from the editor | ~ | ~ | · | · | · | · | · | [Spelling and emoji](history/spelling.md), profile settings and Undo. Check dictionary and palette access. |
 | [NOTE2-05](groups/NOTE2.md#note2-05) Edit in immersive and separate detail views | · | · | · | · | · | · | · | — |
 | [NOTE2-06](groups/NOTE2.md#note2-06) Toggle inline styles on a selected range | · | · | · | · | · | · | · | — |
 | [NOTE2-07](groups/NOTE2.md#note2-07) Insert a quote, code block and horizontal line | · | · | · | · | · | · | · | — |

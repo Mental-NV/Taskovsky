@@ -97,7 +97,9 @@ struct AccountSearchSheet: View {
         }
         .padding(.horizontal, narrow ? 12 : 20)
         .frame(width: width, height: height)
-        .accessibilityLabel(ru ? "Поиск по фильтру" : "Search by filter")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(linkChoice == nil ? (ru ? "Поиск по фильтру" : "Search by filter")
+                                               : (ru ? "Вставить ссылку на задачу" : "Insert Task Link"))
         .onExitCommand { if dateField != nil { dateField = nil } else { cancel() } }
     }
 

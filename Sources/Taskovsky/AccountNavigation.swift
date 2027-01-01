@@ -145,6 +145,10 @@ struct AccountNavigation: Equatable, Codable {
     private(set) var searchSelection: String?
     private var savedFilters: AccountSearch.Filters?
     var filters: AccountSearch.Filters { savedFilters ?? .init() }
+    private var spellingDisabled: Bool?
+    var checksSpelling: Bool { spellingDisabled != true }
+    mutating func toggleSpelling() { spellingDisabled = checksSpelling ? true : nil }
+
     private var recentEmoji: [String]?
     var explainedNoteList: Bool?
     private var hideCompleted: Bool?

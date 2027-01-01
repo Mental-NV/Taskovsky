@@ -32,6 +32,12 @@ For [NOTE2-03](../../parity/groups/NOTE2.md#note2-03), seed a fresh `task-links`
 
 In a separate account, copy Mooring beta using More. Paste in Harbor link notes. Open the raw link. Select the URL, press ⌘K, reject an invalid URL and save a labeled link. Reopen, edit and cancel. Rename, follow and remove, keeping the name. Check the full search picker with Survey and Radio, then the typed picker with `See [[moor`. Exclude archived and trashed targets. Down and Return choose beta. Undo restores the query. Redo and choose completed by pointer. Escape on ` [[alpha` preserves the literal query. Reopen, follow and verify the stored source independently. Keep TickTick addresses out of these profiles.
 
+## Insert emoji and correct spelling
+
+Seed `--writing-actions` and run [the editor tests](../../../Tests/TaskovskyMacTests/AccountWritingActionTests.swift). Check ranges, exact composed sequences, capitalization, Ignore in two editors, a stale action, eight distinct suggestions, empty results and Undo. After offline save and a dropped reply, verify a fresh profile and run [the independent reader](../../../scripts/check-parity-notes.mjs) on the child folder with `--actions-replay`. Only the note should change.
+
+On another profile use English input and open Inspect the tide chart. Check the selection before and after cancelling Insert Emoji. Search for 👩🏽‍🏫 and press Return. Wait for save. Put the caret in `incorect` and press Control-Return. Choose `incorrect`, wait for save and Undo. Keep the glyph. Repeat the correction with the pointer. Check the saved note and profile preferences after restart. Run the reader with `--actions-steps` to verify four revisions and all four records. Check narrow and dark layouts, the context menu shortcut, Random and Reset, text composition and accessibility separately.
+
 ## Restore a series
 
 With `--section-restore` or `--duplicate`, delete Morning shift and restore Inspect the wharf before syncing. Reject a missing list and repeated submission. Lose a successful reply and verify the removal replays before the restore uses the new series version. Compare all original images.

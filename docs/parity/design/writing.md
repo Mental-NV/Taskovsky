@@ -34,3 +34,15 @@ Keep the group and line spacing. Use a native accessible control anchored at the
 ### Task link adaptations
 
 Use the observed two-field form, keyboard shortcut and caret list. Keep explicit Cancel, validation, removal, full task search, Undo and local navigation from the [pinned handlers](../groups/NOTE2.md#note2-03). Use the TaskovskyNet query rules, which end a query on whitespace, and resolve against the active account. Keep unobserved controls blocked for comparison. Exclude subscription cues and reference-only actions.
+
+## Emoji and spelling
+
+2027-01-01 · TickTick 8.2.20 (922), English, connected private Inbox. One unique task. [Case and handler map](../groups/NOTE2.md#note2-04).
+
+- Selected the misspelled word in `An incorect reading`. Control-Return showed **incorrect** first, then Ignore Spelling and further text actions. Spelling and Grammar included Check Spelling While Typing. Escape left the source unchanged. Shift-F10 did not expose a menu. After moving the caret inside the word, Control-Return exposed lookup but no correction. Selecting the word again restored the suggestion.
+- Choosing **incorrect** changed only that word. ⌘Z restored the original spelling. Edit included Emoji & Symbols. Pasting 👩🏽‍🏫 directly after reading kept the full sequence. One ⌘Z removed it. Left the dictionary, system preferences and personal emoji history alone. Did not inspect the system picker.
+- Verified the marker in recoverable Trash. Empty Inbox, Lists and Filters collapsed, Tags and Calendar Subscription expanded on relaunch. No reference image or score.
+
+### Adaptations
+
+Use the Mac text menu and Control-Return. Offer the same menu on Shift-F10 for the Windows exercise. Keep suggestions at the pointer or caret even without a selection. Use the Mac input language spelling service for the selected word and keep the setting local to the profile. Reuse the list icon picker for TaskovskyNet search, variants and shared recents. Do not add system dictionary mutations. Keep unmatched states, including the picker, open for review.

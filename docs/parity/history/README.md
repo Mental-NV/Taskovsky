@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [Spelling and emoji in descriptions](spelling.md) · NOTE2-04.
 - [Task links in the writing editor](task-links.md) · NOTE2-03.
 - [Lists in the writing editor](list-writing.md) · NOTE2-02.
 - [Bold and slash headings](writing.md) · NOTE2-01.

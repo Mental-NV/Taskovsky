@@ -113,6 +113,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     var permitted: () -> Bool = { false }
 
     lazy var links = AccountLinkControls(self)
+    lazy var actions = AccountWritingActions(self)
 
     var canFormat: Bool {
         isEditable && !hasMarkedText() && selectedRanges.count == 1 && permitted()
@@ -134,7 +135,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
-        if links.handle(event) { return }
+        if openWritingMenu(event) || links.handle(event) { return }
         let old = string
         let slash = event.characters == "/" && canFormat
         let start = selectedRange().location
@@ -159,7 +160,10 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { links.close() }
+        if newWindow == nil {
+            links.close()
+            actions.close()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -179,6 +183,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if openWritingMenu(event) { return true }
         if window?.firstResponder === self, canFormat, let key = event.charactersIgnoringModifiers?.lowercased() {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if flags == .command && (key == "k" || key == "л") { links.edit(); return true }
@@ -211,18 +216,56 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     func perform(_ change: MarkdownFormat.Edit) {
+        replaceSource(change.range, with: change.replacement, selecting: change.selection)
+    }
+
+    func replaceSource(_ range: NSRange, with text: String, selecting selection: NSRange? = nil) {
         breakUndoCoalescing()
-        insertText(change.replacement, replacementRange: change.range)
+        insertText(text, replacementRange: range)
         breakUndoCoalescing()
-        setSelectedRange(change.selection)
-        scrollRangeToVisible(change.selection)
+        let result = selection ?? NSRange(location: range.location + text.utf16.count, length: 0)
+        setSelectedRange(result)
+        scrollRangeToVisible(result)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = super.menu(for: event)
-        guard let menu else { return nil }
-        links.addItems(to: menu)
+        guard canFormat else {
+            let menu = super.menu(for: event)
+            if let menu { links.addItems(to: menu) }
+            return menu
+        }
+        let pointer = event.type == .rightMouseDown || event.type == .leftMouseDown
+        let offset = pointer ? characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+                             : selectedRange().location
+        return writingMenu(at: offset)
+    }
+
+    private func openWritingMenu(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard (flags == .shift && event.keyCode == 109) || (flags == .control && event.keyCode == 36),
+              let window, window.firstResponder === self, canFormat else { return false }
+        let offset = selectedRange().location
+        let anchor = firstRect(forCharacterRange: NSRange(location: offset, length: 0), actualRange: nil)
+        let point = convert(window.convertFromScreen(anchor).origin, from: nil)
+        writingMenu(at: offset).popUp(positioning: nil, at: point, in: self)
+        return true
+    }
+
+    func writingMenu(at offset: Int) -> NSMenu {
+        links.dismissSuggestions()
+        let menu = NSMenu()
         guard canFormat else { return menu }
+        actions.addItems(to: menu, offset: offset)
+        // Keep editing commands on this source. The default text menu can
+        // learn words system-wide or bypass the profile's spelling preference.
+        func add(_ name: String, _ action: Selector, _ key: String) {
+            menu.addItem(withTitle: name, action: action, keyEquivalent: key).target = self
+        }
+        add(russian ? "Вырезать" : "Cut", #selector(cut(_:)), "x")
+        add(russian ? "Скопировать" : "Copy", #selector(copy(_:)), "c")
+        add(russian ? "Вставить" : "Paste", #selector(paste(_:)), "v")
+        add(russian ? "Выбрать всё" : "Select All", #selector(selectAll(_:)), "a")
+        links.addItems(to: menu)
         let title = russian ? "Формат" : "Format"
         let format = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         format.submenu = choices(slash: false, includeBold: true)

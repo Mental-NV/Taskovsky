@@ -357,6 +357,18 @@ final class MacAccount: ObservableObject {
         return ""
     }
 
+    func toggleEditorSpelling() {
+        guard var next = navigation else { return }
+        next.toggleSpelling()
+        updateNavigation(next)
+    }
+
+    func rememberEditorEmoji(_ glyph: String) {
+        guard var next = navigation else { return }
+        next.rememberIcon(glyph)
+        updateNavigation(next)
+    }
+
     private func updateNavigation(_ next: AccountNavigation) {
         guard let workspace, next != navigation else { return }
         navigation = next

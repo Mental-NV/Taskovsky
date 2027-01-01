@@ -13,6 +13,10 @@ const firstLink = 'See ' + named;
 const twoLinks = firstLink + ' and [Mooring completed](' + address('complete') + ')';
 const linked = twoLinks + ' [[alpha';
 const formats = new Map([
+    ['--actions-initial', []],
+    ['--actions-replay', ['An incorrect reading👩🏽‍🏫']],
+    ['--actions-steps', ['An incorect reading👩🏽‍🏫', 'An incorrect reading👩🏽‍🏫',
+        'An incorect reading👩🏽‍🏫', 'An incorrect reading👩🏽‍🏫']],
     ['--links-initial', []],
     ['--links-replay', [linked]],
     ['--links-steps', [address('beacon'), named, '[Beacon instructions](' + address('beacon') + ')',
@@ -80,7 +84,13 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--links-')) {
+        if (variant.startsWith('--actions-')) {
+            assert.equal(expected.size, 4);
+            assert.equal(expected.get('task/W-log').payload.content, 'An incorect reading');
+            assert.equal(expected.get('task/W-log').payload.itemType, 'note');
+            assert.equal(expected.get('task/W-spell').payload.progress, 40);
+            assert.equal(expected.get('task/W-styled').payload.content, '**wind** e\u0301\r\nAn incorect reading');
+        } else if (variant.startsWith('--links-')) {
             assert.equal(expected.size, 11);
             assert.equal(expected.get('task/W-links').payload.content, '');
             assert.equal(expected.get('task/W-beacon').payload.progress, 40);
