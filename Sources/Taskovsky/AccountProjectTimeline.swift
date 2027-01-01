@@ -41,6 +41,9 @@ struct AccountProjectTimeline: View {
     let showDetail: () -> Void
     @Environment(\.locale) private var locale
     @State private var offset: CGPoint = .zero
+    @State private var gridFrame: CGRect = .zero
+    @State private var placedFromTray = false
+    @FocusState private var trayFocus: RecordKey?
     @State private var expanded = true
     @State private var filter = ""
     @State private var picker = false
@@ -48,13 +51,15 @@ struct AccountProjectTimeline: View {
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
     private var view: PersonalProjectTimeline.Viewport { navigation.projectViewport(timeline) }
     private var anchor: AccountDay { view.anchor ?? timeline.today }
-    private var labelWidth: CGFloat { 160 }
+    private var drop: AccountTimelineDrop { model.timelineDrop }
+    private var labelWidth: CGFloat { AccountTimelineDrop.Grid.lane }
     private var paper: Color { Color(nsColor: .textBackgroundColor) }
 
     var body: some View {
         let page = timeline.page(view, includingCompleted: navigation.showsCompleted)
         GeometryReader { size in
-            let beside = size.size.width >= 800 && expanded && !page.unscheduled.isEmpty
+            let showsTray = placedFromTray || !page.unscheduled.isEmpty
+            let beside = size.size.width >= 800 && expanded && showsTray
             let available = max(1, size.size.width - labelWidth - (beside ? 212 : 0))
             let step = view.scale.dayWidth(available: available)
             let first = min(page.days.count - 1, max(0, Int(offset.x / step)))
@@ -65,10 +70,41 @@ struct AccountProjectTimeline: View {
                     grid(page, step: step)
                     if beside { tray(page.unscheduled).frame(width: 204) }
                 }.frame(maxHeight: .infinity)
-                if !beside && !page.unscheduled.isEmpty {
+                if !beside && showsTray {
                     tray(page.unscheduled).frame(maxHeight: expanded ? min(150, size.size.height * 0.45) : 26)
                 }
             }.frame(width: size.size.width, height: size.size.height, alignment: .topLeading)
+        }
+        .coordinateSpace(name: "TimelinePanel")
+        .onChange(of: drop.source?.task.key) { _, key in
+            if let key { trayFocus = key }
+        }
+        .onKeyPress(.escape) {
+            guard drop.source != nil else { return .ignored }
+            drop.cancel()
+            return .handled
+        }
+        .background {
+            if drop.source != nil {
+                CompactSidebarEscapeInput { drop.cancel() }.frame(width: 0, height: 0)
+            }
+        }
+        .onChange(of: filter) { _, _ in drop.cancel() }
+        .onChange(of: expanded) { _, _ in drop.cancel() }
+        .onChange(of: view) { _, _ in drop.cancel() }
+        .onChange(of: workspace.state.sequence) { _, _ in drop.cancel() }
+        .onChange(of: page.unscheduled.map(\.id)) { _, _ in drop.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { event in
+            if let window = event.object as? NSWindow, window === drop.scroll?.window { drop.cancel() }
+        }
+        .onDisappear { drop.cancel() }
+        .task(id: drop.preview?.edge) {
+            guard let edge = drop.preview?.edge, edge != .zero else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                guard drop.preview?.edge == edge else { return }
+                drop.advance(by: edge)
+            }
         }
     }
 
@@ -138,6 +174,8 @@ struct AccountProjectTimeline: View {
 
     private func grid(_ page: PersonalProjectTimeline.Page, step: CGFloat) -> some View {
         let width = CGFloat(page.days.count) * step
+        let geometry = AccountTimelineDrop.Grid(frame: gridFrame, offset: offset, step: step,
+                                                days: page.days, rows: page.scheduled.count)
         return ScrollView([.horizontal, .vertical]) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -166,6 +204,7 @@ struct AccountProjectTimeline: View {
                 if page.scheduled.isEmpty { Color.clear.frame(height: 100).accessibilityIdentifier("TimelineEmptyDates") }
             }
             .frame(width: labelWidth + width, alignment: .leading)
+            .background(AccountDragScrollProbe(drop: drop))
             .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("ProjectTimeline")).origin } action: {
                 offset = CGPoint(x: max(0, -$0.x), y: max(0, -$0.y))
             }
@@ -173,7 +212,35 @@ struct AccountProjectTimeline: View {
         .coordinateSpace(name: "ProjectTimeline")
         .id(anchor.value + view.scale.rawValue + String(reset))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("TimelinePanel")) } action: { gridFrame = $0 }
+        .onChange(of: geometry, initial: true) { _, grid in drop.measure(grid) }
+        .overlay {
+            if let preview = drop.preview, let source = drop.source {
+                feedback(preview, title: source.task.title ?? "", step: step)
+                    .padding(.leading, labelWidth).allowsHitTesting(false)
+            }
+        }
         .clipped()
+    }
+
+    private func feedback(_ target: AccountTimelineDrop.Target, title: String, step: CGFloat) -> some View {
+        GeometryReader { size in
+            Color.accentColor.frame(width: step, height: 2).offset(x: target.left, y: 32)
+            Text(title).font(.callout).lineLimit(1).padding(.horizontal, 4)
+                .frame(width: max(4, step - 4), height: 24, alignment: .leading)
+                .background(Color(hex: timeline.color).opacity(0.72), in: RoundedRectangle(cornerRadius: 5))
+                .background(paper, in: RoundedRectangle(cornerRadius: 5))
+                .offset(x: target.left + 2, y: target.top + 4)
+                .accessibilityIdentifier("TimelineDragPreview")
+            Text((ru ? "Начало " : "Start ") + format(target.day, ru ? "d.MM.yyyy" : "M/d/yyyy"))
+                .font(.callout).lineLimit(1).padding(.vertical, 4)
+                .frame(width: min(144, size.size.width))
+                .background(paper, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.45)))
+                .offset(x: max(0, min(target.pointer.x + 12, size.size.width - 148)),
+                        y: max(0, min(target.pointer.y + 16, size.size.height - 30)))
+                .accessibilityIdentifier("TimelineDragStatus")
+        }.clipped()
     }
 
     private func title(_ row: PersonalLists.Row) -> some View {
@@ -214,17 +281,26 @@ struct AccountProjectTimeline: View {
         let amount = matches.count == rows.count ? String(rows.count) : "\(matches.count)/\(rows.count)"
         return DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 5) {
-                TextField(ru ? "Фильтр задач без даты" : "Filter unscheduled tasks", text: $filter)
-                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("TimelineArrangeFilter")
+                if !rows.isEmpty {
+                    TextField(ru ? "Фильтр задач без даты" : "Filter unscheduled tasks", text: $filter)
+                        .textFieldStyle(.roundedBorder).accessibilityIdentifier("TimelineArrangeFilter")
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        if matches.isEmpty {
+                        if rows.isEmpty {
+                            Text(ru ? "Нет задач без даты." : "No unscheduled tasks.")
+                                .foregroundStyle(.secondary).accessibilityIdentifier("TimelineArrangeEmpty")
+                        } else if matches.isEmpty {
                             Text(ru ? "Нет задач без даты, соответствующих фильтру." : "No unscheduled tasks match this filter.")
                                 .foregroundStyle(.secondary).accessibilityIdentifier("TimelineArrangeNoMatches")
                         }
                         ForEach(matches) { row in
                             Button(row.record.title ?? "") { open(row) }.lineLimit(1)
+                                .focusable(true, interactions: .edit).focused($trayFocus, equals: row.record.key)
                                 .opacity(row.record.isClosed ? 0.6 : 1).accessibilityIdentifier("arrange-" + row.id)
+                                .modifier(TimelineTrayGesture(model: model, task: row.record, owner: workspace, view: view) {
+                                    placedFromTray = true
+                                })
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }

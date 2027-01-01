@@ -890,7 +890,13 @@ extension ProfileReplica {
     }
 
     func changeTask(_ task: AccountRecord, generation: String, change: PersonalTaskChange) throws {
-        try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task))
+        var project: AccountRecord?
+        if case .timelineStart(let source, _) = change {
+            guard generation == source.generation else { throw ReplicaError.staleRecord }
+            project = source.project
+        }
+        try replaceTask(task, generation: generation, expected: task.payload, proposed: change.applying(to: task),
+                        expectedProject: project)
     }
 
     func toggleCompletion(_ task: AccountRecord, generation: String, now: Date = Date(),
@@ -905,7 +911,7 @@ extension ProfileReplica {
     }
 
     private func replaceTask(_ original: AccountRecord, generation: String, expected: WireValue,
-                             proposed: WireValue, parkChanged: Bool = false) throws {
+                             proposed: WireValue, parkChanged: Bool = false, expectedProject: AccountRecord? = nil) throws {
         try db.transaction {
             let p = try writablePosition()
             let key = original.key
@@ -918,8 +924,14 @@ extension ProfileReplica {
             let projectRow = try db.rows("""
                 SELECT desired FROM overlays WHERE kind='project' AND id=? ORDER BY ordinal DESC LIMIT 1
                 """, [.text(project)]).first ?? db.rows("SELECT image FROM confirmed WHERE kind='project' AND id=?", [.text(project)]).first
-            guard let projectRow, try record(projectRow[0], contract).payload["archived"] == .bool(false) else {
-                throw ReplicaError.staleRecord
+            guard let projectRow else { throw ReplicaError.staleRecord }
+            let currentProject = try record(projectRow[0], contract)
+            guard currentProject.payload["archived"] == .bool(false) else { throw ReplicaError.staleRecord }
+            if let expectedProject {
+                guard expectedProject.key == list, currentProject.key == list,
+                      try currentProject.payload.encoded() == expectedProject.payload.encoded() else {
+                    throw ReplicaError.staleRecord
+                }
             }
             if p.schema >= 3 {
                 for row in try db.rows("SELECT image FROM confirmed WHERE kind='series' UNION ALL SELECT desired FROM overlays WHERE kind='series'") {

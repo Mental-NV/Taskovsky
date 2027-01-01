@@ -10,7 +10,7 @@
   ],
   "owner": "Mac workflow implementer",
   "handler": "Windows Shell.Timeline FilterUnscheduled, BindDrag and Target → CalendarTask.Reschedule → Replica.PutTaskSelection",
-  "macRoute": "AccountPanel → AccountProjectTimeline → MacAccount → PersonalProjectTimeline. Filtering and opening exist. Placement pending.",
+  "macRoute": "AccountPanel → AccountProjectTimeline → AccountTimelineDrop → MacAccount.placeOnTimeline → PersonalTaskChange.timelineStart → AccountClient.changeTask → ProfileReplica.replaceTask. The query, hover and cancellation are local.",
   "states": [
     {
       "key": "filtered",
@@ -18,8 +18,8 @@
       "state": "filtered last item",
       "phase": "start",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -28,8 +28,8 @@
       "state": "drag preview",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -38,8 +38,8 @@
       "state": "after placement",
       "phase": "final",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -48,8 +48,8 @@
       "state": "second task after Escape",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -58,8 +58,8 @@
       "state": "filtered last item",
       "phase": "start",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -68,8 +68,8 @@
       "state": "drag preview",
       "phase": "midpoint",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -78,8 +78,8 @@
       "state": "after placement",
       "phase": "final",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     },
     {
@@ -88,8 +88,8 @@
       "state": "second task after Escape",
       "phase": "cancel",
       "class": "blocked",
-      "reason": "Connected access verified. Timeline tray equivalence has not been observed.",
-      "nextObservation": "Check the project view switch, tray filter and actual drag affordance.",
+      "reason": "The empty Inbox and the List and File menus on build 922 did not establish an equivalent. The private project route remains unverified.",
+      "nextObservation": "Check the private project view chooser and keyboard alternatives, then identify the tray, query, drop targets and Escape.",
       "retry": "Open a synthetic private project in Timeline and verify tray placement and cancellation on the same date."
     }
   ]

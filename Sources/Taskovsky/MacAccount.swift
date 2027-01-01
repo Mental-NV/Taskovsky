@@ -2558,9 +2558,19 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    func placeOnTimeline(_ source: PersonalProjectTimeline.Placement, on day: AccountDay,
+                         viewport: PersonalProjectTimeline.Viewport, placed: @escaping () -> Void) {
+        guard canChangeLists, !savingDetail, !hasTaskDraft, let owner = workspace, source.isCurrent(in: owner),
+              let nav = navigation, nav.isProject, nav.project == source.project.key.id,
+              let timeline = lists?.timelines[nav.project], nav.projectViewport(timeline) == viewport else { return }
+        let page = timeline.page(viewport, includingCompleted: nav.showsCompleted)
+        guard page.days.contains(day), page.unscheduled.contains(where: { $0.record.key == source.task.key }) else { return }
+        writeTask(source.task, in: owner, change: .timelineStart(source, day), placed: placed)
+    }
+
     private func writeTask(_ task: AccountRecord, in owner: AccountWorkspace, change: PersonalTaskChange,
                            editor: AccountPropertiesEditor? = nil, date: AccountTaskDateEditor? = nil,
-                           arranging: Bool = false) {
+                           arranging: Bool = false, placed: (() -> Void)? = nil) {
         operation = .changingTask
         revision += 1
         Task {
@@ -2578,6 +2588,7 @@ final class MacAccount: ObservableObject {
                 if let editor, propertiesEditor === editor { propertiesEditor = nil }
                 if let date, taskDateEditor === date { taskDateEditor = nil }
                 workspace = next
+                placed?()
                 if !next.state.pending.isEmpty {
                     status = "Waiting to sync"
                     scheduleSync(after: .milliseconds(350))
@@ -2698,6 +2709,7 @@ final class MacAccount: ObservableObject {
     }
 
     let boardDrop = AccountBoardDrop()
+    let timelineDrop = AccountTimelineDrop()
 
     func finishBoardMove(_ move: PersonalBoardMove, session: UUID) {
         guard canChangeLists, workspace?.session == session, !hasTaskDraft,
@@ -2726,6 +2738,7 @@ final class MacAccount: ObservableObject {
 
     func cancelTaskDrag() {
         boardDrop.cancel()
+        timelineDrop.cancel()
         branchDrop.cancel()
         checklistDrop.cancel()
     }

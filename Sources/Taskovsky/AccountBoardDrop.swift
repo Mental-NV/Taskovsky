@@ -5,7 +5,7 @@ import TaskovskySync
 /// Keep the drag in this board. Coordinates are measured in the viewport,
 /// so a stationary pointer can change its target while scrolling.
 @MainActor @Observable
-final class AccountBoardDrop {
+final class AccountBoardDrop: AccountDragScroller {
     enum Surface: Hashable {
         case card(RecordKey), lane(PersonalBoard.Target)
     }
@@ -70,11 +70,7 @@ final class AccountBoardDrop {
     }
 
     func tick() {
-        guard edge != .zero, let scroll else { return }
-        let clip = scroll.contentView
-        let rect = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: edge.width, dy: edge.height))
-        clip.scroll(to: rect.origin)
-        scroll.reflectScrolledClipView(clip)
+        advance(by: edge)
     }
 
     func release(in model: MacAccount) {
@@ -91,13 +87,27 @@ final class AccountBoardDrop {
     }
 }
 
-struct AccountBoardScroll: NSViewRepresentable {
-    let drop: AccountBoardDrop
+@MainActor protocol AccountDragScroller: AnyObject {
+    var scroll: NSScrollView? { get set }
+}
+
+extension AccountDragScroller {
+    func advance(by edge: CGSize) {
+        guard edge != .zero, let scroll else { return }
+        let clip = scroll.contentView
+        let rect = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: edge.width, dy: edge.height))
+        clip.scroll(to: rect.origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+}
+
+struct AccountDragScrollProbe: NSViewRepresentable {
+    let drop: any AccountDragScroller
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ view: Probe, context: Context) { view.drop = drop; view.connect() }
 
     final class Probe: NSView {
-        weak var drop: AccountBoardDrop?
+        weak var drop: (any AccountDragScroller)?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); connect() }
         override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); connect() }

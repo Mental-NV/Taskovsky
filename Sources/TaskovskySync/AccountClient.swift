@@ -743,6 +743,7 @@ public actor AccountClient {
                            change: PersonalTaskChange) async throws -> AccountWorkspace {
         let session = try current(id)
         guard !upgrading else { throw ServerError.inProgress }
+        if case .timelineStart(let source, _) = change, source.session != id { throw ReplicaError.staleRequest }
         try await session.replica.changeTask(task, generation: generation, change: change)
         guard active?.id == id else { throw ReplicaError.staleRequest }
         return try await session.view()

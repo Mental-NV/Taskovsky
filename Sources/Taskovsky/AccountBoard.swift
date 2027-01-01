@@ -93,7 +93,7 @@ struct AccountBoard: View {
                     }
                 }
                 .padding(.bottom, 8)
-                .background(AccountBoardScroll(drop: drop))
+                .background(AccountDragScrollProbe(drop: drop))
             }
             .modifier(AccountBoardGesture(model: model, board: board, capturing: editing))
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in

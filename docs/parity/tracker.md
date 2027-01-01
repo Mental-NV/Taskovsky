@@ -182,7 +182,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | · | · | · | · | · | · | · | [Independent implementation](roadmap.md#current-checkpoint) · Add tray placement and cancellation on the account path. [Placement and cancellation plan](evidence/LINE1-01.json). |
+| [LINE1-01](groups/LINE1.md#line1-01) Schedule a Timeline task from the arrange tray | ~ | ~ | · | · | · | · | · | [Tray drag, cancellation and replay](phase-0.md#timeline-tray-placement). Check packaged focus, Windows round trips and [TickTick tray equivalence](evidence/LINE1-01.json). |
 | [LINE1-02](groups/LINE1.md#line1-02) Navigate and change Timeline scales | ~ | ~ | · | · | · | · | · | [Inbox layouts](phase-0.md#inbox-layouts). Verify Today, a month boundary and all four scales at both sizes. |
 | [LINE1-03](groups/LINE1.md#line1-03) Group and color Timeline task blocks | · | · | · | · | · | · | · | — |
 | [LINE1-04](groups/LINE1.md#line1-04) Move and resize a block at the viewport edge | · | · | · | · | · | · | · | — |

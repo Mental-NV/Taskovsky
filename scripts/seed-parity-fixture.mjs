@@ -805,7 +805,8 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'board-options'), '--board-options'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'board-columns'), '--board-ranks'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'board-ranks'), '--board-ranks'], {stdio: 'inherit'});
-    execFileSync(process.execPath, [script, join(directory, 'layouts'), '--layouts'], {stdio: 'inherit'});
+    for (const folder of ['layouts', 'timeline-tray'])
+        execFileSync(process.execPath, [script, join(directory, folder), '--layouts'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'display'), '--display'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'completed-pages'), '--completed-pages'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'scoped-order'), '--scoped-order'], {stdio: 'inherit'});

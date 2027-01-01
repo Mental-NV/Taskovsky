@@ -36,6 +36,35 @@ public struct PersonalProjectTimeline: Sendable {
         public var rows: [PersonalLists.Row] { unscheduled + scheduled.map(\.row) }
     }
 
+    /// Hold the two visible images from pointer down. Confirmation may advance
+    /// versions while the pointer is held, but a different payload cancels it.
+    public struct Placement: Sendable {
+        public let task: AccountRecord
+        public let project: AccountRecord
+        public let session: UUID
+        public let generation: String
+
+        public init?(_ task: AccountRecord, in owner: AccountWorkspace) {
+            guard owner.state.schema == 3, task.schema == 3, owner.canEditTitle(task),
+                  task.payload["schedule"] == .null, task.payload["reminders"] == .array([]),
+                  let current = owner.state.records[task.key], current.payload == task.payload,
+                  let id = task.projectID,
+                  let key = try? RecordKey(profile: owner.profile, scope: .personal, kind: "project", id: id),
+                  let project = owner.state.records[key], project.payload["layout"] == .string("timeline")
+            else { return nil }
+            self.task = task
+            self.project = project
+            session = owner.session
+            generation = owner.state.generation
+        }
+
+        public func isCurrent(in owner: AccountWorkspace) -> Bool {
+            session == owner.session && generation == owner.state.generation && owner.canEditTitle(task)
+                && owner.state.records[task.key]?.payload == task.payload
+                && owner.state.records[project.key]?.payload == project.payload
+        }
+    }
+
     private struct Entry: Sendable {
         let row: PersonalLists.Row
         let schedule: AccountSchedule?

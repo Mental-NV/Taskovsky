@@ -639,6 +639,85 @@ final class ReplicaTests: XCTestCase {
         }
     }
 
+    func testTimelineTrayRejectsAnArchivedProjectDuringDrop() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let state = try await replica.snapshot()
+        let (_, board, _) = try folderRecords(state)
+        try await replica.changeList(board, generation: state.generation, change: .layout(.timeline))
+        let owner = try await defaultsWorkspace(replica)
+        let note = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "A-note" })
+        let source = try XCTUnwrap(PersonalProjectTimeline.Placement(note, in: owner))
+        let date = try XCTUnwrap(AccountDay("2026-03-03"))
+        try await replica.changeList(source.project, generation: state.generation, change: .archive(true))
+        let archived = try await defaultsWorkspace(replica)
+        XCTAssertNil(PersonalProjectTimeline.Placement(note, in: archived))
+        do {
+            try await replica.changeTask(note, generation: state.generation, change: .timelineStart(source, date))
+            XCTFail("The project was archived")
+        } catch ReplicaError.staleRecord {}
+        let unchanged = try await replica.snapshot()
+        XCTAssertEqual(unchanged.pending, [board.key])
+        XCTAssertEqual(unchanged.records[note.key]?.payload, note.payload)
+    }
+
+    func testTimelineTrayAcceptsOnlyTheOriginalUnscheduledTaskAndProject() async throws {
+        let replica = try open()
+        try await replica.stage(fixture("populated"), schema: 3)
+        let initial = try await defaultsWorkspace(replica)
+        let inbox = try XCTUnwrap(initial.state.records.values.first(where: \.isInbox))
+        let task = try XCTUnwrap(initial.state.records.values.first { $0.key.id == "A-Inbox" })
+        typealias Placement = PersonalProjectTimeline.Placement
+        XCTAssertNil(Placement(task, in: initial))
+        try await replica.changeList(inbox, generation: initial.state.generation, change: .layout(.timeline))
+        let owner = try await defaultsWorkspace(replica)
+        let source = try XCTUnwrap(Placement(task, in: owner))
+        let trashed = try XCTUnwrap(owner.state.records.values.first { $0.key.id == "A-trash" })
+        XCTAssertNil(Placement(trashed, in: owner))
+        for id in ["A-completed", "A-abandoned"] {
+            let closed = try XCTUnwrap(owner.state.records.values.first { $0.key.id == id })
+            XCTAssertNotNil(Placement(closed, in: owner))
+        }
+        let day = try XCTUnwrap(AccountDay("2026-03-03"))
+        let change = PersonalTaskChange.timelineStart(source, day)
+        XCTAssertTrue(source.isCurrent(in: owner))
+        let anotherSession = try await defaultsWorkspace(replica)
+        XCTAssertFalse(source.isCurrent(in: anotherSession))
+        let paused = ReplicaSnapshot(generation: source.generation, sequence: owner.state.sequence, schema: 3, paused: true,
+                                     records: owner.state.records, pending: [], drafts: 0)
+        let frozen = AccountWorkspace(session: owner.session, profile: owner.profile, email: owner.email,
+                                      inbox: owner.inbox, state: paused, profileDirectory: root)
+        XCTAssertNil(Placement(task, in: frozen))
+        XCTAssertFalse(source.isCurrent(in: frozen))
+        do {
+            try await replica.changeTask(task, generation: "stale", change: change)
+            XCTFail("Wrong generation")
+        } catch ReplicaError.staleRecord {}
+        try await replica.changeList(source.project, generation: source.generation, change: .layout(.board))
+        do {
+            try await replica.changeTask(task, generation: source.generation, change: change)
+            XCTFail("Layout changed while dragging")
+        } catch ReplicaError.staleRecord {}
+        let board = try await replica.snapshot()
+        XCTAssertEqual(board.pending, [inbox.key])
+        try await replica.changeList(XCTUnwrap(board.records[inbox.key]), generation: source.generation, change: .layout(.timeline))
+        try await replica.changeTask(task, generation: source.generation, change: change)
+        do {
+            try await replica.changeTask(task, generation: source.generation, change: change)
+            XCTFail("Second release of a scheduled task")
+        } catch ReplicaError.staleRecord {}
+        let reopened = try await defaultsWorkspace(open())
+        let placed = try XCTUnwrap(reopened.state.records[task.key])
+        XCTAssertNil(Placement(placed, in: reopened))
+        var expected = try XCTUnwrap(task.payload.object)
+        expected["schedule"] = .object(["mode": .string("allDay"), "start": .string(day.value), "due": .null, "timeZone": .null])
+        XCTAssertEqual(try placed.payload.encoded(), try WireValue.object(expected).encoded())
+        let timeline = try XCTUnwrap(PersonalLists(reopened).timelines[inbox.key.id])
+        let block = try XCTUnwrap(timeline.page(.init(day), includingCompleted: false).scheduled.first { $0.row.record.key == task.key })
+        XCTAssertEqual(block.start, 0)
+        XCTAssertEqual(block.length, 1)
+    }
+
     func testProjectLayoutTimelineClipsRangesAndKeepsLooseTasksAtCalendarBounds() async throws {
         let replica = try open()
         let source = try page { page in
