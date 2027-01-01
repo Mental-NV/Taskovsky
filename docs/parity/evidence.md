@@ -4,7 +4,7 @@
 
 ## Plan a workflow
 
-Keep the pre-capture plan in `docs/parity/evidence/<ID>.json`. Keep results separate. See the provisional [date pilot](evidence/TIME1-01.json) and [Timeline plan](evidence/LINE1-01.json). Both need further review. Partial plans help the next session and earn no credit.
+Keep the pre-capture plan in `docs/parity/evidence/<ID>.json`. Keep results separate. See the [frozen date pilot](history/visual-qa.md#date-pilot-scope) and the provisional [Timeline plan](evidence/LINE1-01.json). Partial plans help the next session and earn no credit.
 
 1. Set `id`, `taskovskyNet`, `ticktick`, `owner`, `fixture`, `handler`, `macRoute`, `expected` and `locales`. Trace the reachable handler, permissions, storage owner, Mac route, expected write or no write, negative path and tests. Include observed controls, Premium omissions, intentional adaptations and open prerequisites. Link the relevant [design entry](design/README.md). [Older plan links](mac-design.md) remain valid. Use this as the incremental [EXIT-03](groups/EXIT.md) route inventory.
 2. Enumerate required `states`. Give each a unique lowercase `key` using letters, numbers and hyphens, the exact setup `case` or `fresh`, a descriptive `state`, a `phase` of `static`, `start`, `midpoint`, `final` or `cancel` and a `class`. Cover every reachable interaction and transition under the [matrix](verification.md#acquire-comparable-states). Map each inherited case independently, including 100% and 125% setups.

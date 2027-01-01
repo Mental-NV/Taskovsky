@@ -23,3 +23,16 @@ Restored the original sidebar and both expanded groups, verified the empty Inbox
 After relaunch restored the Inbox, expanded sections, built-in display and original 1337 × 702 size. Window origin moved from (72, 101) to (61, 33). Quit with no data changes. Retry with a reviewed plan, safe control of frame position and size, matching locale and clock, both seeded records and the whole picker. Run native keyboard tests separately from desktop interaction.
 
 On the next launch the smart-list order had changed. A drag in the upper lists area can reorder Inbox instead of moving the window. Restored the exact original order, including a hidden row temporarily displayed to do so. Reinstated its visibility setting. Confirmed the original order, expansion and empty Inbox on relaunch. Avoid dragging anywhere in the sidebar. Three consecutive inventories showed the same 66 × 20 companion over the traffic lights. Its bounds match the visible screen-control badge. Recheck its identity after input and account for it in both windows without exclusions.
+
+## Date pilot scope
+
+2027-01-01 · [TIME1-01](../groups/TIME1.md#time1-01) · [Frozen plan](../evidence/TIME1-01.json) · Compared the pinned reference and [Mac handlers](../groups/TIME1.md#time1-01) at `967f9d785431e0475b166227c9227c497f099480`. The implementer reviewed the configuration list before measurement. No native exception or design approval. The installed utility reported recording permission. Obtain keyboard traces from the UI session. The utility lacks Accessibility permission.
+
+Run `python3 -B scripts/check_parity.py --plan TIME1-01` at the candidate. Require SHA256 `c535996d35177e939d154336777174503330186887252e54429402eb24b86664` for this plan. Checked both inherited setup keys and all 12 year-end focus stops. The 49 states expand to 208 direct and 420 blocked configurations. The pilot uses only before, staged and cancelled in light appearance with no masks.
+
+| Shared check | Logical window sizes at both 1× and 2× | Configurations | Required pairs |
+| --- | --- | ---: | ---: |
+| EXIT-01 · en-US | 1440 × 900, 1024 × 768, 1920 × 1080 | 18 | 36 |
+| EXIT-02 · ru-RU | 1024 × 768 | 6 | 12 |
+
+Start with the [paired trial](../ticktick-qa.md#comparison-pilot) at normal English and compact Russian sizes. Record fresh task mappings, bounds of the main and companion windows, month, cancellation, next-key effect and unchanged service state. Include the separate shifted-control failure for EXIT-01. No measured pair or gate credit in this review. The [earlier geometry limitations](#folded-inbox) still apply.

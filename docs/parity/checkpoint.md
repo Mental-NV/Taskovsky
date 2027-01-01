@@ -2,7 +2,7 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · Phase 3 · [CAL2-04](groups/CAL2.md#cal2-04)**
+**2027-01-01 · [Date pilot scope](history/visual-qa.md#date-pilot-scope) and [CAL2-04](groups/CAL2.md#cal2-04)**
 
 [Month overflow](history/overflow.md) covers same-title events, return to the originating day, archive, restart and restore. Identify the tested code by the Git trees in the history entry. Run the audit for current totals.
 
@@ -16,7 +16,7 @@
 
 ## Next verification
 
-Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Check `scripts/visual-qa.sh status` and actual client bounds including the picker, focus, counts, clock, locale and display scale. Review and freeze the [pilot plan](evidence/TIME1-01.json) before capture. Run [two fresh pairs per configuration](ticktick-qa.md#comparison-pilot) with keyboard return and the shifted-control test. English light 1440 × 900 and Russian light 1024 × 768 require native 1× and 2×. Use the control beside Inbox to hide the whole lists pane in both apps. A [window trial](history/visual-qa.md#folded-inbox) fit compact at 2×. The 66 × 20 companion overlaps the screen-control badge. Verify its identity and full picker bounds on both clients without exclusions. Check the wide English configurations for EXIT-01. Avoid dragging the lists pane. Keep existing data intact.
+Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Check `scripts/visual-qa.sh status` and actual client bounds including the picker, focus, counts, clock, locale and display scale. Verify the [frozen plan digest](history/visual-qa.md#date-pilot-scope) on the tested commit before capture. Run [two fresh pairs per configuration](ticktick-qa.md#comparison-pilot) with keyboard return and the shifted-control test. English light 1440 × 900 and Russian light 1024 × 768 require native 1× and 2×. Use the control beside Inbox to hide the whole lists pane in both apps. A [window trial](history/visual-qa.md#folded-inbox) fit compact at 2×. The 66 × 20 companion overlaps the screen-control badge. Verify its identity and full picker bounds on both clients without exclusions. Check the wide English configurations for EXIT-01. Avoid dragging the lists pane. Keep existing data intact.
 
 ## Next independent Mac action
 

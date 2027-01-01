@@ -22,6 +22,14 @@ Open the anchored date popup near a display edge. Navigate across New Year, Tab 
 
 The [connected trial](../history/README.md#connected-ticktick-pilot) found differences in shortcut labels, selected-day shape and the action row. Use the [English and Russian measurement plan](../evidence/TIME1-01.json) and [design notes](../design/scheduling.md#date-cancellation) for the next capture. Verify the actual Mac focus target and preserve Escape even if the reference has no visible Cancel button. Complete the year-end case and remaining configurations separately.
 
+| Pinned handler | Active account route and effect |
+| --- | --- |
+| [OnDetailDate and EditReadingDate](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Reading.cs#L453-L499) | [DetailDate](../../../Sources/Taskovsky/AccountTaskDate.swift) → [chooseTaskDate](../../../Sources/Taskovsky/MacAccount.swift). Open the current editable personal task and isolate the draft. |
+| [Pick, QuickDate](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDatePicker.xaml.cs#L277-L288), [Clear, Tab and Escape](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDatePicker.xaml.cs#L355-L405) | [AccountTaskDatePanel](../../../Sources/Taskovsky/AccountTaskDate.swift) → select the day without saving. Restore focus on Escape. Tomorrow applies immediately. OK applies the selected day. Clear removes the schedule and reminders. |
+| [SaveReadingEdit](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/TaskDetail.Reading.cs#L476-L483) and [schedule validation](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/src/Server/Payloads.cs#L126) | [saveTaskDate](../../../Sources/Taskovsky/MacAccount.swift) → [PersonalTaskChange](../../../Sources/TaskovskySync/PersonalTaskChange.swift). Check selection, session, generation and edit permission before queuing. Reject stale data and preserve unrelated fields. |
+
+The [pilot scope](../history/visual-qa.md#date-pilot-scope) covers three states. Keep the remaining workflow checks open. Verify pointer and keyboard routes separately.
+
 Windows · `task-date` · `task-date-year-end-100`
 
 <a id="time1-02"></a>

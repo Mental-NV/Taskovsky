@@ -4,7 +4,7 @@ This Mac-only utility supports the [TIME1-01 pilot](../../docs/parity/ticktick-q
 
 ## Scope before the pilot
 
-Use the [date pilot plan](../../docs/parity/evidence/TIME1-01.json) for the two private Inbox records. The `task-date` states before, staged and cancelled are direct. The year-end case stays blocked. Review and freeze the complete configuration plan before comparison. A diagnostic capture has no gate value.
+Use the [date pilot plan](../../docs/parity/evidence/TIME1-01.json) for the two private Inbox records. The `task-date` states before, staged and cancelled are direct. The year-end case stays blocked. Verify the [reviewed digest](../../docs/parity/history/visual-qa.md#date-pilot-scope) against the tested commit before comparison. A diagnostic capture has no gate value.
 
 For this tooling checkpoint exercise the permission status and refusal paths first. Use the utility's own synthetic two-color window with a real button, a second independent run and an intentionally displaced button. Require native scale, opaque PNGs, exact dimensions and a detectable layout change. Check the permission window, keyboard controls, invalid arguments, storage isolation and the signed installation. No app permission, TickTick record, date change or measured cross-app result is expected at this checkpoint.
 
