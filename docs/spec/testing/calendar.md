@@ -54,3 +54,23 @@ Run the [projection tests](../../../Tests/TaskovskySyncTests/AccountCalendarZone
 | `calendar-zones --calendar-zones` | March 7, 2026. Move Los Angeles before New York. Cancel the offline handover drag, then drop on March 8 at 11. Check the one-hour duration, editing caption, March 9 noon, hidden order after restart and removal. Lose a reply and retry. | `--zone-replay` |
 
 Run `node scripts/check-parity-calendar.mjs <child-directory> <switch>` with the same device zone used for seeding. Require an unchanged cursor for the first account and exactly one task revision for the second. Compare complete payloads, including unsupported formatting and unrelated records.
+
+## Month overflow
+
+Seed the [disposable service](fixtures.md) in two directories. Use `--calendar-overflow` for the [two AppKit tests](../../../Tests/TaskovskyMacTests/CalendarOverflowTests.swift) and `--calendar-overflow-today` for the signed app. Run the following commands with a new `qa` directory. In the combined suite, `--duplicate` already seeds the first account.
+
+```sh
+node scripts/seed-parity-fixture.mjs "$qa/calendar-overflow" --calendar-overflow
+node scripts/check-parity-calendar.mjs "$qa/calendar-overflow" --overflow
+TASKOVSKY_DISPOSABLE_FIXTURE="$qa" swift test --disable-sandbox --filter testMonthOverflow
+node scripts/check-parity-calendar.mjs "$qa/calendar-overflow" --restored
+```
+
+For the signed account use the same reader on its separate directory. Run `--overflow` before any change, `--archived` after sync and `--restored` after the second sync. Require exactly zero, one and two revisions respectively and check all 14 records.
+
+On November 29, 2026, then on the current date, place twelve ordered all-day events in Month. The first two share the title Daily briefing. Harbor check 2 through 11 follow. Include the Inspection log list. Check the complete [plan](../../parity/evidence/CAL2-04.json) at the right edge, at 510 × 600 and after resizing.
+
+1. Open More. Check date, hidden count, all twelve IDs, order, default icon absence and Escape. Enable the event icon in Display and reopen. Select the second briefing, change its title and cancel. No task or event changes.
+2. Reopen with Return, check first focus, move down eleven times, verify scrolling and open Harbor check 11. Close and check Return reopens the same day. Check focus and clipping in both languages.
+3. Archive only the second briefing. Check the first stays visible, the selected ID disappears and the archive persists offline. Reject stale data and paused writes. Drop a successful response, retry the same request and inspect the service independently.
+4. Use a fresh client to open Filters → Archived Calendar items. Close unchanged, reopen, restore the selected record and check the empty state. Verify the original schedule and identity, the explicit false archive flag, unchanged neighbors and the restored Month order after relaunch.

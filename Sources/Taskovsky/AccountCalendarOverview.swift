@@ -71,11 +71,8 @@ extension AccountWeekView {
                         }.frame(maxWidth: .infinity, minHeight: 28)
                         Spacer(minLength: 0)
                         if let more = row.overflow[i], let items = row.items[i] {
-                            AccountCalendarOverflow(day: day, count: more, ru: ru, openTask: openTask) { open in
-                                ForEach(items, id: \.record.calendarID) { entry in
-                                    block(entry, width: 246, height: 23, showsTime: true, open: open)
-                                }
-                            }.frame(height: 22)
+                            AccountCalendarOverflow(view: self, day: day, count: more, items: items)
+                                .frame(height: 22)
                         }
                     }
                     .frame(width: width, height: height)
@@ -205,49 +202,131 @@ extension AccountWeekView {
     }
 }
 
-private struct AccountCalendarOverflow<Content: View>: View {
+struct AccountCalendarOverflow: View {
+    let view: AccountWeekView
     let day: AccountDay
     let count: Int
-    let ru: Bool
-    let openTask: (AccountRecord) -> Void
-    @ViewBuilder let content: (@escaping (AccountRecord) -> Void) -> Content
+    let items: [AccountWeek.Entry]
     @State private var waiting: AccountRecord?
     @State private var visible = false
-    @FocusState private var focused: Bool
+    @State private var fromKeyboard = false
+
+    private var date: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: view.ru ? "ru_RU" : "en_US")
+        formatter.timeZone = .gmt
+        formatter.dateStyle = .full
+        return formatter.string(from: day.utcMidnight)
+    }
+
+    private func choose(_ record: AccountRecord) {
+        waiting = record
+        visible = false
+    }
+
     var body: some View {
-        Button { visible = true } label: {
+        Button {
+            fromKeyboard = false
+            visible = true
+        } label: {
             Text("+" + String(count)).frame(maxWidth: .infinity, minHeight: 22).contentShape(Rectangle())
         }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-            .accessibilityLabel((ru ? "Другие элементы за " : "More items for ") + day.value + " (\(count))")
-            .accessibilityIdentifier("CalendarMore-" + day.value)
-            .focusable(true, interactions: .edit).focused($focused)
-            .onKeyPress(keys: [.space, .return]) { _ in
-                Task { @MainActor in visible = true }
-                return .handled
+        .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+        .accessibilityLabel((view.ru ? "Другие элементы, " : "More items for ") + date + " (\(count))")
+        .accessibilityIdentifier("CalendarMore-" + day.value)
+        .focusable(true, interactions: .edit).focused(view.$focusedOverflow, equals: day)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            Task { @MainActor in
+                fromKeyboard = true
+                visible = true
             }
-            .popover(isPresented: $visible) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        content { task in
-                            waiting = task
-                            visible = false
-                        }
-                    }
-                }.frame(width: 248, height: 180).padding(9)
-                    .onExitCommand { visible = false }
-                    .accessibilityIdentifier("CalendarOverflowMenu")
-            }
-            .onChange(of: visible) { _, new in
-                guard !new else { return }
-                focused = true
-                if let task = waiting {
-                    waiting = nil
-                    Task { @MainActor in
-                        await Task.yield()
-                        openTask(task)
-                    }
+            return .handled
+        }
+        .popover(isPresented: $visible) {
+            AccountCalendarOverflowList(view: view, items: items, date: date, fromKeyboard: fromKeyboard,
+                                        choose: choose, close: { visible = false })
+        }
+        .onChange(of: visible) { _, shown in
+            guard !shown else { return }
+            view.focusedOverflow = day
+            if let item = waiting {
+                waiting = nil
+                Task { @MainActor in
+                    await Task.yield()
+                    view.overflowOrigin = (day, item.calendarID)
+                    view.openTask(item)
                 }
             }
+        }
+    }
+}
+
+private struct AccountCalendarOverflowList: View {
+    let view: AccountWeekView
+    let items: [AccountWeek.Entry]
+    let date: String
+    let fromKeyboard: Bool
+    let choose: (AccountRecord) -> Void
+    let close: () -> Void
+    @FocusState private var row: String?
+
+    private var targets: [String] {
+        items.filter { $0.hasCalendarAction || $0.preview != nil }.map(\.record.calendarID)
+    }
+
+    private func advance(_ direction: Int) {
+        let ids = targets
+        guard !ids.isEmpty else { return }
+        if let row, let index = ids.firstIndex(of: row) {
+            self.row = ids[(index + direction + ids.count) % ids.count]
+        } else {
+            row = direction > 0 ? ids.first : ids.last
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: date).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("CalendarOverflowDate")
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(items, id: \.record.calendarID) { entry in
+                            let id = entry.record.calendarID
+                            view.block(entry, width: 238, height: 25, showsTime: true,
+                                       open: choose, rowFocus: $row)
+                                .overlay {
+                                    if row == id {
+                                        RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, lineWidth: 2)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                                .id(id)
+                        }
+                    }.padding(3)
+                }
+                .frame(width: 252, height: min(202, CGFloat(items.count) * 28 + 3))
+                .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                    advance(press.key == .upArrow ? -1 : 1)
+                    return .handled
+                }
+                .onChange(of: row) { _, next in
+                    if let next { proxy.scrollTo(next) }
+                }
+                .onChange(of: targets) { _, ids in
+                    if let row, !ids.contains(row) { self.row = ids.first }
+                }
+                .task {
+                    guard fromKeyboard else { return }
+                    await Task.yield()
+                    row = targets.first
+                }
+            }
+        }
+        .padding(10)
+        .onExitCommand(perform: close)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(date)
+        .accessibilityIdentifier("CalendarOverflowMenu")
     }
 }

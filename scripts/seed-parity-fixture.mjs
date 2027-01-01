@@ -18,6 +18,8 @@ const matrixTransfer = process.argv[3] === '--matrix-transfer';
 const repeatPatterns = process.argv[3] === '--repeat-patterns';
 const repeatAnchors = process.argv[3] === '--repeat-anchors';
 const repeatScope = process.argv[3] === '--repeat-scope';
+const overflowToday = process.argv[3] === '--calendar-overflow-today';
+const calendarOverflow = overflowToday || process.argv[3] === '--calendar-overflow';
 const calendarZones = process.argv[3] === '--calendar-zones';
 const calendarDisplay = process.argv[3] === '--calendar-display';
 const calendarActivity = calendarDisplay || process.argv[3] === '--calendar-activity';
@@ -58,7 +60,7 @@ const timelineTasks = calendarPreferences || events || arrange || process.argv[3
 const futureTasks = process.argv[3] === '--future';
 const linkedTasks = process.argv[3] === '--linked';
 const sections = process.argv[3] === '--sections';
-if (!directory || process.argv.length !== (duplicate || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
+if (!directory || process.argv.length !== (duplicate || calendarOverflow || calendarZones || calendarLayers || repeatSkip || matrix || legacyMatrix || board || transfer || sections || search || scopedFilter || smart || boardOptions || cardRanks || layouts || display || completedPages || scopedOrder || pins || inboxReplacement || tagPicker || tagMerge || tagRemoval || sectionNames || sectionTransfer || sectionRemoval || dates || linkedTasks || futureTasks || timelineTasks ? 4 : 3))
     throw Error('Supply a new private directory outside the repository for the disposable account.');
 mkdirSync(directory, {mode: 0o700});
 const save = (name, value) => writeFileSync(join(directory, name), JSON.stringify(value) + '\n', {mode: 0o600, flag: 'wx'});
@@ -112,7 +114,7 @@ for (const version of [1, 2, 3]) {
 const digest = input => createHash('sha256').update(input).digest('hex');
 const bytes = Buffer.alloc(262144 + 37, 0x41);
 const sha256 = digest(bytes);
-if (!calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
+if (!calendarOverflow && !calendarLayers && !repeatSkip && !matrix && !boardOptions && !cardRanks && !layouts && !display && !completedPages && !scopedOrder && !pins && !inboxReplacement && !tagPicker && !tagMerge && !tagRemoval && !sectionNames && !sectionTransfer && !sectionRemoval) for (const index of [0, 1]) {
     const data = bytes.subarray(index * 262144, (index + 1) * 262144).toString('base64');
     const chunk = await request('/v3/me/files/' + sha256 + '/chunks/' + index, {data, byteLength: bytes.length}, 200, 'PUT');
     assert.equal(chunk.ready, index === 1);
@@ -213,6 +215,24 @@ async function submit(mutations, invalid = false) {
     assert.deepEqual(failures, []);
     cursor = page.nextCursor;
     return page;
+}
+if (calendarOverflow) {
+    const now = new Date();
+    const start = overflowToday ? [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+        .map(n => String(n).padStart(2, '0')).join('-') : '2026-11-29';
+    const rows = Array.from({length: 12}, (_, i) => put('event', 'M-event-' + i, {
+        title: i < 2 ? 'Daily briefing' : 'Harbor check ' + i, sortOrder: String(i),
+        schedule: {...allDay, start}, reminders: []
+    }));
+    rows.push(list('M-log', 'Inspection log', 1, {color: '#4772FA', listType: 'task'}));
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows) assert.deepEqual(fresh.entities.find(e => e.kind === row.kind && e.entityId === row.entityId)?.payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified twelve Calendar events on ' + start + ' with two same-title IDs.');
+    process.exit(0);
 }
 if (calendarLayers) {
     const now = new Date(), earlier = new Date(now);
@@ -1220,6 +1240,7 @@ console.log('Verified', fresh.entities.length, 'images across', examples.size, '
 // accounts. Both should run under the pinned per-account sync limit.
 if (duplicate) {
     const script = fileURLToPath(import.meta.url);
+    execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-zones'), '--calendar-zones'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-clocks'), '--timeline'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'timeline'), '--timeline'], {stdio: 'inherit'});

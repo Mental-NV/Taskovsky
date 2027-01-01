@@ -164,7 +164,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | [CAL2-01](groups/CAL2.md#cal2-01) Show or hide a countdown and open its detail from Calendar | ~ | ~ | · | · | · | · | · | Month and Agenda layers, dated detail and day replay. Recheck full activity owners and matched pairs. [Plan](evidence/CAL2-01.json) |
 | [CAL2-02](groups/CAL2.md#cal2-02) Apply Calendar visibility and item-display choices | ~ | ~ | · | · | · | · | · | [Week and Month](evidence/CAL2-02.json) with saved display choices and step routing. Recheck motion, reference controls and matched pairs. |
 | [CAL2-03](groups/CAL2.md#cal2-03) Display a second local time zone | ~ | ~ | · | · | · | · | · | [Ordered rulers](history/clocks.md), DST drag and offline replay. Recheck clock equivalence, motion, Windows offsets and matched pairs. |
-| [CAL2-04](groups/CAL2.md#cal2-04) Open event details, overflow and archive from Calendar | · | · | · | · | · | · | · | — |
+| [CAL2-04](groups/CAL2.md#cal2-04) Open event details, overflow and archive from Calendar | ~ | ~ | · | · | · | · | · | [Month overflow](history/overflow.md), focus return, archive and restore. Recheck detail placement, motion and matched pairs. |
 
 ## FIND2
 

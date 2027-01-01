@@ -332,18 +332,19 @@ struct AccountEventArchive: View {
     @ObservedObject var model: MacAccount
     @Environment(\.locale) private var locale
     @State private var selection: String?
+    @FocusState private var listFocused: Bool
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     var body: some View {
         let rows = model.workspace.map { PersonalCalendarEvent.archived(in: $0) } ?? []
-        let current = rows.first { $0.original?.calendarID == selection } ?? rows.first
+        let current = rows.first { $0.original?.calendarID == selection }
         VStack(alignment: .leading, spacing: 12) {
             Text(ru ? "Архив календаря" : "Archived Calendar items").font(.headline)
             if rows.isEmpty {
                 Text(ru ? "В архиве календаря пока нет элементов" : "No archived Calendar items")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 100)
             } else {
-                List(selection: Binding(get: { current?.original?.calendarID }, set: { selection = $0 })) {
+                List(selection: $selection) {
                     ForEach(rows, id: \.original?.calendarID) { row in
                         if let item = row.original {
                             HStack {
@@ -352,10 +353,17 @@ struct AccountEventArchive: View {
                                 if let day = (row.date.start ?? row.date.due)?.day {
                                     Text(TaskDateText.day(day, ru: ru, year: true)).foregroundStyle(.secondary)
                                 }
-                            }.tag(item.calendarID)
+                            }.tag(item.calendarID).accessibilityIdentifier("ArchivedCalendarItem-" + item.calendarID)
                         }
                     }
                 }.frame(height: 195).listStyle(.bordered)
+                    .accessibilityIdentifier("ArchivedCalendarItems")
+                    .focused($listFocused)
+                    .task {
+                        selection = rows.first?.original?.calendarID
+                        await Task.yield()
+                        listFocused = true
+                    }
             }
             if let error = model.arrangeError {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -363,7 +371,7 @@ struct AccountEventArchive: View {
             HStack {
                 Button(ru ? "Восстановить" : "Restore") {
                     if let current { model.restoreEvent(current) }
-                }.disabled(current == nil).keyboardShortcut(.defaultAction)
+                }.disabled(current == nil || !model.canChangeLists).keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("RestoreCalendarItem")
                 Spacer()
                 Button(ru ? "Закрыть" : "Close") {

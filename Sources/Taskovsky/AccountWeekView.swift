@@ -75,6 +75,8 @@ struct AccountWeekView: View {
     @State private var choosing = false
     @FocusState private var modeFocused: Bool
     @FocusState var focusedTask: String?
+    @FocusState var focusedOverflow: AccountDay?
+    @State var overflowOrigin: (day: AccountDay, item: String)?
     static let zoneWidth = 56.0
 
     // Pan the outer clocks with the days if pinning all of them would leave
@@ -194,7 +196,14 @@ struct AccountWeekView: View {
             return .handled
         }
         .onChange(of: selectedEvent ?? selected?.id) { old, value in
-            if value == nil { focusedTask = old }
+            if let value {
+                if overflowOrigin?.item != value { overflowOrigin = nil }
+            } else if let origin = overflowOrigin, origin.item == old {
+                overflowOrigin = nil
+                focusedOverflow = origin.day
+            } else {
+                focusedTask = old
+            }
         }
         .task {
             await Task.yield()
@@ -445,7 +454,8 @@ struct AccountWeekView: View {
 
     @ViewBuilder
     func block(_ item: AccountWeek.Entry, width: Double, height: Double, showsTime: Bool = false,
-               open: ((AccountRecord) -> Void)? = nil, instance: AccountDay? = nil, timed: Bool = false) -> some View {
+               open: ((AccountRecord) -> Void)? = nil, instance: AccountDay? = nil, timed: Bool = false,
+               rowFocus: FocusState<String?>.Binding? = nil) -> some View {
         let title = item.record.calendarTitle ?? ""
         let activityDescription: String? = {
             switch item.id.kind {
@@ -461,7 +471,7 @@ struct AccountWeekView: View {
         let label = HStack(spacing: 3) {
             if let kind = item.record.calendarKind, display.icons.contains(kind) {
                 CalendarItemIcon(kind: kind, record: item.record)
-                    .accessibilityIdentifier("CalendarItemIcon-" + item.record.calendarID)
+                    .accessibilityIdentifier((rowFocus == nil ? "CalendarItemIcon-" : "CalendarOverflowIcon-") + item.record.calendarID)
             }
             if future && width >= 55 {
                 Image(systemName: "repeat").font(.caption2).foregroundStyle(color).accessibilityHidden(true)
@@ -486,17 +496,17 @@ struct AccountWeekView: View {
         .clipShape(RoundedRectangle(cornerRadius: 4))
         if let preview = item.preview {
             AccountFutureBlock(entry: item, preview: preview, today: clock.local(now).day, content: label,
-                               skip: skipAction(for: item), edit: editAction(for: item))
+                               skip: skipAction(for: item), edit: editAction(for: item), rowFocus: rowFocus)
         } else {
-            if item.id.kind == "task" || item.record.isEditableCalendarEvent || item.record.activityDay != nil {
+            if item.hasCalendarAction {
                 let control = Button { (open ?? openTask)(item.record) } label: { label.contentShape(Rectangle()) }
                     .buttonStyle(.plain).help(activityDescription ?? calendarHelp(title, record: item.record, timed: timed))
-                    .focusable(true, interactions: .edit).focused($focusedTask, equals: item.record.calendarID)
+                    .focusable(true, interactions: .edit).focused(rowFocus ?? $focusedTask, equals: item.record.calendarID)
                     .onKeyPress(keys: [.space, .return]) { _ in
                         Task { @MainActor in (open ?? openTask)(item.record) }
                         return .handled
                     }
-                    .accessibilityIdentifier("CalendarTask-" + item.record.calendarID)
+                    .accessibilityIdentifier((rowFocus == nil ? "CalendarTask-" : "CalendarOverflowItem-") + item.record.calendarID)
                     .accessibilityAddTraits((selectedEvent ?? selected?.id) == item.record.calendarID ? .isSelected : [])
                 let button = Group {
                     if item.record.eventIndex != nil, let archiveEvent {
@@ -518,6 +528,12 @@ struct AccountWeekView: View {
                 } else { button }
             } else { label.help(title) }
         }
+    }
+}
+
+extension AccountCalendarPage.Entry {
+    var hasCalendarAction: Bool {
+        id.kind == "task" || record.isEditableCalendarEvent || record.activityDay != nil
     }
 }
 
@@ -616,7 +632,8 @@ struct AccountFutureBlock<Content: View>: View {
     var edit: ((Bool) -> Void)?
     @Environment(\.locale) private var locale
     @State private var presenting = false
-    @FocusState private var focused: Bool
+    var rowFocus: FocusState<String?>.Binding?
+    @FocusState private var focused: String?
     private var hint: String {
         locale.language.languageCode?.identifier == "ru" ? "Будущее повторение" : "Future occurrence"
     }
@@ -624,18 +641,18 @@ struct AccountFutureBlock<Content: View>: View {
     var body: some View {
         Button { presenting = true } label: { content.contentShape(Rectangle()) }
             .buttonStyle(.plain)
-            .focusable(true, interactions: .edit).focused($focused)
+            .focusable(true, interactions: .edit).focused(rowFocus ?? $focused, equals: entry.record.calendarID)
             .onKeyPress(keys: [.space, .return]) { _ in
                 Task { @MainActor in presenting = true }
                 return .handled
             }
             .accessibilityLabel(entry.record.title ?? "").accessibilityHint(hint).help(hint)
-            .accessibilityIdentifier("CalendarTask-" + entry.id.id)
+            .accessibilityIdentifier(rowFocus == nil ? "CalendarTask-" + entry.id.id : "CalendarOverflowItem-" + entry.record.calendarID)
             .popover(isPresented: $presenting) {
                 AccountFutureDetail(entry: entry, preview: preview, today: today, close: { presenting = false }, skip: skip, edit: edit)
             }
             .onChange(of: presenting) { _, visible in
-                if !visible { focused = true }
+                if !visible { (rowFocus ?? $focused).wrappedValue = entry.record.calendarID }
             }
     }
 }

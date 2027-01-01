@@ -2978,6 +2978,7 @@ final class MacAccountTests: XCTestCase {
         case repeatPatterns = "repeat-patterns"
         case repeatAnchors = "repeat-anchors"
         case repeatScope = "repeat-scope"
+        case calendarOverflow = "calendar-overflow"
         case calendarZones = "calendar-zones"
         case calendarClocks = "calendar-clocks"
         case calendarDisplay = "calendar-display"
@@ -4821,7 +4822,10 @@ final class MacAccountTests: XCTestCase {
             for _ in 0..<40 where popup() == nil { try await Task.sleep(for: .milliseconds(15)) }
             let overflow = try XCTUnwrap(popup())
             try snapshot(overflow, "overview-overflow-list")
-            try await click(105, 78, overflow)
+            // Tide, pier, radio. Target the last row from the bottom so the
+            // localized date heading cannot move the hit into the pier row.
+            let content = try XCTUnwrap(overflow.contentView)
+            try await click(105, content.bounds.height - 39, overflow)
             XCTAssertEqual(model.selection?.id, "T-radio")
             XCTAssertFalse(overflow.isVisible)
             XCTAssertNil(model.detailDraft)

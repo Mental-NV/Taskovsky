@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-01 · Phase 3 · [CAL2-03](groups/CAL2.md#cal2-03)**
+**2027-01-01 · Phase 3 · [CAL2-04](groups/CAL2.md#cal2-04)**
 
-[Calendar clocks](history/clocks.md) add local time zones, editing-zone captions and DST drag coverage to the [display options](history/display.md). Use the Git trees in the history entry to identify the tested candidate. Run the audit for current totals.
+[Month overflow](history/overflow.md) covers same-title events, return to the originating day, archive, restart and restore. Identify the tested code by the Git trees in the history entry. Run the audit for current totals.
 
 ## Phase 0 readiness
 
@@ -16,15 +16,15 @@
 
 ## Next verification
 
-Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Check `scripts/visual-qa.sh status` and actual client bounds including the picker, focus, counts, clock, locale and display scale. Review and freeze the [pilot plan](evidence/TIME1-01.json) before capture. Run [two fresh pairs per configuration](ticktick-qa.md#comparison-pilot) with keyboard return and the shifted-control test. English light 1440 × 900 and Russian light 1024 × 768 require native 1× and 2×. Use the control beside Inbox to hide the whole lists pane in both apps. A [window trial](history/visual-qa.md#folded-inbox) fit compact at 2×. Identify the 66 × 20 companion and verify full frames with the picker, including the wide English configurations for EXIT-01. Keep existing data intact.
+Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.md) first. Check `scripts/visual-qa.sh status` and actual client bounds including the picker, focus, counts, clock, locale and display scale. Review and freeze the [pilot plan](evidence/TIME1-01.json) before capture. Run [two fresh pairs per configuration](ticktick-qa.md#comparison-pilot) with keyboard return and the shifted-control test. English light 1440 × 900 and Russian light 1024 × 768 require native 1× and 2×. Use the control beside Inbox to hide the whole lists pane in both apps. A [window trial](history/visual-qa.md#folded-inbox) fit compact at 2×. The 66 × 20 companion overlaps the screen-control badge. Verify its identity and full picker bounds on both clients without exclusions. Check the wide English configurations for EXIT-01. Avoid dragging the lists pane. Keep existing data intact.
 
 ## Next independent Mac action
 
-Plan and implement [CAL2-04](groups/CAL2.md#cal2-04). Use the twelve November 29 events in the pinned Month overflow case. Check the two same-title IDs, icon visibility, compact keyboard scrolling, return focus, archive, restore and independent replay. Revisit full linked activity editors in their owning phases.
+Begin phase 4 with [NOTE1-01](groups/NOTE1.md#note1-01). Trace capture in a note list, move to a mixed list, verify detail and board commands, and reject incompatible destinations without coercion. Check rich text, identity, reload and lost-reply recovery. Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
 - **iPhone** · An earlier iOS 27 run missed [two drags, custom color and Year preview](history/clocks.md#findings). Focused reruns passed. The current iOS 27 run passed the timed drop after Undo. Finish the full navigation suite.
-- **Defect** · Investigate the [cross-build startup stall](history/README.md#matrix-task-creation) with a consistent signing identity and a disposable profile.
+- **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md) and [filters](design/filters.md) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

@@ -7,13 +7,19 @@ import {join} from 'node:path';
 
 const [folder, variant] = process.argv.slice(2);
 assert.ok(folder && (process.argv.length === 3 || process.argv.length === 4 &&
-    ['--habit-replay', '--zone-replay', '--clocks'].includes(variant)));
+    ['--habit-replay', '--zone-replay', '--clocks', '--overflow', '--archived', '--restored'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
 assert.equal(origin, 'http://127.0.0.1:55433');
 assert.match(email, /^[a-f\d-]{36}@example\.invalid$/);
 const before = read('populated.json');
-if (variant === '--clocks') {
+const overflow = ['--overflow', '--archived', '--restored'].includes(variant);
+if (overflow) {
+    const events = before.entities.filter(e => e.kind === 'event');
+    assert.equal(events.length, 12);
+    for (const id of ['M-event-0', 'M-event-1'])
+        assert.equal(events.find(e => e.entityId === id)?.payload.title, 'Daily briefing');
+} else if (variant === '--clocks') {
     assert.ok(before.entities.some(e => e.kind === 'task' && e.entityId === 'T-pier'));
 } else if (variant === '--zone-replay') {
     assert.ok(before.entities.some(e => e.kind === 'task' && e.entityId === 'Z-handover'));
@@ -42,7 +48,22 @@ try {
     const {changes} = await response.json();
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
     const expected = byIdentity(before);
-    if (variant === '--habit-replay') {
+    if (overflow) {
+        const actions = variant === '--overflow' ? [] : variant === '--archived' ? [true] : [true, false];
+        assert.equal(changes.length, actions.length);
+        const key = 'event/M-event-1';
+        let sequence = BigInt(before.asOfSequence);
+        for (const [i, archived] of actions.entries()) {
+            const row = structuredClone(expected.get(key));
+            row.payload.details = {segments: [], exceptions: [], archived, rule: null};
+            row.version = String(BigInt(row.version) + 1n);
+            assert.equal(changes[i].sequence, String(++sequence));
+            assert.deepEqual(changes[i].entities, [row]);
+            expected.set(key, row);
+        }
+        assert.equal(current.asOfSequence, String(sequence));
+        if (!actions.length) assert.equal(current.cursor, before.cursor);
+    } else if (variant === '--habit-replay') {
         assert.ok(expected.has('habit/C-lamp'));
         const date = expected.get('countdown/C-lamp').payload.target;
         const entityId = createHash('sha256').update('C-lamp/' + date).digest('hex');
@@ -78,6 +99,7 @@ try {
     assert.equal(current.entities.length, expected.size);
     assert.deepEqual(byIdentity(current), expected);
     console.log('Verified %s and %d full records.', variant === '--habit-replay' ? 'check-in and undo' :
+        variant === '--archived' ? 'second event archived' : variant === '--restored' ? 'second event archived and restored' :
         variant === '--zone-replay' ? 'one handover move' : 'no Calendar writes, unchanged cursor', expected.size);
 } finally {
     const closed = await fetch(origin + '/v1/sessions/current', {method: 'DELETE', headers, redirect: 'error'});
