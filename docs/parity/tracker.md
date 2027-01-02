@@ -145,7 +145,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | [TIME1-01](groups/TIME1.md#time1-01) Stage, clear or cancel a task date from its anchored popup | ~ | ~ | · | · | · | · | · | [English repeat](history/inbox-repeat.md) above 98% before and after Escape. Row and detail geometry failed. [Picker diagnostics](history/opacity.md) await access. |
 | [TIME1-02](groups/TIME1.md#time1-02) Save a time and duration across a civil-day boundary | ~ | ~ | · | · | · | · | · | Test all picker routes and compare with TickTick. |
-| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | Verify zone and duration round trips across a civil-day boundary. |
+| [TIME1-03](groups/TIME1.md#time1-03) Advance or delay a task and change its time zone | ~ | ~ | · | · | · | · | · | Verify zone and duration across midnight. [Batch shift and Undo](groups/TASK3.md#task3-01) still need the list route. |
 | [TIME1-04](groups/TIME1.md#time1-04) Set, snooze or skip an individual reminder | ~ | ~ | · | · | · | · | · | Verify live system delivery, snooze and skip on a disposable signed installation. |
 
 ## BOARD1
@@ -271,7 +271,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TASK3-01](groups/TASK3.md#task3-01) Apply a batch action only to eligible selected rows | ~ | ~ | · | · | · | · | · | [Mixed priority](history/batch-priority.md). Next check Date, shift and per-action eligibility. |
+| [TASK3-01](groups/TASK3.md#task3-01) Apply a batch action only to eligible selected rows | ~ | ~ | · | · | · | · | · | [Mixed priority](history/batch-priority.md) and [range selection](history/batch-priority.md#range-selection). Next check Date, shift and per-action eligibility. |
 | [TASK3-02](groups/TASK3.md#task3-02) Duplicate, merge and undo batch completion or deletion | · | · | · | · | · | · | · | — |
 | [TASK3-03](groups/TASK3.md#task3-03) Move a selected pair while preserving its children | · | · | · | · | · | · | · | — |
 | [TASK3-04](groups/TASK3.md#task3-04) Expose the correct batch commands on Board and Matrix | · | · | · | · | · | · | · | — |

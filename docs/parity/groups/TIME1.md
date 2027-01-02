@@ -48,6 +48,8 @@ Advance and delay across a DST transition. Search and select another zone. Reope
 
 Windows · `batch-zoned-shift-workspace` · `batch-zoned-shift-workspace-100`
 
+Revisit with [TASK3-01](TASK3.md#task3-01). The [zoned pair](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L15880-L15953) needs both launch routes, Cancel, focus return, a shared zone label and exact Undo. The [mixed-zone test](https://github.com/Mental-NV/TaskovskyNet/blob/b4c6ce0533d97a83ac60b3f542e4bbab5270cf59/client/Windows/Tests/desktop.test.mjs#L15954-L15989) selects through the end and counts three dated rows among four. Reject a delay past year 9999, then verify the advance in each saved zone and preserve the undated row.
+
 <a id="time1-04"></a>
 
 ### TIME1-04 · Set, snooze or skip an individual reminder

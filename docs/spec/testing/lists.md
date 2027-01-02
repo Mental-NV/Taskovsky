@@ -82,7 +82,7 @@ For list display, seed a fresh private directory’s `display` child with `--dis
 
 ## Completed pages
 
-For completed pages, seed the `completed-pages` child of a fresh private directory with `--completed-pages` or use the child supplied by `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testCompletedPages`. Inspect Inbox counts 5, 55 and 57, the selection and the folded and hidden states. Look for one completion in Second station. Compare a separate snapshot against all 61 records in `completed-pages/populated.json`.
+For completed pages, seed the `completed-pages` child of a fresh private directory with `--completed-pages` or use the child supplied by `--duplicate`. Set `TASKOVSKY_DISPOSABLE_FIXTURE` to the parent and `TASKOVSKY_ACCOUNT_CAPTURES` to an empty directory. Run `swift test --disable-sandbox --filter testCompletedPages`. Inspect Inbox counts 5, 55 and 57, the selection and the folded and hidden states. At 55 select receipts 57 and 56, scroll down, extend through 03 and scroll back. Check a single highlight below the heading, the count 55 and anchor 57. Shrink the range and cancel without writes. Test gaps and scope boundaries with `swift test --disable-sandbox --filter testBatchHighlightStops`. Look for one completion in Second station. Compare a separate snapshot against all 61 records in `completed-pages/populated.json`.
 
 ## Scoped order
 

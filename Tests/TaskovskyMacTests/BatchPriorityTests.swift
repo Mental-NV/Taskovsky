@@ -19,6 +19,24 @@ private actor BatchOfflineTransport: ServerTransport {
 }
 
 extension MacAccountTests {
+    func testBatchHighlightStopsAtHeadingsGapsAndScopeChanges() throws {
+        let owner = try ProfileID(origin: ServerOrigin("https://qa.example.invalid"), account: UUID())
+        let rows = try (0..<8).map { try RecordKey(profile: owner, scope: .personal, kind: "task", id: "item-\($0)") }
+        let shared = try RecordKey(profile: owner, scope: .shared(list: UUID()), kind: "task", id: rows[1].id)
+        let slots: [RecordKey?] = [rows[0], rows[1], rows[2], nil, rows[3], rows[4], rows[5], shared, rows[6], rows[7]]
+        let selected = Set(rows).subtracting([rows[4]])
+        let corners = AccountTaskList.selectionCorners(in: slots, selected: selected)
+        XCTAssertEqual(Set(corners.keys), selected)
+        for (index, row) in rows.enumerated() where selected.contains(row) {
+            let value = try XCTUnwrap(corners[row])
+            XCTAssertEqual(value.topLeading, [1, 2, 7].contains(index) ? 0 : 8)
+            XCTAssertEqual(value.bottomLeading, [0, 1, 6].contains(index) ? 0 : 8)
+            XCTAssertEqual(value.topTrailing, value.topLeading)
+            XCTAssertEqual(value.bottomTrailing, value.bottomLeading)
+        }
+        XCTAssertTrue(AccountTaskList.selectionCorners(in: slots, selected: []).isEmpty)
+    }
+
     func testBatchPrioritySelectionCancelClosedRowsAndLostReceipt() async throws {
         let (root, first, owner) = try await populatedAccount(layout: .batchPriority)
         let origin = owner.profile.origin

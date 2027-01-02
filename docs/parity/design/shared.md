@@ -23,6 +23,8 @@ On Mac use the footer More menu and place conversion before Delete in row and ca
 
 2027-01-02 · [TASK3-01](../groups/TASK3.md#task3-01) · TickTick 8.2.20 (922), English light, folded Inbox. Command-click added a note to the selected task. Both 40 pt rows shared a continuous highlight. The count’s blue number and Cancel sat above a pale group with Due Date, Inbox and Tags. Merge and Convert to Note were dim in the two-column grid. The panel and right-click menu omitted Priority. The Task menu offered Set No, Low, Medium and High Priority. Medium turned the task checkbox orange. The note glyph and selection stayed in place. None restored gray. Cancel cleared both highlights.
 
+Round just the outside corners of each selected range in the [Mac list](../../../Sources/Taskovsky/AccountListViews.swift#L542). Stop at a heading, draft or unselected row. Preserve each row’s focus and hit target. Keep the selection anchor when a row scrolls out of the viewport.
+
 Use the [Task menu and flag](../../../Sources/Taskovsky/AccountBatchPriority.swift). TaskovskyNet also requires the panel button and selected-row menu. Reuse the detail flag’s red, orange, blue and hollow choices and keyboard navigation. Keep the count independent of writable IDs. At narrow widths keep the labeled flag accessible beside Tags in the selection bar. Keep [mixed picker placement](../evidence/TASK3-01.json) open for review. Omit crowns, paid cues and unrelated commands.
 
 ## Notes in a personal list

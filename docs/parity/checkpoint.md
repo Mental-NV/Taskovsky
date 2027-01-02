@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [Priority on a mixed Mac selection](history/batch-priority.md)**
+**2027-01-02 · [Mac range selection](history/batch-priority.md#range-selection)**
 
-Priority now targets eligible ordinary tasks in the Mac account list. Checked cancellation, reset and mixed open and completed replay. Full phone compatibility, matched comparisons and gate credit remain open.
+Adjacent selected rows now share a continuous highlight. Checked the anchor and count across 55 completed rows. [Batch priority](history/batch-priority.md) targets eligible ordinary tasks. Full phone compatibility, matched comparisons and gate credit remain open.
 
 ## Phase 0 readiness
 
@@ -20,7 +20,7 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [TASK3-01](groups/TASK3.md#task3-01). Trace Date, shift and Clear on mixed selections. Check undated and closed rows, Undo, eligible IDs and unchanged fields. Check disabled Merge with [TASK3-02](groups/TASK3.md#task3-02). Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [TASK3-01](groups/TASK3.md#task3-01). Add Date and Clear on mixed selections. Verify start and due-only anchors across midnight. Exercise the shared [TIME1-03](groups/TIME1.md#time1-03) shift cases, Undo, overflow and unchanged IDs. Check disabled Merge with [TASK3-02](groups/TASK3.md#task3-02). Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 

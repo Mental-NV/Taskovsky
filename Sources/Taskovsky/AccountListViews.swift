@@ -568,6 +568,11 @@ struct AccountTaskList: View {
         case task(PersonalLists.Row), completed, day(PersonalTaskHistory.Section)
         case insertion(MacAccount.RelativeDraft, Int)
 
+        var taskKey: RecordKey? {
+            if case .task(let row) = self { return row.record.key }
+            return nil
+        }
+
         var id: ID {
             switch self {
             case .task(let row): .task(row.id)
@@ -577,6 +582,25 @@ struct AccountTaskList: View {
             case .insertion(let draft, _): .insertion(draft.id)
             }
         }
+    }
+
+    // Use the complete display order, including the non-task slots. A lazy
+    // row can touch a selected neighbor that's currently outside the viewport.
+    static func selectionCorners(in slots: [RecordKey?], selected: Set<RecordKey>) -> [RecordKey: RectangleCornerRadii] {
+        guard selected.count > 1 else { return [:] }
+        func marked(_ index: Int) -> Bool {
+            guard slots.indices.contains(index), let key = slots[index] else { return false }
+            return selected.contains(key)
+        }
+        var result: [RecordKey: RectangleCornerRadii] = [:]
+        for (index, key) in slots.enumerated() {
+            guard let key, selected.contains(key) else { continue }
+            let top: CGFloat = marked(index - 1) ? 0 : 8
+            let bottom: CGFloat = marked(index + 1) ? 0 : 8
+            result[key] = RectangleCornerRadii(topLeading: top, bottomLeading: bottom,
+                                               bottomTrailing: bottom, topTrailing: top)
+        }
+        return result
     }
 
     private func elements(_ rows: [PersonalLists.Row], heading: Int?) -> [Element] {
@@ -613,6 +637,7 @@ struct AccountTaskList: View {
         let shown = page?.completedCount ?? 0
         let grouped = !sections && shown > 0
         let content = elements(rows, heading: grouped ? first : nil)
+        let corners = model.selectionGroup.map { Self.selectionCorners(in: content.map(\.taskKey), selected: $0.keys) }
         // In a flat project the drag grip fits in the leading gutter. Reserve a
         // disclosure column for every sibling as soon as a branch is visible.
         let flat = navigation.isProject && workspace.state.schema == 3 && !sections && !rows.isEmpty
@@ -647,7 +672,7 @@ struct AccountTaskList: View {
                     ForEach(content) { element in
                         switch element {
                         case .task(let row):
-                            taskRow(row, flat: flat)
+                            taskRow(row, flat: flat, corners: corners?[row.record.key])
                         case .section(let group):
                             HStack(spacing: 0) {
                                 AccountSectionHeading(section: group) { model.toggleSection(group.heading.id) }
@@ -704,10 +729,7 @@ struct AccountTaskList: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("AccountChecklistDrop")) } action: {
                     model.branchDrop.frame($0, viewport: false)
                 }
-                .background(ListViewport(rows: content.map { element in
-                    if case .task(let row) = element { return row.id }
-                    return nil
-                },
+                .background(ListViewport(rows: content.map { $0.taskKey?.searchID },
                     anchor: navigation.anchor, offset: navigation.offset,
                     restoreFocus: { range in
                         // A cross-list link opens the detail over the newly
@@ -754,7 +776,7 @@ struct AccountTaskList: View {
         }
     }
 
-    private func taskRow(_ row: PersonalLists.Row, flat: Bool) -> some View {
+    private func taskRow(_ row: PersonalLists.Row, flat: Bool, corners: RectangleCornerRadii?) -> some View {
         let item = row.record
         let selected = model.selectionGroup?.keys.contains(item.key) ?? (navigation.selected == row.id)
         let moves = navigation.isProject && !item.isClosed && workspace.canToggleCompletion(item)
@@ -891,7 +913,11 @@ struct AccountTaskList: View {
         .padding(.leading, flat ? 0 : 6 + CGFloat(min(row.depth, 10)) * 20).padding(.trailing, 8)
         .frame(height: 40)
         .background {
-            if selected { RoundedRectangle(cornerRadius: 8).fill(selectionColor).padding(.leading, flat ? 12 : 0) }
+            if selected {
+                UnevenRoundedRectangle(cornerRadii: corners ?? .init(topLeading: 8, bottomLeading: 8,
+                                                                    bottomTrailing: 8, topTrailing: 8))
+                    .fill(selectionColor).padding(.leading, flat ? 12 : 0)
+            }
         }
         .overlay(alignment: .leading) {
             if let color = navigation.listDisplay.color(item, in: model.lists, isProject: navigation.isProject) {
