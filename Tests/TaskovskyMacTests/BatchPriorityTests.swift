@@ -72,15 +72,15 @@ extension MacAccountTests {
         model.changeTitle("   ", of: task)
         model.extendSelection(to: note.key, range: true)
         try await waitForIdle(model)
-        XCTAssertNil(model.groupPriority)
+        XCTAssertNil(model.batchSelection)
         XCTAssertNotNil(model.detailDraft?.error)
         model.cancelDetail()
         model.extendSelection(to: note.key, range: true)
-        let pair = try XCTUnwrap(model.groupPriority)
+        let pair = try XCTUnwrap(model.batchSelection)
         XCTAssertEqual(pair.keys, [task.key, note.key])
-        XCTAssertEqual(pair.eligible, [task.key])
+        XCTAssertEqual(pair.priorityKeys, [task.key])
         XCTAssertNil(model.groupConversion)
-        XCTAssertEqual(pair.common, CapturePriority.none)
+        XCTAssertEqual(pair.commonPriority, CapturePriority.none)
         model.selection = nil
         model.setGroupPriority(.high, for: pair)
         XCTAssertFalse(model.canSetGroupPriority)
@@ -88,22 +88,22 @@ extension MacAccountTests {
 
         model.selection = task.key
         model.extendSelection(to: note.key, range: false)
-        model.setGroupPriority(.none, for: try XCTUnwrap(model.groupPriority))
+        model.setGroupPriority(.none, for: try XCTUnwrap(model.batchSelection))
         try await waitForIdle(model)
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "en_US")),
                          name: "mixed-priority", widths: [1440, 1024, 581, 400])
         model.extendSelection(to: closed.key, range: false)
-        let group = try XCTUnwrap(model.groupPriority)
-        XCTAssertNil(group.common)
-        XCTAssertEqual(group.eligible, [task.key, closed.key])
+        let group = try XCTUnwrap(model.batchSelection)
+        XCTAssertNil(group.commonPriority)
+        XCTAssertEqual(group.priorityKeys, [task.key, closed.key])
         model.setGroupPriority(.low, for: pair)
         XCTAssertTrue(model.workspace?.state.pending.isEmpty == true)
         model.setGroupPriority(.medium, for: group)
         try await waitForIdle(model)
         XCTAssertEqual(model.selectionGroup?.anchor, task.key)
         XCTAssertEqual(model.selectionGroup?.keys, group.keys)
-        XCTAssertEqual(model.groupPriority?.common, .medium)
+        XCTAssertEqual(model.batchSelection?.commonPriority, .medium)
         XCTAssertNil(model.conversionNotice)
         try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU"))
                             .transaction { $0.disablesAnimations = true },
@@ -128,11 +128,11 @@ extension MacAccountTests {
         XCTAssertEqual(model.status, "The selection changed. Review it and try again.")
         model.selection = nil
         let expected = try XCTUnwrap(model.workspace).state
-        XCTAssertEqual(expected.pending, group.eligible)
+        XCTAssertEqual(expected.pending, group.priorityKeys)
         XCTAssertEqual(expected.drafts, 0)
         for (key, row) in owner.state.records {
             var wanted = row.payload
-            if group.eligible.contains(key) {
+            if group.priorityKeys.contains(key) {
                 var fields = try XCTUnwrap(row.payload.object)
                 fields["priority"] = .integer(3)
                 wanted = .object(fields)
@@ -143,7 +143,7 @@ extension MacAccountTests {
         let transport = SearchReplayTransport(origin: origin)
         let restored = try await launch(transport)
         try await settleOfflineRefresh(restored, transport: transport)
-        XCTAssertEqual(restored.workspace?.state.pending, group.eligible)
+        XCTAssertEqual(restored.workspace?.state.pending, group.priorityKeys)
         for key in group.keys {
             XCTAssertEqual(restored.workspace?.state.records[key]?.payload, expected.records[key]?.payload)
         }

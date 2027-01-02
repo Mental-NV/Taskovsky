@@ -540,10 +540,10 @@ public actor AccountClient {
         return try await session.view()
     }
 
-    public func setPriority(_ value: CapturePriority, for selection: PersonalBatchPriority) async throws -> AccountWorkspace {
+    public func applyBatch(_ value: PersonalBatchSelection.Edit, to selection: PersonalBatchSelection) async throws -> AccountWorkspace {
         let session = try current(selection.session)
         guard !upgrading else { throw ServerError.inProgress }
-        try await session.replica.setPriority(value, for: selection)
+        try await session.replica.applyBatch(value, to: selection)
         guard active?.id == selection.session else { throw ReplicaError.staleRequest }
         return try await session.view()
     }

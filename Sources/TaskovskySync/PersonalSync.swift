@@ -241,14 +241,14 @@ extension ProfileReplica {
         }
     }
 
-    func setPriority(_ value: CapturePriority, for selection: PersonalBatchPriority) throws {
+    func applyBatch(_ value: PersonalBatchSelection.Edit, to selection: PersonalBatchSelection) throws {
         try db.transaction {
             let position = try writablePosition()
             guard position.schema == 3, selection.keys.allSatisfy({ $0.profile == profile }) else {
                 throw ReplicaError.staleRequest
             }
             try verifyInbox(Contract.load(3))
-            for (record, payload) in try selection.changes(in: readSnapshot(), priority: value) {
+            for (record, payload) in try selection.changes(in: readSnapshot(), edit: value) {
                 try enqueueTaskReplacement(record, payload: payload, position: position)
             }
         }

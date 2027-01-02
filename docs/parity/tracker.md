@@ -271,7 +271,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 
 | Workflow | Code | B | Wire | F | V90 | V95 | Q | Evidence or next action |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| [TASK3-01](groups/TASK3.md#task3-01) Apply a batch action only to eligible selected rows | ~ | ~ | · | · | · | · | · | [Mixed priority](history/batch-priority.md) and [range selection](history/batch-priority.md#range-selection). Next check Date, shift and per-action eligibility. |
+| [TASK3-01](groups/TASK3.md#task3-01) Apply a batch action only to eligible selected rows | ~ | ~ | · | · | · | · | · | [Mixed dates](history/batch-dates.md), [priority](history/batch-priority.md) and [range selection](history/batch-priority.md#range-selection). Next check shift, Undo and per-action eligibility. |
 | [TASK3-02](groups/TASK3.md#task3-02) Duplicate, merge and undo batch completion or deletion | · | · | · | · | · | · | · | — |
 | [TASK3-03](groups/TASK3.md#task3-03) Move a selected pair while preserving its children | · | · | · | · | · | · | · | — |
 | [TASK3-04](groups/TASK3.md#task3-04) Expose the correct batch commands on Board and Matrix | · | · | · | · | · | · | · | — |

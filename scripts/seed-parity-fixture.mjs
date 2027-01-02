@@ -65,7 +65,8 @@ const dates = process.argv[3] === '--dates';
 const noteConversion = process.argv[3] === '--note-conversion';
 const noteFilter = process.argv[3] === '--note-filter';
 const batchPriority = process.argv[3] === '--batch-priority';
-const notes = batchPriority || noteFilter || noteConversion || process.argv[3] === '--notes';
+const batchDate = process.argv[3] === '--batch-date';
+const notes = batchDate || batchPriority || noteFilter || noteConversion || process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
 const calendarPreferences = process.argv[3] === '--calendar-preferences';
@@ -305,18 +306,22 @@ if (datePilot || writing) {
     else console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
     process.exit(0);
 }
-if (batchPriority) {
-    const projectId = 'B-watch';
-    const rows = [
+if (batchPriority || batchDate) {
+    const projectId = batchDate ? account.inboxId : 'B-watch';
+    const rows = batchDate ? [
+        task('B-channel', 'QA8DF7 Buoy', 1, {projectId, progress: 45,
+            content: '> **Keep** [channel](./log) 🌊 e\u0301\r\n'}),
+        task('B-calls', 'QA8DF7 Horn', 2, {projectId, itemType: 'note', content: '# Preserve me'})
+    ] : [
         list(projectId, 'Watch register', 1),
         task('B-tide', 'A. Read the tide tables', 1, {projectId}),
         task('B-channel', 'B. Check the channel', 2, {projectId, progress: 45,
             content: '> **Keep** [channel](./log) 🌊 e\u0301\r\n'}),
         task('B-calls', 'C. Record the call signs', 3, {projectId, itemType: 'note', content: '# Preserve me'}),
-        task('B-log', 'D. Confirm the logbook', 4, {projectId}),
-        task('B-done', 'E. Keep the report', 5, {projectId, priority: 5, schedule: allDay,
-            reminders: [{id: 'B-start', anchor: 'start', offsetMinutes: -15}]})
+        task('B-log', 'D. Confirm the logbook', 4, {projectId})
     ];
+    rows.push(task('B-done', 'E. Keep the report', 5, {projectId, priority: 5, schedule: allDay,
+            reminders: [{id: 'B-start', anchor: 'start', offsetMinutes: -15}]}));
     await submit(rows);
     const done = rows.at(-1);
     done.payload = {...done.payload, status: 'completed', completedAt: stamp};
@@ -327,7 +332,7 @@ if (batchPriority) {
     for (const row of rows)
         assert.deepEqual(fresh.entities.find(e => e.kind === row.kind && e.entityId === row.entityId)?.payload, row.payload);
     save('populated.json', fresh);
-    console.log('Verified mixed priority fixture and closed task.');
+    console.log('Verified mixed selection fixture and closed task.');
     process.exit(0);
 }
 if (notes) {
@@ -1415,6 +1420,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'web-writing'), '--web-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inline-writing'), '--inline-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing-views'), '--writing-views'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'batch-date'), '--batch-date'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'batch-priority'), '--batch-priority'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'calendar-overflow'), '--calendar-overflow'], {stdio: 'inherit'});

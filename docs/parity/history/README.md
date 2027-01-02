@@ -6,7 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
-- [Range selection](batch-priority.md#range-selection) and [mixed priority](batch-priority.md) · TASK3-01.
+- [Mixed dates](batch-dates.md), [range selection](batch-priority.md#range-selection) and [mixed priority](batch-priority.md) · TASK3-01.
 - [iPhone drawer and editor transitions](phone-navigation.md) · I02 and I06.
 - [Web links in descriptions](web-links.md) · NOTE2-08.
 - [Quote, fenced code and horizontal line](blocks.md) · NOTE2-07.

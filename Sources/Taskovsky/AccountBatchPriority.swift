@@ -31,17 +31,24 @@ struct AccountBatchMenu: View {
 
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
-        if let batch = model.groupPriority {
+        if let batch = model.batchSelection {
             if mainMenu {
+                AccountBatchDateCommands(model: model, selection: batch, ru: ru)
+                    .disabled(!model.canSetGroupDate || model.batchDateEditor != nil)
+                Divider()
                 ForEach(Array(CapturePriority.allCases.reversed()), id: \.self) { value in
                     Button(value.setTitle(ru)) { model.setGroupPriority(value, for: batch) }
                         .disabled(!model.canSetGroupPriority)
                 }
             } else {
+                Menu(ru ? "Срок" : "Due Date") {
+                    AccountBatchDateCommands(model: model, selection: batch, ru: ru)
+                }
+                .disabled(!model.canSetGroupDate || model.batchDateEditor != nil)
                 Menu(ru ? "Приоритет" : "Priority") {
                     ForEach(CapturePriority.allCases, id: \.self) { value in
                         Button { model.setGroupPriority(value, for: batch) } label: {
-                            Label(value.detailLabel(ru), systemImage: value == batch.common ? "checkmark" : "flag")
+                            Label(value.detailLabel(ru), systemImage: value == batch.commonPriority ? "checkmark" : "flag")
                         }
                     }
                 }
@@ -74,16 +81,16 @@ struct AccountBatchFlag: View {
     @ObservedObject var model: MacAccount
     let compact: Bool
     @Environment(\.locale) private var locale
-    @State private var presented: PersonalBatchPriority?
+    @State private var presented: PersonalBatchSelection?
     @State private var restoreFocus = false
     @FocusState private var focused: Bool
 
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
         let title = ru ? "Приоритет" : "Priority"
-        let batch = model.groupPriority
-        let selected = batch?.common
-        let mixed = batch?.eligible.isEmpty == false ? (ru ? "Разные" : "Mixed") : ""
+        let batch = model.batchSelection
+        let selected = batch?.commonPriority
+        let mixed = batch?.priorityKeys.isEmpty == false ? (ru ? "Разные" : "Mixed") : ""
         let value = selected?.detailLabel(ru) ?? mixed
         Button { presented = batch } label: {
             HStack(spacing: 9) {
@@ -108,7 +115,7 @@ struct AccountBatchFlag: View {
         .popover(isPresented: Binding(get: { presented != nil }, set: { if !$0 { presented = nil } }),
                  arrowEdge: .bottom) {
             if let batch = presented {
-                AccountPriorityChoices(selected: batch.common, identifier: "BatchChoice") { choice in
+                AccountPriorityChoices(selected: batch.commonPriority, identifier: "BatchChoice") { choice in
                     presented = nil
                     if let choice {
                         restoreFocus = true

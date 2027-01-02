@@ -1,7 +1,7 @@
 import SwiftUI
 import TaskovskySync
 
-/// The date sheet owns a separate draft until the user applies it to Quick Add.
+/// Staged calendar state. Only Quick Add exposes recurrence.
 @MainActor @Observable final class AccountCaptureDate {
     var day: AccountDay
     var pivot: AccountDay
@@ -42,11 +42,51 @@ struct AccountCaptureDateView: View {
     @Bindable var draft: AccountCaptureDate
     let ru: Bool
     let today: AccountDay
-    @Environment(\.locale) private var locale
-    @FocusState private var focused: Bool
     @FocusState private var repeatFocused: Bool
 
     private func openRepeat() { draft.form = AccountRepeatEditor(draft.rule, start: draft.day, firstWeekday: draft.firstWeekday) }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            AccountDayGrid(draft: draft, ru: ru, today: today)
+            Divider()
+            Button(action: openRepeat) {
+                Label(draft.rule?.pickerLabel(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"), systemImage: "repeat")
+                    .lineLimit(1).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(draft.rule == nil ? Color.secondary : Color.accentColor)
+            .focusable(true, interactions: .edit).focused($repeatFocused)
+            .accessibilityIdentifier("PickerRepeat")
+            .onKeyPress(keys: [.space, .return]) { _ in openRepeat(); return .handled }
+            .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7f}")]) { _ in draft.rule = nil; return .handled }
+            .sheet(item: $draft.form, onDismiss: { repeatFocused = true }) { edit in
+                AccountRepeatPanel(editor: edit, ru: ru, cancel: { draft.form = nil }) {
+                    draft.rule = $0
+                    draft.form = nil
+                }
+            }
+            if let rule = draft.rule {
+                AccountRepeatEndingButton(rule: rule, day: draft.day, firstWeekday: draft.firstWeekday, ru: ru,
+                                          form: $draft.ending) { draft.rule = $0 }
+            }
+            if draft.invalid {
+                Text(draft.rule?.startIssue(draft.day) == .selection
+                     ? (ru ? "Даты повтора должны быть после начала." : "Repeat dates must follow the start.")
+                     : (ru ? "Окончание повтора раньше начала." : "The repeat end is before the start."))
+                    .foregroundStyle(.red).font(.callout)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+}
+
+struct AccountDayGrid: View {
+    @Bindable var draft: AccountCaptureDate
+    let ru: Bool
+    let today: AccountDay
+    var selectsOnMove = false
+    @Environment(\.locale) private var locale
+    @FocusState private var focused: Bool
 
     var body: some View {
         let start = draft.pivot.monthStart
@@ -85,7 +125,11 @@ struct AccountCaptureDateView: View {
                 }
             }
             .focusable(true, interactions: .edit).focused($focused).focusEffectDisabled()
-            .onKeyPress(keys: [.space, .return]) { _ in draft.choose(draft.pivot); return .handled }
+            .onKeyPress(keys: [.space, .return]) { key in
+                if selectsOnMove && key.key == .return { return .ignored }
+                draft.choose(draft.pivot)
+                return .handled
+            }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .pageUp, .pageDown], phases: [.down, .repeat]) { key in
                 if key.key == .pageUp || key.key == .pageDown {
                     draft.pivot = draft.pivot.moving(months: key.key == .pageUp ? -1 : 1)
@@ -93,41 +137,17 @@ struct AccountCaptureDateView: View {
                     let step = key.key == .leftArrow ? -1 : key.key == .rightArrow ? 1 : key.key == .upArrow ? -7 : 7
                     draft.pivot = draft.pivot.adding(days: step) ?? draft.pivot
                 }
+                if selectsOnMove { draft.choose(draft.pivot) }
                 return .handled
             }
-            Divider()
-            Button(action: openRepeat) {
-                Label(draft.rule?.pickerLabel(ru: ru) ?? (ru ? "Повтор…" : "Repeat…"), systemImage: "repeat")
-                    .lineLimit(1).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(draft.rule == nil ? Color.secondary : Color.accentColor)
-            .focusable(true, interactions: .edit).focused($repeatFocused)
-            .accessibilityIdentifier("PickerRepeat")
-            .onKeyPress(keys: [.space, .return]) { _ in openRepeat(); return .handled }
-            .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7f}")]) { _ in draft.rule = nil; return .handled }
-            .sheet(item: $draft.form, onDismiss: { repeatFocused = true }) { edit in
-                AccountRepeatPanel(editor: edit, ru: ru, cancel: { draft.form = nil }) {
-                    draft.rule = $0
-                    draft.form = nil
-                }
-            }
-            if let rule = draft.rule {
-                AccountRepeatEndingButton(rule: rule, day: draft.day, firstWeekday: draft.firstWeekday, ru: ru,
-                                          form: $draft.ending) { draft.rule = $0 }
-            }
-            if draft.invalid {
-                Text(draft.rule?.startIssue(draft.day) == .selection
-                     ? (ru ? "Даты повтора должны быть после начала." : "Repeat dates must follow the start.")
-                     : (ru ? "Окончание повтора раньше начала." : "The repeat end is before the start."))
-                    .foregroundStyle(.red).font(.callout)
-            }
+            .task { if selectsOnMove { await Task.yield(); focused = true } }
         }
-        .padding(.bottom, 6)
     }
 
     private func cell(_ date: AccountDay, scheduled: Bool) -> some View {
         let selected = date == draft.day
         let caption = draft.additional.caption(date, russian: ru, picker: true)
+        let round = selectsOnMove && draft.additional == .none
         let shape = RoundedRectangle(cornerRadius: draft.additional == .none ? 22 : 9)
         let foreground = selected ? Color.white : date == today ? Color.accentColor :
             date.components.month == draft.pivot.components.month ? Color.primary : Color.secondary
@@ -142,9 +162,15 @@ struct AccountCaptureDateView: View {
             }
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, minHeight: draft.additional == .none ? 28 : 34)
-            .background(fill, in: shape)
+            .background {
+                if round { Circle().fill(fill) } else { shape.fill(fill) }
+            }
             .overlay {
-                if focused && date == draft.pivot { shape.strokeBorder(selected ? Color.primary : Color.accentColor, lineWidth: 1.5) }
+                if focused && date == draft.pivot {
+                    let outline = selected ? Color.primary : Color.accentColor
+                    if round { Circle().strokeBorder(outline, lineWidth: 1.5) }
+                    else { shape.strokeBorder(outline, lineWidth: 1.5) }
+                }
             }
             .contentShape(Rectangle())
         }

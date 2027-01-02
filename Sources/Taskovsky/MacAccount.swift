@@ -1458,7 +1458,12 @@ final class MacAccount: ObservableObject {
         var keys: Set<RecordKey>
     }
 
-    @Published private(set) var selectionGroup: SelectionGroup?
+    @Published private(set) var selectionGroup: SelectionGroup? {
+        didSet {
+            if oldValue?.keys != selectionGroup?.keys { batchDateEditor = nil }
+        }
+    }
+    @Published private(set) var batchDateEditor: AccountBatchDateEditor?
     @Published private(set) var taskTags: AccountTaskTagPicker?
 
     func extendSelection(to target: RecordKey, range: Bool) {
@@ -1499,21 +1504,51 @@ final class MacAccount: ObservableObject {
         }
     }
 
-    var groupPriority: PersonalBatchPriority? {
+    var batchSelection: PersonalBatchSelection? {
         guard let owner = workspace, let group = selectionGroup else { return nil }
         let rows = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
         guard rows.count == group.keys.count else { return nil }
-        return PersonalBatchPriority(owner, selection: rows)
+        return PersonalBatchSelection(owner, selection: rows)
+    }
+
+    var batchToday: AccountDay { AccountClock(zone: .current).local(localNow()).day }
+
+    var canSetGroupDate: Bool {
+        canChangeLists && !savingDetail && !hasTaskDraft && batchSelection?.dateKeys.isEmpty == false
+    }
+
+    func chooseGroupDate(_ batch: PersonalBatchSelection) {
+        guard batchDateEditor == nil, canSetGroupDate, selectionGroup?.keys == batch.keys,
+              let owner = workspace, owner.session == batch.session else { return }
+        batchDateEditor = AccountBatchDateEditor(batch, owner: owner, today: batchToday)
+    }
+
+    func cancelGroupDate(_ editor: AccountBatchDateEditor) {
+        if batchDateEditor === editor { batchDateEditor = nil }
+    }
+
+    func applyGroupDate(_ date: AccountDay?, from editor: AccountBatchDateEditor) {
+        guard batchDateEditor === editor else { return }
+        batchDateEditor = nil
+        setGroupDate(date, for: editor.selection)
+    }
+
+    func setGroupDate(_ date: AccountDay?, for batch: PersonalBatchSelection) {
+        guard batchDateEditor == nil, canSetGroupDate, selectionGroup?.keys == batch.keys,
+              workspace?.session == batch.session else { return }
+        changeLists(staleMessage: "The selection changed. Review it and try again.") { client, _ in
+            try await client.applyBatch(.date(date), to: batch)
+        }
     }
 
     var canSetGroupPriority: Bool {
-        canChangeLists && !savingDetail && !hasTaskDraft && groupPriority?.eligible.isEmpty == false
+        canChangeLists && !savingDetail && !hasTaskDraft && batchSelection?.priorityKeys.isEmpty == false
     }
 
-    func setGroupPriority(_ priority: CapturePriority, for batch: PersonalBatchPriority) {
+    func setGroupPriority(_ priority: CapturePriority, for batch: PersonalBatchSelection) {
         guard canSetGroupPriority, selectionGroup?.keys == batch.keys, workspace?.session == batch.session else { return }
         changeLists(staleMessage: "The selection changed. Review it and try again.") { client, _ in
-            try await client.setPriority(priority, for: batch)
+            try await client.applyBatch(.priority(priority), to: batch)
         }
     }
 

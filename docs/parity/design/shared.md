@@ -27,6 +27,12 @@ Round just the outside corners of each selected range in the [Mac list](../../..
 
 Use the [Task menu and flag](../../../Sources/Taskovsky/AccountBatchPriority.swift). TaskovskyNet also requires the panel button and selected-row menu. Reuse the detail flag’s red, orange, blue and hollow choices and keyboard navigation. Keep the count independent of writable IDs. At narrow widths keep the labeled flag accessible beside Tags in the selection bar. Keep [mixed picker placement](../evidence/TASK3-01.json) open for review. Omit crowns, paid cues and unrelated commands.
 
+## Dates on a mixed selection
+
+[TASK3-01](../groups/TASK3.md#task3-01) · The [observed selection](#mixed-selection-and-priority) put Due Date first. The single-item popover above supplies the six-week grid, circular day selection, icon shortcuts, Clear and OK. The interactive mixed picker still needs direct observation. Retry with the private task and note in the [plan](../evidence/TASK3-01.json) when native input is available. Check positioning, dismissal, initial day on reopen, focus and whether both highlights persist after clearing.
+
+**Provisional Mac controls** · Anchor the [picker](../../../Sources/Taskovsky/AccountBatchDate.swift) to the pale group’s calendar row or its compact icon. Show a shared start in blue when all eligible schedules agree. Open on today. Use the account’s first weekday, and allow room for an additional calendar line. Use labeled icons for Today, Tomorrow and Next Week (+7 days), plus an explicit Cancel. Omit time editing, repeat, unsupported shortcuts and paid cues here. Escape returns to the calendar button. Keep Task and context menus accessible separately. None of these adaptations grants a visual exception.
+
 ## Notes in a personal list
 
 2027-01-01 · [NOTE1-01](../groups/NOTE1.md#note1-01) · TickTick 8.2.20 (922) opened to an empty private Inbox. File offered Add Task, Search and Sync. Focusing Add task revealed a blue border with a plus on the left, a calendar and chevron on the right. The empty Inbox menus, sidebar header and composer did not establish how to create and safely remove a private note list. No item submitted. Verified original Inbox, section expansion and order, then quit.

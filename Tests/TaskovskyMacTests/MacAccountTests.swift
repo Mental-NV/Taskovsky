@@ -2992,6 +2992,7 @@ final class MacAccountTests: XCTestCase {
         case datePilot = "date-pilot"
         case notes
         case batchPriority = "batch-priority"
+        case batchDate = "batch-date"
         case noteConversion = "note-conversion"
         case noteFilter = "note-filter"
         case writing

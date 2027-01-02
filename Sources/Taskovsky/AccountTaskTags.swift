@@ -153,6 +153,7 @@ struct AccountBatchPanel: View {
                 Text(ru ? "Выбрано \(count)" : "\(count) selected").lineLimit(1)
                     .accessibilityIdentifier("BatchCount")
                 Spacer(minLength: 0)
+                AccountBatchDateButton(model: model, compact: true)
                 AccountBatchFlag(model: model, compact: true)
                 tags.labelStyle(.iconOnly).help(ru ? "Теги" : "Tags")
                 if let conversion { convert(conversion) }
@@ -168,6 +169,7 @@ struct AccountBatchPanel: View {
                     cancel.buttonStyle(.link)
                 }
                 VStack(alignment: .leading, spacing: 0) {
+                    AccountBatchDateButton(model: model, compact: false)
                     AccountBatchFlag(model: model, compact: false)
                     tags.buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }

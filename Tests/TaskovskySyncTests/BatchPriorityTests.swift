@@ -21,15 +21,100 @@ final class BatchPriorityTests: XCTestCase {
         try ids.map { id in try XCTUnwrap(owner.state.records.values.first { $0.key.id == id }, id) }
     }
 
+    func testBatchDateMovesNotesRangesAndClosedTasksWithoutTouchingOtherFields() async throws {
+        let (replica, owner) = try await fixtureAccount()
+        let selected = try rows(owner, "A-note", "A-root", "A-due", "A-range", "A-slot0", "A-completed", "A-abandoned",
+                                "A-journal", "A-trash")
+        let selection = try XCTUnwrap(PersonalBatchSelection(owner, selection: selected))
+        XCTAssertEqual(selection.dateKeys, Set(selected.prefix(7).map(\.key)))
+        XCTAssertFalse(selection.priorityKeys.contains(selected[0].key))
+        let day = try XCTUnwrap(AccountDay("2026-03-09"))
+        try await replica.applyBatch(.date(day), to: selection)
+        let saved = try await replica.snapshot()
+        XCTAssertEqual(saved.pending, selection.dateKeys)
+        for (key, item) in owner.state.records {
+            var expected = try XCTUnwrap(item.payload.object)
+            if selection.dateKeys.contains(key) {
+                var schedule: [String: WireValue] = ["start": .string(day.value), "due": .null,
+                                                     "mode": .string("allDay"), "timeZone": .null]
+                switch key.id {
+                case "A-due": schedule["start"] = .null; schedule["due"] = .string(day.value)
+                case "A-range": schedule["due"] = .string("2026-03-11")
+                case "A-slot0":
+                    schedule = ["start": .string("2026-03-09T13:00:00Z"), "due": .string("2026-03-09T14:00:00Z"),
+                                "mode": .string("instant"), "timeZone": .string("America/New_York")]
+                default: break
+                }
+                expected["schedule"] = .object(schedule)
+            }
+            XCTAssertEqual(try saved.records[key]?.payload.encoded(), try WireValue.object(expected).encoded(), key.id)
+        }
+        do {
+            try await replica.applyBatch(.date(nil), to: selection)
+            XCTFail("A stale picker must not clear newer dates")
+        } catch ReplicaError.staleRecord {}
+        let after = try await replica.snapshot()
+        XCTAssertEqual(after.pending, saved.pending)
+        for key in selection.keys { XCTAssertEqual(after.records[key]?.payload, saved.records[key]?.payload) }
+    }
+
+    func testBatchDateUsesSavedZoneAndFirstEndpointAndRejectsOverflowAtomically() async throws {
+        let (replica, owner) = try await fixtureAccount()
+        let selected = try rows(owner, "A-note", "A-range")
+        let batch = try XCTUnwrap(PersonalBatchSelection(owner, selection: selected))
+        do {
+            try await replica.applyBatch(.date(try XCTUnwrap(AccountDay("9999-12-31"))), to: batch)
+            XCTFail("Two days beyond the last representable day")
+        } catch PersonalTaskDate.Issue.outsideRange {}
+        let state = try await replica.snapshot()
+        XCTAssertTrue(state.pending.isEmpty)
+        XCTAssertEqual(state.records[selected[0].key]?.payload, selected[0].payload)
+
+        let original = try XCTUnwrap(WireValue.parse(fixture("populated"))["entities"]?.array?
+            .first { $0["entityId"] == .string("A-slot0") }?.object)
+        func move(_ start: String?, _ due: String?, to day: String) throws -> WireValue {
+            var image = original
+            var fields = try XCTUnwrap(image["payload"]?.object)
+            fields["schedule"] = .object(["mode": .string("instant"), "timeZone": .string("America/New_York"),
+                                          "start": start.map(WireValue.string) ?? .null, "due": due.map(WireValue.string) ?? .null])
+            fields["reminders"] = .array([.object(["id": .string("bell"), "anchor": .string(start == nil ? "due" : "start"),
+                                                  "offsetMinutes": .integer(-15)])])
+            image["payload"] = .object(fields)
+            let task = try AccountRecord(image: .object(image), profile: owner.profile, contract: Contract.load(3))
+            var records = owner.state.records
+            records[task.key] = task
+            let revised = ReplicaSnapshot(generation: state.generation, sequence: state.sequence, schema: 3, paused: false,
+                                          records: records, pending: [], drafts: 0)
+            let pair = try XCTUnwrap(PersonalBatchSelection(owner, selection: [task, selected[0]]))
+            let moved = try pair.changes(in: revised, edit: .date(try XCTUnwrap(AccountDay(day))))
+            let payload = try XCTUnwrap(moved.first?.1)
+            XCTAssertEqual(payload["reminders"], fields["reminders"])
+            let cleared = try pair.changes(in: revised, edit: .date(nil))
+            XCTAssertEqual(cleared.count, 1)
+            XCTAssertEqual(cleared.first?.1["schedule"], .null)
+            XCTAssertEqual(cleared.first?.1["reminders"], .array([]))
+            return try XCTUnwrap(payload["schedule"])
+        }
+        let overnight = try move("2026-03-07T04:30:17Z", "2026-03-07T06:30:18Z", to: "2026-03-09")
+        XCTAssertEqual(overnight["start"], .string("2026-03-10T03:30:17Z"))
+        XCTAssertEqual(overnight["due"], .string("2026-03-10T05:30:18Z"))
+        let gap = try move("2026-03-07T07:30:17Z", "2026-03-07T08:10:17Z", to: "2026-03-08")
+        XCTAssertEqual(gap["start"], .string("2026-03-08T07:30:17Z"))
+        XCTAssertEqual(gap["due"], gap["start"])
+        let due = try move(nil, "2026-03-07T02:10:00Z", to: "2026-03-09")
+        XCTAssertEqual(due["start"], .null)
+        XCTAssertEqual(due["due"], .string("2026-03-10T01:10:00Z"))
+    }
+
     func testBatchPriorityTargetsOnlyOrdinaryTasksAndSkipsUnchangedImages() async throws {
         let (replica, owner) = try await fixtureAccount()
         let rows = try rows(owner, "A-root", "A-note", "A-completed", "A-journal", "A-abandoned", "A-trash", "A-due")
-        let group = try XCTUnwrap(PersonalBatchPriority(owner, selection: rows))
+        let group = try XCTUnwrap(PersonalBatchSelection(owner, selection: rows))
         XCTAssertEqual(group.keys.count, 7)
-        XCTAssertEqual(group.eligible, [rows[0].key, rows[2].key, rows[4].key, rows[6].key])
-        XCTAssertNil(group.common)
+        XCTAssertEqual(group.priorityKeys, [rows[0].key, rows[2].key, rows[4].key, rows[6].key])
+        XCTAssertNil(group.commonPriority)
         let expected = Set([rows[2].key, rows[4].key, rows[6].key])
-        try await replica.setPriority(.medium, for: group)
+        try await replica.applyBatch(.priority(.medium), to: group)
         let written = try await replica.snapshot()
         XCTAssertEqual(written.pending, expected)
         XCTAssertEqual(written.records.count, owner.state.records.count)
@@ -47,15 +132,15 @@ final class BatchPriorityTests: XCTestCase {
     func testBatchPriorityChecksEveryImageBeforeEnqueueingAndRetainsEarlierWrites() async throws {
         let (replica, owner) = try await fixtureAccount()
         let selected = try rows(owner, "A-root", "A-note", "A-completed")
-        let original = try XCTUnwrap(PersonalBatchPriority(owner, selection: selected))
-        let pair = try XCTUnwrap(PersonalBatchPriority(owner, selection: Array(selected.dropFirst())))
-        XCTAssertEqual(pair.common, CapturePriority.none)
-        try await replica.setPriority(.none, for: pair)
+        let original = try XCTUnwrap(PersonalBatchSelection(owner, selection: selected))
+        let pair = try XCTUnwrap(PersonalBatchSelection(owner, selection: Array(selected.dropFirst())))
+        XCTAssertEqual(pair.commonPriority, CapturePriority.none)
+        try await replica.applyBatch(.priority(.none), to: pair)
         let unchanged = try await replica.snapshot()
         XCTAssertTrue(unchanged.pending.isEmpty)
-        try await replica.setPriority(.low, for: pair)
+        try await replica.applyBatch(.priority(.low), to: pair)
         do {
-            try await replica.setPriority(.high, for: original)
+            try await replica.applyBatch(.priority(.high), to: original)
             XCTFail("A stale second task must reject the whole selection")
         } catch ReplicaError.staleRecord {}
         let after = try await replica.snapshot()
@@ -67,16 +152,16 @@ final class BatchPriorityTests: XCTestCase {
     func testBatchPriorityRejectsInvalidSelectionAndPermissions() async throws {
         let (replica, owner) = try await fixtureAccount()
         let items = try rows(owner, "A-note", "A-trash", "A-journal")
-        XCTAssertNil(PersonalBatchPriority(owner, selection: [items[0]]))
-        XCTAssertNil(PersonalBatchPriority(owner, selection: items + [items[0]]))
-        let disabled = try XCTUnwrap(PersonalBatchPriority(owner, selection: items))
-        XCTAssertTrue(disabled.eligible.isEmpty)
+        XCTAssertNil(PersonalBatchSelection(owner, selection: [items[0]]))
+        XCTAssertNil(PersonalBatchSelection(owner, selection: items + [items[0]]))
+        let disabled = try XCTUnwrap(PersonalBatchSelection(owner, selection: items))
+        XCTAssertTrue(disabled.priorityKeys.isEmpty)
         do {
-            try await replica.setPriority(.high, for: disabled)
+            try await replica.applyBatch(.priority(.high), to: disabled)
             XCTFail("No writable task")
         } catch ReplicaError.staleRecord {}
         let mixed = try rows(owner, "A-root", "A-note")
-        let allowed = try XCTUnwrap(PersonalBatchPriority(owner, selection: mixed))
+        let allowed = try XCTUnwrap(PersonalBatchSelection(owner, selection: mixed))
         let source = owner.state
         let list = try rows(owner, "A-board")[0]
         var records = source.records
@@ -92,7 +177,7 @@ final class BatchPriorityTests: XCTestCase {
                                                (source.generation, 3, true, source.records)] {
             let state = ReplicaSnapshot(generation: generation, sequence: source.sequence, schema: schema, paused: paused,
                                         records: map, pending: [], drafts: 0)
-            XCTAssertThrowsError(try allowed.changes(in: state, priority: .medium))
+            XCTAssertThrowsError(try allowed.changes(in: state, edit: .priority(.medium)))
         }
         let current = try await replica.snapshot()
         XCTAssertTrue(current.pending.isEmpty)

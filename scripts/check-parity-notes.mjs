@@ -52,7 +52,8 @@ const formats = new Map([
     ['--writing-steps', ['Logbook', '**Logbook**', 'Logbook', '**Logbook**', '**Logbook**\n/',
         '**Logbook**\n## ', '**Logbook**\n## Readings']]
 ]);
-const batch = ['--batch-initial', '--batch-medium', '--batch-reset', '--batch-replay'].includes(variant);
+const batchDate = ['--batch-date-initial', '--batch-date-replay'].includes(variant);
+const batch = batchDate || ['--batch-initial', '--batch-medium', '--batch-reset', '--batch-replay'].includes(variant);
 const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
 const filtering = ['--filter-initial', '--filter-board', '--filter-list', '--filtered'].includes(variant);
 assert.ok(folder && process.argv.length <= 4 && (batch || conversion || filtering || formats.has(variant) ||
@@ -105,10 +106,22 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (batch) {
-        assert.equal(expected.size, 7);
+        assert.equal(expected.size, batchDate ? 4 : 7);
         assert.equal(expected.get('task/B-calls').payload.itemType, 'note');
         assert.equal(expected.get('task/B-done').payload.status, 'completed');
-        if (variant === '--batch-medium' || variant === '--batch-reset') {
+        if (variant === '--batch-date-replay') {
+            // Both saves must reach the service before any part of Clear.
+            const dated = new Set(['B-channel', 'B-calls']);
+            const cleared = new Set([...dated, 'B-done']);
+            for (const change of changes) {
+                const id = change.entities[0].entityId;
+                const setting = dated.size > 0;
+                assert.ok((setting ? dated : cleared).delete(id));
+                const schedule = setting ? {mode: 'allDay', timeZone: null, start: '2026-03-09', due: null} : null;
+                revise('task/' + id, {schedule, reminders: []});
+            }
+            assert.equal(dated.size + cleared.size, 0);
+        } else if (variant === '--batch-medium' || variant === '--batch-reset') {
             revise('task/B-channel', {priority: 3});
             if (variant === '--batch-reset') revise('task/B-channel', {priority: 0});
         } else if (variant === '--batch-replay') {
