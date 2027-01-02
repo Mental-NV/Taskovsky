@@ -2974,6 +2974,7 @@ final class MacAccountTests: XCTestCase {
         case writingActions = "writing-actions"
         case writingViews = "writing-views"
         case blockWriting = "block-writing"
+        case webWriting = "web-writing"
         case inlineWriting = "inline-writing"
         case layouts
         case tray = "timeline-tray"

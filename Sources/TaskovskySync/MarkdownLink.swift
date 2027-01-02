@@ -70,16 +70,29 @@ public struct MarkdownLink: Sendable, Equatable {
     }
 
     private static func preview(_ value: String) -> String {
+        // Strip only known block markers. In fenced code the delimiters
+        // inside the block are literal, even when they resemble links.
         let text = NSMutableString(string: value)
         for span in spans(in: value).reversed() { text.replaceCharacters(in: span.range, with: span.label) }
+        let source = text as String
         var markers = IndexSet()
-        for style in MarkdownInline.spans(in: text as String) {
+        for block in MarkdownBlock.blocks(in: source) {
+            markers.insert(integersIn: block.opening.location..<NSMaxRange(block.opening))
+            if let end = block.closing { markers.insert(integersIn: end.location..<NSMaxRange(end)) }
+        }
+        for item in MarkdownListItem.items(in: source) {
+            let end = item.marker.location + (item.kind == .number ? item.marker.length : 2)
+            markers.insert(integersIn: item.marker.location..<end)
+        }
+        for style in MarkdownInline.spans(in: source) {
             for marker in [style.opening, style.closing] {
                 markers.insert(integersIn: marker.location..<NSMaxRange(marker))
             }
         }
         for range in markers.rangeView.reversed() { text.deleteCharacters(in: NSRange(range)) }
         return (text as String).replacingOccurrences(of: #"(?m)^#{1,6} "#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"[ \t]*[\r\n]+[ \t]*"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Capture the original bytes as well as the selection. A pull may
@@ -90,12 +103,19 @@ public struct MarkdownLink: Sendable, Equatable {
         public let link: MarkdownLink?
         public let label: String
 
-        public init?(_ text: String, selection: NSRange) {
+        public init?(_ text: String, selection: NSRange, replacingSlash: Bool = false) {
             guard selection.location >= 0, selection.length >= 0, selection.location <= text.utf16.count,
                   selection.length <= text.utf16.count - selection.location, MarkdownFormat.aligned(selection, in: text),
                   let range = Range(selection, in: text)
             else { return nil }
             original = text
+            if replacingSlash {
+                guard selection.length == 0, MarkdownFormat.acceptsSlash(in: text, at: selection.location - 1) else { return nil }
+                self.selection = NSRange(location: selection.location - 1, length: 1)
+                label = ""
+                link = nil
+                return
+            }
             self.selection = selection
             let spans = MarkdownLink.spans(in: text)
             let start = selection.location

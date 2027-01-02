@@ -83,3 +83,15 @@ Keep one yellow highlight, literal TaskovskyNet syntax, the Mac keyboard equival
 ### Block adaptations
 
 Keep inline Code and Code Block distinct. Provide the pinned block commands in the strip, compact More and text menus with ⇧⌘U for Quote. Preserve selectable TaskovskyNet source and expose active syntax for editing. Use the observed quote, panel and line treatment. Omit the language selector, dedicated Copy control and paid cues.
+
+## Web links
+
+2027-01-02 · [NOTE2-08](../groups/NOTE2.md#note2-08) · TickTick 8.2.20 (922), English light, 1440 × 702 pt at 2×. A unique undated Inbox task converted to a note, navigation folded, normal sync.
+
+- With Tide log selected, ⌘K opened Add Link immediately below it. The rounded white panel was about 296 × 212 pt with a soft shadow, centered 16 pt heading, two 256 × 36 pt fields, 10 pt between them, 20 pt side insets and a blue 100 × 30 pt OK button 16 pt from the bottom. Focus started on Link URL. Filling the URL and selecting Link Name matched the label state. Escape returned the plain label and selection.
+- OK accepted the literal `invalid`. The body exposed the label and destination. The displayed label was blue. ⌘K opened Edit Link with focus at the end of the URL. A bordered Remove Link appeared to the left of OK. Changed the URL to `https://example.invalid/tide`. Escaping a changed name kept the saved name and address. Changed both fields to Buoy data and `https://example.invalid/data(v1)`. Reopening showed the full destination. Remove Link left the label. ⌘Z did not establish a restored link. No navigation.
+- Closed the strip, checked the unique note in recoverable Trash, restored the empty Inbox and open sidebar. Lists and Filters collapsed, Tags and Calendar Subscription expanded after relaunch. Verified the connected account and closed TickTick. No saved reference images or scores.
+
+### Web link adaptations
+
+Use the observed two-field layout and anchored panel. Retain TaskovskyNet’s absolute address validation, label selection on edit, explicit Cancel, escaping, angle brackets around parenthesized destinations and Undo after removal. Preserve every character outside the source range. Omit paid cues. Recheck pointer entry, 1×, compact controls, empty selection and removal Undo in a matching private setup.

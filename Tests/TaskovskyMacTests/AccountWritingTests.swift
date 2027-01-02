@@ -67,7 +67,7 @@ extension MacAccountTests {
             XCTAssertEqual(cancelled.items.map(\.title), (1...6).map { "Heading \($0)" } +
                            ["Bulleted List", "Numbered List", "Check Item", "Toggle Check", "Bold",
                             "Italic", "Underline", "Strikethrough", "Highlight", "Code",
-                            "Quote", "Code Block", "Horizontal Line"])
+                            "Quote", "Code Block", "Horizontal Line", "Link"])
             editor.setSelectedRange(NSRange(location: 0, length: 0))
             cancelled.performActionForItem(at: 1)
             XCTAssertEqual(editor.string, "**Logbook**\n/")

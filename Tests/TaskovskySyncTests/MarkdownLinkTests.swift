@@ -49,6 +49,35 @@ final class MarkdownLinkTests: XCTestCase {
         XCTAssertNil(MarkdownLink.address(in: text, at: -1))
     }
 
+    func testSlashIsAReplacementRangeAndNeverALabel() throws {
+        let text = "🚲\r\n/ tail"
+        let draft = try XCTUnwrap(MarkdownLink.Draft(text, selection: NSRange(location: 5, length: 0), replacingSlash: true))
+        XCTAssertEqual(draft.selection, NSRange(location: 4, length: 1))
+        XCTAssertEqual(draft.label, "")
+        XCTAssertNil(draft.link)
+        XCTAssertNil(draft.edit(in: text, label: "x", address: nil))
+        let result = try XCTUnwrap(draft.edit(in: text, label: "  ", address: " mailto:qa@example.invalid "))
+        XCTAssertEqual(result.range, draft.selection)
+        XCTAssertEqual(result.replacement, "[mailto:qa@example.invalid](mailto:qa@example.invalid)")
+        for invalid in ["", "http:/", "Tide/", "//", "/ ", "🚲"] {
+            let caret = NSRange(location: invalid.utf16.count, length: 0)
+            XCTAssertNil(MarkdownLink.Draft(invalid, selection: caret, replacingSlash: true), invalid)
+        }
+        XCTAssertNil(MarkdownLink.Draft(text, selection: draft.selection, replacingSlash: true))
+    }
+
+    func testLinkLabelFromSelectedBlocks() throws {
+        let text = "> Watch the **gauge**\r\n\r\n```\r\n::literal::\r\n```\r\n\r\n---\r\n\r\n1. Tide log"
+        let all = NSRange(location: 0, length: text.utf16.count)
+        let draft = try XCTUnwrap(MarkdownLink.Draft(text, selection: all))
+        XCTAssertEqual(draft.label, "Watch the gauge ::literal:: Tide log")
+        let saved = try XCTUnwrap(draft.edit(in: text, label: draft.label, address: "https://example.invalid/data(v1)"))
+        XCTAssertEqual(saved.range, all)
+        let edit = try XCTUnwrap(MarkdownLink.Draft(saved.replacement, selection: saved.selection))
+        XCTAssertEqual(edit.link?.address, "https://example.invalid/data(v1)")
+        XCTAssertEqual(edit.edit(in: saved.replacement, label: "New label", address: nil)?.replacement, "New label")
+    }
+
     func testUnfinishedQueryAndProtectedContent() throws {
         let text = "See 🚲\r\n[[moor"
         let end = NSRange(location: text.utf16.count, length: 0)

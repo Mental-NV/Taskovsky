@@ -265,7 +265,7 @@ Use `·` for open, `~` for partial, `!` for a blocked check, `f` for a measured 
 | [NOTE2-05](groups/NOTE2.md#note2-05) Edit in immersive and separate detail views | ~ | ~ | · | · | · | · | · | [Writing views](history/writing-views.md), selection, close validation, stale draft and replay. Recheck the detached reference. |
 | [NOTE2-06](groups/NOTE2.md#note2-06) Toggle inline styles on a selected range | ~ | ~ | · | · | · | · | · | [Inline styles](history/inline-styles.md), selection replay, stacked delimiters and source protection. Recheck alternate controls. |
 | [NOTE2-07](groups/NOTE2.md#note2-07) Insert a quote, code block and horizontal line | ~ | ~ | · | · | · | · | · | [Block editing](history/blocks.md), separators, selection, Undo and replay. Recheck alternate entry and compact reference. |
-| [NOTE2-08](groups/NOTE2.md#note2-08) Insert and edit a URL with display text | · | · | · | · | · | · | · | — |
+| [NOTE2-08](groups/NOTE2.md#note2-08) Insert and edit a URL with display text | ~ | ~ | · | · | · | · | · | [Link form](history/web-links.md), slash, Cancel, Undo and replay. Review differing validation and edit focus. |
 
 ## TASK3
 

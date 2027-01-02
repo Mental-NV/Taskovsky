@@ -19,7 +19,12 @@ const fence = quote + '\r\n\r\n```\r\n';
 const closing = '\r\n```\r\n\r\n';
 const filled = fence + 'pressure = 42' + closing;
 const divided = filled + '---\r\n\r\n';
+const tide = divided + '[Tide log](https://example.invalid/tide)';
+const buoy = divided + '[Buoy data](<https://example.invalid/data(v1)>)';
+const removed = divided + 'Buoy data';
 const formats = new Map([
+    ['--web-initial', []],
+    ['--web-replay', [tide, buoy, removed, buoy, removed]],
     ['--block-initial', []],
     ['--block-replay', [quote, fence + closing, filled, divided, filled, divided]],
     ['--inline-initial', []],
@@ -99,13 +104,15 @@ try {
             payload: {...original.payload, ...patch}});
     }
     if (formats.has(variant)) {
-        if (variant.startsWith('--inline-') || variant.startsWith('--block-')) {
+        const web = variant.startsWith('--web-');
+        if (web || variant.startsWith('--inline-') || variant.startsWith('--block-')) {
             const block = variant.startsWith('--block-');
             assert.equal(expected.size, 8);
-            assert.equal(expected.get('task/W-log').payload.content, block ? 'Watch the gauge' : 'Salinity signal');
+            assert.equal(expected.get('task/W-log').payload.content,
+                web ? divided + 'Tide log' : block ? 'Watch the gauge' : 'Salinity signal');
             assert.equal(expected.get('task/W-log').payload.itemType, 'note');
             assert.equal(expected.get('task/W-range').payload.content,
-                block ? 'Before the test\n\n```\npressure = 42\n```\n\nAfter the test' : '::Salinity signal::');
+                web ? 'Tide log' : block ? 'Before the test\n\n```\npressure = 42\n```\n\nAfter the test' : '::Salinity signal::');
             assert.equal(expected.get('task/W-control').payload.content, 'Gauge 🚲\r\nTide э\u0301');
             assert.equal(expected.get('task/W-control').payload.progress, 40);
             assert.equal(expected.get('task/W-locked').payload.content, '<pre>e\u0301</pre>\r\n~~~');

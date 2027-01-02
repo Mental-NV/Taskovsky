@@ -453,7 +453,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     }
 
     private struct Choice {
-        let command: MarkdownFormat
+        let command: MarkdownFormat?
         let source: String
         let selection: NSRange
         let slash: Bool
@@ -462,7 +462,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     func choices(slash: Bool, includeBold: Bool, overflow: Set<MarkdownFormat>? = nil) -> NSMenu {
         let menu = NSMenu()
         let selection = selectedRange(), source = string
-        func add(_ command: MarkdownFormat, label: String, id: String) {
+        func add(_ command: MarkdownFormat?, label: String, id: String) {
             let item = NSMenuItem(title: label, action: #selector(choose(_:)), keyEquivalent: "")
             item.target = self
             item.setAccessibilityIdentifier(id)
@@ -486,6 +486,7 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
             for style in WritingStyle.all {
                 add(style.format, label: style.label(russian), id: style.identifier)
             }
+            add(nil, label: russian ? "Ссылка" : "Link", id: "Format-Link")
         }
         return menu
     }
@@ -493,7 +494,8 @@ final class AccountWritingTextView: NSTextView, NSLayoutManagerDelegate {
     @objc private func choose(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? Choice, canFormat,
               choice.selection == selectedRange(), choice.source.utf8.elementsEqual(string.utf8) else { return }
-        apply(choice.command, slash: choice.slash)
+        if let command = choice.command { apply(command, slash: choice.slash) }
+        else { links.presentLink(slash: choice.slash) }
     }
 
     // When the caret leaves a line, suppress just its syntax glyphs.

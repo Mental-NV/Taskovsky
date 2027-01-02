@@ -71,10 +71,13 @@ import TaskovskySync
         }
         menu.addItem(.separator())
         if input.canFormat {
-            let editing = MarkdownLink.Draft(input.string, selection: selection)?.link != nil
-            let title = editing ? (ru ? "Изменить ссылку…" : "Edit Link…") : (ru ? "Вставить ссылку…" : "Insert Link…")
-            let edit = add(title, "EditWebLink", #selector(edit))
-            edit.keyEquivalent = "k"
+            let edit = add(ru ? "Изменить ссылку…" : "Edit Link…", "EditWebLink", #selector(edit))
+            if MarkdownLink.Draft(input.string, selection: selection)?.link == nil {
+                edit.action = nil
+                edit.isEnabled = false
+            } else {
+                edit.keyEquivalent = "k"
+            }
             _ = add(ru ? "Вставить ссылку на задачу…" : "Insert Task Link…", "InsertTaskLink", #selector(pick))
         }
         let open = add(ru ? "Открыть ссылку на задачу" : "Open Task Link", "OpenTaskLink", #selector(openLink(_:)))
@@ -108,10 +111,10 @@ import TaskovskySync
         model?.followTaskLink(address, from: source, session: workspace.session, russian: input.russian)
     }
 
-    private func begin() -> MarkdownLink.Draft? {
+    private func begin(slash: Bool = false) -> MarkdownLink.Draft? {
         dismissSuggestions()
         guard pending == nil, workspace != nil, let input, input.canFormat,
-              let draft = MarkdownLink.Draft(input.string, selection: input.selectedRange()) else { return nil }
+              let draft = MarkdownLink.Draft(input.string, selection: input.selectedRange(), replacingSlash: slash) else { return nil }
         pending = draft
         return draft
     }
@@ -126,16 +129,18 @@ import TaskovskySync
         else { input.setSelectedRange(draft.selection) }
     }
 
-    @objc func edit() {
-        guard let input, let window = input.window, let draft = begin() else { return }
+    @objc func edit() { presentLink(slash: false) }
+
+    func presentLink(slash: Bool) {
+        guard let input, let window = input.window, let draft = begin(slash: slash) else { return }
         let popup = NSPopover()
         popup.behavior = .transient
         popup.delegate = self
         popup.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let body = AccountLinkForm(draft: draft, ru: input.russian) { [weak self] change in
-            self?.finish(change)
+        popup.contentViewController = AccountLinkForm(draft: draft, ru: input.russian) { [weak self, weak popup] change in
+            guard let self, let popup, popup === form else { return }
+            finish(change)
         }
-        popup.contentViewController = NSHostingController(rootView: body)
         form = popup
         let anchor = input.firstRect(forCharacterRange: draft.selection, actualRange: nil)
         popup.show(relativeTo: input.convert(window.convertFromScreen(anchor), from: nil), of: input, preferredEdge: .maxY)
@@ -275,62 +280,5 @@ private struct AccountLinkChoices: View {
         .padding(4).background(.background, in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .contain).accessibilityIdentifier("TaskLinkMatches")
         .accessibilityLabel(ru ? "Ссылки на задачи" : "Task link suggestions")
-    }
-}
-
-private struct AccountLinkForm: View {
-    let draft: MarkdownLink.Draft
-    let ru: Bool
-    let finish: (MarkdownFormat.Edit?) -> Void
-    @State private var name: String
-    @State private var address: String
-    @State private var invalid = false
-    private enum Field { case name, url }
-    @FocusState private var field: Field?
-
-    init(draft: MarkdownLink.Draft, ru: Bool, finish: @escaping (MarkdownFormat.Edit?) -> Void) {
-        self.draft = draft
-        self.ru = ru
-        self.finish = finish
-        _name = State(initialValue: draft.label)
-        _address = State(initialValue: draft.link?.address ?? "")
-    }
-
-    private func save() {
-        guard let result = draft.edit(in: draft.original, label: name, address: address) else {
-            invalid = true
-            field = .url
-            return
-        }
-        finish(result)
-    }
-
-    var body: some View {
-        VStack(spacing: 11) {
-            Text(draft.link == nil ? (ru ? "Добавить ссылку" : "Add Link") : (ru ? "Изменить ссылку" : "Edit Link"))
-                .font(.headline)
-            TextField(ru ? "Текст ссылки" : "Link Name", text: $name)
-                .focused($field, equals: .name).accessibilityIdentifier("LinkLabel")
-            TextField(ru ? "Адрес ссылки" : "Link URL", text: $address)
-                .focused($field, equals: .url).accessibilityIdentifier("LinkUrl")
-            if invalid {
-                Text(ru ? "Введите корректный адрес сайта или электронной почты." : "Enter a valid web or email URL.")
-                    .foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("LinkError")
-            }
-            HStack {
-                if draft.link != nil {
-                    Button(ru ? "Удалить ссылку" : "Remove Link") {
-                        finish(draft.edit(in: draft.original, label: name, address: nil))
-                    }.accessibilityIdentifier("RemoveLink")
-                }
-                Spacer()
-                Button(ru ? "Отмена" : "Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
-                Button("OK", action: save).keyboardShortcut(.defaultAction)
-            }
-        }
-        .textFieldStyle(.roundedBorder).padding(16).frame(width: draft.link == nil ? 286 : 332)
-        .onAppear { field = draft.link != nil || name.isEmpty ? .name : .url }
-        .onSubmit(save)
     }
 }
