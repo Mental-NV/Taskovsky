@@ -59,8 +59,8 @@ extension MacAccountTests {
         XCTAssertNil(try XCTUnwrap(writes.last))
     }
 
-    private func checkBatchDateAnchor(_ model: MacAccount) async throws {
-        let host = NSHostingView(rootView: AccountBatchDateButton(model: model, compact: false)
+    func checkBatchDateAnchor(_ model: MacAccount, direct: Bool = false) async throws {
+        let host = NSHostingView(rootView: AccountBatchDateButton(model: model, compact: false, direct: direct)
             .frame(width: 300, height: 44))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 44), styleMask: [.titled],
                               backing: .buffered, defer: false)
@@ -77,19 +77,34 @@ extension MacAccountTests {
             window.sendEvent(event)
             try await Task.sleep(for: .milliseconds(65))
         }
-        func press(_ text: String, _ code: UInt16, in target: NSWindow) async throws {
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        func press(_ text: String, _ code: UInt16, in target: NSWindow, flags: NSEvent.ModifierFlags = []) async throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
-            target.sendEvent(event)
+            if !target.performKeyEquivalent(with: event) { target.sendEvent(event) }
             try await Task.sleep(for: .milliseconds(320))
         }
         try await Task.sleep(for: .milliseconds(320))
         let editor = try XCTUnwrap(model.batchDateEditor)
         let popover = try XCTUnwrap(window.childWindows?.first { $0.isVisible && $0.canBecomeKey })
         if NSApp.isActive { XCTAssertTrue(popover.isKeyWindow) }
-        try await press("\u{f703}", 124, in: popover)
-        XCTAssertEqual(editor.calendar.day, editor.today.adding(days: 1))
+        XCTAssertEqual(editor.direct, direct)
+        if direct {
+            XCTAssertEqual(editor.shift?.count, 2)
+            try await press("\u{f72b}", 119, in: popover)
+            let container = try XCTUnwrap(popover.contentView)
+            let amount = try XCTUnwrap(editableFields(in: container).first)
+            XCTAssertEqual(amount.stringValue, "1")
+            XCTAssertNotNil(amount.currentEditor())
+            try capture(container, name: "shift-custom", width: Int(container.bounds.width))
+            try await press("\t", 48, in: popover)
+            XCTAssertNil(amount.currentEditor())
+            try await press("\u{19}", 48, in: popover, flags: .shift)
+            XCTAssertNotNil(amount.currentEditor())
+        } else {
+            try await press("\u{f703}", 124, in: popover)
+            XCTAssertEqual(editor.calendar.day, editor.today.adding(days: 1))
+        }
         try await press("\u{1b}", 53, in: popover)
         XCTAssertNil(model.batchDateEditor)
         XCTAssertFalse(popover.isVisible)
@@ -97,6 +112,7 @@ extension MacAccountTests {
         try await press(" ", 49, in: window)
         let reopened = try XCTUnwrap(model.batchDateEditor)
         XCTAssertFalse(reopened === editor)
+        XCTAssertEqual(reopened.direct, direct)
         XCTAssertEqual(reopened.calendar.day, editor.today)
         let next = try XCTUnwrap(window.childWindows?.first { $0.isVisible && $0.canBecomeKey })
         try await press("\u{1b}", 53, in: next)

@@ -149,15 +149,27 @@ struct AccountBatchPanel: View {
     @ViewBuilder private var panel: some View {
         let conversion = model.groupConversion
         if compact {
-            HStack(spacing: 8) {
-                Text(ru ? "Выбрано \(count)" : "\(count) selected").lineLimit(1)
-                    .accessibilityIdentifier("BatchCount")
-                Spacer(minLength: 0)
-                AccountBatchDateButton(model: model, compact: true)
-                AccountBatchFlag(model: model, compact: true)
-                tags.labelStyle(.iconOnly).help(ru ? "Теги" : "Tags")
-                if let conversion { convert(conversion) }
-                cancel
+            let label = Text(ru ? "Выбрано \(count)" : "\(count) selected").lineLimit(1)
+                .accessibilityIdentifier("BatchCount")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    label
+                    Spacer(minLength: 0)
+                    controls(conversion)
+                    cancel
+                }
+                VStack(spacing: 5) {
+                    HStack {
+                        label
+                        Spacer(minLength: 0)
+                        cancel
+                    }
+                    HStack(spacing: 14) {
+                        controls(conversion)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.vertical, 6)
             }
         } else {
             VStack(alignment: .leading, spacing: 14) {
@@ -170,6 +182,9 @@ struct AccountBatchPanel: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     AccountBatchDateButton(model: model, compact: false)
+                    if model.batchSelection?.showsShiftButton == true {
+                        AccountBatchDateButton(model: model, compact: false, direct: true)
+                    }
                     AccountBatchFlag(model: model, compact: false)
                     tags.buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -179,6 +194,16 @@ struct AccountBatchPanel: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    @ViewBuilder private func controls(_ conversion: PersonalTaskConversion?) -> some View {
+        AccountBatchDateButton(model: model, compact: true)
+        if model.batchSelection?.showsShiftButton == true {
+            AccountBatchDateButton(model: model, compact: true, direct: true)
+        }
+        AccountBatchFlag(model: model, compact: true)
+        tags.labelStyle(.iconOnly).help(ru ? "Теги" : "Tags")
+        if let conversion { convert(conversion) }
     }
 
     private var tags: some View {

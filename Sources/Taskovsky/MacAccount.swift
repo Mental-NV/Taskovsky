@@ -1517,10 +1517,16 @@ final class MacAccount: ObservableObject {
         canChangeLists && !savingDetail && !hasTaskDraft && batchSelection?.dateKeys.isEmpty == false
     }
 
-    func chooseGroupDate(_ batch: PersonalBatchSelection) {
+    func chooseGroupDate(_ batch: PersonalBatchSelection, shift: Bool = false, direct: Bool = false) {
         guard batchDateEditor == nil, canSetGroupDate, selectionGroup?.keys == batch.keys,
               let owner = workspace, owner.session == batch.session else { return }
-        batchDateEditor = AccountBatchDateEditor(batch, owner: owner, today: batchToday)
+        guard !direct || (shift && batch.showsShiftButton) else { return }
+        let editor = AccountBatchDateEditor(batch, owner: owner, today: batchToday, direct: direct)
+        if shift {
+            guard let draft = PersonalBatchShift(batch) else { return }
+            editor.shift = draft
+        }
+        batchDateEditor = editor
     }
 
     func cancelGroupDate(_ editor: AccountBatchDateEditor) {
@@ -1528,9 +1534,17 @@ final class MacAccount: ObservableObject {
     }
 
     func applyGroupDate(_ date: AccountDay?, from editor: AccountBatchDateEditor) {
-        guard batchDateEditor === editor else { return }
+        guard batchDateEditor === editor, editor.shift == nil else { return }
         batchDateEditor = nil
         setGroupDate(date, for: editor.selection)
+    }
+
+    func applyGroupShift(_ change: PersonalBatchShift.Change, from editor: AccountBatchDateEditor) {
+        guard batchDateEditor === editor, editor.shift != nil, let owner = workspace,
+              owner.session == change.session, canSetGroupDate,
+              selectionGroup?.keys == editor.selection.keys, change.keys.isSubset(of: editor.selection.dateKeys) else { return }
+        batchDateEditor = nil
+        if !change.keys.isEmpty { performBatch(.shift(change), in: owner) }
     }
 
     func setGroupDate(_ date: AccountDay?, for batch: PersonalBatchSelection) {
@@ -1562,7 +1576,7 @@ final class MacAccount: ObservableObject {
     func convertSelection(_ change: PersonalTaskConversion) {
         guard let owner = workspace, canChangeLists, !savingDetail, !hasTaskDraft,
               let group = selectionGroup, group.keys == Set(change.keys) else { return }
-        performConversion(change, in: owner)
+        performBatch(.conversion(change), in: owner)
     }
 
     func convertTask(_ task: AccountRecord) {
@@ -1570,44 +1584,59 @@ final class MacAccount: ObservableObject {
         afterTaskText(task) { [weak self] item, owner in
             guard let self, self.selectionGroup == nil, task.isNote == item.isNote,
                   let change = PersonalTaskConversion(owner, selection: [item]) else { return }
-            self.performConversion(change, in: owner)
+            self.performBatch(.conversion(change), in: owner)
         }
     }
 
-    struct ConversionNotice: Identifiable {
-        let id = UUID()
-        let change: PersonalTaskConversion
-    }
-    @Published private(set) var conversionNotice: ConversionNotice?
+    enum BatchChange {
+        case conversion(PersonalTaskConversion)
+        case shift(PersonalBatchShift.Change)
 
-    func undoConversion(_ notice: ConversionNotice) {
-        guard conversionNotice?.id == notice.id, canChangeLists, !savingDetail else { return }
+        var keys: Set<RecordKey> {
+            switch self {
+            case .conversion(let change): Set(change.keys)
+            case .shift(let change): change.keys
+            }
+        }
+    }
+
+    struct BatchNotice: Identifiable {
+        let id = UUID()
+        let change: BatchChange
+    }
+    @Published private(set) var batchNotice: BatchNotice?
+
+    func undoBatch(_ notice: BatchNotice) {
+        guard batchNotice?.id == notice.id, canChangeLists, !savingDetail else { return }
         saveDetail { [weak self] saved in
-            guard saved, let self, self.conversionNotice?.id == notice.id, self.canChangeLists,
+            guard saved, let self, self.batchNotice?.id == notice.id, self.canChangeLists,
                   let owner = self.workspace else { return }
             self.showTaskNotice()
-            self.performConversion(notice.change, in: owner, undo: true)
+            self.performBatch(notice.change, in: owner, undo: true)
         }
     }
 
-    private func performConversion(_ change: PersonalTaskConversion, in owner: AccountWorkspace, undo: Bool = false) {
+    private func performBatch(_ change: BatchChange, in owner: AccountWorkspace, undo: Bool = false) {
         operation = .changingTask
         revision += 1
         job = Task {
             defer { operation = nil }
             do {
-                let next = try await client.convertTasks(change, undo: undo)
+                let next: AccountWorkspace
+                switch change {
+                case .conversion(let value): next = try await client.convertTasks(value, undo: undo)
+                case .shift(let value): next = try await client.shiftTasks(value, undo: undo)
+                }
                 guard workspace?.session == next.session else { return }
                 workspace = next
                 if undo {
-                    let affected = Set(change.keys)
-                    let visible = visibleRows.map(\.record.key).filter(affected.contains)
+                    let visible = visibleRows.map(\.record.key).filter(change.keys.contains)
                     if let first = visible.first, navigation?.inCalendar != true, navigation?.inMatrix != true {
                         selection = first
                         if visible.count > 1 { selectionGroup = SelectionGroup(anchor: first, keys: Set(visible)) }
                     }
                 } else {
-                    showTaskNotice(conversion: change)
+                    showTaskNotice(batch: change)
                 }
                 status = "Waiting to sync"
                 scheduleSync(after: .milliseconds(350))
@@ -3121,19 +3150,19 @@ final class MacAccount: ObservableObject {
     private var noticeTimer: Task<Void, Never>?
 
     private func showTaskNotice(undo: PersonalTaskCompletion? = nil, destination: MoveNotice? = nil,
-                                trash: TrashNotice? = nil, conversion: PersonalTaskConversion? = nil) {
+                                trash: TrashNotice? = nil, batch: BatchChange? = nil) {
         noticeTimer?.cancel()
         moveNotice = destination
         trashNotice = trash
         completionNotice = undo.map(CompletionNotice.init)
-        conversionNotice = conversion.map(ConversionNotice.init)
-        guard let id = completionNotice?.id ?? moveNotice?.id ?? trashNotice?.id ?? conversionNotice?.id else { return }
+        batchNotice = batch.map(BatchNotice.init)
+        guard let id = completionNotice?.id ?? moveNotice?.id ?? trashNotice?.id ?? batchNotice?.id else { return }
         noticeTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             if self?.completionNotice?.id == id { self?.completionNotice = nil }
             if self?.trashNotice?.id == id { self?.trashNotice = nil }
             if self?.moveNotice?.id == id { self?.moveNotice = nil }
-            if self?.conversionNotice?.id == id { self?.conversionNotice = nil }
+            if self?.batchNotice?.id == id { self?.batchNotice = nil }
         }
     }
 

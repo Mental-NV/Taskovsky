@@ -2,6 +2,12 @@
 
 [Fixture setup](fixtures.md) · [Recipes](README.md) · [TIME1](../../parity/groups/TIME1.md)
 
+## Advance or delay a selection
+
+For [TIME1-03](../../parity/groups/TIME1.md#time1-03) seed a fresh `batch-shift` child with `--batch-shift` or `--duplicate`. Point `TASKOVSKY_DISPOSABLE_FIXTURE` at the parent and `TASKOVSKY_ACCOUNT_CAPTURES` at an empty private directory. Check zero writes with `node scripts/check-parity-notes.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/batch-shift" --shift-initial`. Run `swift test --disable-sandbox --filter testBatchShift`.
+
+Check the New York pair in Inspection log. Cancel, delay by one day from Due Date, Undo and repeat from the dedicated button. Check the original snooze after Undo. In Inbox select all four, reject Delay across the end of year 9999 and advance by one day. Repeat the reader with `--shift-replay`. Expect nine revisions and eight complete records after offline restart, a lost response and retry. Check the two different UTC movements, all-day endpoints and untouched undated row.
+
 ## Folded Inbox
 
 Use a fresh `date-pilot` child seeded with `--date-pilot` or the child from `--duplicate`. Point `TASKOVSKY_DISPOSABLE_FIXTURE` at its parent. Run [testFoldedInboxDateGeometryAndEscape](../../../Tests/TaskovskyMacTests/InboxDateLayoutTests.swift). Check the first two tasks in order, input, completion targets and detail header in a titled window at 1440 and 1024 pt. Stage March 3, 2026, press Escape and recheck the geometry, selection and payloads. Verify zero writes with `node scripts/check-parity-calendar.mjs "$TASKOVSKY_DISPOSABLE_FIXTURE/date-pilot" --date-pilot`. Keep the generated marker private and verify uniqueness before any connected reference session. This diagnostic alone earns no score.

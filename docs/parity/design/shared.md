@@ -33,6 +33,14 @@ Use the [Task menu and flag](../../../Sources/Taskovsky/AccountBatchPriority.swi
 
 **Provisional Mac controls** · Anchor the [picker](../../../Sources/Taskovsky/AccountBatchDate.swift) to the pale group’s calendar row or its compact icon. Show a shared start in blue when all eligible schedules agree. Open on today. Use the account’s first weekday, and allow room for an additional calendar line. Use labeled icons for Today, Tomorrow and Next Week (+7 days), plus an explicit Cancel. Omit time editing, repeat, unsupported shortcuts and paid cues here. Escape returns to the calendar button. Keep Task and context menus accessible separately. None of these adaptations grants a visual exception.
 
+## Advance or delay
+
+[TIME1-03](../groups/TIME1.md#time1-03) · [TASK3-01](../groups/TASK3.md#task3-01) · [Provisional plan](../evidence/TIME1-03.json)
+
+Keep the [observed mixed panel](#mixed-selection-and-priority) as the starting point. The dedicated shift command, editor and Undo have no verified TickTick counterpart yet. Retry after native input returns. Inspect the task pair and a group with a note, check Due Date, discover available units and test cancellation. Use private, recoverable records. Keep extreme dates on the disposable service. Escalate any control still missing under the [review procedure](../ticktick-qa.md#resolve-an-unavailable-state).
+
+Anchor the [Mac shift editor](../../../Sources/Taskovsky/AccountBatchShift.swift) at Due Date or its own arrow button. Use segmented direction and the same preset, amount and unit controls as task detail. Show a shared zone only when every dated item uses the same instant zone. Use one endpoint preview or a count of dated rows. When space runs out, keep the count and Cancel above the compact actions. Keep Undo near the selected rows. Omit paid cues. These choices are provisional.
+
 ## Notes in a personal list
 
 2027-01-01 · [NOTE1-01](../groups/NOTE1.md#note1-01) · TickTick 8.2.20 (922) opened to an empty private Inbox. File offered Add Task, Search and Sync. Focusing Add task revealed a blue border with a plus on the left, a calendar and chevron on the right. The empty Inbox menus, sidebar header and composer did not establish how to create and safely remove a private note list. No item submitted. Verified original Inbox, section expansion and order, then quit.

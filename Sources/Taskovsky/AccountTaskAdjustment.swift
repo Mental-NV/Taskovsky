@@ -83,19 +83,35 @@ struct AccountTaskAdjustmentPanel: View {
     let editor: AccountTaskDateEditor
     @Binding var change: PersonalTaskAdjustment
     let ru: Bool
-    private typealias Span = PersonalTaskAdjustment
+    var body: some View {
+        AccountScheduleAdjustment(change: $change, ru: ru, allDay: editor.draft.allDay, zone: editor.draft.zone,
+                                  preview: { input in
+            try? TaskDateText.preview(editor.draft.adjusted(by: input), ru: ru)
+        }, cancel: { editor.adjustment = nil }, commit: { _ in try editor.applyAdjustment() })
+    }
+}
+
+struct AccountScheduleAdjustment: View {
+    typealias Span = PersonalTaskAdjustment
+    @Binding var change: Span
+    let ru: Bool
+    let allDay: Bool
+    let zone: String?
+    let preview: (Span) -> String?
+    let cancel: () -> Void
+    let commit: (Span) throws -> Void
     @FocusState private var presetFocused: Bool
+    @FocusState private var unitFocused: Bool
     @FocusState private var focus: Span.Field?
     @State private var error: String?
     private var shifting: Bool { change.kind == .shift }
-    private var allDay: Bool { editor.draft.allDay }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(shifting ? (ru ? "Перенос даты" : "Advance or delay") : (ru ? "Длительность" : "Set duration"))
                 .font(.headline).frame(maxWidth: .infinity)
             if shifting {
-                if let zone = editor.draft.zone, !allDay {
+                if let zone, !allDay {
                     Text(verbatim: (ru ? "Часовой пояс · " : "Time zone · ") + zone)
                         .font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("ScheduleZone")
                 }
@@ -110,13 +126,25 @@ struct AccountTaskAdjustmentPanel: View {
                 }
                 Text(ru ? "Другая" : "Custom").tag(Int?.none)
             }
+            .focusable(true, interactions: .edit)
             .focused($presetFocused).accessibilityIdentifier("Preset")
+            .onKeyPress(.end) {
+                guard shifting else { return .ignored }
+                change.preset = nil
+                return .handled
+            }
             if change.preset == nil {
                 if shifting {
                     HStack {
                         TextField(ru ? "Число" : "Amount", text: $change.amount)
                             .textFieldStyle(.roundedBorder).frame(width: 76)
                             .focused($focus, equals: .amount).accessibilityIdentifier("Amount")
+                            .task { await Task.yield(); focus = .amount }
+                            .onKeyPress(keys: [.tab]) { press in
+                                guard press.modifiers.isEmpty else { return .ignored }
+                                unitFocused = true
+                                return .handled
+                            }
                         Picker(ru ? "Единица" : "Unit", selection: $change.unit) {
                             if !allDay {
                                 Text(ru ? "Минуты" : "Minutes").tag(Span.Unit.minutes)
@@ -124,7 +152,14 @@ struct AccountTaskAdjustmentPanel: View {
                             }
                             Text(ru ? "Дни" : "Days").tag(Span.Unit.days)
                             Text(ru ? "Недели" : "Weeks").tag(Span.Unit.weeks)
-                        }.labelsHidden().accessibilityIdentifier("Unit")
+                        }
+                        .labelsHidden().focusable(true, interactions: .edit).focused($unitFocused)
+                        .accessibilityIdentifier("Unit")
+                        .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in
+                            guard press.modifiers.contains(.shift) || press.characters == "\u{19}" else { return .ignored }
+                            focus = .amount
+                            return .handled
+                        }
                     }
                 } else {
                     HStack {
@@ -136,8 +171,8 @@ struct AccountTaskAdjustmentPanel: View {
                     }
                 }
             }
-            if shifting, let preview = try? editor.draft.adjusted(by: change) {
-                SchedulePreview(text: TaskDateText.preview(preview, ru: ru)).accessibilityIdentifier("ShiftPreview")
+            if shifting, let text = preview(change) {
+                SchedulePreview(text: text).accessibilityIdentifier("ShiftPreview")
             }
             if let error {
                 Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -146,18 +181,18 @@ struct AccountTaskAdjustmentPanel: View {
             Divider()
             HStack {
                 Spacer()
-                Button(ru ? "Отмена" : "Cancel") { editor.adjustment = nil }.keyboardShortcut(.cancelAction)
+                Button(ru ? "Отмена" : "Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button(ru ? "Применить" : "Apply") { apply() }
                     .keyboardShortcut(.defaultAction).accessibilityIdentifier("Apply")
             }
         }
-        .onExitCommand { editor.adjustment = nil }
+        .onExitCommand(perform: cancel)
         .onChange(of: change) { error = nil }
         .task { await Task.yield(); presetFocused = true }
     }
 
     private func apply() {
-        do { try editor.applyAdjustment() }
+        do { try commit(change) }
         catch let invalid as Span.Invalid {
             let a = invalid.range.lowerBound, b = invalid.range.upperBound
             error = ru ? "Введите число от \(a) до \(b)." : "Enter a number from \(a) to \(b)."
@@ -165,7 +200,7 @@ struct AccountTaskAdjustmentPanel: View {
         } catch {
             self.error = (error as? PersonalTaskDate.Issue) == .invalidRange
                 ? (ru ? "После смены времени срок раньше начала." : "The due time falls before the start after the clock change.")
-                : (ru ? "Дата вне допустимого диапазона." : "This date is outside the supported range.")
+                : (ru ? "Выберите дату с 1 по 9999 год." : "Choose a date between years 1 and 9999.")
         }
     }
 

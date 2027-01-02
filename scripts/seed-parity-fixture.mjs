@@ -66,7 +66,8 @@ const noteConversion = process.argv[3] === '--note-conversion';
 const noteFilter = process.argv[3] === '--note-filter';
 const batchPriority = process.argv[3] === '--batch-priority';
 const batchDate = process.argv[3] === '--batch-date';
-const notes = batchDate || batchPriority || noteFilter || noteConversion || process.argv[3] === '--notes';
+const batchShift = process.argv[3] === '--batch-shift';
+const notes = batchShift || batchDate || batchPriority || noteFilter || noteConversion || process.argv[3] === '--notes';
 const arrange = process.argv[3] === '--arrange';
 const events = process.argv[3] === '--events';
 const calendarPreferences = process.argv[3] === '--calendar-preferences';
@@ -304,6 +305,32 @@ if (datePilot || writing) {
     else if (taskLinks) console.log('Verified link source, current and hidden destinations');
     else if (listWriting) console.log('Verified writing selection and Unicode fixture');
     else console.log('Verified %d undated Inbox items with marker %s', rows.length, marker);
+    process.exit(0);
+}
+if (batchShift) {
+    const zone = 'America/New_York';
+    const timed = (start, due, timeZone = zone) => ({mode: 'instant', timeZone, start, due});
+    const schedule = timed('2026-11-29T15:00:00Z', '2026-11-29T16:00:00Z');
+    const occurrence = digest(['instant', zone, schedule.start, schedule.due, 'start', '-15'].join('\n'));
+    const projectId = 'W-inspect';
+    const rows = [
+        list(projectId, 'Inspection log', 1, {listType: 'task'}),
+        task('W-check', 'Berth check', 0, {projectId, schedule: timed('2026-11-29T16:00:00Z', '2026-11-29T17:00:00Z')}),
+        task('W-change', 'Berth change', 10, {projectId, schedule, priority: 3, content: '> **Unchanged** [log](./log) ⚓ e\u0301\r\n',
+            reminders: [{id: 'ring', anchor: 'start', offsetMinutes: -15, snooze: {occurrence, fireAt: null}}]}),
+        task('W-east', 'East pier call', 0, {schedule: timed('2026-03-08T14:00:00Z', '2026-03-08T14:45:00Z')}),
+        task('W-west', 'West pier call', 10, {schedule: timed('2026-03-08T14:00:00Z', null, 'Europe/London')}),
+        task('W-limit', 'Calendar limit', 20, {schedule: {mode: 'allDay', timeZone: null, start: '9999-12-30', due: '9999-12-31'}}),
+        task('W-empty', 'Keep without date', 30)
+    ];
+    await submit(rows);
+    token = await login(randomUUID());
+    const fresh = await snapshot(3);
+    assert.equal(fresh.entities.length, rows.length + 1);
+    for (const row of rows)
+        assert.deepEqual(fresh.entities.find(e => e.kind === row.kind && e.entityId === row.entityId)?.payload, row.payload);
+    save('populated.json', fresh);
+    console.log('Verified New York pair, mixed zones, calendar limit and undated peer.');
     process.exit(0);
 }
 if (batchPriority || batchDate) {
@@ -1420,6 +1447,7 @@ if (duplicate) {
     execFileSync(process.execPath, [script, join(directory, 'web-writing'), '--web-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'inline-writing'), '--inline-writing'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'writing-views'), '--writing-views'], {stdio: 'inherit'});
+    execFileSync(process.execPath, [script, join(directory, 'batch-shift'), '--batch-shift'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'batch-date'), '--batch-date'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'batch-priority'), '--batch-priority'], {stdio: 'inherit'});
     execFileSync(process.execPath, [script, join(directory, 'note-conversion'), '--note-conversion'], {stdio: 'inherit'});

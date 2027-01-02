@@ -52,11 +52,12 @@ const formats = new Map([
     ['--writing-steps', ['Logbook', '**Logbook**', 'Logbook', '**Logbook**', '**Logbook**\n/',
         '**Logbook**\n## ', '**Logbook**\n## Readings']]
 ]);
+const batchShift = ['--shift-initial', '--shift-replay'].includes(variant);
 const batchDate = ['--batch-date-initial', '--batch-date-replay'].includes(variant);
 const batch = batchDate || ['--batch-initial', '--batch-medium', '--batch-reset', '--batch-replay'].includes(variant);
 const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
 const filtering = ['--filter-initial', '--filter-board', '--filter-list', '--filtered'].includes(variant);
-assert.ok(folder && process.argv.length <= 4 && (batch || conversion || filtering || formats.has(variant) ||
+assert.ok(folder && process.argv.length <= 4 && (batchShift || batch || conversion || filtering || formats.has(variant) ||
     ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -84,7 +85,7 @@ try {
     const {changes} = await response.json();
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
     const expected = byIdentity(before);
-    if (!batch && !formats.has(variant)) {
+    if (!batchShift && !batch && !formats.has(variant)) {
         assert.equal(expected.size, conversion ? 15 : 10);
         assert.equal(expected.get('project/N-source')?.payload.listType, 'note');
         assert.equal(expected.get('project/N-mixed')?.payload.listType, 'mixed');
@@ -105,7 +106,36 @@ try {
         expectWrite({...original, version: String(BigInt(original.version) + 1n),
             payload: {...original.payload, ...patch}});
     }
-    if (batch) {
+    if (batchShift) {
+        assert.equal(expected.size, 8);
+        const pending = new Map();
+        for (const key of ['W-check', 'W-change']) {
+            const original = expected.get('task/' + key).payload;
+            const {schedule} = original;
+            const shifted = {...schedule, start: schedule.start.replace('11-29', '11-30'),
+                due: schedule.due.replace('11-29', '11-30')};
+            const reminders = key === 'W-check' ? [] : [{id: 'ring', anchor: 'start', offsetMinutes: -15}];
+            const after = {schedule: shifted, reminders};
+            pending.set(key, [after, original, after]);
+        }
+        for (const [id, start, due] of [
+            ['W-east', '2026-03-07T15:00:00Z', '2026-03-07T15:45:00Z'],
+            ['W-west', '2026-03-07T14:00:00Z', null],
+            ['W-limit', '9999-12-29', '9999-12-30']
+        ]) {
+            const schedule = expected.get('task/' + id).payload.schedule;
+            pending.set(id, [{schedule: {...schedule, start, due}}]);
+        }
+        if (variant === '--shift-replay') {
+            for (const change of changes) {
+                const id = change.entities[0].entityId;
+                const next = pending.get(id)?.shift();
+                assert.ok(next, 'Unexpected shift for ' + id);
+                revise('task/' + id, next);
+            }
+            for (const remaining of pending.values()) assert.equal(remaining.length, 0);
+        }
+    } else if (batch) {
         assert.equal(expected.size, batchDate ? 4 : 7);
         assert.equal(expected.get('task/B-calls').payload.itemType, 'note');
         assert.equal(expected.get('task/B-done').payload.status, 'completed');

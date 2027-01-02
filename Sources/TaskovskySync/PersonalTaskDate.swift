@@ -45,6 +45,11 @@ public struct PersonalTaskDate: Sendable {
         try self.init(occurrence.task, today: today, defaults: workspace.preferencePayload("captureDefaults")?["value"])
     }
 
+    init(shifting task: AccountRecord) throws {
+        guard let day = task.scheduleForEditing?.start.day else { throw ReplicaError.staleRecord }
+        try self.init(task, today: day, defaults: nil)
+    }
+
     private init(_ task: AccountRecord, today: AccountDay, defaults: WireValue?) throws {
         owner = task.key
         canSnooze = !task.isClosed

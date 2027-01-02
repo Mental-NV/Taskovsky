@@ -548,6 +548,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func shiftTasks(_ change: PersonalBatchShift.Change, undo: Bool) async throws -> AccountWorkspace {
+        let session = try current(change.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.shiftTasks(change, undo: undo)
+        guard active?.id == change.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveTaskTags(_ draft: PersonalTaskTags) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

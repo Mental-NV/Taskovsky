@@ -242,13 +242,22 @@ extension ProfileReplica {
     }
 
     func applyBatch(_ value: PersonalBatchSelection.Edit, to selection: PersonalBatchSelection) throws {
+        try commitSelection(selection) { try selection.changes(in: $0, edit: value) }
+    }
+
+    func shiftTasks(_ change: PersonalBatchShift.Change, undo: Bool) throws {
+        try commitSelection(change.selection) { try change.changes(in: $0, undo: undo) }
+    }
+
+    private func commitSelection(_ selection: PersonalBatchSelection,
+                                 changes: (ReplicaSnapshot) throws -> [(AccountRecord, WireValue)]) throws {
         try db.transaction {
             let position = try writablePosition()
             guard position.schema == 3, selection.keys.allSatisfy({ $0.profile == profile }) else {
                 throw ReplicaError.staleRequest
             }
             try verifyInbox(Contract.load(3))
-            for (record, payload) in try selection.changes(in: readSnapshot(), edit: value) {
+            for (record, payload) in try changes(readSnapshot()) {
                 try enqueueTaskReplacement(record, payload: payload, position: position)
             }
         }

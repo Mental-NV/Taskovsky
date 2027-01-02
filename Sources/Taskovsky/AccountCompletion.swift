@@ -193,12 +193,17 @@ struct AccountTaskNotice: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
-        } else if let notice = model.conversionNotice {
-            let note = notice.change.toNote
-            let title = note ? (ru ? "Преобразовано в заметку" : "Converted to note")
-                             : (ru ? "Преобразовано в задачу" : "Converted to task")
-            undo(russian: ru, status: (TaskTypeAction.icon(toNote: note), title)) {
-                model.undoConversion(notice)
+        } else if let notice = model.batchNotice {
+            switch notice.change {
+            case .conversion(let change):
+                let note = change.toNote
+                let title = note ? (ru ? "Преобразовано в заметку" : "Converted to note")
+                                 : (ru ? "Преобразовано в задачу" : "Converted to task")
+                undo(russian: ru, status: (TaskTypeAction.icon(toNote: note), title)) { model.undoBatch(notice) }
+            case .shift:
+                undo(russian: ru, status: ("calendar", ru ? "Даты перенесены" : "Dates shifted")) {
+                    model.undoBatch(notice)
+                }
             }
         } else if let notice = model.trashNotice {
             undo(russian: ru, status: ("trash", ru ? "Перемещено в корзину" : "Moved to Trash")) {

@@ -1,12 +1,16 @@
 import SwiftUI
 import TaskovskySync
 
-@MainActor final class AccountBatchDateEditor: Identifiable {
+@MainActor @Observable final class AccountBatchDateEditor: Identifiable {
     let selection: PersonalBatchSelection
     let today: AccountDay
     let calendar: AccountCaptureDate
 
-    init(_ selection: PersonalBatchSelection, owner: AccountWorkspace, today: AccountDay) {
+    let direct: Bool
+    var shift: PersonalBatchShift?
+
+    init(_ selection: PersonalBatchSelection, owner: AccountWorkspace, today: AccountDay, direct: Bool) {
+        self.direct = direct
         self.selection = selection
         self.today = today
         calendar = AccountCaptureDate(day: today, rule: nil, firstWeekday: owner.firstWeekday,
@@ -25,6 +29,11 @@ struct AccountBatchDateCommands: View {
         quick(ru ? "Сегодня" : "Today", days: 0)
         quick(ru ? "Завтра" : "Tomorrow", days: 1)
         quick(ru ? "Через неделю" : "Next Week", days: 7)
+        if !selection.dated.isEmpty {
+            Button(ru ? "Сдвинуть даты…" : "Advance or Delay…") {
+                model.chooseGroupDate(selection, shift: true)
+            }
+        }
         Button(ru ? "Очистить дату" : "Clear Date") { model.setGroupDate(nil, for: selection) }
             .keyboardShortcut("d", modifiers: [.command, .shift])
     }
@@ -39,6 +48,7 @@ struct AccountBatchDateCommands: View {
 struct AccountBatchDateButton: View {
     @ObservedObject var model: MacAccount
     let compact: Bool
+    var direct = false
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var zone
     @FocusState private var focused: Bool
@@ -46,16 +56,16 @@ struct AccountBatchDateButton: View {
 
     var body: some View {
         let ru = locale.language.languageCode?.identifier == "ru"
-        let title = ru ? "Срок" : "Due Date"
+        let title = direct ? (ru ? "Сдвинуть даты" : "Advance or Delay") : (ru ? "Срок" : "Due Date")
         let selection = model.batchSelection
-        let common = selection?.commonSchedule(clock: AccountClock(zone: zone))
+        let common = direct ? nil : selection?.commonSchedule(clock: AccountClock(zone: zone))
         let caption = common.map {
             TaskDateText.day($0.start.day, ru: ru, year: true) +
                 ($0.allDay ? "" : ", " + TaskDateText.time($0.start.second, ru: ru))
         } ?? title
-        Button { if let selection { model.chooseGroupDate(selection) } } label: {
+        Button { if let selection { model.chooseGroupDate(selection, shift: direct, direct: direct) } } label: {
             HStack(spacing: 9) {
-                Image(systemName: "calendar").frame(width: compact ? 24 : 16)
+                Image(systemName: direct ? "arrow.left.and.right" : "calendar").frame(width: compact ? 24 : 16)
                 if !compact {
                     Text(verbatim: caption).lineLimit(1)
                     Spacer()
@@ -64,23 +74,21 @@ struct AccountBatchDateButton: View {
             .foregroundStyle(common == nil ? Color.primary : Color.accentColor)
             .frame(minHeight: compact ? 26 : 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(title + " (⌘D)").accessibilityLabel(title)
-        .accessibilityValue(common == nil ? "" : caption).accessibilityIdentifier("BatchDate")
+        .buttonStyle(.plain).help(direct ? title : title + " (⌘D)").accessibilityLabel(title)
+        .accessibilityValue(common == nil ? "" : caption).accessibilityIdentifier(direct ? "BatchShift" : "BatchDate")
         .focusable(true, interactions: .edit).focused($focused)
         .onKeyPress(keys: [.return, .space]) { _ in
             // SwiftUI processes this key during a view update.
-            if let selection { Task { @MainActor in model.chooseGroupDate(selection) } }
+            if let selection { Task { @MainActor in model.chooseGroupDate(selection, shift: direct, direct: direct) } }
             return .handled
         }
         .disabled(!model.canSetGroupDate)
-        .popover(item: Binding(get: { model.batchDateEditor }, set: { editor in
-            if editor == nil, let open = model.batchDateEditor { model.cancelGroupDate(open) }
+        .popover(item: Binding(get: { presented }, set: { editor in
+            if editor == nil, let open = presented { model.cancelGroupDate(open) }
         }), arrowEdge: .bottom) { editor in
-            AccountBatchDatePanel(draft: editor.calendar, today: editor.today, ru: ru, cancel: { model.cancelGroupDate(editor) }) {
-                model.applyGroupDate($0, from: editor)
-            }
+            AccountBatchDateContent(model: model, editor: editor, ru: ru)
         }
-        .onChange(of: model.batchDateEditor?.id) { old, next in
+        .onChange(of: presented?.id) { old, next in
             if old != nil && next == nil { restoreFocus = true }
         }
         .onChange(of: model.canSetGroupDate && restoreFocus) { _, ready in
@@ -89,12 +97,39 @@ struct AccountBatchDateButton: View {
             focused = true
         }
     }
+
+    private var presented: AccountBatchDateEditor? {
+        guard let open = model.batchDateEditor, open.direct == direct else { return nil }
+        return open
+    }
+}
+
+struct AccountBatchDateContent: View {
+    @ObservedObject var model: MacAccount
+    let editor: AccountBatchDateEditor
+    let ru: Bool
+
+    var body: some View {
+        if let shift = editor.shift {
+            AccountBatchShiftPanel(shift: shift, ru: ru, cancel: { model.cancelGroupDate(editor) }) {
+                model.applyGroupShift($0, from: editor)
+            }
+        } else {
+            AccountBatchDatePanel(draft: editor.calendar, today: editor.today, ru: ru,
+                                  openShift: editor.selection.dated.isEmpty ? nil : {
+                editor.shift = PersonalBatchShift(editor.selection)
+            }, cancel: { model.cancelGroupDate(editor) }) {
+                model.applyGroupDate($0, from: editor)
+            }
+        }
+    }
 }
 
 struct AccountBatchDatePanel: View {
     let draft: AccountCaptureDate
     let today: AccountDay
     let ru: Bool
+    var openShift: (() -> Void)? = nil
     let cancel: () -> Void
     let apply: (AccountDay?) -> Void
 
@@ -106,6 +141,13 @@ struct AccountBatchDatePanel: View {
                 quick("calendar.badge.plus", ru ? "Через неделю" : "Next Week", 7)
             }
             AccountDayGrid(draft: draft, ru: ru, today: today, selectsOnMove: true)
+            if let openShift {
+                Button(action: openShift) {
+                    Label(ru ? "Сдвинуть даты…" : "Advance or Delay…", systemImage: "arrow.left.and.right")
+                        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("BatchChoice-shift")
+            }
             Divider()
             HStack {
                 Button(ru ? "Очистить" : "Clear") { apply(nil) }

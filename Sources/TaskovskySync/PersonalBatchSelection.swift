@@ -33,6 +33,12 @@ public struct PersonalBatchSelection: Sendable {
         priorityKeys = Set(ordinary.filter { $0.taskProgress != nil }.map(\.key))
     }
 
+    public var dated: [AccountRecord] {
+        selection.filter { dateKeys.contains($0.key) && $0.payload["schedule"]?.object != nil }
+    }
+
+    public var showsShiftButton: Bool { priorityKeys.count == selection.count && !dated.isEmpty }
+
     /// The caption is in the display zone. Day arithmetic below uses the saved zone.
     public func commonSchedule(clock: AccountClock) -> AccountSchedule? {
         let ordinary = selection.filter { dateKeys.contains($0.key) }
@@ -42,7 +48,7 @@ public struct PersonalBatchSelection: Sendable {
         return first.schedule(clock: clock)
     }
 
-    private static func writable(_ items: [AccountRecord], in state: ReplicaSnapshot) -> [AccountRecord] {
+    static func writable(_ items: [AccountRecord], in state: ReplicaSnapshot) -> [AccountRecord] {
         items.filter { task in
             guard task.isNote || task.taskProgress != nil, task.payload["lifecycle"] == .string("active"),
                   let id = task.projectID,
@@ -52,7 +58,7 @@ public struct PersonalBatchSelection: Sendable {
         }
     }
 
-    private static func ordinary(_ tasks: [AccountRecord], in state: ReplicaSnapshot) -> [AccountRecord] {
+    static func ordinary(_ tasks: [AccountRecord], in state: ReplicaSnapshot) -> [AccountRecord] {
         let linked = Set(state.records.values.compactMap { row in
             row.key.kind == "series" && !row.deleted ? row.payload["linkedTaskId"]?.string : nil
         })

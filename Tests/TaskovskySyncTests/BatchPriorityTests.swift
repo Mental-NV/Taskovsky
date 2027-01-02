@@ -21,6 +21,95 @@ final class BatchPriorityTests: XCTestCase {
         try ids.map { id in try XCTUnwrap(owner.state.records.values.first { $0.key.id == id }, id) }
     }
 
+    func testBatchShiftCountsOnlyDatedRowsAndRechecksUndoImages() async throws {
+        let (replica, owner) = try await fixtureAccount()
+        let selected = try rows(owner, "A-note", "A-slot0", "A-due", "A-range", "A-journal")
+        let batch = try XCTUnwrap(PersonalBatchSelection(owner, selection: selected))
+        XCTAssertFalse(batch.showsShiftButton)
+        let editor = try XCTUnwrap(PersonalBatchShift(batch))
+        XCTAssertNil(editor.commonZone)
+        XCTAssertTrue(editor.includesAllDay)
+        XCTAssertEqual(editor.count, 3)
+        var input = editor.initial
+        input.preset = 60
+        XCTAssertThrowsError(try editor.prepare(input))
+        input.preset = nil
+        input.unit = .days
+        for amount in ["", "0", "-1", "31", "1.5", "x"] {
+            input.amount = amount
+            XCTAssertThrowsError(try editor.preview(input))
+            XCTAssertThrowsError(try editor.prepare(input))
+        }
+        input.amount = "7"
+        guard case .multiple(3, 10080) = try editor.preview(input) else { return XCTFail() }
+        let change = try editor.prepare(input)
+        XCTAssertEqual(change.keys, Set(selected[1...3].map(\.key)))
+        try await replica.shiftTasks(change, undo: false)
+        let shifted = try await replica.snapshot()
+        XCTAssertEqual(shifted.pending, change.keys)
+        let start = shifted.records[selected[1].key]?.payload["schedule"]
+        XCTAssertEqual(start?["start"], .string("2026-03-09T13:00:00Z"))
+        XCTAssertEqual(start?["due"], .string("2026-03-09T14:00:00Z"))
+        XCTAssertEqual(shifted.records[selected[2].key]?.payload["schedule"]?["start"], .null)
+        XCTAssertEqual(shifted.records[selected[2].key]?.payload["schedule"]?["due"], .string("2026-03-09"))
+        XCTAssertEqual(shifted.records[selected[3].key]?.payload["schedule"]?["due"], .string("2026-03-11"))
+        XCTAssertThrowsError(try change.changes(in: shifted, undo: false))
+        for (current, restored) in try change.changes(in: shifted, undo: true) {
+            XCTAssertEqual(restored, owner.state.records[current.key]?.payload)
+        }
+        let peer = try XCTUnwrap(shifted.records[selected[3].key])
+        let nextOwner = AccountWorkspace(session: owner.session, profile: owner.profile, email: owner.email,
+            inbox: owner.inbox, state: shifted, profileDirectory: root)
+        let later = try XCTUnwrap(PersonalBatchSelection(nextOwner, selection: [selected[0], peer]))
+        try await replica.applyBatch(.priority(.high), to: later)
+        let newer = try await replica.snapshot()
+        XCTAssertNotEqual(newer.records[peer.key]?.payload, peer.payload)
+        do {
+            try await replica.shiftTasks(change, undo: true)
+            XCTFail("A changed peer must prevent the entire Undo")
+        } catch ReplicaError.staleRecord {}
+        let latest = try await replica.snapshot()
+        XCTAssertEqual(latest.pending, newer.pending)
+        for (key, row) in newer.records { XCTAssertEqual(latest.records[key]?.payload, row.payload) }
+    }
+
+    func testBatchShiftSinglePreviewAndUndatedSelection() async throws {
+        let (_, owner) = try await fixtureAccount()
+        let rows = try rows(owner, "A-slot0", "A-note", "A-root")
+        let none = try XCTUnwrap(PersonalBatchSelection(owner, selection: Array(rows.suffix(2))))
+        XCTAssertNil(PersonalBatchShift(none))
+        let pair = try XCTUnwrap(PersonalBatchSelection(owner, selection: [rows[0], rows[2]]))
+        XCTAssertTrue(pair.showsShiftButton)
+        let editor = try XCTUnwrap(PersonalBatchShift(pair))
+        XCTAssertEqual(editor.commonZone, "America/New_York")
+        var input = editor.initial
+        input.advance = true
+        input.preset = 15
+        guard case .single(let draft) = try editor.preview(input) else { return XCTFail() }
+        let schedule = try draft.schedule()
+        XCTAssertEqual(schedule["start"], .string("2026-03-02T13:45:00Z"))
+        XCTAssertEqual(schedule["due"], .string("2026-03-02T14:45:00Z"))
+        let after = try editor.prepare(input).changes(in: owner.state, undo: false)
+        XCTAssertEqual(after.count, 1)
+        XCTAssertEqual(after[0].1["schedule"], schedule)
+    }
+
+    func testBatchShiftRejectsReversedClockGapEvenIfAnotherRowCanMove() async throws {
+        let (_, owner) = try await fixtureAccount()
+        var image = try XCTUnwrap(WireValue.parse(fixture("populated"))["entities"]?.array?
+            .first { $0["entityId"] == .string("A-slot0") }?.object)
+        var fields = try XCTUnwrap(image["payload"]?.object)
+        fields["schedule"] = .object(["mode": .string("instant"), "timeZone": .string("America/New_York"),
+            "start": .string("2026-03-07T07:30:17Z"), "due": .string("2026-03-07T08:10:17Z")])
+        image["payload"] = .object(fields)
+        let task = try AccountRecord(image: .object(image), profile: owner.profile, contract: Contract.load(3))
+        let pair = try XCTUnwrap(PersonalBatchSelection(owner, selection: rows(owner, "A-range") + [task]))
+        let draft = try XCTUnwrap(PersonalBatchShift(pair))
+        XCTAssertThrowsError(try draft.prepare(draft.initial)) { error in
+            XCTAssertEqual(error as? PersonalTaskDate.Issue, .invalidRange)
+        }
+    }
+
     func testBatchDateMovesNotesRangesAndClosedTasksWithoutTouchingOtherFields() async throws {
         let (replica, owner) = try await fixtureAccount()
         let selected = try rows(owner, "A-note", "A-root", "A-due", "A-range", "A-slot0", "A-completed", "A-abandoned",

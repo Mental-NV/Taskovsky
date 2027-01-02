@@ -104,7 +104,7 @@ extension MacAccountTests {
         XCTAssertEqual(model.selectionGroup?.anchor, task.key)
         XCTAssertEqual(model.selectionGroup?.keys, group.keys)
         XCTAssertEqual(model.batchSelection?.commonPriority, .medium)
-        XCTAssertNil(model.conversionNotice)
+        XCTAssertNil(model.batchNotice)
         try await render(AccountPanel(model: model, openLocal: {}).environment(\.locale, Locale(identifier: "ru_RU"))
                             .transaction { $0.disablesAnimations = true },
                          name: "closed-priority", widths: [1440, 1024, 400], dark: true)
