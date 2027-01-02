@@ -6,6 +6,7 @@ Look up earlier observations here only when investigating a regression, a report
 
 ## Recent checkpoints
 
+- [iPhone drawer and editor transitions](phone-navigation.md) · I02 and I06.
 - [Web links in descriptions](web-links.md) · NOTE2-08.
 - [Quote, fenced code and horizontal line](blocks.md) · NOTE2-07.
 - [iPhone duration popup placement](phone-duration.md) · I09.

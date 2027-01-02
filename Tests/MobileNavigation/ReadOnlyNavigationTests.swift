@@ -161,24 +161,40 @@ final class ReadOnlyNavigationTests: XCTestCase {
             cancel.tap()
             waitGone(cancel)
         }
+        let backdrop = app.buttons["drawerBackdrop"]
+        func visit(_ key: String, _ title: String) {
+            app.buttons["Open navigation"].tap()
+            XCTAssertTrue(backdrop.waitForExistence(timeout: 5))
+            let row = app.buttons["smartDrawer-" + key]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue(row.isEnabled)
+            let frame = row.frame
+            XCTAssertTrue(app.frame.contains(frame))
+            XCTAssertGreaterThanOrEqual(frame.minY, app.buttons["drawerDone"].frame.maxY)
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+            XCTAssertLessThan(frame.maxX, app.frame.width * 0.9)
+            XCTAssertFalse(app.buttons["openCapture"].isEnabled)
+            // XCTest can return {-1, -1} on iOS 27 for a visible drawer row.
+            // Verify an actual hit and a different destination on every visit.
+            if !row.isHittable { attach(app, "Drawer activation point unavailable for " + title) }
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            waitGone(backdrop)
+            XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
+        }
         verifyCaptureRestored()
         for _ in 0..<2 {
             app.buttons["Open navigation"].tap()
-            let backdrop = app.buttons["drawerBackdrop"]
             XCTAssertTrue(backdrop.waitForExistence(timeout: 5))
-            let today = app.buttons["smartDrawer-today"]
-            XCTAssertTrue(today.isHittable)
-            XCTAssertLessThan(today.frame.maxX, app.frame.width * 0.9)
             XCTAssertFalse(app.buttons["openCapture"].isEnabled)
             attach(app, "Tasks left drawer")
             backdrop.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
             waitGone(backdrop)
             verifyCaptureRestored()
+            visit("inbox", "Inbox")
+            verifyCaptureRestored()
+            visit("today", "Today")
         }
-        app.buttons["Open navigation"].tap()
-        app.buttons["smartDrawer-inbox"].tap()
-        waitGone(app.buttons["drawerBackdrop"])
-        XCTAssertTrue(app.staticTexts["Inbox"].firstMatch.waitForExistence(timeout: 5))
         verifyCaptureRestored()
         app.buttons["Open navigation"].tap()
         app.buttons["drawerDone"].tap()
@@ -6561,7 +6577,9 @@ extension ReadOnlyNavigationTests {
         XCTAssertTrue(archived.exists)
         attach(app, "Archived list in navigation")
         app.buttons["Work"].tap()
+        waitGone(app.buttons["drawerBackdrop"])
         app.buttons["Prepare the weekly plan"].tap()
+        XCTAssertTrue(app.buttons["taskDetailDone"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Archived"].exists)
         XCTAssertFalse(app.buttons["editTitle"].isEnabled)
         app.buttons["taskDetailDone"].tap()
@@ -6572,9 +6590,11 @@ extension ReadOnlyNavigationTests {
         finishOrganizationEdit(app)
         app.buttons["organizationManagerDone"].tap()
         app.buttons["Today"].tap()
+        waitGone(app.buttons["drawerBackdrop"])
         XCTAssertFalse(app.buttons["Prepare the weekly plan"].exists)
         goTo("Work", in: app)
         app.buttons["Prepare the weekly plan"].tap()
+        XCTAssertTrue(app.buttons["taskDetailDone"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["editTitle"].isEnabled)
     }
 
@@ -8957,7 +8977,12 @@ extension ReadOnlyNavigationTests {
         none.tap()
         app.buttons["tagCancel"].tap()
         app.alerts["Discard changes?"].buttons["Discard Changes"].tap()
-        app.buttons["manageTag-" + childID].tap()
+        waitGone(app.alerts["Discard changes?"])
+        waitGone(app.buttons["tagCancel"])
+        let child = app.buttons["manageTag-" + childID]
+        XCTAssertTrue(child.isHittable)
+        child.tap()
+        XCTAssertTrue(app.buttons["tagParent"].waitForExistence(timeout: 5))
         app.buttons["tagParent"].tap()
         XCTAssertEqual(app.buttons["tagParentChoice-" + rootID].value as? String, "Selected")
     }

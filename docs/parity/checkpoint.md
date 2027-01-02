@@ -2,9 +2,9 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [Web links in descriptions](history/web-links.md)**
+**2027-01-02 · [iPhone drawer and editor transitions](history/phone-navigation.md)**
 
-Mac web links passed focused local checks with five verified revisions. See the [iPhone duration popup](history/phone-duration.md) for the last phone correction. Full phone compatibility, matched results and gate credit remain open.
+Five targeted navigation tests passed on iOS 27 and 26.5. The last Mac change was [web links in descriptions](history/web-links.md). Full phone compatibility, matched results and gate credit remain open.
 
 ## Phase 0 readiness
 
@@ -25,6 +25,6 @@ Continue phase 4 with [TASK3-01](groups/TASK3.md#task3-01). Trace mixed selectio
 ## Open issues
 
 - **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
-- **iPhone** · The [iOS 27 rerun](history/web-links.md#findings) reproduced drawer, archive and parent tag failures. Verify Today’s hit target after the drawer opens and wait for the correct detail or manager after transitions. Check [highlight and Board](history/blocks.md#iphone-diagnostics) separately. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. The [26.5 scheme](history/blocks.md#checks) passed on the spelling tree. Repeat mobile qualification on the final candidate.
+- **iPhone** · The [drawer checks](history/phone-navigation.md) reached Inbox and Today by touch. XCTest reported no activation point for either on iOS 27. Recheck default activation on a device and on the next runtime. Check [highlight and Board](history/blocks.md#iphone-diagnostics) separately. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. The [26.5 scheme](history/blocks.md#checks) passed on the spelling tree. Repeat mobile qualification on the final candidate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
 - **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
