@@ -79,6 +79,7 @@ struct TaskovskyApp: App {
             .commands {
                 CalendarNavigationCommands(shortcuts: calendarShortcuts)
                 WorkspaceCommands(mode: mode, account: mode.account)
+                AccountBatchCommands()
             }
         Settings {
             if mode.showsAccount {

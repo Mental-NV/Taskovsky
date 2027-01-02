@@ -19,6 +19,12 @@ The [live trial](../history/README.md#connected-ticktick-pilot) used TickTick 8.
 
 On Mac use the footer More menu and place conversion before Delete in row and card menus. In [multi-selection](../../../Sources/Taskovsky/AccountTaskTags.swift), show the count and Cancel above Tags and a blue conversion button. Use just the icons with accessible labels and help in the narrow toolbar. Offer [Undo](../../../Sources/Taskovsky/AccountCompletion.swift) for eight seconds. Keep eligibility and recovery under [TaskovskyNet rules](../groups/NOTE1.md#note1-02). No sticky note, paid cue or placeholder for an unsupported command. Check [unobserved states](../evidence/NOTE1-02.json) before direct comparison.
 
+## Mixed selection and priority
+
+2027-01-02 · [TASK3-01](../groups/TASK3.md#task3-01) · TickTick 8.2.20 (922), English light, folded Inbox. Command-click added a note to the selected task. Both 40 pt rows shared a continuous highlight. The count’s blue number and Cancel sat above a pale group with Due Date, Inbox and Tags. Merge and Convert to Note were dim in the two-column grid. The panel and right-click menu omitted Priority. The Task menu offered Set No, Low, Medium and High Priority. Medium turned the task checkbox orange. The note glyph and selection stayed in place. None restored gray. Cancel cleared both highlights.
+
+Use the [Task menu and flag](../../../Sources/Taskovsky/AccountBatchPriority.swift). TaskovskyNet also requires the panel button and selected-row menu. Reuse the detail flag’s red, orange, blue and hollow choices and keyboard navigation. Keep the count independent of writable IDs. At narrow widths keep the labeled flag accessible beside Tags in the selection bar. Keep [mixed picker placement](../evidence/TASK3-01.json) open for review. Omit crowns, paid cues and unrelated commands.
+
 ## Notes in a personal list
 
 2027-01-01 · [NOTE1-01](../groups/NOTE1.md#note1-01) · TickTick 8.2.20 (922) opened to an empty private Inbox. File offered Add Task, Search and Sync. Focusing Add task revealed a blue border with a plus on the left, a calendar and chevron on the right. The empty Inbox menus, sidebar header and composer did not establish how to create and safely remove a private note list. No item submitted. Verified original Inbox, section expansion and order, then quit.

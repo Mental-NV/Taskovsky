@@ -1,0 +1,34 @@
+{
+  "id": "TASK3-01",
+  "taskovskyNet": "b4c6ce0533d97a83ac60b3f542e4bbab5270cf59",
+  "ticktick": "8.2.20 (922)",
+  "owner": "Mac workflow implementer",
+  "fixture": "Disposable v3 personal Watch register in title order. A. Read the tide tables, B. Check the channel, C. Record the call signs (note), D. Confirm the logbook. All start at 0. Include a completed and an abandoned task, linked series, pinned content with protected Markdown, reminders, archived and unselected siblings. Connected observation in private Inbox with unique titles QA7KM3 Channel and QA7KM3 Calls (convert the latter to a note).",
+  "handler": "Shell.ShowBatchSelection and ShowBatchMenu, TaskBatchPanel.Update, Shell.Commands and Shell.RunBatchAction(Priority) → ReminderOccurrence.Prune → Replica.PutTaskSelection and CheckTaskSelection. Full task replacement under server Payloads rules. See groups/TASK3.md.",
+  "macRoute": "Account list → Shift-Down, Shift-click or Command-click → selection in MacAccount → docked or compact selection panel and context or Task menu → priority → AccountClient and PersonalSync. See design/shared.md.",
+  "expected": "Count every selected row. Select B and C, refuse merge and conversion. Escape out of Priority without changes, then Medium writes only B=3. Reset to 0. Cancel clears selection. High and Low affect active ordinary open and closed tasks, skipping notes, linked or generated rows and archived or trashed targets. Prune stale snoozes and skip unchanged payloads. Retain all other fields. No priority Undo. Reject changed rows or stale session, paused, legacy and joined profiles without partial writes.",
+  "locales": [
+    "en-US",
+    "ru-RU"
+  ],
+  "checks": [
+    "Check exact keys, payloads, pending writes, offline restart, lost response replay and independent server readback including no-ops and invalid targets.",
+    "Verify focus, count, disabled actions, keyboard and pointer, scroll, resize, Escape and cancellation. Check action placement, light and dark appearances and reduced motion. Track Date, Merge and pending command routes separately."
+  ],
+  "adaptation": "TickTick mixed panel and row menu omit Priority. Task menu offers all four values. Keep that route, add the TaskovskyNet panel and selected-row commands with the observed flag colors. Show the count, Cancel and unavailable conversion. No paid cues or Sticky Note. See design/shared.md.",
+  "states": [
+    {"key":"anchor","case":"batch-mixed-selection","phase":"start","state":"Single ordinary task focused before extending.","class":"direct","representative":true},
+    {"key":"mixed","case":"batch-mixed-selection","phase":"final","state":"Highlighted task and note, count, properties, disabled Merge and Convert.","class":"direct","representative":true},
+    {"key":"small","case":"batch-mixed-selection-compact-100","phase":"final","state":"Compact selection and accessible property actions without overlap.","class":"blocked","reason":"Exact mixed batch presentation unverified.","nextObservation":"Compact selection and accessible property actions without overlap.","retry":"When the matching fixture and control are independently confirmed on the installed build."},
+    {"key":"wide","case":"batch-mixed-selection-100","phase":"final","state":"Wide panel with separate Date and Priority targets.","class":"blocked","reason":"Exact mixed batch presentation unverified.","nextObservation":"Wide panel with separate Date and Priority targets.","retry":"When the matching fixture and control are independently confirmed on the installed build."},
+    {"key":"menu","case":"batch-mixed-selection","phase":"static","state":"Right-click the selected task with the note also selected.","class":"direct","representative":true},
+    {"key":"choices","case":"batch-mixed-selection","phase":"static","state":"Task menu with four priority commands.","class":"direct","representative":true},
+    {"key":"escape","case":"batch-mixed-selection","phase":"cancel","state":"Escape leaves the highlighted pair unchanged.","class":"direct","representative":false},
+    {"key":"medium","case":"batch-mixed-selection","phase":"final","state":"Medium changes just the task and leaves the pair selected.","class":"direct","representative":true},
+    {"key":"cancel","case":"batch-mixed-selection","phase":"cancel","state":"Reset to None and clear selection with Cancel.","class":"direct","representative":true},
+    {"key":"closed","case":"batch-mixed-selection","phase":"final","state":"Open and closed rows change priority together.","class":"blocked","reason":"Exact mixed batch presentation unverified.","nextObservation":"Open and closed rows change priority together.","retry":"When the matching fixture and control are independently confirmed on the installed build."},
+    {"key":"refuse","case":"batch-mixed-selection","phase":"static","state":"No eligible tasks, Priority unavailable.","class":"blocked","reason":"Exact mixed batch presentation unverified.","nextObservation":"No eligible tasks, Priority unavailable.","retry":"When the matching fixture and control are independently confirmed on the installed build."},
+    {"key":"changed","case":"batch-mixed-selection","phase":"final","state":"Changed selection rejected without writes.","class":"blocked","reason":"Exact mixed batch presentation unverified.","nextObservation":"Changed selection rejected without writes.","retry":"When the matching fixture and control are independently confirmed on the installed build."},
+    {"key":"picker","case":"batch-mixed-selection","phase":"static","state":"Mixed panel flag and Priority choices, including focus and Escape.","class":"blocked","reason":"Priority visible only in Task menu for this mixed selection on 922.","nextObservation":"Check the mixed panel and row command for equivalent flags and keyboard navigation.","retry":"When a supported alternate mixed priority picker is found or design review approves written criteria."}
+  ]
+}

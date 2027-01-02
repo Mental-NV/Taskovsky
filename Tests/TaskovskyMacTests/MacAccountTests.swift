@@ -2966,6 +2966,7 @@ final class MacAccountTests: XCTestCase {
     enum LayoutFixture: String {
         case datePilot = "date-pilot"
         case notes
+        case batchPriority = "batch-priority"
         case noteConversion = "note-conversion"
         case noteFilter = "note-filter"
         case writing
@@ -8624,6 +8625,7 @@ final class MacAccountTests: XCTestCase {
         XCTAssertEqual(restored.navigation?.tag, parent.key.id)
         XCTAssertEqual(restored.visibleRows.map(\.id), [task.key.id])
         try await render(AccountPanel(model: restored, openLocal: {}), name: "tags-offline", widths: [1024, 400], dark: true)
+        try await settleOfflineRefresh(restored, transport: retry)
         await retry.connect(dropping: true)
         restored.syncNow()
         try await waitForIdle(restored)

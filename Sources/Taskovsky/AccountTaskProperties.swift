@@ -128,7 +128,8 @@ extension CapturePriority {
 }
 
 struct AccountPriorityChoices: View {
-    let selected: CapturePriority
+    let selected: CapturePriority?
+    var identifier = "DetailPriority"
     let choose: (CapturePriority?) -> Void
     @Environment(\.locale) private var locale
     @FocusState private var focused: CapturePriority?
@@ -153,7 +154,7 @@ struct AccountPriorityChoices: View {
                 .focused($focused, equals: priority)
                 .accessibilityLabel(priority.detailLabel(ru))
                 .accessibilityAddTraits(priority == selected ? .isSelected : [])
-                .accessibilityIdentifier("DetailPriority-" + String(priority.rawValue))
+                .accessibilityIdentifier(identifier + "-" + String(priority.rawValue))
                 .onKeyPress(keys: [.return, .space]) { _ in choose(priority); return .handled }
             }
         }
@@ -161,12 +162,12 @@ struct AccountPriorityChoices: View {
         .onKeyPress(keys: [.tab, .upArrow, .downArrow], phases: [.down, .repeat]) { key in
             let values = CapturePriority.allCases
             let previous = key.key == .upArrow || key.key == .tab && key.modifiers.contains(.shift)
-            let current = values.firstIndex(of: focused ?? selected) ?? 0
+            let current = values.firstIndex(of: focused ?? selected ?? .high) ?? 0
             focused = values[(current + (previous ? values.count - 1 : 1)) % values.count]
             return .handled
         }
         .onExitCommand { choose(nil) }
-        .task { await Task.yield(); focused = selected }
+        .task { await Task.yield(); focused = selected ?? .high }
     }
 }
 

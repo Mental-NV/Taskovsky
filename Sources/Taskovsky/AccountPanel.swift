@@ -760,7 +760,7 @@ struct AccountPanel: View {
             }
             .padding(.bottom, inline ? 4 : 0)
             if let group = model.selectionGroup, !layout.docked {
-                AccountBatchTags(model: model, count: group.keys.count, compact: true)
+                AccountBatchPanel(model: model, count: group.keys.count, compact: true)
                     .padding(.horizontal, 8).frame(minHeight: 39)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
             } else if inline {
@@ -872,7 +872,7 @@ struct AccountPanel: View {
         let page = writing.immersive != nil && writing.immersive == item?.key
         return VStack(alignment: .leading, spacing: 14) {
             if let group = model.selectionGroup {
-                AccountBatchTags(model: model, count: group.keys.count)
+                AccountBatchPanel(model: model, count: group.keys.count)
                 AccountTaskNotice(model: model)
             } else if let item, case .shared = item.key.scope {
                 let ru = locale.language.languageCode?.identifier == "ru"

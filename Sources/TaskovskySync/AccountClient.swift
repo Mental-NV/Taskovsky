@@ -540,6 +540,14 @@ public actor AccountClient {
         return try await session.view()
     }
 
+    public func setPriority(_ value: CapturePriority, for selection: PersonalBatchPriority) async throws -> AccountWorkspace {
+        let session = try current(selection.session)
+        guard !upgrading else { throw ServerError.inProgress }
+        try await session.replica.setPriority(value, for: selection)
+        guard active?.id == selection.session else { throw ReplicaError.staleRequest }
+        return try await session.view()
+    }
+
     public func saveTaskTags(_ draft: PersonalTaskTags) async throws -> AccountWorkspace {
         let session = try current(draft.session)
         guard !upgrading else { throw ServerError.inProgress }

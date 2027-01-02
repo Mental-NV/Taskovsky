@@ -1,4 +1,4 @@
-// Independent v3 readback for NOTE1 and NOTE2. Never use the Mac session or its local cache.
+// Independent v3 readback for NOTE1, NOTE2 and mixed selection. Never use the Mac session or its local cache.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -52,9 +52,10 @@ const formats = new Map([
     ['--writing-steps', ['Logbook', '**Logbook**', 'Logbook', '**Logbook**', '**Logbook**\n/',
         '**Logbook**\n## ', '**Logbook**\n## Readings']]
 ]);
+const batch = ['--batch-initial', '--batch-medium', '--batch-reset', '--batch-replay'].includes(variant);
 const conversion = ['--conversion-initial', '--converted', '--undo', '--reversed', '--conversion-replay'].includes(variant);
 const filtering = ['--filter-initial', '--filter-board', '--filter-list', '--filtered'].includes(variant);
-assert.ok(folder && process.argv.length <= 4 && (conversion || filtering || formats.has(variant) ||
+assert.ok(folder && process.argv.length <= 4 && (batch || conversion || filtering || formats.has(variant) ||
     ['--initial', '--captured', '--moved', '--direct', '--replay'].includes(variant)));
 const read = file => JSON.parse(readFileSync(join(folder, file)));
 const {accountId, origin, email, password} = read('account.json');
@@ -82,7 +83,7 @@ try {
     const {changes} = await response.json();
     const byIdentity = page => new Map(page.entities.map(e => [e.kind + '/' + e.entityId, e]));
     const expected = byIdentity(before);
-    if (!formats.has(variant)) {
+    if (!batch && !formats.has(variant)) {
         assert.equal(expected.size, conversion ? 15 : 10);
         assert.equal(expected.get('project/N-source')?.payload.listType, 'note');
         assert.equal(expected.get('project/N-mixed')?.payload.listType, 'mixed');
@@ -103,7 +104,24 @@ try {
         expectWrite({...original, version: String(BigInt(original.version) + 1n),
             payload: {...original.payload, ...patch}});
     }
-    if (formats.has(variant)) {
+    if (batch) {
+        assert.equal(expected.size, 7);
+        assert.equal(expected.get('task/B-calls').payload.itemType, 'note');
+        assert.equal(expected.get('task/B-done').payload.status, 'completed');
+        if (variant === '--batch-medium' || variant === '--batch-reset') {
+            revise('task/B-channel', {priority: 3});
+            if (variant === '--batch-reset') revise('task/B-channel', {priority: 0});
+        } else if (variant === '--batch-replay') {
+            // Different IDs can replay in either order. Require both complete images, exactly once.
+            const pending = new Set(['B-channel', 'B-done']);
+            for (const change of changes) {
+                const id = change.entities[0].entityId;
+                assert.ok(pending.delete(id));
+                revise('task/' + id, {priority: 3});
+            }
+            assert.equal(pending.size, 0);
+        }
+    } else if (formats.has(variant)) {
         const web = variant.startsWith('--web-');
         if (web || variant.startsWith('--inline-') || variant.startsWith('--block-')) {
             const block = variant.startsWith('--block-');

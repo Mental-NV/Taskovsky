@@ -154,10 +154,14 @@ struct AccountTaskContextMenu: ViewModifier {
     let address: String?
     @Environment(\.locale) private var locale
     @ViewBuilder private var commands: some View {
-        AccountTaskRowActions(model: model, item: item)
-        if let address {
-            Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
-                AccountTaskList.copyLink(address, to: .general)
+        if model.selectionGroup?.keys.contains(item.key) == true {
+            AccountBatchMenu(model: model)
+        } else {
+            AccountTaskRowActions(model: model, item: item)
+            if let address {
+                Button(locale.language.languageCode?.identifier == "ru" ? "Скопировать ссылку" : "Copy link") {
+                    AccountTaskList.copyLink(address, to: .general)
+                }
             }
         }
     }

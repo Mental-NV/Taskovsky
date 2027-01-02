@@ -2,15 +2,15 @@
 
 [Session instructions](goal.md) · [Dependencies](roadmap.md) · [Tracker](tracker.md) · [Audit rules](verification.md#count-and-resume)
 
-**2027-01-02 · [iPhone drawer and editor transitions](history/phone-navigation.md)**
+**2027-01-02 · [Priority on a mixed Mac selection](history/batch-priority.md)**
 
-Five targeted navigation tests passed on iOS 27 and 26.5. The last Mac change was [web links in descriptions](history/web-links.md). Full phone compatibility, matched results and gate credit remain open.
+Priority now targets eligible ordinary tasks in the Mac account list. Checked cancellation, reset and mixed open and completed replay. Full phone compatibility, matched comparisons and gate credit remain open.
 
 ## Phase 0 readiness
 
 | Prerequisite | Last observation and retry |
 | --- | --- |
-| Mac and service | The pinned disposable listener returned HTTP 200. Two-task Inbox and note replay used separate synthetic accounts. Rebuild at the candidate and verify a fresh [service and fixture](../spec/testing/fixtures.md) before live tests. |
+| Mac and service | The pinned disposable listener returned HTTP 200. Mixed priority and lost-reply checks used separate synthetic accounts. Rebuild at the candidate and verify a fresh [service and fixture](../spec/testing/fixtures.md) before live tests. |
 | Windows interoperability | Blocked on a Windows x64 desktop with .NET Framework 4.6.2 targeting pack, Windows SDK 10.0.26100.0 and VS 2022 C++ x64 tools for SmartDate. Run the pinned executable against a disposable service in both authorship directions for [EXIT-05](groups/EXIT.md#exit-05--verify-compatibility-and-replay-for-changed-durable-families). |
 | Isolated TickTick visual comparison | Connected access verified on 8.2.20 (922). Recheck build, account, Inbox, expanded sidebar and private destination [each session](ticktick-qa.md#connected-reference-session). The installed helper passed [1× and 2× self-tests](history/visual-qa.md#two-display-check). [Folding navigation](history/visual-qa.md#folded-inbox) cleared unrelated counters. The reference [open picker](history/inbox-repeat.md) remains blocked on lossless opaque acquisition. |
 
@@ -20,11 +20,11 @@ Try [TIME1-01](groups/TIME1.md#time1-01) for [EXIT-01 and EXIT-02](groups/EXIT.m
 
 ## Next independent Mac action
 
-Continue phase 4 with [TASK3-01](groups/TASK3.md#task3-01). Trace mixed selection, action-specific eligibility, disabled actions and counts. Compare open and closed rows and verify the eligible IDs and their exact changes. Revisit linked Calendar activity editors in their owning phases.
+Continue phase 4 with [TASK3-01](groups/TASK3.md#task3-01). Trace Date, shift and Clear on mixed selections. Check undated and closed rows, Undo, eligible IDs and unchanged fields. Check disabled Merge with [TASK3-02](groups/TASK3.md#task3-02). Revisit linked Calendar activity editors in their owning phases.
 
 ## Open issues
 
-- **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange and list sorting had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
+- **Replay** · [Upcoming Tasks](history/display.md#findings), [Calendar event](history/clocks.md#findings), Arrange, list sorting and [nested tags](history/batch-priority.md#findings) had intermittent reconnect failures. Tests now check the offline refresh before reconnecting. If repeated, retain synthetic request order, outstanding records and refresh timing.
 - **iPhone** · The [drawer checks](history/phone-navigation.md) reached Inbox and Today by touch. XCTest reported no activation point for either on iOS 27. Recheck default activation on a device and on the next runtime. Check [highlight and Board](history/blocks.md#iphone-diagnostics) separately. Keep the [original skip and navigation failures](history/conversion.md#findings) and [earlier 26.5 run](history/agenda.md) separate. The [26.5 scheme](history/blocks.md#checks) passed on the spelling tree. Repeat mobile qualification on the final candidate.
 - **Defect** · [Cross-build startup](history/overflow.md#findings) waited in a Keychain read after ad hoc re-signing. Retest two builds signed with the same stable identity on a disposable profile. Check for a macOS prompt and verify explicit recovery without losing pending work.
-- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.
+- **Reference access** · [Calendar](design/calendar.md), [repeat and scope](design/scheduling.md), [Matrix](design/matrix.md), [filters](design/filters.md), [notes](design/shared.md#notes-in-a-personal-list), the [mixed priority picker](design/shared.md#mixed-selection-and-priority) and the [separate editor](design/writing.md#writing-views) need owner review. [Retry](ticktick-qa.md#resolve-an-unavailable-state) when private data and the relevant interactive controls are accessible.

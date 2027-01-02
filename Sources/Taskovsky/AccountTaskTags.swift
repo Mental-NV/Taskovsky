@@ -134,7 +134,7 @@ enum TaskTypeAction {
     static func icon(toNote: Bool) -> String { toNote ? "note.text" : "checkmark.square" }
 }
 
-struct AccountBatchTags: View {
+struct AccountBatchPanel: View {
     @ObservedObject var model: MacAccount
     let count: Int
     var compact = false
@@ -143,11 +143,17 @@ struct AccountBatchTags: View {
     private var ru: Bool { locale.language.languageCode?.identifier == "ru" }
 
     var body: some View {
+        panel.focusedSceneValue(\.accountBatch, model)
+    }
+
+    @ViewBuilder private var panel: some View {
         let conversion = model.groupConversion
         if compact {
             HStack(spacing: 8) {
                 Text(ru ? "Выбрано \(count)" : "\(count) selected").lineLimit(1)
+                    .accessibilityIdentifier("BatchCount")
                 Spacer(minLength: 0)
+                AccountBatchFlag(model: model, compact: true)
                 tags.labelStyle(.iconOnly).help(ru ? "Теги" : "Tags")
                 if let conversion { convert(conversion) }
                 cancel
@@ -155,13 +161,19 @@ struct AccountBatchTags: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(ru ? "Выбрано элементов: \(count)" : "You have chosen \(count) items").font(.headline)
+                    let number = Text("\(count)").foregroundColor(.accentColor)
+                    Text(ru ? "Выбрано элементов: \(number)" : "You have chosen \(number) items")
+                        .font(.headline).accessibilityIdentifier("BatchCount")
                     Spacer(minLength: 0)
                     cancel.buttonStyle(.link)
                 }
-                tags.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
-                if let conversion { convert(conversion) }
+                VStack(alignment: .leading, spacing: 0) {
+                    AccountBatchFlag(model: model, compact: false)
+                    tags.buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+                convert(conversion)
                 Spacer(minLength: 0)
             }
         }
@@ -178,11 +190,16 @@ struct AccountBatchTags: View {
         Button(ru ? "Отмена" : "Cancel") { model.selection = nil }.accessibilityIdentifier("BatchCancel")
     }
 
-    private func convert(_ change: PersonalTaskConversion) -> some View {
-        let title = TaskTypeAction.title(toNote: change.toNote, ru: ru)
-        return Button { model.convertSelection(change) } label: {
+    private func convert(_ change: PersonalTaskConversion?) -> some View {
+        let toNote = change?.toNote ?? model.visibleRows.contains {
+            model.selectionGroup?.keys.contains($0.record.key) == true && !$0.isNote
+        }
+        let title = TaskTypeAction.title(toNote: toNote, ru: ru)
+        func apply() { if let change { model.convertSelection(change) } }
+        return Button(action: apply) {
             VStack(spacing: 6) {
-                Image(systemName: TaskTypeAction.icon(toNote: change.toNote)).foregroundStyle(Color.accentColor)
+                Image(systemName: TaskTypeAction.icon(toNote: toNote))
+                    .foregroundStyle(change == nil ? Color.secondary : Color.accentColor)
                 if !compact { Text(title).multilineTextAlignment(.center) }
             }
             .frame(maxWidth: compact ? 28 : .infinity, minHeight: compact ? 26 : 64)
@@ -190,9 +207,9 @@ struct AccountBatchTags: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!model.canChangeLists || model.savingDetail)
+        .disabled(change == nil || !model.canChangeLists || model.savingDetail)
         .accessibilityIdentifier("BatchConvert").accessibilityLabel(title).help(title)
         .focusable(true, interactions: .edit)
-        .onKeyPress(keys: [.space, .return]) { _ in model.convertSelection(change); return .handled }
+        .onKeyPress(keys: [.space, .return]) { _ in apply(); return .handled }
     }
 }

@@ -241,6 +241,19 @@ extension ProfileReplica {
         }
     }
 
+    func setPriority(_ value: CapturePriority, for selection: PersonalBatchPriority) throws {
+        try db.transaction {
+            let position = try writablePosition()
+            guard position.schema == 3, selection.keys.allSatisfy({ $0.profile == profile }) else {
+                throw ReplicaError.staleRequest
+            }
+            try verifyInbox(Contract.load(3))
+            for (record, payload) in try selection.changes(in: readSnapshot(), priority: value) {
+                try enqueueTaskReplacement(record, payload: payload, position: position)
+            }
+        }
+    }
+
     /// The tag is its own user action. A subsequent title Undo or draft
     /// cancellation must leave the new tag available to other captures.
     func saveTaskTags(_ draft: PersonalTaskTags) throws {

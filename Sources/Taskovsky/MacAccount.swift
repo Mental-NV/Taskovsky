@@ -1499,6 +1499,24 @@ final class MacAccount: ObservableObject {
         }
     }
 
+    var groupPriority: PersonalBatchPriority? {
+        guard let owner = workspace, let group = selectionGroup else { return nil }
+        let rows = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
+        guard rows.count == group.keys.count else { return nil }
+        return PersonalBatchPriority(owner, selection: rows)
+    }
+
+    var canSetGroupPriority: Bool {
+        canChangeLists && !savingDetail && !hasTaskDraft && groupPriority?.eligible.isEmpty == false
+    }
+
+    func setGroupPriority(_ priority: CapturePriority, for batch: PersonalBatchPriority) {
+        guard canSetGroupPriority, selectionGroup?.keys == batch.keys, workspace?.session == batch.session else { return }
+        changeLists(staleMessage: "The selection changed. Review it and try again.") { client, _ in
+            try await client.setPriority(priority, for: batch)
+        }
+    }
+
     var groupConversion: PersonalTaskConversion? {
         guard let owner = workspace, let group = selectionGroup else { return nil }
         let rows = visibleRows.map(\.record).filter { group.keys.contains($0.key) }
@@ -4049,7 +4067,9 @@ final class MacAccount: ObservableObject {
                    requested == revision && workspace?.session == session {
                     workspace = saved
                 }
-                if workspace?.session == session { status = Self.describe(error) }
+                // A newer local action owns the status, even if the older
+                // refresh failed while its selection was being validated.
+                if workspace?.session == session, requested == revision { status = Self.describe(error) }
             }
         }
     }
